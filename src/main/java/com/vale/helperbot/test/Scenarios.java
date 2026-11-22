@@ -731,6 +731,31 @@ public final class Scenarios {
 					return c.ended() ? Scenario.Outcome.fail("没等到第二次找满（" + c.bot().lastTaskStatus() + "，找满了 " + timeUps + " 次）") : null;
 				}),
 
+				new Scenario("HU4", "45 格外、地下 27 格石头里的小水洞里有一只鱿鱼（游不进去，能挖进去）；找挖进去的路时它没了（像游走或者自己消失），同一个水洞里又来了一只：找到了路不算“到不了”，不放弃这片水、不去别处找，挖进去打（实测发现：“129 步能到”紧接着“到不了，连同它附近的这一单不打”）", 3 * MINUTE, (a, bot, me) -> {
+					// Far enough that the way that digs takes the search a few ticks (it's gone meanwhile).
+					a.fill(40, Arena.SURFACE - 30, -4, 48, Arena.SURFACE - 20, 4, Blocks.STONE);
+					a.fill(43, Arena.SURFACE - 28, -1, 45, Arena.SURFACE - 26, 1, Blocks.WATER);
+					HU4_GONE[0] = a.spawn(EntityType.SQUID, 44, Arena.SURFACE - 27, 0);
+					HU4_ARENA[0] = a;
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.IRON_PICKAXE, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
+				}, c -> {
+					// Gone while the way that digs is looked for: the search has just started.
+					// Then another in the same water, as squid come and go: there's a way to it.
+					if (HU4_GONE[0] != null && c.log().contains("查一次最近的能不能挖过去")) {
+						HU4_GONE[0].discard();
+						HU4_GONE[0] = null;
+						HU4_ARENA[0].spawn(EntityType.SQUID, 44, Arena.SURFACE - 27, 0);
+					}
+					if (c.log().contains("连同它附近的")) {
+						return Scenario.Outcome.fail("找到路以后当成到不了：" + c.log().lines().filter(l -> l.contains("连同它附近的")).findFirst().orElse(""));
+					}
+					return Scenario.has(Items.INK_SAC, 1).check(c);
+				}),
+
 				new Scenario("W70", "两只鱿鱼关在附近基岩封死的水洞里（最近），另一边 55 格外、石头围住的水洞里有一只（游不进去，能挖进去，在第一次挖掘搜索的范围外）：最近的到不了，不把别处的一起放弃，挖进去打", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(-14, Arena.SURFACE - 8, -3, -8, Arena.SURFACE - 1, 3, Blocks.BEDROCK);
 					a.fill(-13, Arena.SURFACE - 7, -2, -9, Arena.SURFACE - 2, 2, Blocks.WATER);
@@ -2761,6 +2786,9 @@ public final class Scenarios {
 	private static final int[] POKED = {-1};
 	/** HU3: scene ticks when the first and second search ran out of time. */
 	private static final int[] HU3_AT = {-1, -1};
+	/** HU4: the squid that goes while the way to it is being looked for. */
+	private static final net.minecraft.world.entity.Entity[] HU4_GONE = {null};
+	private static final Arena[] HU4_ARENA = {null};
 	/** Ticks SW2 saw it standing up again on the way. */
 	private static final int[] POSE_FLIPS = {0};
 	private static final net.minecraft.world.phys.Vec3[] SW2_AT = {null};

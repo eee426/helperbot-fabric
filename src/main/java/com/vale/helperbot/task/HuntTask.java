@@ -326,6 +326,22 @@ final class HuntTask {
 		if (target != null) {
 			return lockOn(bot);
 		}
+		// There is a way, to where one was: it's gone meanwhile (swum off, or gone as squid do when no
+		// player is near, the search taking half a minute in a real world). Not out of reach: look
+		// again. Taken for out of reach, the water it was in was given up for the order, and with
+		// nothing else near it went off to look somewhere else ("129 steps get there", then "out of
+		// reach").
+		boolean gone = false;
+		for (Map.Entry<Mob, com.vale.helperbot.path.PathGoal> e : wayTo.entrySet()) {
+			if (end != null && !e.getKey().isAlive() && e.getValue().test(bot.level(), end)) {
+				gone = true;
+			}
+		}
+		if (gone) {
+			bot.log("找到了去" + names().getString() + "那里的路，可它在这段时间里没了（游走或者消失）：不算到不了，重新找");
+			setPhase(Phase.FIND);
+			return BotTask.Status.RUNNING;
+		}
 		// The way that digs was looked for to the nearest: that one is out of reach, and so, most
 		// likely, is the rest of its pocket. The others, off in other directions, get their turn
 		// (they all used to be given up on with it, five squid on five sides of it).
