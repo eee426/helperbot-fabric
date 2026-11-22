@@ -12,7 +12,9 @@ param(
 	[string]$Tasks = "",
 	[string]$Name = "",
 	[string]$Memory = "3G",
-	[switch]$Wait
+	[switch]$Wait,
+	# Normal speed throughout, to compare with a sped-up run of the same seed.
+	[switch]$RealTime
 )
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -27,12 +29,24 @@ if ($LASTEXITCODE -ne 0) { Write-Error "build failed"; exit 1 }
 $java = (Get-Content (Join-Path $root "build\soak\java.txt") -Raw).Trim()
 $argFile = Join-Path $root "build\soak\java-args.txt"
 
+# A free port for each (other runs may be going: they'd fail to start on one in use).
+function Get-FreePort([int]$from) {
+	for ($port = $from; $port -lt $from + 200; $port++) {
+		$l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $port)
+		try { $l.Start(); $l.Stop(); return $port } catch { }
+	}
+	throw "no free port from $from"
+}
+
 $base = Join-Path $root "soak\$Name"
+$nextPort = 25600
 $procs = @()
 for ($i = 0; $i -lt $Seeds.Count; $i++) {
 	$seed = $Seeds[$i]
 	$dir = Join-Path $base ("{0}-{1}" -f ($i + 1), $seed)
 	New-Item -ItemType Directory -Force $dir | Out-Null
+	$port = Get-FreePort $nextPort
+	$nextPort = $port + 1
 	Set-Content -Encoding ascii (Join-Path $dir "eula.txt") "eula=true"
 	@"
 online-mode=false
@@ -40,7 +54,7 @@ online-mode=false
 pause-when-empty-seconds=0
 level-name=world
 level-seed=$seed
-server-port=$(25600 + $i)
+server-port=$port
 spawn-protection=0
 max-tick-time=-1
 view-distance=8
@@ -48,6 +62,7 @@ simulation-distance=6
 "@ | Set-Content -Encoding utf8 (Join-Path $dir "server.properties")
 	Copy-Item $Tasks (Join-Path $dir "soak-tasks.txt")
 	$env:HELPERBOT_SOAK = "1"
+	if ($RealTime) { $env:HELPERBOT_SOAK_REALTIME = "1" } else { Remove-Item Env:HELPERBOT_SOAK_REALTIME -ErrorAction SilentlyContinue }
 	Remove-Item Env:HELPERBOT_SCENARIOS -ErrorAction SilentlyContinue
 	$p = Start-Process -FilePath $java -ArgumentList "-Xmx$Memory", "`"@$argFile`"", "nogui" -WorkingDirectory $dir `
 		-RedirectStandardOutput (Join-Path $dir "console.log") -RedirectStandardError (Join-Path $dir "console-err.log") `
@@ -57,5 +72,6 @@ simulation-distance=6
 	$procs += $p
 }
 Remove-Item Env:HELPERBOT_SOAK -ErrorAction SilentlyContinue
+Remove-Item Env:HELPERBOT_SOAK_REALTIME -ErrorAction SilentlyContinue
 Write-Output "reports: $base\*\soak\report.md   (stop one: Stop-Process -Id <pid>)"
 if ($Wait) { $procs | Wait-Process }

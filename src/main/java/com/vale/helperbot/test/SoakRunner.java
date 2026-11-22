@@ -128,7 +128,7 @@ public final class SoakRunner {
 		SoakRunner runner = new SoakRunner(server, orders, out);
 		BotPlayer.logTap = runner::onLog;
 		ServerTickEvents.END_SERVER_TICK.register(s -> runner.tick());
-		runner.event("开始：" + orders.size() + " 个任务，种子 " + server.overworld().getSeed());
+		runner.event("开始：" + orders.size() + " 个任务，种子 " + server.overworld().getSeed() + (REALTIME ? "，不加速" : "，加速"));
 	}
 
 	private void tick() {
@@ -207,9 +207,12 @@ public final class SoakRunner {
 		}
 	}
 
+	/** At the normal rate throughout (HELPERBOT_SOAK_REALTIME): to check that sprinting changes nothing. */
+	private static final boolean REALTIME = System.getenv("HELPERBOT_SOAK_REALTIME") != null;
+
 	/** Sprint while the bot's chunks are all there, else the normal rate until they are. */
 	private void pace(BotPlayer bot) {
-		boolean ready = bot != null && ready(bot);
+		boolean ready = !REALTIME && bot != null && ready(bot);
 		var rate = server.tickRateManager();
 		if (ready && !rate.isSprinting()) {
 			rate.requestGameToSprint(Integer.MAX_VALUE / 2);

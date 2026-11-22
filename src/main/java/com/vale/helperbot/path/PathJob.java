@@ -86,7 +86,8 @@ public final class PathJob {
 	 * Wall time of a real tick, less the server's own work in it; 0 outside test runs (the scenes, and
 	 * the long runs in real worlds, see SoakRunner: both tick faster than real).
 	 */
-	private static final long TEST_TICK_NANOS = System.getenv("HELPERBOT_SCENARIOS") != null || System.getenv("HELPERBOT_SOAK") != null ? 40_000_000 : 0;
+	private static final long TEST_TICK_NANOS = System.getenv("HELPERBOT_SCENARIOS") != null
+			|| (System.getenv("HELPERBOT_SOAK") != null && System.getenv("HELPERBOT_SOAK_REALTIME") == null) ? 40_000_000 : 0;
 
 	public boolean done() {
 		return done;
