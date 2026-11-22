@@ -105,6 +105,8 @@ final class HuntTask {
 	/** For this item, the whole order long (see Explorer). */
 	private final Map<Item, Explorer> explorers;
 	private Explorer explorer;
+	/** The explorer's clock was started over for this try (once: see lookFurther). */
+	private boolean clockRestarted;
 	private final Map<Holder<Biome>, Double> biomeYield = new HashMap<>();
 	private BlockPos waypoint;
 	private boolean announcedExplore;
@@ -360,6 +362,10 @@ final class HuntTask {
 		ServerLevel level = bot.level();
 		if (explorer == null) {
 			explorer = explorers.computeIfAbsent(item, i -> new Explorer(level, bot.blockPosition(), worth(level), layer(level) != Habitat.Layer.SURFACE, false, SCAN_RADIUS, mode.speed()));
+			if (!clockRestarted) {
+				clockRestarted = true;
+				explorer.restartClock(); // this try's own time to look (see Explorer#restartClock)
+			}
 		}
 		if (!explorer.ready()) {
 			setPhase(Phase.LOCATE);

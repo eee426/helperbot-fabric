@@ -709,6 +709,28 @@ public final class Scenarios {
 					return huntFailed && c.ticks() >= 13 * MINUTE ? Scenario.Outcome.pass("打猎重来后没再锁它（盯上了 " + locks + " 次）") : null;
 				}),
 
+				new Scenario("HU3", "附近没有发光鱿鱼（超平坦世界里没有水）：每次打猎找满 10 分钟，失败重来时重新计时，不在同一秒连报 3 次“找了 10 分钟”就放弃整单（实测发现，种子 1003）", 40 * MINUTE, (a, bot, me) -> {
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					HU3_AT[0] = HU3_AT[1] = -1;
+					return new AcquireTask(me, Items.GLOW_INK_SAC, 1, Mode.NORMAL);
+				}, c -> {
+					// When the first and the second search ran out: a retry searches its own 10 minutes.
+					// (Its own log line, not what it says to the player, which says the same.)
+					long timeUps = c.log().lines().filter(l -> l.contains("打猎没完成：找了 10 分钟")).count();
+					if (timeUps >= 1 && HU3_AT[0] < 0) {
+						HU3_AT[0] = c.ticks();
+					}
+					if (timeUps >= 2 && HU3_AT[1] < 0) {
+						HU3_AT[1] = c.ticks();
+						int gap = HU3_AT[1] - HU3_AT[0];
+						return gap < 9 * MINUTE ? Scenario.Outcome.fail("重来以后 " + gap / 20 + " 秒就又报“找了 10 分钟”（没有重新计时）")
+								: Scenario.Outcome.pass("重来以后又找了 " + gap / 1200 + " 分钟");
+					}
+					return c.ended() ? Scenario.Outcome.fail("没等到第二次找满（" + c.bot().lastTaskStatus() + "，找满了 " + timeUps + " 次）") : null;
+				}),
+
 				new Scenario("W70", "两只鱿鱼关在附近基岩封死的水洞里（最近），另一边 55 格外、石头围住的水洞里有一只（游不进去，能挖进去，在第一次挖掘搜索的范围外）：最近的到不了，不把别处的一起放弃，挖进去打", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(-14, Arena.SURFACE - 8, -3, -8, Arena.SURFACE - 1, 3, Blocks.BEDROCK);
 					a.fill(-13, Arena.SURFACE - 7, -2, -9, Arena.SURFACE - 2, 2, Blocks.WATER);
@@ -2737,6 +2759,8 @@ public final class Scenarios {
 	/** Off to {@code far} and nothing else; ends when the movement arrives or fails (and logs why). */
 	/** Set to the plans logged when the scene took the air away (see WB1); -1 before. */
 	private static final int[] POKED = {-1};
+	/** HU3: scene ticks when the first and second search ran out of time. */
+	private static final int[] HU3_AT = {-1, -1};
 	/** Ticks SW2 saw it standing up again on the way. */
 	private static final int[] POSE_FLIPS = {0};
 	private static final net.minecraft.world.phys.Vec3[] SW2_AT = {null};

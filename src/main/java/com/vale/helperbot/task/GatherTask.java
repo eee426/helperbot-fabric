@@ -495,6 +495,10 @@ public class GatherTask implements BotTask {
 			Map<Holder<Biome>, Double> worth = new HashMap<>(BiomeHints.perChunk(level, toolFor.keySet()));
 			return new Explorer(level, bot.blockPosition(), worth, BiomeHints.layerFor(level, toolFor.keySet()) != com.vale.helperbot.knowledge.Habitat.Layer.SURFACE, !seaOnly(), SCAN_CHUNKS * 16, mode.speed());
 		});
+		if (!clockRestarted) {
+			clockRestarted = true;
+			explorer.restartClock(); // this try's own time to look (see Explorer#restartClock)
+		}
 		if (!explorer.ready()) {
 			phase = Phase.MAP;
 			return Status.RUNNING;
@@ -550,6 +554,8 @@ public class GatherTask implements BotTask {
 	private boolean announcedExplore;
 	/** Set while on the way to one of the explorer's places (not the one trip further off). */
 	private Explorer exploring;
+	/** The explorer's clock was started over for this try (once: see Explorer#restartClock). */
+	private boolean clockRestarted;
 
 	/** Nowhere in range: the nearest biome that makes it, wherever it is. */
 	private Status startLocate(BotPlayer bot) {

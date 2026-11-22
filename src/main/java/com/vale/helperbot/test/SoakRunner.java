@@ -265,6 +265,25 @@ public final class SoakRunner {
 		return false;
 	}
 
+	/**
+	 * At the start of every order, a diamond pickaxe (Efficiency V) and a netherite sword if it hasn't
+	 * one (the player's choice): what's tested is getting the thing, not making the tools first.
+	 * Without them it dug down to glow squid by hand, a block every seven seconds.
+	 */
+	private static void kit(BotPlayer bot) {
+		var inv = bot.getInventory();
+		if (inv.countItem(net.minecraft.world.item.Items.DIAMOND_PICKAXE) == 0) {
+			ItemStack pick = new ItemStack(net.minecraft.world.item.Items.DIAMOND_PICKAXE);
+			var efficiency = bot.level().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+					.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY);
+			pick.enchant(efficiency, 5);
+			inv.add(pick);
+		}
+		if (inv.countItem(net.minecraft.world.item.Items.NETHERITE_SWORD) == 0) {
+			inv.add(new ItemStack(net.minecraft.world.item.Items.NETHERITE_SWORD));
+		}
+	}
+
 	/** Health, food, air, where, and the bag, in a line. */
 	private static String state(BotPlayer bot) {
 		StringBuilder s = new StringBuilder(String.format("血 %.1f，饥饿 %d，气 %d，在 %s，背包：", bot.getHealth(),
@@ -340,6 +359,7 @@ public final class SoakRunner {
 		captured.clear();
 		mobDeaths.clear();
 		breathsAtStart = breaths;
+		kit(bot);
 		event("任务 " + (index + 1) + "/" + orders.size() + "：" + order.name() + "，背包里已有 " + bot.getInventory().countItem(order.item()));
 		bot.startTask(new AcquireTask(requester, order.item(), order.count(), Mode.NORMAL));
 	}

@@ -25,7 +25,8 @@ import java.util.concurrent.CompletableFuture;
  * <p>The biomes come from the seed alone, as the game does before it makes a chunk: nothing is
  * loaded or generated to find them, so it's worked out once, off the server thread. Only what a
  * biome may have is known; what's there it finds by going, like a player. One a trip for each
- * thing wanted: time spent and places seen last across steps of the same order.
+ * thing wanted: the places seen last across steps of the same order; the time to look is each
+ * try's own (see {@link #restartClock}).
  */
 final class Explorer {
 	/** How far from where it started it may go looking. */
@@ -128,6 +129,15 @@ final class Explorer {
 
 	boolean timeUp() {
 		return ticks >= MAX_TICKS;
+	}
+
+	/**
+	 * A new try at it (the order tries again after a failed one): its own time to look, the places
+	 * seen still seen. Kept with the rest, the first try's ten minutes used up every try after it at
+	 * once: three failures in the same second, and the order given up (seed 1003).
+	 */
+	void restartClock() {
+		ticks = 0;
 	}
 
 	/**
