@@ -373,16 +373,25 @@ final class RouteSearch {
 	}
 
 	private void endAirCheck(LocalPathfinder.Result result) {
+		PathJob check = search;
 		airCheck = false;
 		search = null;
 		c.resetStep();
-		if (!result.steps().isEmpty()) {
-			c.bot.log("按换完气回来时的气（" + airCheckBreath + " 刻）再搜一次：能走 " + result.steps().size() + " 步，这口气不够走下去，先去换气");
+		// Worth a breath by the rule the search back here would go by (see continuePlanning): to the
+		// goal, or real progress on a way not proven to lead nowhere. Any step at all used to do: a
+		// pocket with a few more strokes in it on a full breath, and up it went, came back, and the
+		// search back here turned those strokes down; round again.
+		boolean proven = check.provenUnreachable();
+		double progress = check.progressBlocks();
+		if (result.reachesGoal() || (!proven && !result.steps().isEmpty() && progress >= MIN_USEFUL_PROGRESS)) {
+			c.bot.log("按换完气回来时的气（" + airCheckBreath + " 刻）再搜一次：能走 " + result.steps().size() + " 步"
+					+ (result.reachesGoal() ? "，能到终点" : "，近了 " + String.format("%.1f", progress) + " 格") + "，这口气不够走下去，先去换气");
 			c.path = null;
 			c.airRequested = true;
 			return;
 		}
-		c.bot.log("按换完气回来时的气（" + airCheckBreath + " 刻）再搜一次也走不出去：不是气的问题，不去换气");
+		String why = result.steps().isEmpty() ? "也走不出去" : proven ? "搜完了，确定到不了" : "只近了 " + String.format("%.1f", progress) + " 格，没用";
+		c.bot.log("按换完气回来时的气（" + airCheckBreath + " 刻）再搜一次" + why + "：不是气的问题，不去换气");
 		c.noPathForAir = false;
 		c.onNoPath();
 	}
