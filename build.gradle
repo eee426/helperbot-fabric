@@ -61,3 +61,23 @@ tasks.register('coverageReport', JacocoReport) {
 		xml.required = true
 	}
 }
+
+// Long runs in real worlds (scripts/run-soak.ps1) start several servers at once, each in its own
+// folder, which runServer can't: this writes what runServer runs with, as a java argument file.
+tasks.register('soakLaunch') {
+	def run = tasks.named('runServer').get()
+	dependsOn run.taskDependencies
+	notCompatibleWithConfigurationCache('reads the runServer task itself')
+	doLast {
+		def q = { String a -> '"' + a.replace('\\', '/').replace('"', '\\"') + '"' }
+		// (Loom's own argument file only holds the classpath again, and java reads no @file in one.)
+		def lines = run.allJvmArgs.findAll { !it.startsWith('@') }.collect { q(it) }
+		lines << '-cp' << q(run.classpath.asPath)
+		lines << q(run.mainClass.get())
+		lines.addAll(run.args.collect { q(it) })
+		def f = layout.buildDirectory.file('soak/java-args.txt').get().asFile
+		f.parentFile.mkdirs()
+		f.text = lines.join('\n') + '\n'
+		layout.buildDirectory.file('soak/java.txt').get().asFile.text = run.javaLauncher.get().executablePath.asFile.absolutePath
+	}
+}

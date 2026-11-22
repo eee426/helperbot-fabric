@@ -1,0 +1,434 @@
+package com.vale.helperbot.test;
+
+import com.vale.helperbot.HelperBot;
+import com.vale.helperbot.bot.BotManager;
+import com.vale.helperbot.bot.BotPlayer;
+import com.vale.helperbot.bot.BotTask;
+import com.vale.helperbot.path.Mode;
+import com.vale.helperbot.task.AcquireTask;
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.zip.GZIPOutputStream;
+
+/**
+ * A long run in a real world (a normal seed, nothing set up): the bot is given one order after
+ * another from {@code soak-tasks.txt} in the server's folder, and whatever goes wrong on the way is
+ * written down with the blocks around it, to turn into a test scene (see Arena#paste). Started by
+ * the environment variable HELPERBOT_SOAK; see scripts/run-soak.ps1, which makes the folders.
+ *
+ * <p>Fast, but never ahead of what runs on its own time: the game sprints only while the chunks
+ * around the bot are loaded and ticking, and otherwise ticks at the normal rate until they are (a
+ * furnace in a chunk still loading sat cold at sprint speed). The bot's background searches get a
+ * real tick's time per tick, as in the test scenes (see PathJob#paceForTests).
+ *
+ * <p>Everything goes into {@code soak/} next to the world: report.md, events.log, captures/.
+ */
+public final class SoakRunner {
+	/** Chunks each way around the bot that must be ticking before it sprints. */
+	private static final int READY_CHUNKS = 3;
+	/** Default time for one order (game ticks): an hour. */
+	private static final int DEFAULT_LIMIT = 20 * 60 * 60;
+	/** A line of trouble seen this often within LOOP_WINDOW: going round in circles. */
+	private static final int LOOP_REPEATS = 6;
+	private static final int LOOP_WINDOW = 20 * 60 * 10;
+	/** Moved less than this in STUCK_TICKS while on an order: stuck, maybe (or waiting for spawns). */
+	private static final double STUCK_BLOCKS = 4;
+	private static final int STUCK_TICKS = 20 * 60 * 5;
+	/** Most captures of one kind for one order. */
+	private static final int CAPTURES_PER_KIND = 2;
+	/** Blocks around the bot in a capture. */
+	private static final int CAPTURE_XZ = 40, CAPTURE_DOWN = 24, CAPTURE_UP = 40;
+	/** The kinds of log line that mean trouble when they keep coming (see onLog). */
+	private static final Pattern TROUBLE = Pattern.compile("找不到路|到不了|失败|放弃|该换气了|卡住|走不通");
+
+	private record Order(Item item, int count, int limit) {
+		String name() {
+			return BuiltInRegistries.ITEM.getKey(item) + " ×" + count;
+		}
+	}
+
+	private final MinecraftServer server;
+	private final List<Order> orders;
+	private final Path out;
+	private final long startedNanos = System.nanoTime();
+	private FakePlayer requester;
+	private int index = -1;
+	private int ticks;
+	private int orderTicks;
+	private long orderNanos;
+	private int deaths;
+	private int respawnIn = -1;
+	private final List<String> rows = new ArrayList<>();
+	private final List<String> events = new ArrayList<>();
+	private final Map<String, Integer> captured = new HashMap<>();
+	private final ArrayDeque<long[]> recent = new ArrayDeque<>();
+	private final Map<String, ArrayDeque<Integer>> trouble = new HashMap<>();
+	private final ArrayDeque<String> tail = new ArrayDeque<>();
+	private BlockPos lastPos;
+	private BlockPos stuckFrom;
+	private int stuckSince;
+	private int sprintTicks, normalTicks;
+	private int breathsAtStart;
+	private int breaths;
+	private int captures;
+
+	private SoakRunner(MinecraftServer server, List<Order> orders, Path out) {
+		this.server = server;
+		this.orders = orders;
+		this.out = out;
+	}
+
+	public static void startIfRequested(MinecraftServer server) {
+		if (System.getenv("HELPERBOT_SOAK") == null) {
+			return;
+		}
+		Path dir = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().toAbsolutePath();
+		Path out = dir.resolve("soak");
+		List<Order> orders = new ArrayList<>();
+		try {
+			Files.createDirectories(out.resolve("captures"));
+			for (String line : Files.readAllLines(dir.resolve("soak-tasks.txt"), StandardCharsets.UTF_8)) {
+				String l = line.strip();
+				if (l.isEmpty() || l.startsWith("#")) {
+					continue;
+				}
+				String[] p = l.split("\\s+");
+				Item item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(p[0])).orElseThrow(() -> new IllegalArgumentException("没有这个物品：" + p[0]));
+				int count = p.length > 1 ? Integer.parseInt(p[1]) : 1;
+				int limit = p.length > 2 ? Integer.parseInt(p[2]) * 20 * 60 : DEFAULT_LIMIT;
+				orders.add(new Order(item, count, limit));
+			}
+		} catch (IOException | RuntimeException e) {
+			HelperBot.LOGGER.error("SOAK: can't read soak-tasks.txt: {}", e.toString());
+			return;
+		}
+		SoakRunner runner = new SoakRunner(server, orders, out);
+		BotPlayer.logTap = runner::onLog;
+		ServerTickEvents.END_SERVER_TICK.register(s -> runner.tick());
+		runner.event("开始：" + orders.size() + " 个任务，种子 " + server.overworld().getSeed());
+	}
+
+	private void tick() {
+		if (index >= orders.size()) {
+			return;
+		}
+		if (!com.vale.helperbot.knowledge.StructureOdds.ready()) {
+			return; // like the bot, which takes no orders before (see StructureOdds)
+		}
+		ticks++;
+		ServerLevel level = server.overworld();
+		if (requester == null) {
+			requester = FakePlayer.get(level);
+			BlockPos spawn = level.getRespawnData().pos();
+			level.getChunk(spawn.getX() >> 4, spawn.getZ() >> 4); // loaded now, or its height reads as the bottom of the world
+			int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawn.getX(), spawn.getZ());
+			requester.teleportTo(level, spawn.getX() + 0.5, y, spawn.getZ() + 0.5, Set.of(), 0, 0, true);
+			event("出生点 " + spawn.getX() + ", " + y + ", " + spawn.getZ());
+			respawnIn = 0;
+		}
+		BotPlayer bot = BotManager.get();
+		pace(bot);
+		if (respawnIn >= 0) {
+			if (respawnIn-- > 0) {
+				return;
+			}
+			respawnIn = -1;
+			bot = BotManager.spawn(server, requester);
+			if (bot == null) {
+				event("召唤失败，停止");
+				finish();
+				return;
+			}
+			if (index < 0) {
+				next(bot);
+			} else {
+				// After a death: the order it died on is over; on with the next, from the bag it has now.
+				next(bot);
+			}
+			return;
+		}
+		if (bot == null) {
+			// Died (it leaves the world then, see BotPlayer#die).
+			deaths++;
+			event("死亡：" + orders.get(index).name() + "，在 " + (lastPos == null ? "?" : lastPos.toShortString()));
+			if (lastPos != null) {
+				capture("死亡", lastPos, null);
+			}
+			endOrder("死亡");
+			respawnIn = 100;
+			return;
+		}
+		orderTicks++;
+		lastPos = bot.blockPosition();
+		if (bot.getTask() == null) {
+			BotTask.Status s = bot.lastTaskStatus();
+			endOrder(s == null ? "?" : s == BotTask.Status.DONE ? "完成" : s.name());
+			next(bot);
+			return;
+		}
+		Order order = orders.get(index);
+		if (orderTicks >= order.limit()) {
+			event("超时：" + order.name() + "（" + order.limit() / 1200 + " 分钟）");
+			capture("超时", bot.blockPosition(), bot);
+			bot.cancelTask();
+			endOrder("超时");
+			next(bot);
+			return;
+		}
+		watchStuck(bot);
+		if (orderTicks % 1200 == 0) {
+			event(String.format("状态：%s 第 %d 分钟，在 %s，血 %.0f，饥饿 %d，气 %d，有 %d 个", order.name(), orderTicks / 1200,
+					bot.blockPosition().toShortString(), bot.getHealth(), bot.getFoodData().getFoodLevel(), bot.getAirSupply(),
+					bot.getInventory().countItem(order.item())));
+			writeReport(); // (while it runs too: how fast, how much of it waiting on chunks)
+		}
+	}
+
+	/** Sprint while the bot's chunks are all there, else the normal rate until they are. */
+	private void pace(BotPlayer bot) {
+		boolean ready = bot != null && ready(bot);
+		var rate = server.tickRateManager();
+		if (ready && !rate.isSprinting()) {
+			rate.requestGameToSprint(Integer.MAX_VALUE / 2);
+		} else if (!ready && rate.isSprinting()) {
+			rate.stopSprinting();
+		}
+		if (rate.isSprinting()) {
+			sprintTicks++;
+		} else {
+			normalTicks++;
+		}
+	}
+
+	private static boolean ready(BotPlayer bot) {
+		ServerLevel level = bot.level();
+		int cx = bot.blockPosition().getX() >> 4, cz = bot.blockPosition().getZ() >> 4;
+		for (int dx = -READY_CHUNKS; dx <= READY_CHUNKS; dx++) {
+			for (int dz = -READY_CHUNKS; dz <= READY_CHUNKS; dz++) {
+				BlockPos p = new BlockPos(((cx + dx) << 4) + 8, bot.getBlockY(), ((cz + dz) << 4) + 8);
+				if (!level.isPositionEntityTicking(p) || !level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(cx + dx, cz + dz))) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	private void watchStuck(BotPlayer bot) {
+		BlockPos p = bot.blockPosition();
+		if (stuckFrom == null || p.distSqr(stuckFrom) > STUCK_BLOCKS * STUCK_BLOCKS) {
+			stuckFrom = p;
+			stuckSince = orderTicks;
+			return;
+		}
+		if (orderTicks - stuckSince >= STUCK_TICKS) {
+			event("疑似卡住：" + STUCK_TICKS / 1200 + " 分钟没离开 " + stuckFrom.toShortString() + " 附近（也可能在等刷新）");
+			capture("卡住", p, bot);
+			stuckSince = orderTicks;
+		}
+	}
+
+	private void next(BotPlayer bot) {
+		index++;
+		if (index >= orders.size()) {
+			finish();
+			return;
+		}
+		Order order = orders.get(index);
+		orderTicks = 0;
+		orderNanos = System.nanoTime();
+		stuckFrom = null;
+		trouble.clear();
+		captured.clear();
+		breathsAtStart = breaths;
+		event("任务 " + (index + 1) + "/" + orders.size() + "：" + order.name() + "，背包里已有 " + bot.getInventory().countItem(order.item()));
+		bot.startTask(new AcquireTask(requester, order.item(), order.count(), Mode.NORMAL));
+	}
+
+	private void endOrder(String result) {
+		Order order = orders.get(index);
+		BotPlayer bot = BotManager.get();
+		int have = bot == null ? -1 : bot.getInventory().countItem(order.item());
+		double game = orderTicks / 20.0 / 60;
+		double real = (System.nanoTime() - orderNanos) / 1e9 / 60;
+		rows.add(String.format("| %d | %s | %s | %s | %.1f | %.1f | %d |", index + 1, order.name(), result, have < 0 ? "?" : String.valueOf(have),
+				game, real, breaths - breathsAtStart));
+		event("结束：" + order.name() + " → " + result + String.format("（游戏 %.1f 分钟，真实 %.1f 分钟）", game, real));
+		writeReport();
+	}
+
+	private void finish() {
+		index = orders.size();
+		event("全部做完，关服");
+		writeReport();
+		server.tickRateManager().stopSprinting();
+		server.halt(false);
+	}
+
+	/** Every line the bot logs passes here (see BotPlayer#logTap). */
+	private void onLog(String line) {
+		tail.addLast(line);
+		while (tail.size() > 400) {
+			tail.removeFirst();
+		}
+		if (line.contains("换好气了")) {
+			breaths++;
+		}
+		if (index < 0 || index >= orders.size() || !TROUBLE.matcher(line).find()) {
+			return;
+		}
+		// The same trouble again and again, numbers that wander (time, breath) aside.
+		String key = line.replaceAll("\\d+\\.\\d+", "#").replaceAll("实际 \\d+ 刻", "").replaceAll("还能撑 \\d+ 秒", "");
+		ArrayDeque<Integer> seen = trouble.computeIfAbsent(key, k -> new ArrayDeque<>());
+		seen.addLast(orderTicks);
+		while (!seen.isEmpty() && seen.peekFirst() < orderTicks - LOOP_WINDOW) {
+			seen.removeFirst();
+		}
+		if (seen.size() == LOOP_REPEATS) {
+			BotPlayer bot = BotManager.get();
+			event("疑似转圈：10 分钟内 " + LOOP_REPEATS + " 次“" + line + "”");
+			if (bot != null) {
+				capture("转圈", bot.blockPosition(), bot);
+			}
+		}
+	}
+
+	private void event(String text) {
+		String line = String.format("[%s 游戏第 %d 刻] %s", java.time.LocalTime.now().withNano(0), ticks, text);
+		events.add(line);
+		HelperBot.LOGGER.info("SOAK {}", line);
+		try {
+			Files.writeString(out.resolve("events.log"), line + "\n", StandardCharsets.UTF_8,
+					java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+		} catch (IOException e) {
+			HelperBot.LOGGER.warn("SOAK: can't write events.log: {}", e.toString());
+		}
+	}
+
+	/**
+	 * The blocks around {@code at}, in the format Arena#paste reads (x, z and heights as they are
+	 * here), with the world-generation ground of each column and what the bot had and was doing.
+	 */
+	private void capture(String kind, BlockPos at, BotPlayer bot) {
+		int n = captured.merge(kind, 1, Integer::sum);
+		if (n > CAPTURES_PER_KIND) {
+			return;
+		}
+		ServerLevel level = server.overworld();
+		String name = String.format("%02d-%s-%d", ++captures, kind, index + 1);
+		int x0 = at.getX() - CAPTURE_XZ, z0 = at.getZ() - CAPTURE_XZ;
+		// (Clamped both ways: it may have died out of the world, under the bottom.)
+		int y0 = Math.clamp(at.getY() - CAPTURE_DOWN, level.getMinY(), level.getMaxY());
+		int y1 = Math.clamp(at.getY() + CAPTURE_UP, y0, level.getMaxY());
+		int sx = 2 * CAPTURE_XZ + 1, sy = y1 - y0 + 1, sz = 2 * CAPTURE_XZ + 1;
+		Path dir = out.resolve("captures");
+		try (DataOutputStream d = new DataOutputStream(new java.io.BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(dir.resolve(name + ".bin")))))) {
+			Map<BlockState, Integer> palette = new LinkedHashMap<>();
+			short[] cells = new short[sx * sy * sz];
+			BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+			int i = 0;
+			for (int y = 0; y < sy; y++) {
+				for (int z = 0; z < sz; z++) {
+					for (int x = 0; x < sx; x++) {
+						BlockState s = level.getBlockState(p.set(x0 + x, y0 + y, z0 + z));
+						cells[i++] = (short) (int) palette.computeIfAbsent(s, k -> palette.size());
+					}
+				}
+			}
+			d.write((x0 + " " + y0 + " " + z0 + " " + sx + " " + sy + " " + sz + "\n" + palette.size() + "\n").getBytes(StandardCharsets.UTF_8));
+			for (BlockState s : palette.keySet()) {
+				d.write((net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(s) + "\n").getBytes(StandardCharsets.UTF_8));
+			}
+			for (short c : cells) {
+				d.writeShort(c);
+			}
+		} catch (IOException e) {
+			event("存现场失败：" + e);
+			return;
+		}
+		StringBuilder meta = new StringBuilder();
+		meta.append("种类：").append(kind).append('\n');
+		meta.append("任务：").append(orders.get(index).name()).append("（第 ").append(index + 1).append(" 个，第 ").append(orderTicks / 1200).append(" 分钟）\n");
+		meta.append("种子：").append(level.getSeed()).append('\n');
+		meta.append("位置：").append(at.toShortString()).append('\n');
+		meta.append("地形范围：x ").append(x0).append("..").append(x0 + sx - 1).append("，y ").append(y0).append("..").append(y1)
+				.append("，z ").append(z0).append("..").append(z0 + sz - 1).append('\n');
+		if (bot != null) {
+			meta.append(String.format("血 %.1f，饥饿 %d，饱和 %.1f，气 %d/%d%n", bot.getHealth(), bot.getFoodData().getFoodLevel(),
+					bot.getFoodData().getSaturationLevel(), bot.getAirSupply(), bot.getMaxAirSupply()));
+			meta.append("背包：");
+			var inv = bot.getInventory();
+			for (int s = 0; s < inv.getContainerSize(); s++) {
+				ItemStack st = inv.getItem(s);
+				if (!st.isEmpty()) {
+					meta.append(BuiltInRegistries.ITEM.getKey(st.getItem()).getPath()).append('×').append(st.getCount()).append(' ');
+				}
+			}
+			meta.append('\n');
+		}
+		// World generation's ground of each column (what the search reads, see Worlds#groundY): the
+		// test world's is the flat one's, so a scene needs these to weigh things as the game did.
+		meta.append("世界生成的地面高度（每行一个 z，从 x ").append(x0).append(" 起，每 4 格一个）：\n");
+		for (int z = 0; z < sz; z += 4) {
+			StringBuilder row = new StringBuilder();
+			for (int x = 0; x < sx; x += 4) {
+				row.append(com.vale.helperbot.path.Worlds.groundY(level, x0 + x, z0 + z)).append(' ');
+			}
+			meta.append(z0 + z).append(": ").append(row.toString().strip()).append('\n');
+		}
+		meta.append("\n最近的日志：\n");
+		for (String l : tail) {
+			meta.append(l).append('\n');
+		}
+		try {
+			Files.writeString(dir.resolve(name + ".txt"), meta.toString(), StandardCharsets.UTF_8);
+		} catch (IOException e) {
+			event("存现场说明失败：" + e);
+		}
+		event("存了现场：captures/" + name + "（.bin 地形、.txt 说明）");
+	}
+
+	private void writeReport() {
+		double real = (System.nanoTime() - startedNanos) / 1e9;
+		StringBuilder s = new StringBuilder("# 实测报告\n\n");
+		s.append("种子 ").append(server.overworld().getSeed()).append("；死了 ").append(deaths).append(" 次；存了 ").append(captures).append(" 份现场\n\n");
+		s.append(String.format("游戏时间 %.1f 分钟，真实时间 %.1f 分钟，平均快 %.1f 倍（加速的刻 %d，等区块的刻 %d）%n%n",
+				ticks / 1200.0, real / 60, real > 0 ? ticks / 20.0 / real : 0, sprintTicks, normalTicks));
+		s.append("| # | 任务 | 结果 | 结束时背包里有 | 游戏分钟 | 真实分钟 | 换气次数 |\n|---|---|---|---|---|---|---|\n");
+		for (String r : rows) {
+			s.append(r).append('\n');
+		}
+		s.append("\n## 事件\n\n");
+		for (String e : events) {
+			s.append("- ").append(e).append('\n');
+		}
+		try {
+			Files.writeString(out.resolve("report.md"), s.toString(), StandardCharsets.UTF_8);
+		} catch (IOException e) {
+			HelperBot.LOGGER.warn("SOAK: can't write report.md: {}", e.toString());
+		}
+	}
+}

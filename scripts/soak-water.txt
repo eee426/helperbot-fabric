@@ -1,0 +1,11 @@
+# Orders for scripts\run-soak.ps1, one per line: item, how many, and optionally the most game
+# minutes for it (60 if left out). Done in this order, each from whatever the bag has then.
+# Underwater things first. (No dried kelp: it needs a furnace, and smelting isn't tested.)
+minecraft:glow_ink_sac 32
+minecraft:kelp 64
+minecraft:ink_sac 16
+minecraft:seagrass 16
+minecraft:sea_pickle 8
+minecraft:cod 8
+minecraft:salmon 8
+minecraft:clay_ball 32

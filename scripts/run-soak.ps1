@@ -1,0 +1,61 @@
+# Long runs in real worlds: several servers at once, each with its own normal seed, giving the bot
+# one order after another from a list (see SoakRunner). Fast, but never ahead of chunk loading.
+#   scripts\run-soak.ps1                                   1 server, the water list
+#   scripts\run-soak.ps1 -Instances 3                      3 servers, seeds 1001, 1002, 1003
+#   scripts\run-soak.ps1 -Seeds 42,77 -Tasks my-list.txt   these seeds, this list
+#   scripts\run-soak.ps1 -Wait                             wait for them all to finish
+# Everything goes into soak\<name>\<n>-<seed>\ (the world, logs\, soak\report.md, soak\events.log,
+# soak\captures\). Nothing else is touched. scripts\clean-soak.ps1 deletes it again.
+param(
+	[int]$Instances = 1,
+	[long[]]$Seeds = @(),
+	[string]$Tasks = "",
+	[string]$Name = "",
+	[string]$Memory = "3G",
+	[switch]$Wait
+)
+
+$root = Split-Path -Parent $PSScriptRoot
+if (-not $Tasks) { $Tasks = Join-Path $PSScriptRoot "soak-water.txt" }
+$Tasks = (Resolve-Path $Tasks).Path
+if (-not $Name) { $Name = Get-Date -Format "yyyyMMdd-HHmm" }
+if ($Seeds.Count -eq 0) { $Seeds = 1..$Instances | ForEach-Object { 1000 + $_ } }
+
+# Build once; all servers run the same classes (they're only read).
+& (Join-Path $root "gradlew.bat") -p $root soakLaunch --offline -q
+if ($LASTEXITCODE -ne 0) { Write-Error "build failed"; exit 1 }
+$java = (Get-Content (Join-Path $root "build\soak\java.txt") -Raw).Trim()
+$argFile = Join-Path $root "build\soak\java-args.txt"
+
+$base = Join-Path $root "soak\$Name"
+$procs = @()
+for ($i = 0; $i -lt $Seeds.Count; $i++) {
+	$seed = $Seeds[$i]
+	$dir = Join-Path $base ("{0}-{1}" -f ($i + 1), $seed)
+	New-Item -ItemType Directory -Force $dir | Out-Null
+	Set-Content -Encoding ascii (Join-Path $dir "eula.txt") "eula=true"
+	@"
+online-mode=false
+# No player joins: without this the server stops ticking after a minute (since 1.21).
+pause-when-empty-seconds=0
+level-name=world
+level-seed=$seed
+server-port=$(25600 + $i)
+spawn-protection=0
+max-tick-time=-1
+view-distance=8
+simulation-distance=6
+"@ | Set-Content -Encoding utf8 (Join-Path $dir "server.properties")
+	Copy-Item $Tasks (Join-Path $dir "soak-tasks.txt")
+	$env:HELPERBOT_SOAK = "1"
+	Remove-Item Env:HELPERBOT_SCENARIOS -ErrorAction SilentlyContinue
+	$p = Start-Process -FilePath $java -ArgumentList "-Xmx$Memory", "`"@$argFile`"", "nogui" -WorkingDirectory $dir `
+		-RedirectStandardOutput (Join-Path $dir "console.log") -RedirectStandardError (Join-Path $dir "console-err.log") `
+		-WindowStyle Hidden -PassThru
+	Set-Content -Encoding ascii (Join-Path $dir "pid.txt") $p.Id
+	Write-Output ("started {0}: seed {1}, pid {2}, {3}" -f ($i + 1), $seed, $p.Id, $dir)
+	$procs += $p
+}
+Remove-Item Env:HELPERBOT_SOAK -ErrorAction SilentlyContinue
+Write-Output "reports: $base\*\soak\report.md   (stop one: Stop-Process -Id <pid>)"
+if ($Wait) { $procs | Wait-Process }
