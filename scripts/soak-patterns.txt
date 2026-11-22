@@ -17,6 +17,8 @@
 # Breath
 该换气了
 换好气了
+# Planning ran out of time (2026-11-22: then gave up the order at once, dried kelp)
+规划超时
 # Moving gave up
 移动失败
 # Orders or steps given up

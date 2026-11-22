@@ -1,0 +1,4 @@
+# A short list for scripts\run-soak.ps1 (2026-11-22): run it with -PerItem 3, each order in three
+# new worlds. Dried kelp means a furnace: that's how smelting gets seen in a sped-up world.
+minecraft:glow_ink_sac 8 30
+minecraft:dried_kelp 8 30
