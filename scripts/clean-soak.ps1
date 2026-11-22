@@ -12,7 +12,7 @@ if (-not (Test-Path $soak)) { Write-Output "nothing to clean (no soak folder)"; 
 $runs = Get-ChildItem $soak -Directory
 foreach ($run in $runs) {
 	$mb = (Get-ChildItem $run.FullName -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB
-	$live = @(Get-ChildItem $run.FullName -Recurse -Filter pid.txt -ErrorAction SilentlyContinue |
+	$live = @(Get-ChildItem $run.FullName -Recurse -Filter *pid.txt -ErrorAction SilentlyContinue |
 		Where-Object { Get-Process -Id ([int](Get-Content $_.FullName -Raw)) -ErrorAction SilentlyContinue }).Count
 	$state = if ($live -gt 0) { "running ($live)" } else { "stopped" }
 	Write-Output ("{0}  {1:N0} MB  {2}" -f $run.Name, $mb, $state)

@@ -95,6 +95,17 @@ foreach ($dir in Get-ChildItem $run -Directory | Sort-Object Name) {
 		Write-Output "    $first"
 	}
 }
+$queueLog = Join-Path $run "queue.log"
+if (Test-Path $queueLog) {
+	Write-Output ""
+	Write-Output ("=" * 70)
+	$qpid = Join-Path $run "queue-pid.txt"
+	if ((Test-Path $qpid) -and (Get-Process -Id ([int](Get-Content $qpid -Raw)) -ErrorAction SilentlyContinue)) {
+		Write-Output "queue: STILL RUNNING"
+	}
+	Write-Output "--- queue.log"
+	Get-Content $queueLog
+}
 $memwatch = Join-Path $run "memwatch.log"
 if (Test-Path $memwatch) {
 	$lines = Get-Content $memwatch
