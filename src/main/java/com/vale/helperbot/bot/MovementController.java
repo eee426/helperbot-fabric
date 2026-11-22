@@ -767,7 +767,11 @@ public final class MovementController {
 	/** If the bot hasn't moved at all (and isn't mining), drop to the ground and plan again. */
 	private void watchdog() {
 		Vec3 now = bot.position();
-		if (hands.breaking() != null || now.distanceToSqr(lastPosition) > 1e-6) {
+		// Waiting at the end of a stretch for the next, planned while it walked: that's thinking, as
+		// for any other search (which never gets here). Taken for stuck, the half-done next stretch
+		// was thrown away after 2 seconds and planned again from nothing, and it stood there longer:
+		// in a real world, at the end of every stretch of a long trip (each search costs seconds there).
+		if (hands.breaking() != null || now.distanceToSqr(lastPosition) > 1e-6 || routes.waitingForLookahead()) {
 			lastPosition = now;
 			frozenTicks = 0;
 			return;

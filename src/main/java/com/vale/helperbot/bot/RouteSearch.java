@@ -605,6 +605,14 @@ final class RouteSearch {
 	}
 
 	/**
+	 * At the end of the path, standing there for the next stretch, still being worked out: thinking,
+	 * not stuck (see MovementController#watchdog).
+	 */
+	boolean waitingForLookahead() {
+		return lookahead != null && c.path != null && c.index >= c.path.size();
+	}
+
+	/**
 	 * At the end of the current path: continue straight onto the next stretch if the lookahead
 	 * found a good one. Returns false if a normal (standing) re-plan is needed instead.
 	 */
@@ -617,6 +625,9 @@ final class RouteSearch {
 			}
 			return false;
 		}
+		// (Waiting for it at the end, a real tick's time per tick in tests too, as while walking:
+		// sprinting ahead of it here, the wait looked many ticks longer than in a real game.)
+		c.bot.perf().testWait(next.paceForTests());
 		long started = System.nanoTime();
 		next.await(PLAN_WAIT_NANOS);
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
