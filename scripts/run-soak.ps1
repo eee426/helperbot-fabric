@@ -1,8 +1,9 @@
 # Long runs in real worlds: several servers at once, each with its own normal seed, giving the bot
 # one order after another from a list (see SoakRunner). Fast, but never ahead of chunk loading.
-#   scripts\run-soak.ps1                                   1 server, the water list
-#   scripts\run-soak.ps1 -Instances 3                      3 servers, seeds 1001, 1002, 1003
-#   scripts\run-soak.ps1 -Seeds 42,77 -Tasks my-list.txt   these seeds, this list
+#   scripts\run-soak.ps1                                   1 server, a random seed, the water list
+#   scripts\run-soak.ps1 -Instances 3                      3 servers, each its own random seed
+#   scripts\run-soak.ps1 -Seeds 42,77 -Tasks my-list.txt   these seeds (to run a world again, or
+#                                                          to compare before and after a change)
 #   scripts\run-soak.ps1 -Wait                             wait for them all to finish
 # Everything goes into soak\<name>\<n>-<seed>\ (the world, logs\, soak\report.md, soak\events.log,
 # soak\captures\). Nothing else is touched. scripts\clean-soak.ps1 deletes it again.
@@ -21,7 +22,12 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not $Tasks) { $Tasks = Join-Path $PSScriptRoot "soak-water.txt" }
 $Tasks = (Resolve-Path $Tasks).Path
 if (-not $Name) { $Name = Get-Date -Format "yyyyMMdd-HHmm" }
-if ($Seeds.Count -eq 0) { $Seeds = 1..$Instances | ForEach-Object { 1000 + $_ } }
+# A new world each time unless told: more worlds, more of what can go wrong. The seed is in the
+# folder name and the report, so any of them can be run again with -Seeds.
+if ($Seeds.Count -eq 0) {
+	$rng = [System.Random]::new()
+	$Seeds = 1..$Instances | ForEach-Object { [long]$rng.Next() * 65536 + $rng.Next(65536) }
+}
 
 # Build once; all servers run the same classes (they're only read).
 & (Join-Path $root "gradlew.bat") -p $root soakLaunch --offline -q

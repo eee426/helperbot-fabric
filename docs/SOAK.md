@@ -5,12 +5,13 @@
 ## 怎么跑
 
 ```powershell
-scripts\run-soak.ps1                                   # 1 个服务器，种子 1001，水下清单
-scripts\run-soak.ps1 -Instances 3                      # 3 个，种子 1001、1002、1003
-scripts\run-soak.ps1 -Seeds 42,77 -Tasks my-list.txt   # 指定种子和清单
+scripts\run-soak.ps1                                   # 1 个服务器，随机种子，水下清单
+scripts\run-soak.ps1 -Instances 3                      # 3 个，各自随机种子
+scripts\run-soak.ps1 -Seeds 42,77 -Tasks my-list.txt   # 指定种子（重跑某个世界，或者修前修后对比）
 scripts\run-soak.ps1 -Name 水下第一轮                   # 这次的名字（默认是日期时间）
 ```
 
+- 种子默认每次随机（2026-11-22 玩家定的）：世界越多，撞到的问题越多。种子写在文件夹名字和报告里，哪个世界出了事，用 `-Seeds` 就能原样再开一个；要对比修前修后，就用同一个种子各跑一次。
 - 服务器在后台跑，没有窗口。停一个：`Stop-Process -Id <pid>`（pid 在它的文件夹里的 `pid.txt`）。
 - 清单的格式见 `scripts/soak-water.txt`：一行一个任务，物品、数量、最多多少游戏分钟（不写就是 60）。每个任务从当时背包里有的东西接着做，死了就重新召唤，接着做下一个。
 - 每个服务器默认最多用 3 GB 内存（`-Memory`）。这台机器 16 GB、6 核，同时开 3 个比较稳。
