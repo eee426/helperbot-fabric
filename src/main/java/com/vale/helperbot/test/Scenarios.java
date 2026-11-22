@@ -562,6 +562,28 @@ public final class Scenarios {
 					return c.ended() ? Scenario.Outcome.pass("没去换气，判去不了（" + c.bot().lastTaskStatus() + "）") : null;
 				}),
 
+				new Scenario("WB5", "WB4 那个水洞的原样地形（从玩家存档复制，scenes/glow-squid-pocket.bin，以 403, -253 的气孔为起点）：要去北边 70 格外的 380, -177：不再上去换气、回来、同样的规划再来一遍（玩家报告：抓发光鱿鱼时在水下洞穴的气孔那里来回转，每次都说气不够）", 2 * MINUTE, (a, bot, me) -> {
+					// 22 lower: sea level there (first free cell over the water, 63) onto the flat world's 41,
+					// so the search's sense of how deep it is matches the game's (see Arena#paste).
+					if (!a.paste("glow-squid-pocket.bin", 399, -246, WB5_DY)) {
+						throw new IllegalStateException("没有地形文件 scenes/glow-squid-pocket.bin");
+					}
+					teleport(bot, a, 403 - 399, 1 + WB5_DY, -253 + 246);
+					// (What it had in the game isn't known beyond the 120 blocks the log names: a pickaxe
+					// besides, as anyone that far down would have.)
+					give(bot, Items.IRON_PICKAXE, 1);
+					give(bot, Items.COBBLESTONE, 64);
+					give(bot, Items.COBBLESTONE, 56);
+					hungry(bot, 20, 6); // too hungry to sprint, as it was (it had gone to eat a little before)
+					return farTrip(a.at(380 - 399, WB5_DY, -177 + 246), Mode.NORMAL);
+				}, c -> {
+					int breaths = c.logCount("换好气了");
+					if (breaths >= 4) {
+						return Scenario.Outcome.fail("上去换了 " + breaths + " 次气，还在原地附近转（" + c.bot().lastTaskStatus() + "）");
+					}
+					return c.ended() ? Scenario.Outcome.pass("换了 " + breaths + " 次气（" + c.bot().lastTaskStatus() + "）") : null;
+				}),
+
 				new Scenario("WB1", "水下隧道里游到 8 格外：半路气比计划少了 2 秒（像站着想路时掉的），照样把这条路走完，不停下来重新规划（玩家报告：水下追远处的鱼，走一格停一下）", MINUTE, (a, bot, me) -> {
 					// A flooded tunnel two high under the ground, open to the air only up a shaft at its start.
 					a.fill(-2, 33, -2, 16, 38, 2, Blocks.STONE);
@@ -2881,6 +2903,9 @@ public final class Scenarios {
 	private static void give(BotPlayer bot, Item item, int count) {
 		bot.getInventory().add(new ItemStack(item, count));
 	}
+
+	/** WB5's copy of the save, this much lower than it was there (see the scene). */
+	private static final int WB5_DY = 41 - 63;
 
 	private static void teleport(BotPlayer bot, Arena a, int x, int y, int z) {
 		bot.teleportTo(a.level, a.origin.getX() + x + 0.5, y, a.origin.getZ() + z + 0.5, Set.of(), 0, 0, true);

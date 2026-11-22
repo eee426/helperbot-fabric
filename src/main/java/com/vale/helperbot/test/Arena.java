@@ -55,6 +55,56 @@ public final class Arena {
 		}
 	}
 
+	/**
+	 * A box of a real world, copied out of a save into {@code scenes/<name>} (the project folder's):
+	 * a player's report, on the very blocks it happened on. The file's x and z are the save's; the
+	 * save's {@code (realX, realZ)} lands on the origin, {@code dy} higher (negative: lower). Blocks
+	 * go in as they were saved, with no updates (water stays as it stood). Returns false if the file
+	 * isn't there.
+	 *
+	 * <p>The search's sense of how far underground it is comes from world generation (see
+	 * Worlds#groundY), and here that's the flat world's ground at y=40 whatever was pasted: shift
+	 * the copy so its ground is about there, or far trips weigh things differently from the game.
+	 */
+	public boolean paste(String name, int realX, int realZ, int dy) {
+		java.nio.file.Path game = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir();
+		java.nio.file.Path file = game.toAbsolutePath().getParent().resolve("scenes").resolve(name);
+		if (!java.nio.file.Files.exists(file)) {
+			return false;
+		}
+		var blocks = level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK);
+		try (var in = new java.io.DataInputStream(new java.io.BufferedInputStream(
+				new java.util.zip.GZIPInputStream(java.nio.file.Files.newInputStream(file))))) {
+			String[] box = line(in).split(" ");
+			int x0 = Integer.parseInt(box[0]), y0 = Integer.parseInt(box[1]), z0 = Integer.parseInt(box[2]);
+			int sx = Integer.parseInt(box[3]), sy = Integer.parseInt(box[4]), sz = Integer.parseInt(box[5]);
+			BlockState[] palette = new BlockState[Integer.parseInt(line(in))];
+			for (int i = 0; i < palette.length; i++) {
+				palette[i] = net.minecraft.commands.arguments.blocks.BlockStateParser.parseForBlock(blocks, line(in), false).blockState();
+			}
+			BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+			for (int y = 0; y < sy; y++) {
+				for (int z = 0; z < sz; z++) {
+					for (int x = 0; x < sx; x++) {
+						p.set(origin.getX() + x0 + x - realX, y0 + y + dy, origin.getZ() + z0 + z - realZ);
+						level.setBlock(p, palette[in.readShort()], Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+					}
+				}
+			}
+			return true;
+		} catch (Exception e) {
+			throw new IllegalStateException("scene file " + file + ": " + e, e);
+		}
+	}
+
+	private static String line(java.io.DataInputStream in) throws java.io.IOException {
+		StringBuilder s = new StringBuilder();
+		for (int c = in.read(); c != '\n'; c = in.read()) {
+			s.append((char) c);
+		}
+		return s.toString();
+	}
+
 	/** An oak tree: a trunk of {@code height} logs on the grass and a blob of leaves around the top. */
 	public void tree(int x, int z, int height) {
 		int top = SURFACE + height - 1;

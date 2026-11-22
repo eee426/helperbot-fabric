@@ -357,10 +357,12 @@ final class RouteSearch {
 	boolean startAirCheck() {
 		double up = c.escapeTicks();
 		if (Double.isInfinite(up)) {
+			c.bot.log("气不够走下去，但看不出怎么上去：没法问换口气有没有用，当作普通的找不到路（换气层看到上不去，自己会接手）");
 			return false;
 		}
 		int breath = (int) Math.max(0, Air.fullBudget(c.bot) - up);
 		if (breath <= Air.budget(c.bot)) {
+			c.bot.log("气不够走下去，但换完气回到这里也只剩 " + breath + " 刻（现在 " + Air.budget(c.bot) + " 刻，上去要 " + (int) up + " 刻）：换气没用，不去换气");
 			return false;
 		}
 		breathAtStart = breath;
@@ -526,7 +528,8 @@ final class RouteSearch {
 				|| (!proven && !result.steps().isEmpty() && search.progressBlocks() >= MIN_USEFUL_PROGRESS);
 		if (!useful && !wasZone && searchLevel < levels.length - 1) {
 			// The last line before a long think: if it never comes back, this says what it was doing.
-			c.bot.log("±" + search.limits().radiusXZ() + " 格内没有可用的路（用了 " + (c.bot.tickCount - plannedAt) / 20.0 + " 秒" + ended + "），扩大到 ±"
+			c.bot.log("±" + search.limits().radiusXZ() + " 格内没有可用的路（用了 " + (c.bot.tickCount - plannedAt) / 20.0 + " 秒" + ended
+					+ (result.steps().isEmpty() ? "，一步也没有" : "，" + result.steps().size() + " 步只近了 " + String.format("%.1f", search.progressBlocks()) + " 格") + "），扩大到 ±"
 					+ levels[searchLevel + 1].radiusXZ() + " 格，目标 " + (c.target == null ? "（无）" : c.target.toShortString()));
 			startPlanning(searchLevel + 1);
 			return;

@@ -484,6 +484,7 @@ public final class LocalPathfinder implements Planner {
 		}
 		sb.append("；起点的下一步 ").append(first.size()).append(" 个，因为气不够排除 ").append(noAir).append(" 个");
 		sb.append(String.format(java.util.Locale.ROOT, "（气 %d/%d%s）", air.now(), air.full(), air.limited() ? "" : "，不限"));
+		sb.append("；整次搜索因为气不够排除过 ").append(airRejected).append(" 步");
 		sb.append("；方块 ").append(startNode.blocks).append(" 个，因为不够排除过 ").append(blocksShort).append(" 次");
 		sb.append("；周围：");
 		String[] names = {"上", "下", "北", "南", "西", "东"};
