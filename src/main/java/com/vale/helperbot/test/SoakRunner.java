@@ -44,6 +44,11 @@ import java.util.zip.GZIPOutputStream;
  * furnace in a chunk still loading sat cold at sprint speed). The bot's background searches get a
  * real tick's time per tick, as in the test scenes (see PathJob#paceForTests).
  *
+ * <p>What it isn't testing is kept out of the way (the player's choice): food is kept full, items
+ * stay with it, and killed by a monster it comes back where it fell, on the same order, as if
+ * nothing happened: more than {@link #MOB_DEATHS} of those within a minute and the order counts as
+ * failed (it would be stuck there). Any other death (drowning, falling, lava...) fails the order.
+ *
  * <p>Everything goes into {@code soak/} next to the world: report.md, events.log, captures/.
  */
 public final class SoakRunner {
@@ -61,6 +66,11 @@ public final class SoakRunner {
 	private static final int CAPTURES_PER_KIND = 2;
 	/** Blocks around the bot in a capture. */
 	private static final int CAPTURE_XZ = 40, CAPTURE_DOWN = 24, CAPTURE_UP = 40;
+	/** Killed by monsters more than this often within MOB_DEATH_WINDOW: the order failed. */
+	private static final int MOB_DEATHS = 5;
+	private static final int MOB_DEATH_WINDOW = 20 * 60;
+	/** How often its state is written down, for when it's gone (see state). */
+	private static final int STATE_EVERY = 10;
 	/** The kinds of log line that mean trouble when they keep coming (see onLog). */
 	private static final Pattern TROUBLE = Pattern.compile("找不到路|到不了|失败|放弃|该换气了|卡住|走不通");
 
@@ -94,6 +104,13 @@ public final class SoakRunner {
 	private int breathsAtStart;
 	private int breaths;
 	private int captures;
+	/** Order ticks of the deaths to monsters in this order. */
+	private final ArrayDeque<Integer> mobDeaths = new ArrayDeque<>();
+	private int mobDeathsTotal;
+	/** Health, food, air and bag a moment ago: once it's dead, the bot can't be asked. */
+	private String state = "";
+	/** The order failed in a way only seen as it happened (see allowDeath): ended at the next tick. */
+	private String failNow;
 
 	private SoakRunner(MinecraftServer server, List<Order> orders, Path out) {
 		this.server = server;
@@ -127,6 +144,8 @@ public final class SoakRunner {
 		}
 		SoakRunner runner = new SoakRunner(server, orders, out);
 		BotPlayer.logTap = runner::onLog;
+		server.overworld().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, server);
+		net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.ALLOW_DEATH.register(runner::allowDeath);
 		ServerTickEvents.END_SERVER_TICK.register(s -> runner.tick());
 		runner.event("开始：" + orders.size() + " 个任务，种子 " + server.overworld().getSeed() + (REALTIME ? "，不加速" : "，加速"));
 	}
@@ -162,27 +181,33 @@ public final class SoakRunner {
 				finish();
 				return;
 			}
-			if (index < 0) {
-				next(bot);
-			} else {
-				// After a death: the order it died on is over; on with the next, from the bag it has now.
-				next(bot);
-			}
+			// (After a death that wasn't a monster's: that order is over; on with the next, with its bag.)
+			next(bot);
 			return;
 		}
 		if (bot == null) {
-			// Died (it leaves the world then, see BotPlayer#die).
-			deaths++;
-			event("死亡：" + orders.get(index).name() + "，在 " + (lastPos == null ? "?" : lastPos.toShortString()));
-			if (lastPos != null) {
-				capture("死亡", lastPos, null);
-			}
-			endOrder("死亡");
+			// Died of something other than a monster (it leaves the world then, see BotPlayer#die):
+			// written down as it happened (see allowDeath).
+			endOrder(failNow != null ? failNow : "死亡");
+			failNow = null;
 			respawnIn = 100;
 			return;
 		}
 		orderTicks++;
 		lastPos = bot.blockPosition();
+		// Not what's being tested: kept full (the player's choice), so it never goes off for food.
+		bot.getFoodData().setFoodLevel(20);
+		bot.getFoodData().setSaturation(5.0f);
+		if (orderTicks % STATE_EVERY == 0) {
+			state = state(bot);
+		}
+		if (failNow != null) {
+			bot.cancelTask();
+			endOrder(failNow);
+			failNow = null;
+			next(bot);
+			return;
+		}
 		if (bot.getTask() == null) {
 			BotTask.Status s = bot.lastTaskStatus();
 			endOrder(s == null ? "?" : s == BotTask.Status.DONE ? "完成" : s.name());
@@ -200,11 +225,58 @@ public final class SoakRunner {
 		}
 		watchStuck(bot);
 		if (orderTicks % 1200 == 0) {
-			event(String.format("状态：%s 第 %d 分钟，在 %s，血 %.0f，饥饿 %d，气 %d，有 %d 个", order.name(), orderTicks / 1200,
-					bot.blockPosition().toShortString(), bot.getHealth(), bot.getFoodData().getFoodLevel(), bot.getAirSupply(),
-					bot.getInventory().countItem(order.item())));
+			event(String.format("状态：%s 第 %d 分钟，有 %d 个；%s", order.name(), orderTicks / 1200,
+					bot.getInventory().countItem(order.item()), state(bot)));
 			writeReport(); // (while it runs too: how fast, how much of it waiting on chunks)
 		}
+	}
+
+	/**
+	 * Its death, before it happens (Fabric's ALLOW_DEATH): to a monster it doesn't die, it's back on
+	 * full health where it stands, with everything, on the same order; too often in a minute and
+	 * the order fails. Anything else, it dies, and the order fails.
+	 */
+	private boolean allowDeath(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.damagesource.DamageSource source, float amount) {
+		if (!(entity instanceof BotPlayer bot) || index < 0 || index >= orders.size()) {
+			return true;
+		}
+		String cause = source.getLocalizedDeathMessage(bot).getString();
+		boolean monster = source.getEntity() instanceof net.minecraft.world.entity.monster.Enemy;
+		deaths++;
+		String before = state;
+		if (!monster) {
+			event("死亡（不是怪打的，算失败）：" + cause + "；半秒前 " + before);
+			capture("死亡", bot.blockPosition(), bot);
+			failNow = "死亡：" + cause;
+			return true;
+		}
+		mobDeathsTotal++;
+		mobDeaths.addLast(orderTicks);
+		while (!mobDeaths.isEmpty() && mobDeaths.peekFirst() < orderTicks - MOB_DEATH_WINDOW) {
+			mobDeaths.removeFirst();
+		}
+		event("被怪打死，原地复活：" + cause + "（这个任务一分钟内第 " + mobDeaths.size() + " 次）；半秒前 " + before);
+		capture("被怪打死", bot.blockPosition(), bot);
+		bot.setHealth(bot.getMaxHealth());
+		if (mobDeaths.size() > MOB_DEATHS) {
+			event("一分钟内被怪打死超过 " + MOB_DEATHS + " 次，算失败");
+			failNow = "一分钟内被怪打死 " + mobDeaths.size() + " 次";
+		}
+		return false;
+	}
+
+	/** Health, food, air, where, and the bag, in a line. */
+	private static String state(BotPlayer bot) {
+		StringBuilder s = new StringBuilder(String.format("血 %.1f，饥饿 %d，气 %d，在 %s，背包：", bot.getHealth(),
+				bot.getFoodData().getFoodLevel(), bot.getAirSupply(), bot.blockPosition().toShortString()));
+		var inv = bot.getInventory();
+		for (int i = 0; i < inv.getContainerSize(); i++) {
+			ItemStack st = inv.getItem(i);
+			if (!st.isEmpty()) {
+				s.append(BuiltInRegistries.ITEM.getKey(st.getItem()).getPath()).append('×').append(st.getCount()).append(' ');
+			}
+		}
+		return s.toString().strip();
 	}
 
 	/** At the normal rate throughout (HELPERBOT_SOAK_REALTIME): to check that sprinting changes nothing. */
@@ -266,6 +338,7 @@ public final class SoakRunner {
 		stuckFrom = null;
 		trouble.clear();
 		captured.clear();
+		mobDeaths.clear();
 		breathsAtStart = breaths;
 		event("任务 " + (index + 1) + "/" + orders.size() + "：" + order.name() + "，背包里已有 " + bot.getInventory().countItem(order.item()));
 		bot.startTask(new AcquireTask(requester, order.item(), order.count(), Mode.NORMAL));
@@ -379,19 +452,8 @@ public final class SoakRunner {
 		meta.append("位置：").append(at.toShortString()).append('\n');
 		meta.append("地形范围：x ").append(x0).append("..").append(x0 + sx - 1).append("，y ").append(y0).append("..").append(y1)
 				.append("，z ").append(z0).append("..").append(z0 + sz - 1).append('\n');
-		if (bot != null) {
-			meta.append(String.format("血 %.1f，饥饿 %d，饱和 %.1f，气 %d/%d%n", bot.getHealth(), bot.getFoodData().getFoodLevel(),
-					bot.getFoodData().getSaturationLevel(), bot.getAirSupply(), bot.getMaxAirSupply()));
-			meta.append("背包：");
-			var inv = bot.getInventory();
-			for (int s = 0; s < inv.getContainerSize(); s++) {
-				ItemStack st = inv.getItem(s);
-				if (!st.isEmpty()) {
-					meta.append(BuiltInRegistries.ITEM.getKey(st.getItem()).getPath()).append('×').append(st.getCount()).append(' ');
-				}
-			}
-			meta.append('\n');
-		}
+		meta.append("现在：").append(bot != null ? state(bot) : "（已经不在了）").append('\n');
+		meta.append("半秒前：").append(state).append('\n');
 		// World generation's ground of each column (what the search reads, see Worlds#groundY): the
 		// test world's is the flat one's, so a scene needs these to weigh things as the game did.
 		meta.append("世界生成的地面高度（每行一个 z，从 x ").append(x0).append(" 起，每 4 格一个）：\n");
@@ -417,7 +479,8 @@ public final class SoakRunner {
 	private void writeReport() {
 		double real = (System.nanoTime() - startedNanos) / 1e9;
 		StringBuilder s = new StringBuilder("# 实测报告\n\n");
-		s.append("种子 ").append(server.overworld().getSeed()).append("；死了 ").append(deaths).append(" 次；存了 ").append(captures).append(" 份现场\n\n");
+		s.append("种子 ").append(server.overworld().getSeed()).append("；死了 ").append(deaths).append(" 次（其中被怪打死、原地复活 ")
+				.append(mobDeathsTotal).append(" 次）；存了 ").append(captures).append(" 份现场；饥饿一直保持满的，死了不掉东西\n\n");
 		s.append(String.format("游戏时间 %.1f 分钟，真实时间 %.1f 分钟，平均快 %.1f 倍（加速的刻 %d，等区块的刻 %d）%n%n",
 				ticks / 1200.0, real / 60, real > 0 ? ticks / 20.0 / real : 0, sprintTicks, normalTicks));
 		s.append("| # | 任务 | 结果 | 结束时背包里有 | 游戏分钟 | 真实分钟 | 换气次数 |\n|---|---|---|---|---|---|---|\n");
