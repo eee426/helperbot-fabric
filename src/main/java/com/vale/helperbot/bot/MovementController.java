@@ -780,8 +780,33 @@ public final class MovementController {
 			fail("在 " + feet().toShortString() + " 卡住，动不了");
 			return;
 		}
-		replan("原地 2 秒没动，自我恢复");
+		replan("原地 2 秒没动，自我恢复（" + frozenAt(now) + "）");
 		body.settleToGround();
+	}
+
+	/** What it was at when it stood still (for the log: which step, where, on what). */
+	private String frozenAt(Vec3 now) {
+		StringBuilder s = new StringBuilder();
+		if (path != null && index < path.size()) {
+			PathStep st = path.get(index);
+			s.append("第 ").append(index + 1).append('/').append(path.size()).append(" 步 ").append(st.type())
+					.append(' ').append(st.from().toShortString()).append(" → ").append(st.to().toShortString());
+			if (!st.toBreak().isEmpty()) {
+				s.append("，要挖 ").append(st.toBreak().size()).append(" 块、挖到第 ").append(breakIndex);
+			}
+			if (st.place() != null) {
+				s.append("，要放 ").append(st.place().toShortString()).append(placed ? "（放了）" : "");
+			}
+		} else {
+			s.append("没有路线");
+		}
+		BlockPos feet = BlockPos.containing(now);
+		s.append(String.format(java.util.Locale.ROOT, "；在 %.2f, %.2f, %.2f", now.x, now.y, now.z))
+				.append("，脚 ").append(bot.level().getBlockState(feet).getBlock().getName().getString())
+				.append("，脚下 ").append(bot.level().getBlockState(feet.below()).getBlock().getName().getString())
+				.append(body.isGrounded() ? "，着地" : "，没着地").append(body.isInWater() ? "，在水里" : "")
+				.append(bot.isUsingItem() ? "，在用手里的东西" : "").append(status == Status.MOVING ? "" : "，状态 " + status);
+		return s.toString();
 	}
 
 	void fail(String reason) {
