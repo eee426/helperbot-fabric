@@ -9,10 +9,10 @@
 清单上的**每一个任务都是一份单独的工作**：开一个新世界，机器人从零开始（空背包，只有给的镐和剑），只做这一件事，做完关服。同时最多跑 `-Parallel` 个（默认 3），一个结束，队列里的下一个马上开始。这样每个物品的结果互不影响，也不用分配谁跑什么。
 
 ```powershell
-scriptsun-soak.ps1                                    # 水下清单，每个任务一个随机种子
-scriptsun-soak.ps1 -Tasks my-list.txt -PerItem 3      # 每个任务在 3 个不同的世界里各跑一次
-scriptsun-soak.ps1 -Seeds 42,77                       # 用这些种子，按顺序轮着给每份工作（重跑某个世界、修前修后对比）
-scriptsun-soak.ps1 -Name 水下第一轮 -Wait             # 这次的名字（默认日期时间）；-Wait：整个队列跑完才返回
+scripts\run-soak.ps1                                    # 水下清单，每个任务一个随机种子
+scripts\run-soak.ps1 -Tasks my-list.txt -PerItem 3      # 每个任务在 3 个不同的世界里各跑一次
+scripts\run-soak.ps1 -Seeds 42,77                       # 用这些种子，按顺序轮着给每份工作（重跑某个世界、修前修后对比）
+scripts\run-soak.ps1 -Name 水下第一轮 -Wait             # 这次的名字（默认日期时间）；-Wait：整个队列跑完才返回
 scripts\stop-soak.ps1 -Name 水下第一轮                  # 全停：先停队列（不再开新的），再停还在跑的服务器
 ```
 

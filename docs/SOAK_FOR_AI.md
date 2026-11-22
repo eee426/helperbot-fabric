@@ -12,7 +12,7 @@
 ## 1. 启动
 
 ```powershell
-.\scriptsun-soak.ps1 -Tasks <清单文件> -Name <这次的名字> -Wait
+.\scripts\run-soak.ps1 -Tasks <清单文件> -Name <这次的名字> -Wait
 ```
 
 - 清单上每个任务是一份单独的工作：一个新世界、从零开始、只做这一件事。同时最多 3 个（`-Parallel`），一个结束下一个接上，排队的事 `soak-queue.ps1` 管，开了哪个、结束了哪个都在 `queue.log`。
