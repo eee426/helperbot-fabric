@@ -1,0 +1,30 @@
+# Lines counted in every server's console.log by scripts\soak-check.ps1: one per line, the exact
+# text (no wildcards), counted as is. Add one when a new kind of trouble turns up, so later runs
+# show whether it comes back. Lines starting with # are notes.
+#
+# Planning, for scale (it's normal for this to be in the hundreds)
+规划出
+# The watchdog, standing still while on a route (fixed 2026-11-22: should be near 0)
+原地 2 秒没动
+# A way found, then the target gone (fixed 2026-11-22: it says this instead of giving up the water)
+可它在这段时间里没了
+# Given up on mobs as out of reach for the order (right when nothing reaches them; see the line before each)
+到不了，连同它附近的
+# Searches that found nothing at all
+一次搜完了，都到不了
+# Fights
+暂停任务先打它
+# Breath
+该换气了
+换好气了
+# Moving gave up
+移动失败
+# Orders or steps given up
+放弃
+# The test's own bookkeeping (see SoakRunner)
+被怪打死，原地复活
+疑似转圈
+疑似卡住
+# Server trouble
+Exception
+ERROR

@@ -79,5 +79,9 @@ simulation-distance=6
 }
 Remove-Item Env:HELPERBOT_SOAK -ErrorAction SilentlyContinue
 Remove-Item Env:HELPERBOT_SOAK_REALTIME -ErrorAction SilentlyContinue
+# The memory guard, for as long as they run (see soak-memwatch.ps1): memwatch.log in the run's folder.
+Start-Process -FilePath "powershell" -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+	"`"$(Join-Path $PSScriptRoot 'soak-memwatch.ps1')`"", "-Run", "`"$base`"" -WindowStyle Hidden | Out-Null
+Write-Output "memory guard: $base\memwatch.log (stops the last server if free memory falls under 1.2 GB)"
 Write-Output "reports: $base\*\soak\report.md   (stop one: Stop-Process -Id <pid>)"
 if ($Wait) { $procs | Wait-Process }

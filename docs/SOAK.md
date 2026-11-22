@@ -2,6 +2,8 @@
 
 在正常种子生成的世界里，让机器人按清单一个接一个做任务，出了事自动把现场存下来，之后做成测试场景。代码在 `test/SoakRunner.java`，平时不启用（只有设了环境变量 `HELPERBOT_SOAK` 才跑）。
 
+怎么跑、跑完怎么看（一步步的做法，也写给以后接手的 AI）：见 `SOAK_FOR_AI.md`。看结果先跑 `scripts\soak-check.ps1`。
+
 ## 怎么跑
 
 ```powershell
