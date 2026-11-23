@@ -2372,7 +2372,7 @@ public final class Scenarios {
 					return new AcquireTask(me, Items.COAL, 1, Mode.NORMAL);
 				}, staysDry(50)),
 
-				new Scenario("W34", "发光墨鱼在水下 20 格（玩家报告）：一口气潜不到，直接说明，不来回白跑", 2 * MINUTE, (a, bot, me) -> {
+				new Scenario("W34", "发光墨鱼在水下 20 格附近游（玩家报告）：一口气够不着就直接说明；够得着（游到浅处了）就去，它又游深了就放掉换别处，不来回白跑，也不为水下的它去补方块搭路", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
 					a.spawn(EntityType.GLOW_SQUID, 9, 18, 0);
 					teleport(bot, a, 1, 41, 0);
@@ -2380,8 +2380,64 @@ public final class Scenarios {
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.GLOW_INK_SAC, 1, Mode.NORMAL);
 				}, c -> c.logCount("该换气了") > 1 ? Scenario.Outcome.fail("潜下去又上来（白跑）")
+						: c.logHas("要搭路") ? Scenario.Outcome.fail("为水下的它去补方块搭路（水下放不了，补了也没用）")
 						: c.logHas("太深") ? Scenario.Outcome.pass("说明了太深、没去")
-						: c.ended() ? Scenario.Outcome.fail("结束了，但没说是太深") : null),
+						// Where it swims decides (the place of each scene in the run moves it): within one
+						// breath it's right to go, and once it's gone deeper, to give it up.
+						: c.logHas("这一单不再打它") ? Scenario.Outcome.pass("去过一次，它游深了，放掉了，没来回跑")
+						: c.count(Items.GLOW_INK_SAC) > 0 ? Scenario.Outcome.pass("够得着，去打到了")
+						: c.ended() ? Scenario.Outcome.fail("结束了，没说太深也没放掉") : null),
+
+				new Scenario("W71", "W34 的水池，发光鱿鱼定在两个搜索曾经说法不一的那一点（8.17, 20.54, -1.33）：在同一份世界上，找路（不挖的洪水）和 A* 对“能不能打到它”说法一致，A* 在两种搜索范围里也一样（查 W34 时发现：A* 同一档气只留最便宜的一条，把气够的路顶掉了）（只查搜索）", 20, (a, bot, me) -> {
+					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
+					var squid = a.spawn(EntityType.GLOW_SQUID, 9, 18, 0);
+					squid.setNoAi(true);
+					squid.setPos(a.origin.getX() + 8.1659386091179, 20.538501652428838, a.origin.getZ() - 1.325419934202287);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					W71_SQUID[0] = squid;
+					return null;
+				}, c -> {
+					BotPlayer bot = c.bot();
+					net.minecraft.world.entity.Entity squid = W71_SQUID[0];
+					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.bot.Sight.attackSpot(bot, squid);
+					var base = bot.movement().airProfile();
+					// The breath a fight under water takes, as the hunt asks (HuntTask#FIGHT_UNDERWATER_TICKS).
+					var air = new com.vale.helperbot.path.Air.Profile(base.now(), base.full(), base.limited(), 80, base.refill(), base.sprintBlocks());
+					BlockPos from = bot.blockPosition();
+					BlockPos at = squid.blockPosition();
+					net.minecraft.world.entity.player.Inventory tools = new net.minecraft.world.entity.player.Inventory(bot, new net.minecraft.world.entity.EntityEquipment());
+					for (int slot = 0; slot < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE; slot++) {
+						tools.setItem(slot, bot.getInventory().getItem(slot).copy());
+					}
+					int drop = Mode.NORMAL.maxDropFor(bot.getHealth());
+					var box = com.vale.helperbot.path.Snapshot.box(c.arena().level, from.getX() - 24, from.getY() - 40, from.getZ() - 24, from.getX() + 24, from.getY() + 10, from.getZ() + 24);
+					var boxLimits = new com.vale.helperbot.path.LocalPathfinder.Limits(24, 10, 40, 2_000_000);
+					// As RouteSearch#startLocked: the bot and the target, 32 round them.
+					int across = Math.max(Math.abs(at.getX() - from.getX()), Math.abs(at.getZ() - from.getZ()));
+					var lockLimits = new com.vale.helperbot.path.LocalPathfinder.Limits(across + 32, Math.max(0, at.getY() - from.getY()) + 32,
+							Math.max(0, from.getY() - at.getY()) + 32, 1_000_000);
+					var around = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, lockLimits, true);
+					String[] names = {"洪水", "A*", "A*（追击那样的搜索范围）"};
+					com.vale.helperbot.path.LocalPathfinder[] searches = {
+							new com.vale.helperbot.path.LocalPathfinder(box, tools, Mode.NORMAL, drop, from, bot.getY(), goal, at, false, boxLimits,
+									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null, true),
+							new com.vale.helperbot.path.LocalPathfinder(box, tools, Mode.NORMAL, drop, from, bot.getY(), goal, at, false, boxLimits,
+									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null, false),
+							new com.vale.helperbot.path.LocalPathfinder(around, tools, Mode.NORMAL, drop, from, bot.getY(), goal, at, false, lockLimits,
+									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null, false)};
+					StringBuilder said = new StringBuilder();
+					java.util.Set<Boolean> answers = new java.util.HashSet<>();
+					for (int i = 0; i < searches.length; i++) {
+						while (!searches[i].step(1_000_000_000L)) {
+						}
+						var r = searches[i].result();
+						answers.add(r.reachesGoal());
+						said.append(names[i]).append("：").append(r.reachesGoal() ? r.steps().size() + " 步能到" : "到不了")
+								.append("（").append(searches[i].nodes()).append(" 格）；");
+					}
+					return answers.size() == 1 ? Scenario.Outcome.pass("说法一致：" + said) : Scenario.Outcome.fail("说法不一：" + said);
+				}),
 
 				new Scenario("W35", "浅水里的墨鱼（水下 3 格）：照样能打到墨囊", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(4, 35, -6, 14, 40, 6, Blocks.WATER);
@@ -2827,6 +2883,8 @@ public final class Scenarios {
 	private static final int[] POKED = {-1};
 	/** HU3: scene ticks when the first and second search ran out of time. */
 	private static final int[] HU3_AT = {-1, -1};
+	/** W71: the squid held where the searches once disagreed. */
+	private static final net.minecraft.world.entity.Entity[] W71_SQUID = {null};
 	/** HU4: the squid that goes while the way to it is being looked for. */
 	private static final net.minecraft.world.entity.Entity[] HU4_GONE = {null};
 	private static final Arena[] HU4_ARENA = {null};
