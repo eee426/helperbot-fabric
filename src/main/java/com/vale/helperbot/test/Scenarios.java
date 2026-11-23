@@ -2033,6 +2033,65 @@ public final class Scenarios {
 					return null;
 				}, Scenarios::placementReasons),
 
+				// The trip-estimate ruler (docs/TRAVEL_ESTIMATE_PLAN.md, step 0): it measures, and judges only
+				// the kernel's own search. Each runs one search from the bot to a cell, on a copy of the world
+				// as the background searches have it, with the kernel's estimate and, for comparison, with plain
+				// running distance and with the trip estimate in its place: the estimate at the start, what the
+				// route found costs, the cells looked at, the time. Passes when the kernel's search finds the
+				// way and its estimate at the start isn't above what the way costs.
+				new Scenario("TE1", "尺子：陆地空旷，41 格外（只量估计）", 20, (a, bot, me) -> {
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					return null;
+				}, c -> ruler(c, c.arena().at(40, Arena.SURFACE, 10), false, new com.vale.helperbot.path.LocalPathfinder.Limits(48, 8, 16, 1_000_000))),
+
+				new Scenario("TE2", "尺子：地下挖矿，石头里 15 格外的一格（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
+					teleport(bot, a, 0, 0, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(14, 0, 6), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 16, 16, 1_000_000))),
+
+				new Scenario("TE3", "尺子：地下挖矿，往上 10 格、横着 12 格（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
+					teleport(bot, a, 0, 0, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(10, 10, -6), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 16, 16, 1_000_000))),
+
+				new Scenario("TE4", "尺子：W34 的水池，岸上到水下 21 格的一格（追击那样的搜索范围）（只量估计）", 20, (a, bot, me) -> {
+					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(9, 20, -1), false, new com.vale.helperbot.path.LocalPathfinder.Limits(40, 32, 53, 1_000_000))),
+
+				new Scenario("TE5", "尺子：跨过 65 格宽的海到对岸：整片看得见的一次搜索，和看不见对岸的小范围（先走一段）（只量估计）", 20, (a, bot, me) -> {
+					a.fill(6, 30, -50, 70, 40, 50, Blocks.WATER);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					return null;
+				}, c -> ruler(c, c.arena().at(76, Arena.SURFACE, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(80, 8, 16, 2_000_000),
+						com.vale.helperbot.path.LocalPathfinder.LEVELS[0])),
+
+				new Scenario("TE6", "尺子：WB5 那块水洞的原样地形，从气孔去北边 70 多格外（到那一列 16 格内）：整片看得见的一次搜索，和水下第一档的小范围（只量估计）", 20, (a, bot, me) -> {
+					if (!a.paste("glow-squid-pocket.bin", 399, -246, WB5_DY)) {
+						throw new IllegalStateException("没有地形文件 scenes/glow-squid-pocket.bin");
+					}
+					teleport(bot, a, 403 - 399, 1 + WB5_DY, -253 + 246);
+					give(bot, Items.IRON_PICKAXE, 1);
+					give(bot, Items.COBBLESTONE, 64);
+					hungry(bot, 20, 6);
+					return null;
+				}, c -> {
+					BlockPos far = c.arena().at(380 - 399, WB5_DY, -177 + 246);
+					com.vale.helperbot.path.PathGoal near = (w, p, floor) -> {
+						double dx = p.getX() - far.getX(), dz = p.getZ() - far.getZ();
+						return dx * dx + dz * dz <= 16 * 16;
+					};
+					// Only reported: from the pocket no one search gets there (it's out only after a breath).
+					return ruler(c, far, true, near, false, new com.vale.helperbot.path.LocalPathfinder.Limits(80, 70, 30, 2_000_000),
+							com.vale.helperbot.path.LocalPathfinder.WATER_LEVELS[0]);
+				}),
+
 				// 2026-11-10 player's log (the Nether, a lava lake by a cliff, a few blocks in the bag):
 				// "规划出 5 步（先走一段，方块不够）" over and over for two minutes, getting nowhere.
 				new Scenario("PP1", "沟太宽、身上方块不够搭过去，远处的目标：寻路说的“近了多少”要按真正返回的那段路算（只寻路）", MINUTE, (a, bot, me) -> {
@@ -2873,6 +2932,67 @@ public final class Scenarios {
 		double said = search.progressBlocks();
 		String what = String.format(java.util.Locale.ROOT, "说近了 %.1f 格，返回的 %d 步走完近了 %.1f 格", said, steps.size(), real);
 		return Math.abs(said - real) < 0.01 ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
+	}
+
+	/** A ruler scene (TE) to one cell: see the other {@code ruler}. */
+	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, com.vale.helperbot.path.LocalPathfinder.Limits... windows) {
+		return ruler(c, target, horizontalOnly, (w, p, floor) -> p.equals(target), true, windows);
+	}
+
+	/**
+	 * Measures the trip estimate (see the TE scenes): for each window, a search from the bot with the
+	 * kernel's own estimate, then with plain running distance and with the trip estimate in its place.
+	 * With {@code judge}, the first window is judged: the kernel's search there must find the way, its
+	 * estimate at the start no more than the way costs. Later windows (the target beyond them) are only
+	 * reported: how far on the stretch it found gets.
+	 */
+	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, com.vale.helperbot.path.PathGoal goal, boolean judge,
+										  com.vale.helperbot.path.LocalPathfinder.Limits... windows) {
+		BotPlayer bot = c.bot();
+		BlockPos from = bot.blockPosition();
+		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+		net.minecraft.world.entity.player.Inventory tools = new net.minecraft.world.entity.player.Inventory(bot, new net.minecraft.world.entity.EntityEquipment());
+		for (int slot = 0; slot < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE; slot++) {
+			tools.setItem(slot, bot.getInventory().getItem(slot).copy());
+		}
+		int drop = Mode.NORMAL.maxDropFor(bot.getHealth());
+		StringBuilder said = new StringBuilder();
+		String verdict = null;
+		for (int w = 0; w < windows.length; w++) {
+			var limits = windows[w];
+			var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, true);
+			var travel = new com.vale.helperbot.path.TravelEstimate(world, tools, Mode.NORMAL, target, horizontalOnly);
+			String[] names = {"内核", "直线", "赶路估计"};
+			java.util.List<java.util.function.ToDoubleFunction<BlockPos>> aheads = java.util.Arrays.asList(null, travel::straight, travel::ticks);
+			said.append(w == 0 ? "" : " ｜ ").append("范围 ").append(limits.radiusXZ()).append('/').append(limits.up()).append('/').append(limits.down()).append("：");
+			for (int i = 0; i < names.length; i++) {
+				long started = System.nanoTime();
+				var search = new com.vale.helperbot.path.LocalPathfinder(world, tools, Mode.NORMAL, drop, from, bot.getY(), goal, target, horizontalOnly,
+						limits, com.vale.helperbot.path.Avoided.NONE, air, k -> false, false, aheads.get(i), false);
+				while (!search.step(1_000_000_000L)) {
+					// on this thread, to the end
+				}
+				double ms = (System.nanoTime() - started) / 1e6;
+				var r = search.result();
+				double estimate = search.estimate(from);
+				said.append(names[i]).append(String.format(java.util.Locale.ROOT, "：起点估计 %.0f，", estimate));
+				if (r.reachesGoal()) {
+					said.append(String.format(java.util.Locale.ROOT, "找到 %d 步，路的代价 %.0f（估计/代价 %.2f）", r.steps().size(), search.cost(),
+							search.cost() > 0 ? estimate / search.cost() : 0));
+				} else if (!r.steps().isEmpty()) {
+					said.append(String.format(java.util.Locale.ROOT, "先走一段 %d 步，近了 %.1f 格", r.steps().size(), search.progressBlocks()));
+				} else {
+					said.append(search.hitNodeLimit() ? "到上限也没找到" : "没找到");
+				}
+				said.append(String.format(java.util.Locale.ROOT, "，看了 %d 格，%.0f 毫秒；", search.nodes(), ms));
+				if (judge && w == 0 && i == 0) {
+					verdict = !r.reachesGoal() ? "内核的搜索没找到"
+							: estimate > search.cost() * 1.05 + 1 ? String.format(java.util.Locale.ROOT, "内核的起点估计 %.0f 比路的代价 %.0f 还大", estimate, search.cost())
+							: null;
+				}
+			}
+		}
+		return verdict == null ? Scenario.Outcome.pass(said.toString()) : Scenario.Outcome.fail(verdict + "：" + said);
 	}
 
 	/** The seed of the player's world 新的世界 (2), whose Nether NE5 walks (2026-11-09 log). */

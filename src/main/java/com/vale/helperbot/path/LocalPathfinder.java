@@ -307,6 +307,7 @@ public final class LocalPathfinder implements Planner {
 			if (node.work != null) {
 				if (airForWork(node)) {
 					result = reconstruct(node, true);
+					resultCost = node.g;
 					progress = (heuristic(origin) - heuristic(node.pos)) / walkCost;
 					return true;
 				}
@@ -317,6 +318,7 @@ public final class LocalPathfinder implements Planner {
 			}
 			if (goal.test(level, node.pos, node.floor) && airForWork(node)) {
 				result = reconstruct(node, true);
+				resultCost = node.g;
 				progress = (heuristic(origin) - heuristic(node.pos)) / walkCost;
 				return true;
 			}
@@ -419,6 +421,7 @@ public final class LocalPathfinder implements Planner {
 		}
 		Node end = partialEnd();
 		result = end == startNode ? Result.EMPTY : beforeBuilding(reconstruct(end, false), end.blocks);
+		resultCost = end.g;
 		// What walking the steps it hands back gains: they may stop short of the node they were made
 		// for (its last tenth, or the bridge it hasn't the blocks to finish). Measured at that node, a
 		// few steps along the edge of a lava lake it couldn't bridge counted as getting well closer, and
@@ -477,6 +480,18 @@ public final class LocalPathfinder implements Planner {
 		}
 		int dy = pos.getY() - origin.getY();
 		return !horizontalOnly && (dy >= limits.up() - 1 || -dy >= limits.down() - 1);
+	}
+
+	/** What the route found costs, in the search's own terms (path costs, see Result#ticks for real time); for the ruler scenes (TE). */
+	public double cost() {
+		return resultCost;
+	}
+
+	private double resultCost;
+
+	/** What it estimates is left from {@code pos} (unweighted): for the ruler scenes (TE) and checks of the progress it reports. */
+	public double estimate(BlockPos pos) {
+		return heuristic(pos);
 	}
 
 	/** How many blocks closer to the target the path found gets us. */
