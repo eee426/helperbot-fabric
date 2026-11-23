@@ -771,7 +771,11 @@ public final class MovementController {
 		// for any other search (which never gets here). Taken for stuck, the half-done next stretch
 		// was thrown away after 2 seconds and planned again from nothing, and it stood there longer:
 		// in a real world, at the end of every stretch of a long trip (each search costs seconds there).
-		if (hands.breaking() != null || now.distanceToSqr(lastPosition) > 1e-6 || routes.waitingForLookahead()) {
+		// Same for a breath the plan stops for (PathStep.Type.WAIT): still on purpose, till the air is
+		// full, up to 75 ticks from empty; a wait that never ends is still caught by its own time
+		// (stepTimedOut). Taken for stuck, it planned again half way through the breath.
+		boolean breathing = path != null && index < path.size() && path.get(index).type() == PathStep.Type.WAIT;
+		if (hands.breaking() != null || now.distanceToSqr(lastPosition) > 1e-6 || routes.waitingForLookahead() || breathing) {
 			lastPosition = now;
 			frozenTicks = 0;
 			return;

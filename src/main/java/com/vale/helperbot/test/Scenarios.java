@@ -94,6 +94,22 @@ public final class Scenarios {
 				}, Scenario.has(Items.STONE_PICKAXE, 1, c -> !c.logHas("采集 Stick") && !c.logHas("采集 木棍"),
 						"计划里出现了\"采集木棍\"（去挖树叶）")),
 
+				new Scenario("C41", "空背包做石镐，第一次规划时间不够（像真实世界里开服后第一次看周围很慢）：超时不算想不出来，再想一次接着做，不开局就放弃（实测发现：三个世界里烤海带都在第 2 刻放弃）", 10 * MINUTE, (a, bot, me) -> {
+					a.tree(6, 6, 5);
+					a.tree(-7, 5, 5);
+					give(bot, Items.BREAD, 16);
+					com.vale.helperbot.knowledge.CraftPlanner.nextPlanLimitNanos = 1_000_000; // the first plan: 1 ms
+					return new AcquireTask(me, Items.STONE_PICKAXE, 1, Mode.NORMAL);
+				}, c -> {
+					if (c.logHas("规划超时（物品链太复杂）")) {
+						return Scenario.Outcome.fail("第一次规划超时就放弃了");
+					}
+					if (!c.logHas("规划超时（")) {
+						return c.ended() ? Scenario.Outcome.fail("第一次规划没超时，这个场景没测到（" + c.bot().lastTaskStatus() + "）") : null;
+					}
+					return Scenario.has(Items.STONE_PICKAXE, 1).check(c);
+				}),
+
 				new Scenario("C36", "空背包规划钻石镐（只规划，看快不快、对不对）", 20, (a, bot, me) -> {
 					a.tree(6, 6, 5);
 					a.tree(-7, 5, 5);
@@ -582,6 +598,31 @@ public final class Scenarios {
 						return Scenario.Outcome.fail("上去换了 " + breaths + " 次气，还在原地附近转（" + c.bot().lastTaskStatus() + "）");
 					}
 					return c.ended() ? Scenario.Outcome.pass("换了 " + breaths + " 次气（" + c.bot().lastTaskStatus() + "）") : null;
+				}),
+
+				new Scenario("WB6", "封死的水下隧道（两格高，30 格长，四面基岩），第 18 格头顶有个空气小格；机器人在一头（头在外面），饿得不能冲刺，一口气游不到 26 格外的另一头：在小格里停下等气满（要两三秒），看门狗不把这当成卡住（实测发现：“原地 2 秒没动……第 9/33 步 WAIT”）", MINUTE, (a, bot, me) -> {
+					// Bedrock: no digging up and walking over the top (with stone it set about the roof
+					// with its bare hands, floating, for the whole minute).
+					a.fill(-2, 32, -2, 32, 38, 2, Blocks.BEDROCK);
+					a.fill(0, 34, 0, 30, 35, 0, Blocks.WATER);
+					a.set(0, 36, 0, Blocks.AIR); // where it starts, head out
+					a.set(18, 36, 0, Blocks.AIR); // the one place to breathe on the way
+					teleport(bot, a, 0, 35, 0);
+					// Too hungry to sprint: swimming plain, one breath won't do the 26 blocks and keep enough to
+					// get back to air; the plan itself stops at the pocket, getting there with some 120 ticks
+					// of it, and a full breath takes it some 45 ticks there (more than the watchdog's 40). Health at 12, so the breath is the air
+					// alone (see Air#budget).
+					hungry(bot, 12, 6); // (and nothing to eat: with bread it ate, sprinted, and went straight through)
+					return toCell(a.at(26, 34, 0), Mode.NORMAL);
+				}, c -> {
+										if (c.logHas("原地 2 秒没动")) {
+						return Scenario.Outcome.fail("等气的时候看门狗当成卡住：" + c.log().lines().filter(l -> l.contains("原地 2 秒没动")).findFirst().orElse(""));
+					}
+					if (!c.ended()) {
+						return null;
+					}
+					return c.bot().getBlockX() >= c.arena().origin.getX() + 25 ? Scenario.Outcome.pass("到了，路上没被当成卡住")
+							: Scenario.Outcome.fail("没到（" + c.bot().lastTaskStatus() + "）");
 				}),
 
 				new Scenario("WB1", "水下隧道里游到 8 格外：半路气比计划少了 2 秒（像站着想路时掉的），照样把这条路走完，不停下来重新规划（玩家报告：水下追远处的鱼，走一格停一下）", MINUTE, (a, bot, me) -> {

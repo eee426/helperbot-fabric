@@ -63,6 +63,10 @@ public class AcquireTask implements BotTask {
 	private int startCount = -1;
 	private boolean announced;
 	private int steps;
+	/** Plans in a row that ran out of time before finding one, and the last of them (see plan). */
+	private int timeoutRetries;
+	private CraftPlanner timedOutPlanner;
+	private static final int MAX_TIMEOUT_RETRIES = 3;
 	/** The step last planned, and how many times running it has got nothing of what it makes. */
 	private String lastAction;
 	private int repeats;
@@ -290,6 +294,10 @@ public class AcquireTask implements BotTask {
 		Map<Item, Integer> inventory = CraftPlanner.counts(bot.getInventory());
 		long started = System.nanoTime();
 		CraftPlanner planner = new CraftPlanner(bot.level(), bot, bot.getInventory(), noGather, noHunt, mode);
+		if (timedOutPlanner != null) {
+			planner.reuseScans(timedOutPlanner); // straight after it, from where it stood (see CraftPlanner#reuseScans)
+			timedOutPlanner = null;
+		}
 		CraftPlanner.Plan plan = planner.plan(item, wanted - got, inventory);
 		bot.perf().add(com.vale.helperbot.bot.Perf.Part.PLANNER, System.nanoTime() - started);
 		long ms = (System.nanoTime() - started) / 1_000_000;
@@ -298,6 +306,18 @@ public class AcquireTask implements BotTask {
 			com.vale.helperbot.HelperBot.LOGGER.warn("HelperBot planning for {} hit the time limit ({} ms): {}", item, ms, planner.stats());
 		} else if (ms >= 100) {
 			bot.log("规划用了 " + ms + " 毫秒：" + planner.stats());
+		}
+		if (!plan.possible() && plan.timedOut() && timeoutRetries < MAX_TIMEOUT_RETRIES) {
+			// Out of time isn't "can't": it hadn't finished thinking. Again next tick, with what this
+			// one found around it (in a real world the first look round took most of the time: in all
+			// three worlds it gave up dried kelp at once, the furnace not yet thought of).
+			timeoutRetries++;
+			timedOutPlanner = planner;
+			bot.log("规划超时，还没想完，再想一次（第 " + timeoutRetries + " 次，沿用刚才看过的资源）");
+			return Status.RUNNING;
+		}
+		if (plan.possible() || !plan.timedOut()) {
+			timeoutRetries = 0;
 		}
 		if (!plan.possible()) {
 			MutableComponent why = Component.literal("想不出怎么弄到").append(name(item));

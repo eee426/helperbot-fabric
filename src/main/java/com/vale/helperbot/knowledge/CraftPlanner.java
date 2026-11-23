@@ -132,7 +132,24 @@ public final class CraftPlanner {
 	private long deadline;
 	/** Where the time went (nanoseconds), for {@link #stats()}. */
 	private long tScan, tRoute, tDrops, tHunt, tBiome;
+	/** Of tScan: asking the drop tables what to look for (the rest is looking at blocks). */
+	private long tScanKnowledge;
 	private final Map<Item, Long> scanTimes = new HashMap<>();
+
+	/**
+	 * Planning again straight after {@code timedOut} ran out of time, from the same place: what it
+	 * found around it (where each thing is) is still what's there, so it isn't looked for again,
+	 * and this one gets on further in its time. Only for that retry: any other plan looks afresh.
+	 */
+	public CraftPlanner reuseScans(CraftPlanner timedOut) {
+		sites.putAll(timedOut.sites);
+		sourceBlocks.putAll(timedOut.sourceBlocks);
+		gatherRate.putAll(timedOut.gatherRate);
+		return this;
+	}
+
+	/** For a test scene: the next plan made gets this little time (once), to see what a timeout does. */
+	public static volatile long nextPlanLimitNanos = -1;
 
 	/** For measuring: plan without the time limit. */
 	public CraftPlanner unlimited() {
@@ -144,7 +161,8 @@ public final class CraftPlanner {
 	public String stats() {
 		String slowest = scanTimes.entrySet().stream().sorted(Map.Entry.<Item, Long>comparingByValue().reversed()).limit(4)
 				.map(e -> e.getKey() + "=" + e.getValue() / 1_000_000).toList().toString();
-		return "节点 " + (SEARCH_BUDGET - budget) + "，扫描资源 " + scanTimes.size() + " 种 " + tScan / 1_000_000 + " ms " + slowest + "，估路线 " + tRoute / 1_000_000
+		return "节点 " + (SEARCH_BUDGET - budget) + "，扫描资源 " + scanTimes.size() + " 种 " + tScan / 1_000_000 + " ms（其中查掉落表 " + tScanKnowledge / 1_000_000
+				+ " ms，看方块 " + (tScan - tScanKnowledge) / 1_000_000 + " ms） " + slowest + "，估路线 " + tRoute / 1_000_000
 				+ " ms，掉落判断 " + tDrops / 1_000_000 + " ms，猎物 " + tHunt / 1_000_000 + " ms，群系 " + tBiome / 1_000_000 + " ms";
 	}
 	private boolean timedOut;
@@ -221,7 +239,12 @@ public final class CraftPlanner {
 		Map<Item, Integer> inv = new HashMap<>(inventory);
 		inv.remove(item);
 		reserved = item;
-		deadline = System.nanoTime() + timeLimit;
+		long limit = timeLimit;
+		if (nextPlanLimitNanos >= 0) {
+			limit = nextPlanLimitNanos;
+			nextPlanLimitNanos = -1;
+		}
+		deadline = System.nanoTime() + limit;
 		State state = new State(inv);
 		if (!acquire(state, item, count, 0, new HashSet<>())) {
 			if (timedOut) {
@@ -814,6 +837,8 @@ public final class CraftPlanner {
 		return sites.computeIfAbsent(item, i -> {
 			long started = System.nanoTime();
 			Set<Block> blocks = DropAnalysis.candidates(level, breaker, i).keySet();
+			long known = System.nanoTime();
+			tScanKnowledge += known - started;
 			sourceBlocks.put(i, blocks);
 			gatherRate.put(i, DropAnalysis.bestRate(i, blocks));
 			List<BlockPos> found = BlockScanner.find(level, breaker.blockPosition(), NEARBY_CHUNKS,
