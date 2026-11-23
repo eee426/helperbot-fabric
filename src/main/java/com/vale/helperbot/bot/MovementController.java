@@ -1269,6 +1269,18 @@ public final class MovementController {
 			PathStep.Type.PILLAR, PillarStep.INSTANCE,
 			PathStep.Type.WAIT, BreatheStep.INSTANCE));
 
+	/**
+	 * Every step type a move can plan has someone to carry it out: checked as the mod starts (see
+	 * HelperBot), so a new step type without an executor can't slip through (see path/moves/Move).
+	 */
+	public static void checkExecutors() {
+		for (PathStep.Type type : PathStep.Type.values()) {
+			if (!EXECUTORS.containsKey(type)) {
+				throw new IllegalStateException("步骤类型 " + type + " 没有执行者（MovementController.EXECUTORS）");
+			}
+		}
+	}
+
 	private static StepExecutor executor(PathStep step) {
 		return EXECUTORS.get(step.type());
 	}

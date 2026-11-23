@@ -43,6 +43,41 @@ final class DigMove implements Move {
 		}
 	}
 
+	/**
+	 * Tunnelling in (feet and head dug), digging a step up (the new head's cell at least: the cell it
+	 * stands in was the head's), a stair down (the cell it goes down into at least). With the head under
+	 * water only what's of the sea (see Least#dig). Across and down it digs with its head at the head
+	 * cell's height: water there is the head under water too (without that the sea bed's top was dug
+	 * "from the dry", and the search went through a million cells of sea under an island, W66). Up into
+	 * water from under it (out of a dry mine into the sea, see digOutUnder) is the step up: the roof dug
+	 * from the dry, the water over it swum after.
+	 */
+	@Override
+	public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+		boolean under = wet || head.water;
+		return switch (way) {
+			case ACROSS -> {
+				double f = Least.dig(feet, under), h = Least.dig(head, under);
+				yield f + h == 0 ? Least.NONE : v.walk() + f + h; // (nothing to dig: walking's)
+			}
+			case UP -> {
+				// The cell it goes up into was the head's, dug on the way (from the dry: it was the head's).
+				// With nothing over it to dig, it's still this move's if that cell was a block: walking and
+				// swimming only go into open cells, and up through a roof into the water over it was no one's
+				// (TE7: out of a dry mine into the sea, no way by the map).
+				double h = Least.dig(head, wet);
+				if (Least.dig(feet, false) == Least.NONE || (h == 0 && feet.clear())) {
+					yield Least.NONE;
+				}
+				yield (head.water ? v.swimUp() : v.walk()) + h;
+			}
+			case DOWN -> {
+				double f = Least.dig(feet, under);
+				yield f == 0 ? Least.NONE : v.fall() + f;
+			}
+		};
+	}
+
 	private static void digInto(Planner pf, BlockPos p, Direction d, double pen, List<Candidate> out) {
 		BlockPos t = p.relative(d);
 		if (!pf.inWindow(t)) {

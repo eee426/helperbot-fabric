@@ -81,6 +81,22 @@ final class WalkMove implements Move {
 		}
 	}
 
+	/**
+	 * Walking into it, a step or a jump up into it, dropping into it: both cells clear (the head may be
+	 * under water, walking along the bottom). In water at swimming speed (see walkInto); up at walking
+	 * speed (a stair: up and across for one step's time); down, falling.
+	 */
+	@Override
+	public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+		if (feet.solid() || head.solid()) {
+			return Least.NONE;
+		}
+		return switch (way) {
+			case ACROSS, UP -> feet.water ? 1.0 / LocalPathfinder.SWIM_SPEED : v.walk();
+			case DOWN -> feet.water ? Least.NONE : v.fall(); // (into water: SwimMove's)
+		};
+	}
+
 	private static boolean columnOpen(Planner pf, BlockPos pos) {
 		return pf.passable(pos) && pf.passable(pos.above());
 	}

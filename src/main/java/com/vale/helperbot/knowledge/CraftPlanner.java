@@ -180,6 +180,8 @@ public final class CraftPlanner {
 			Items.SPRUCE_LOG, Items.BIRCH_LOG, Items.OAK_PLANKS);
 
 	private final Mode mode;
+	/** Per block across open ground, the quickest way any move goes (see Moves#acrossOpenGround). */
+	private final double perBlock;
 	private final ServerLevel level;
 	private final Entity breaker;
 	private final Inventory realInventory;
@@ -206,6 +208,7 @@ public final class CraftPlanner {
 
 	public CraftPlanner(ServerLevel level, Entity breaker, Inventory realInventory, Set<Item> noGather, Set<Item> noHunt, Mode mode) {
 		this.mode = mode;
+		this.perBlock = com.vale.helperbot.path.moves.Moves.acrossOpenGround(mode);
 		this.level = level;
 		this.breaker = breaker;
 		this.realInventory = realInventory;
@@ -214,9 +217,9 @@ public final class CraftPlanner {
 		this.fuel = level.fuelValues();
 	}
 
-	/** Walking {@code blocks}, at the speed it goes. */
+	/** Getting {@code blocks} across open ground, the quickest way any move goes (walking, as it is). */
 	private double ticks(double blocks) {
-		return blocks / mode.speed();
+		return blocks * perBlock;
 	}
 
 	/** Snapshot of an inventory as item counts. Used-up tools don't count: they won't be used. */

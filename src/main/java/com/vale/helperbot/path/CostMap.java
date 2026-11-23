@@ -9,6 +9,9 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Arrays;
 import java.util.IdentityHashMap;
+import java.util.function.LongPredicate;
+
+import com.vale.helperbot.path.moves.Least;
 
 /**
  * What's left from a cell to the target, for the order the search looks at cells in (see
@@ -20,16 +23,23 @@ import java.util.IdentityHashMap;
  * somewhere, so it's the cheapest cell of each slice, added up; up and down, layer by layer, each
  * block reached from the one under (over) it or from beside it (see {@link #vertical}). Water over
  * rock is then cheap across (swum along the top) and dear down (the rock has to be dug), not one
- * figure for the lot. Every cell is priced like the moves price it: walked, swum (with the game's
- * speeds, see {@link Air}), fallen, or dug feet and head with the best tool there is (see
+ * figure for the lot. What going into a block costs is what the moves say of themselves: each move
+ * in {@link com.vale.helperbot.path.moves.Moves#ALL} gives the least a step of it costs there (see
+ * Move#least), and the least of those counts; the map has no rules of its own about walking,
+ * swimming, digging or falling, so a new move is known to it by being a move. Blocks are read for
+ * them as the search reads them: open, water, or dug with the best tool there is (see
  * {@link BreakTimes}); lava and what can't be dug can't be gone through.
  *
- * <p>Two ways to be in each coarse cell: dry (the head out of the water, where it may dig) and wet
- * (the head under, where it only swims: no route digs so, see Guard#ofTheSea). Wet turns dry only in
- * a coarse cell with open air in it; dry turns wet anywhere, going in. So from the sea it comes up
- * before it digs: under an island the way is up onto it and down through it, not down the sea bed
- * beside it, which the map took for a way in while it had one figure for both (W66: some 200 ticks
- * for what takes 700, and the search went through a million cells of sea).
+ * <p>Two ways to be: dry (the head out of the water, where it may dig) and wet (the head under, where
+ * only what's of the sea is dug, see Guard#ofTheSea). Going into a block, it's wet after if the head
+ * is in water there, dry if not: so from the sea it comes up into the air before it digs, and under
+ * an island the way is up onto it and down through it, not down the sea bed beside it, which the map
+ * took for a way in while it had one figure for both (W66: some 200 ticks for what takes 700, and
+ * the search went through a million cells of sea). Crossing a coarse cell dry, it stays dry (to go on
+ * dry from the next: let it go wet in there and dig on from the one after, and the sea bed was a way
+ * in again); wet, it stays wet, or comes out into a cell with open air in it. One more figure for out
+ * of a dry mine up into the sea: dry while it digs the roof, wet after, on into the cell over it wet
+ * (that once counted as no way, dry and wet both being shut to it).
  *
  * <p>From the target out (or, with the target beyond the window, in from the window's edge, each
  * edge cell starting at what's left from there by {@link TravelEstimate}), the cheapest way between
@@ -74,10 +84,27 @@ final class CostMap {
 	private final float[] crossing;
 	/** Per coarse cell: there's open air in it, where wet turns dry (worked out with the figures). */
 	private final boolean[] airy;
+	/** Per coarse cell: up through it setting off dry and coming out wet (out of a dry mine into the sea). */
+	private final float[] upIntoWater;
+	/**
+	 * Per coarse cell, dry and wet, each way (cell * 6 + layer * 3 + way): the least going into any one of
+	 * its blocks costs. For moving a little inside it where it can't be crossed whole (half of it a wall):
+	 * at what crossing it costs a block, that was "no way", and a block in a pit by a bedrock wall had no
+	 * estimate at all (TE7).
+	 */
+	private final float[] leastInto;
 	/** Ways to go on from, by their figure (bits of the double: positive doubles sort like their bits). */
 	private final LongHeapPriorityQueue queue = new LongHeapPriorityQueue();
-	private final double walk, swimAcross, swimUp, swimDown, fall;
+	/** The moves' speeds for this search (see Least.Speeds). */
+	private final Least.Speeds speeds;
+	/**
+	 * Cells of the previous route, which the search charges a share of (see LocalPathfinder#FAVOR_PREVIOUS):
+	 * so the map does too, or along that route it said more than the search pays (it once did).
+	 */
+	private final LongPredicate favored;
+	private final double favor;
 	private final IdentityHashMap<BlockState, Double> digs = new IdentityHashMap<>();
+	private final Least.Cell feetCell = new Least.Cell(), headCell = new Least.Cell();
 	private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
 	/** Time it took (for the TE scenes). */
 	long nanos;
@@ -86,9 +113,11 @@ final class CostMap {
 	 * @param minX the window, inclusive, in blocks; {@code target} may be anywhere
 	 * @param sprintSwim it may sprint-swim on the food it has (see Planner#sprintSwim)
 	 * @param reach how far from the target the goal may hold (see PathGoal#reach)
+	 * @param favored cells of the previous route, charged {@code favor} of the cost (see {@link #favored})
 	 */
 	CostMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond,
-			int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, double reach) {
+			int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, double reach,
+			LongPredicate favored, double favor) {
 		long t0 = System.nanoTime();
 		this.level = level;
 		this.inventory = inventory;
@@ -111,16 +140,19 @@ final class CostMap {
 		Arrays.fill(dist, INF);
 		settled = new boolean[n * 2];
 		airy = new boolean[n];
+		upIntoWater = new float[n];
+		leastInto = new float[n * 6];
 		crossing = new float[n * 8];
 		Arrays.fill(crossing, Float.NaN);
-		walk = 1.0 / mode.speed();
-		// Sprinting it may go faster: the least of both (see Air#swimTicks).
-		swimAcross = 1 / (sprintSwim ? Air.SPRINT_SWIM_SPEED : Air.SWIM_SPEED);
-		swimUp = 1 / (sprintSwim ? Math.max(Air.SPRINT_SWIM_UP_SPEED, Air.SWIM_UP_SPEED) : Air.SWIM_UP_SPEED);
-		swimDown = swimUp;
-		// A fall gets faster as it goes: per block, the least is over the whole height of the window.
+		this.favored = favored;
+		this.favor = favor;
+		// Sprinting it may swim faster: the least of both (see Air#swimTicks). A fall gets faster as it
+		// goes: per block, the least is over the whole height of the window.
 		int height = maxY - minY + 1;
-		fall = LocalPathfinder.fallTicks(height) / height;
+		speeds = new Least.Speeds(1.0 / mode.speed(),
+				1 / (sprintSwim ? Air.SPRINT_SWIM_SPEED : Air.SWIM_SPEED),
+				1 / (sprintSwim ? Math.max(Air.SPRINT_SWIM_UP_SPEED, Air.SWIM_UP_SPEED) : Air.SWIM_UP_SPEED),
+				LocalPathfinder.fallTicks(height) / height);
 
 		boolean inside = target.getX() >= minX && target.getX() <= maxX && target.getZ() >= minZ && target.getZ() <= maxZ
 				&& (horizontalOnly || (target.getY() >= minY && target.getY() <= maxY));
@@ -139,8 +171,13 @@ final class CostMap {
 				for (int iz = Math.max(0, tz - ring); iz <= Math.min(nz - 1, tz + ring); iz++) {
 					for (int iy = horizontalOnly ? 0 : Math.max(0, ty - ring); iy <= (horizontalOnly ? ny - 1 : Math.min(ny - 1, ty + ring)); iy++) {
 						int cell = index(ix, iy, iz);
+						boolean own = ix == tx && iz == tz && (horizontalOnly || iy == ty);
 						for (int layer = DRY; layer <= WET; layer++) {
-							seed(cell * 2 + layer, straight(centre(ix, iy, iz), cell, layer));
+							double d = straight(centre(ix, iy, iz), cell, layer);
+							// The target's own cell may be one there's no way across (half of it a wall), and
+							// straight from its middle then is "no way": nothing, which is never too much, or the
+							// map has nowhere to start from (TE7, in a box of bedrock).
+							seed(cell * 2 + layer, own && d == INF ? 0 : d);
 						}
 					}
 				}
@@ -263,9 +300,17 @@ final class CostMap {
 		return (cost(a, layer, dx, dy, dz) + cost(b, layer, dx, dy, dz)) / (2.0 * s);
 	}
 
-	/** Per block, moving this way: the cheaper of the two coarse cells' crossings, over the size of a cell. */
+	/**
+	 * Per block, moving this way: the cheaper of the two coarse cells' crossings, over the size of a cell;
+	 * where neither can be crossed whole, the least going into a block of either (see {@link #leastInto}).
+	 */
 	private double rate(int a, int b, int layer, int dx, int dy, int dz) {
-		return Math.min(cost(a, layer, dx, dy, dz), cost(b, layer, dx, dy, dz)) / s;
+		double r = Math.min(cost(a, layer, dx, dy, dz), cost(b, layer, dx, dy, dz)) / s;
+		if (r < INF) {
+			return r;
+		}
+		int way = dy > 0 ? Least.Way.UP.ordinal() : dy < 0 ? Least.Way.DOWN.ordinal() : Least.Way.ACROSS.ordinal();
+		return Math.min(leastInto[a * 6 + layer * 3 + way], leastInto[b * 6 + layer * 3 + way]);
 	}
 
 	/** The coarse cell a block is in. */
@@ -293,6 +338,29 @@ final class CostMap {
 				push(other, dist[ms]);
 			}
 			int mx = m / (ny * nz), my = (m / nz) % ny, mz = m % nz;
+			if (layer == WET) {
+				// Dry in the one under, up through a roof into the water.
+				for (int dx = -1; dx <= 1; dx++) {
+					for (int dz = -1; dz <= 1; dz++) {
+						int jx = mx - dx, jy = my - 1, jz = mz - dz;
+						if (jx < 0 || jy < 0 || jz < 0 || jx >= nx || jz >= nz) {
+							continue;
+						}
+						int ns = index(jx, jy, jz) * 2 + DRY;
+						if (settled[ns]) {
+							continue;
+						}
+						// Out of the dry into the water in the one under, or in this one (the roof and the water
+						// over it in this one: from its middle, wet; TE7).
+						double nd = dist[ms] + Math.min(upIntoWater(ns >> 1, dx, dz) + cost(m, WET, dx, 1, dz),
+								cost(ns >> 1, DRY, dx, 1, dz) + upIntoWater(m, dx, dz)) / 2;
+						if (nd < dist[ns]) {
+							dist[ns] = nd;
+							push(ns, nd);
+						}
+					}
+				}
+			}
 			for (int dx = -1; dx <= 1; dx++) {
 				for (int dy = -1; dy <= 1; dy++) {
 					for (int dz = -1; dz <= 1; dz++) {
@@ -311,6 +379,15 @@ final class CostMap {
 						if (nd < dist[ns]) {
 							dist[ns] = nd;
 							push(ns, nd);
+						}
+						// Wet there, dry here: out of the water in that one, where there's air.
+						int wet = nb * 2 + WET;
+						if (layer == DRY && !settled[wet] && airy(nb)) {
+							double wd = dist[ms] + (cost(nb, WET, dx, dy, dz) + cost(m, DRY, dx, dy, dz)) / 2;
+							if (wd < dist[wet]) {
+								dist[wet] = wd;
+								push(wet, wd);
+							}
 						}
 					}
 				}
@@ -347,6 +424,15 @@ final class CostMap {
 		return c;
 	}
 
+	/** Up through this coarse cell (moving dx, dz across too) setting off dry, coming out wet: see {@link #upIntoWater}. */
+	private double upIntoWater(int cell, int dx, int dz) {
+		if (Float.isNaN(crossing[cell * 8])) {
+			work(cell);
+		}
+		int f = cell * 8 + DRY * 4;
+		return Math.max(across(dx != 0 ? crossing[f + ACROSS_X] : 0, dz != 0 ? crossing[f + ACROSS_Z] : 0), upIntoWater[cell]);
+	}
+
 	private boolean airy(int cell) {
 		if (Float.isNaN(crossing[cell * 8])) {
 			work(cell);
@@ -356,141 +442,224 @@ final class CostMap {
 
 	/**
 	 * The figures of a coarse cell, dry and wet, from its blocks (and the row over it, for the head):
-	 * across, each slice's cheapest cell, added up over the slices; up and down, layer by layer (see
-	 * #vertical). Entering a cell across costs moving it plus digging feet and head; going up into it,
-	 * the new head cell; down into it, the cell itself. Dry, the head is never in water (in water with the
-	 * head out, at the top, it swims); wet, nothing is dug but what's of the sea (see Guard#ofTheSea).
+	 * across, each slice's cheapest block, added up over the slices; up and down, layer by layer, dry
+	 * or wet as it goes (see {@link #vertical}). Going into each block costs what the moves say (see
+	 * {@link #enter}).
 	 */
 	private void work(int cell) {
 		int cx = cell / (ny * nz), cy = (cell / nz) % ny, cz = cell % nz;
 		int x0 = minX + cx * s, y0 = minY + cy * s, z0 = minZ + cz * s;
 		int sx = Math.min(s, maxX - x0 + 1), sy = Math.min(s, maxY - y0 + 1), sz = Math.min(s, maxZ - z0 + 1);
 		int blocks = sx * sy * sz;
+		// Per block ((i * sy + j) * sz + k), starting dry or wet and going each way; and wet after it or not.
+		if (in == null) {
+			in = new double[2][3][s * s * s];
+			wetAfter = new boolean[s * s * s];
+		}
+		double[][][] in = this.in;
+		boolean[] wetAfter = this.wetAfter;
+		for (int i = 0; i < sx; i++) {
+			for (int k = 0; k < sz; k++) {
+				// Up the column: each block and the one over it.
+				Least.Cell feet = feetCell, head = headCell;
+				describe(x0 + i, y0, z0 + k, feet);
+				for (int j = 0; j < sy; j++) {
+					describe(x0 + i, y0 + j + 1, z0 + k, head);
+					int b = (i * sy + j) * sz + k;
+					boolean cheaper = favored.test(BlockPos.asLong(x0 + i, y0 + j, z0 + k));
+					double[] e = entries(feet, head);
+					for (int layer = DRY; layer <= WET; layer++) {
+						for (int way = 0; way < 3; way++) {
+							double c = e[layer * 3 + way];
+							in[layer][way][b] = cheaper ? c * favor : c;
+						}
+					}
+					wetAfter[b] = head.water;
+					if (!head.water && head.open && feet.clear()) {
+						airy[cell] = true; // somewhere to have the head out in the open air
+					}
+					Least.Cell t = feet;
+					feet = head;
+					head = t;
+				}
+			}
+		}
+		int across = Least.Way.ACROSS.ordinal();
 		for (int layer = DRY; layer <= WET; layer++) {
-			boolean wetLayer = layer == WET;
 			double[] sliceX = new double[sx], sliceZ = new double[sz];
 			Arrays.fill(sliceX, INF);
 			Arrays.fill(sliceZ, INF);
-			// Per block, for going up and down through it (see #vertical): (i * sy + j) * sz + k.
-			double[] acrossAt = new double[blocks], upAt = new double[blocks], downAt = new double[blocks];
 			for (int i = 0; i < sx; i++) {
-				for (int k = 0; k < sz; k++) {
-					// Up the column: each cell's own clearing and the one over it.
-					double below = clear(x0 + i, y0, z0 + k, wetLayer);
-					boolean wet = water;
-					for (int j = 0; j < sy; j++) {
-						double feet = below, head = clear(x0 + i, y0 + j + 1, z0 + k, wetLayer);
-						boolean feetWet = wet, headWet = water;
-						wet = water;
-						below = head;
-						if (!feetWet && !headWet && feet == 0 && head == 0) {
-							airy[cell] = true; // somewhere to stand or float in the open air
-						}
-						// Dry, the head isn't under water there.
-						boolean shut = !wetLayer && headWet;
-						double across = shut ? INF : feet + head + (feetWet ? swimAcross : walk);
-						// Up into it from below: it was the head's cell, now the one over it is.
-						double up = shut || feet == INF ? INF : head + (feetWet ? swimUp : walk);
-						double down = shut ? INF : feet + (feetWet ? swimDown : fall);
-						sliceX[i] = Math.min(sliceX[i], across);
-						sliceZ[k] = Math.min(sliceZ[k], across);
+				for (int j = 0; j < sy; j++) {
+					for (int k = 0; k < sz; k++) {
 						int b = (i * sy + j) * sz + k;
-						acrossAt[b] = across;
-						upAt[b] = up;
-						downAt[b] = down;
+						// Dry, it stays dry: not into a block with the head in water (see the class's doc).
+						double c = layer == DRY && wetAfter[b] ? INF : in[layer][across][b];
+						sliceX[i] = Math.min(sliceX[i], c);
+						sliceZ[k] = Math.min(sliceZ[k], c);
 					}
 				}
 			}
 			int f = cell * 8 + layer * 4;
 			crossing[f + ACROSS_X] = (float) sum(sliceX);
 			crossing[f + ACROSS_Z] = (float) sum(sliceZ);
-			crossing[f + UP] = (float) vertical(acrossAt, upAt, sx, sy, sz, true);
-			crossing[f + DOWN] = (float) vertical(acrossAt, downAt, sx, sy, sz, false);
+			crossing[f + UP] = (float) vertical(in, wetAfter, Least.Way.UP.ordinal(), layer, layer, sx, sy, sz);
+			crossing[f + DOWN] = (float) vertical(in, wetAfter, Least.Way.DOWN.ordinal(), layer, layer, sx, sy, sz);
+		}
+		upIntoWater[cell] = (float) vertical(in, wetAfter, Least.Way.UP.ordinal(), DRY, WET, sx, sy, sz);
+		for (int layer = DRY; layer <= WET; layer++) {
+			for (int way = 0; way < 3; way++) {
+				double least = INF;
+				for (int b = 0; b < blocks; b++) {
+					if (layer == WET || !wetAfter[b]) {
+						least = Math.min(least, in[layer][way][b]);
+					}
+				}
+				leastInto[cell * 6 + layer * 3 + way] = (float) least;
+			}
 		}
 	}
 
+	/** Per coarse cell, reused: see {@link #work}. */
+	private double[][][] in;
+	private boolean[] wetAfter;
 	/**
-	 * Up (or down) through a coarse cell at the least: a layer at a time, each block of it reached from the
-	 * one under (over) it, or from beside it in the same layer; the cheapest at the far side. Not the
-	 * cheapest block of each layer added up: those needn't be over each other, and with the sea beside an
-	 * island the top layers were the water's, the bottom ones under the island, as if it could go down in
-	 * the water and on down under the island (W66).
+	 * What the moves said for each kind of feet and head (dry and wet, each way): asked once a kind. A
+	 * window has few kinds (air over air, stone over stone, water over water...), and asking every move
+	 * about every block made the map twice as slow.
 	 */
-	private static double vertical(double[] acrossAt, double[] stepAt, int sx, int sy, int sz, boolean up) {
-		double[] cur = new double[sx * sz];
-		for (int l = 0; l < sy; l++) {
-			int j = up ? l : sy - 1 - l;
-			for (int i = 0; i < sx; i++) {
-				for (int k = 0; k < sz; k++) {
-					cur[i * sz + k] += stepAt[(i * sy + j) * sz + k];
-				}
-			}
-			// Across in the layer, till nothing gets cheaper (a few goes: 16 blocks at most).
-			boolean changed = true;
-			for (int pass = 0; changed && pass < sx * sz; pass++) {
-				changed = false;
-				for (int i = 0; i < sx; i++) {
-					for (int k = 0; k < sz; k++) {
-						double in = acrossAt[(i * sy + j) * sz + k];
-						if (in == INF) {
-							continue;
-						}
-						double best = cur[i * sz + k];
-						if (i > 0) {
-							best = Math.min(best, cur[(i - 1) * sz + k] + in);
-						}
-						if (i < sx - 1) {
-							best = Math.min(best, cur[(i + 1) * sz + k] + in);
-						}
-						if (k > 0) {
-							best = Math.min(best, cur[i * sz + k - 1] + in);
-						}
-						if (k < sz - 1) {
-							best = Math.min(best, cur[i * sz + k + 1] + in);
-						}
-						if (best < cur[i * sz + k]) {
-							cur[i * sz + k] = best;
-							changed = true;
-						}
-					}
-				}
-			}
+	private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<double[]>> asked =
+			new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+
+	private double[] entries(Least.Cell feet, Least.Cell head) {
+		long f = kind(feet), h = kind(head);
+		var byHead = asked.get(f);
+		if (byHead == null) {
+			byHead = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+			asked.put(f, byHead);
 		}
+		double[] e = byHead.get(h);
+		if (e == null) {
+			e = new double[6];
+			for (int layer = DRY; layer <= WET; layer++) {
+				for (Least.Way way : Least.Way.values()) {
+					e[layer * 3 + way.ordinal()] = enter(way, feet, head, layer == WET);
+				}
+			}
+			byHead.put(h, e);
+		}
+		return e;
+	}
+
+	/** All a move is told of a cell, in one number: what digging it costs, and whether it's open, water, of the sea. */
+	private static long kind(Least.Cell c) {
+		return (Double.doubleToLongBits(c.dig) & ~7L) | (c.open ? 1 : 0) | (c.water ? 2 : 0) | (c.sea ? 4 : 0);
+	}
+
+	/** Going into a block {@code way}: the least any move says it costs (see Move#least). */
+	private double enter(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet) {
 		double least = INF;
-		for (double c : cur) {
-			least = Math.min(least, c);
+		for (com.vale.helperbot.path.moves.Move m : com.vale.helperbot.path.moves.Moves.ALL) {
+			least = Math.min(least, m.least(way, feet, head, wet, speeds));
 		}
 		return least;
 	}
 
-	/** Set by {@link #clear}: the cell it priced is water. */
-	private boolean water;
-
 	/**
-	 * What clearing the cell costs: nothing if it's open or water to swim, digging it if it can be (wet,
-	 * only what's of the sea: see Guard#ofTheSea), else infinite.
+	 * Up (or down) through a coarse cell at the least, setting off {@code start}, coming out {@code end}:
+	 * a layer of blocks at a time, each reached from the one under (over) it or from beside it in the same
+	 * layer; the cheapest at the far side. Dry, going into a block with the head in water makes it wet,
+	 * and from there it goes on wet; wet, it stays wet (out of the water is between coarse cells, see
+	 * #settle). Not the cheapest block of each layer added up: those needn't be over each other, and with
+	 * the sea beside an island the top layers were the water's, the bottom ones under the island, as if
+	 * it could go down in the water and on down under the island (W66).
 	 */
-	private double clear(int x, int y, int z, boolean wet) {
+	private static double vertical(double[][][] in, boolean[] wetAfter, int way, int start, int end, int sx, int sy, int sz) {
+		boolean up = way == Least.Way.UP.ordinal();
+		int across = Least.Way.ACROSS.ordinal();
+		int cols = sx * sz;
+		// The least to be in each column, dry ([c]) or wet ([cols + c]), so far.
+		double[] cur = new double[cols * 2];
+		Arrays.fill(cur, INF);
+		for (int c = 0; c < cols; c++) {
+			cur[start * cols + c] = 0;
+		}
+		double[] next = new double[cols * 2];
+		for (int l = 0; l < sy; l++) {
+			int j = up ? l : sy - 1 - l;
+			Arrays.fill(next, INF);
+			for (int i = 0; i < sx; i++) {
+				for (int k = 0; k < sz; k++) {
+					int c = i * sz + k, b = (i * sy + j) * sz + k;
+					// Dry stays dry, or goes wet with the head in water; wet stays wet.
+					int dryAfter = wetAfter[b] ? cols + c : c;
+					next[dryAfter] = Math.min(next[dryAfter], cur[c] + in[DRY][way][b]);
+					next[cols + c] = Math.min(next[cols + c], cur[cols + c] + in[WET][way][b]);
+				}
+			}
+			// Across in the layer, till nothing gets cheaper (a few goes: 16 blocks at most).
+			boolean changed = true;
+			for (int pass = 0; changed && pass < cols; pass++) {
+				changed = false;
+				for (int i = 0; i < sx; i++) {
+					for (int k = 0; k < sz; k++) {
+						int c = i * sz + k, b = (i * sy + j) * sz + k, dryAfter = wetAfter[b] ? cols + c : c;
+						for (int n = 0; n < 4; n++) {
+							int ni = i + (n == 0 ? -1 : n == 1 ? 1 : 0), nk = k + (n == 2 ? -1 : n == 3 ? 1 : 0);
+							if (ni < 0 || nk < 0 || ni >= sx || nk >= sz) {
+								continue;
+							}
+							int nc = ni * sz + nk;
+							double d = next[nc] + in[DRY][across][b], w = next[cols + nc] + in[WET][across][b];
+							if (d < next[dryAfter]) {
+								next[dryAfter] = d;
+								changed = true;
+							}
+							if (w < next[cols + c]) {
+								next[cols + c] = w;
+								changed = true;
+							}
+						}
+					}
+				}
+			}
+			double[] t = cur;
+			cur = next;
+			next = t;
+		}
+		double least = INF;
+		for (int c = 0; c < cols; c++) {
+			least = Math.min(least, cur[end * cols + c]);
+		}
+		return least;
+	}
+
+	/** The block there, as the moves see it (see Least.Cell): open, water to swim, or a block and what digging it costs. */
+	private void describe(int x, int y, int z, Least.Cell c) {
 		at.set(x, y, z);
-		water = false;
+		c.open = false;
+		c.water = false;
+		c.dig = INF;
+		c.sea = false;
 		if (!Worlds.loaded(level, at)) {
-			return INF;
+			return;
 		}
 		BlockState state = level.getBlockState(at);
 		if (state.is(Blocks.VOID_AIR)) {
-			return INF;
+			return;
 		}
 		if (LocalPathfinder.isWater(level, at)) {
-			water = true;
 			if (LocalPathfinder.isOpenWater(level, at)) {
-				return 0;
+				c.water = true;
+				c.dig = 0;
+				return;
 			}
 		} else if (LocalPathfinder.isPassable(level, at)) {
-			return 0;
+			c.open = true;
+			c.dig = 0;
+			return;
 		}
-		if (wet && !com.vale.helperbot.guard.Guard.ofTheSea(state)) {
-			return INF;
-		}
+		c.sea = com.vale.helperbot.guard.Guard.ofTheSea(state);
 		Double known = digs.get(state);
 		if (known == null) {
 			double cost;
@@ -503,7 +672,7 @@ final class CostMap {
 			digs.put(state, cost);
 			known = cost;
 		}
-		return known;
+		c.dig = known;
 	}
 
 	private void seed(int state, double d) {

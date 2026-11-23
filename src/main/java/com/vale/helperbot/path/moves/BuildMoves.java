@@ -39,6 +39,12 @@ final class BuildMoves {
 						pf.walkCost() + LocalPathfinder.PLACE_COST));
 			}
 		}
+
+		/** Across into the open, a block laid under it first; not from the water (see addSteps). */
+		@Override
+		public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+			return way == Least.Way.ACROSS && !wet && feet.open && head.clear() ? v.walk() + LocalPathfinder.PLACE_COST : Least.NONE;
+		}
 	}
 
 	/** Jump and place a block under ourselves. */
@@ -63,6 +69,13 @@ final class BuildMoves {
 						LocalPathfinder.ASCEND_EXTRA + LocalPathfinder.PLACE_COST + dig,
 						LocalPathfinder.ASCEND_EXTRA + LocalPathfinder.PLACE_COST + pf.dugTicks()));
 			}
+		}
+
+		/** Up into the open, a block laid under it mid-jump, the head's cell dug if it must be; not in water. */
+		@Override
+		public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+			return way == Least.Way.UP && !wet && feet.open
+					? LocalPathfinder.ASCEND_EXTRA + LocalPathfinder.PLACE_COST + Least.dig(head, false) : Least.NONE;
 		}
 	}
 }

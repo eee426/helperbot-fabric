@@ -1,0 +1,61 @@
+package com.vale.helperbot.path.moves;
+
+/**
+ * What a move says of itself for the search's estimate (see Move#least, CostMap): the least a step of
+ * it can cost going into a block, by what's in that block and the one over it. Each move says it for
+ * itself, next to the steps it plans, so a new move is known to the estimate by being in
+ * {@link Moves#ALL}, with nothing to write anywhere else. It may say less than any real step costs,
+ * never more: a move faster than the estimate knows (a boat, say) would steer the search off ways
+ * that are there, as the old trip estimate did under water.
+ */
+public final class Least {
+	/** Can't be done. */
+	public static final double NONE = Double.POSITIVE_INFINITY;
+
+	private Least() {
+	}
+
+	/** Which way it goes into the block: across (x or z), up into it from under, down into it from over. */
+	public enum Way {
+		ACROSS, UP, DOWN
+	}
+
+	/**
+	 * One block as the estimate sees it. Reused from block to block: read it, don't keep it.
+	 */
+	public static final class Cell {
+		/** Nothing in it: to walk, stand or fall in. */
+		public boolean open;
+		/** Water to swim in. */
+		public boolean water;
+		/** A block: what digging it out costs (path costs, best tool), infinite if it can't be dug. */
+		public double dig;
+		/** A block of the sea, dug with the head under water too (see Guard#ofTheSea). */
+		public boolean sea;
+
+		/** Open or water: nothing to dig. */
+		public boolean clear() {
+			return open || water;
+		}
+
+		/** A block in the way. */
+		public boolean solid() {
+			return !open && !water;
+		}
+	}
+
+	/** Speeds a move goes at, per block in path costs: the game's, for this search (see Air, Mode). */
+	public record Speeds(double walk, double swimAcross, double swimUp, double fall) {
+	}
+
+	/**
+	 * Clearing this cell to go in: nothing if it's clear, digging it otherwise; with the head under
+	 * water ({@code wet}) only what's of the sea may be dug (see Guard#ofTheSea), so nothing else.
+	 */
+	public static double dig(Cell c, boolean wet) {
+		if (c.clear()) {
+			return 0;
+		}
+		return wet && !c.sea ? NONE : c.dig;
+	}
+}

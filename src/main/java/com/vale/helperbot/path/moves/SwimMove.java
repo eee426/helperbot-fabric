@@ -54,6 +54,15 @@ final class SwimMove implements Move {
 		}
 	}
 
+	/** Into water, head not in a block: across, up or down at the game's swimming speeds (sprinting if it may). */
+	@Override
+	public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+		if (!feet.water || head.solid()) {
+			return Least.NONE;
+		}
+		return way == Least.Way.ACROSS ? v.swimAcross() : v.swimUp();
+	}
+
 	/** Room to swim through: this cell and the one over it. */
 	private static boolean open(Planner pf, BlockPos q) {
 		return pf.swimmable(q) && pf.swimmable(q.above());

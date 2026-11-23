@@ -23,6 +23,18 @@ final class DigDownMove implements Move {
 		return pf.water(p) ? Air.swimTicks(0, 1, 0) : LocalPathfinder.fallTicks(1);
 	}
 
+	/**
+	 * Down into it: dug out first (standing in the cell over it: water there is the head under, and with
+	 * the head under only what's of the sea is dug), or open already.
+	 */
+	@Override
+	public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+		if (way != Least.Way.DOWN || feet.water) {
+			return Least.NONE; // (into water: SwimMove's)
+		}
+		return v.fall() + Least.dig(feet, wet || head.water);
+	}
+
 	@Override
 	public void addSteps(Planner pf, BlockPos p, double cur, From from, List<Candidate> out) {
 		BlockPos below = p.below();

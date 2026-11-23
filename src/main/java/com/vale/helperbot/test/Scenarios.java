@@ -2092,6 +2092,24 @@ public final class Scenarios {
 							com.vale.helperbot.path.LocalPathfinder.WATER_LEVELS[0]);
 				}),
 
+				new Scenario("TE7", "尺子：基岩盒子里的干坑，上面隔着 3 格石头是一池水（水面上有空气），目标在水里：只有从干洞往上挖穿顶进水这一条路（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-3, 16, -3, 3, 36, 3, Blocks.BEDROCK);
+					a.fill(-1, 20, -1, 1, 24, 1, Blocks.STONE); // rock to dig a stair up through
+					a.fill(0, 20, 0, 0, 21, 0, Blocks.AIR); // the dry pocket it stands in
+					a.fill(-1, 25, -1, 1, 30, 1, Blocks.WATER); // the water over the rock
+					a.fill(-1, 31, -1, 1, 33, 1, Blocks.AIR); // and air over the water, to breathe (a search goes in only where it can get out)
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(0, 28, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(8, 16, 8, 1_000_000))),
+
+				new Scenario("TE8", "尺子：TE2 的矿洞，搜一次，再把这条路当“上一条路”（代价打五折）搜第二次：第二次的估计也不超过路的代价（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
+					teleport(bot, a, 0, 0, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, Scenarios::favoredRuler),
+
 				// 2026-11-10 player's log (the Nether, a lava lake by a cliff, a few blocks in the bag):
 				// "规划出 5 步（先走一段，方块不够）" over and over for two minutes, getting nowhere.
 				new Scenario("PP1", "沟太宽、身上方块不够搭过去，远处的目标：寻路说的“近了多少”要按真正返回的那段路算（只寻路）", MINUTE, (a, bot, me) -> {
@@ -2999,6 +3017,47 @@ public final class Scenarios {
 			}
 		}
 		return verdict == null ? Scenario.Outcome.pass(said.toString()) : Scenario.Outcome.fail(verdict + "：" + said);
+	}
+
+	/**
+	 * TE8: the search again towards the same cell, the first route's cells charged half (as a search
+	 * planning again on the way does, see LocalPathfinder#FAVOR_PREVIOUS): its estimate at the start
+	 * must still be no more than what the route it finds costs.
+	 */
+	private static Scenario.Outcome favoredRuler(Scenario.Context c) {
+		BotPlayer bot = c.bot();
+		BlockPos from = bot.blockPosition();
+		BlockPos target = c.arena().at(14, 0, 6);
+		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+		var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(24, 16, 16, 1_000_000);
+		var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, true);
+		int drop = Mode.NORMAL.maxDropFor(bot.getHealth());
+		com.vale.helperbot.path.PathGoal goal = (w, p, floor) -> p.equals(target);
+		java.util.function.LongPredicate none = k -> false;
+		var first = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, drop, from, bot.getY(), goal, target, false,
+				limits, com.vale.helperbot.path.Avoided.NONE, air, none, false, null, false);
+		while (!first.step(1_000_000_000L)) {
+			// on this thread, to the end
+		}
+		if (!first.result().reachesGoal()) {
+			return Scenario.Outcome.fail("第一次就没找到");
+		}
+		it.unimi.dsi.fastutil.longs.LongOpenHashSet route = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+		for (var st : first.result().steps()) {
+			route.add(st.to().asLong());
+		}
+		var again = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, drop, from, bot.getY(), goal, target, false,
+				limits, com.vale.helperbot.path.Avoided.NONE, air, route::contains, false, null, false);
+		while (!again.step(1_000_000_000L)) {
+			// on this thread, to the end
+		}
+		double estimate = again.estimate(from);
+		String said = String.format(java.util.Locale.ROOT, "第一次：路的代价 %.0f；第二次（上一条路打五折）：起点估计 %.0f，%s，看了 %d 格",
+				first.cost(), estimate, again.result().reachesGoal() ? String.format(java.util.Locale.ROOT, "路的代价 %.0f", again.cost()) : "没找到", again.nodes());
+		if (!again.result().reachesGoal()) {
+			return Scenario.Outcome.fail(said);
+		}
+		return estimate > again.cost() * 1.05 + 1 ? Scenario.Outcome.fail("第二次的起点估计比路的代价还大：" + said) : Scenario.Outcome.pass(said);
 	}
 
 	/** The seed of the player's world 新的世界 (2), whose Nether NE5 walks (2026-11-09 log). */

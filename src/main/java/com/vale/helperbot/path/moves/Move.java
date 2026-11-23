@@ -11,8 +11,10 @@ import java.util.List;
  * about every cell it expands; carrying a step out is up to the executor of its
  * {@link com.vale.helperbot.path.PathStep.Type} in the movement controller.
  * <p>
- * To add a move: a class here, an entry in {@link Moves#ALL}, and, if no existing step type moves
- * the bot the right way, a new step type with its executor (see bot/StepExecutor).
+ * To add a move, one class here and one entry in {@link Moves#ALL}: its steps ({@link #addSteps}) and
+ * the least they can cost ({@link #least}), which is all the search's estimate knows of it (see
+ * CostMap). If no existing step type moves the bot the right way, a new step type with its executor
+ * (see bot/StepExecutor): a step type with none stops the server as it starts, so it can't be missed.
  */
 public interface Move {
 	/**
@@ -22,6 +24,16 @@ public interface Move {
 	 * @param from  where it stands: what it may do from there (see {@link From})
 	 */
 	void addSteps(Planner pf, BlockPos feet, double floor, From from, List<Candidate> out);
+
+	/**
+	 * The least a step of this move can cost going into a block {@code way}, with these feet and head
+	 * cells, with the head under water when it sets off ({@code wet}) or not; {@link Least#NONE} if it
+	 * can't go so. For the search's estimate, which takes the least of all moves (see {@link Least}):
+	 * it may be less than any step {@link #addSteps} makes, never more.
+	 */
+	default double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+		return Least.NONE;
+	}
 
 	/**
 	 * @param digPenalty how much slower mining is from here (head under water, floating)

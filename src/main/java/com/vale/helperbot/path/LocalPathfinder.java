@@ -966,7 +966,8 @@ public final class LocalPathfinder implements Planner {
 		if (map == null) {
 			map = new CostMap(level, inventory, mode, target, horizontalOnly, travel,
 					origin.getX() - limits.radiusXZ(), origin.getY() - limits.down(), origin.getZ() - limits.radiusXZ(),
-					origin.getX() + limits.radiusXZ(), origin.getY() + limits.up(), origin.getZ() + limits.radiusXZ(), sprintSwim(), goal.reach());
+					origin.getX() + limits.radiusXZ(), origin.getY() + limits.up(), origin.getZ() + limits.radiusXZ(), sprintSwim(), goal.reach(),
+					favored, FAVOR_PREVIOUS);
 		}
 		Cells.Section s = cells.at(pos);
 		if (s.estimate == null) {

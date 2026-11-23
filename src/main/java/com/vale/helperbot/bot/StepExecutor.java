@@ -7,8 +7,9 @@ import net.minecraft.server.level.ServerLevel;
 /**
  * Carries out one type of path step, a tick at a time, once the step's mining (and bridge block)
  * is done; swimming water to water is the movement controller's own. One per
- * {@link PathStep.Type}, registered in the movement controller. A new way of moving (a ladder, say)
- * gets a step type, an executor here, and a planner move (path/moves).
+ * {@link PathStep.Type}, registered in the movement controller (checked as the server starts: a type
+ * with none stops it). A new way of moving (a ladder, say) is a move in path/moves (its steps and the
+ * least they cost, see Move), and, if no step type moves the bot that way yet, a type and its executor.
  */
 interface StepExecutor {
 	/** Feet height the step ends at, or NaN if there's nowhere to stand there any more. */

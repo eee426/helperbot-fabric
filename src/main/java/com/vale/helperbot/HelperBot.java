@@ -31,6 +31,8 @@ public class HelperBot implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		// Every step type the moves plan has an executor (stops here if one hasn't: see path/moves/Move).
+		com.vale.helperbot.bot.MovementController.checkExecutors();
 		// The restock reflex lives in the body; the fetching is the task layer's (see bot/Restock).
 		com.vale.helperbot.bot.BotPlayer.restockFinder = com.vale.helperbot.task.RestockStep::find;
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> BotCommands.register(dispatcher, registryAccess));		// Loot tables and world-gen data can change on /reload: forget what we derived from them.
