@@ -751,9 +751,11 @@ public final class MovementController {
 	private boolean travelHorizontal;
 
 	/**
-	 * How far it still is, in blocks of running, by the same estimate the planner steers by (see
-	 * {@link TravelEstimate}): climbing out of a mine on a long trip counts as getting closer. By
-	 * straight-line distance it didn't, and a long climb looked like being stuck.
+	 * How far it still is, in blocks of running, by the estimate the searches start from at their
+	 * window's edge (see {@link TravelEstimate}): climbing out of a mine on a long trip counts as
+	 * getting closer. By straight-line distance it didn't, and a long climb looked like being stuck.
+	 * One per target; it reads the blocks over the bot (loaded, cheap), and world generation only
+	 * for columns far off that aren't loaded, kept for everyone (see Worlds#generated).
 	 */
 	double remaining(BlockPos here) {
 		if (travel == null || !target.equals(travelTarget) || horizontalOnly != travelHorizontal) {

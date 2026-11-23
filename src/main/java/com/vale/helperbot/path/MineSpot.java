@@ -158,6 +158,12 @@ public final class MineSpot {
 				Vec3 eye = eyeAt(w, p, floor, eyeHeight);
 				return inReach(w, p, eye) ? clearing(w, eye, block) : null;
 			}
+
+			@Override
+			public double reach() {
+				// The eye within reach of the block's middle: the feet can be the eye's height further off.
+				return reach + eyeHeight;
+			}
 		};
 	}
 

@@ -192,7 +192,8 @@ final class DropFetch {
 	private static PathGoal pickupSpot(BotPlayer bot, ItemEntity e) {
 		AABB itemBox = e.getBoundingBox();
 		double half = bot.getBbWidth() / 2, height = bot.getBbHeight();
-		return (w, p, planned) -> {
+		// (The box a block wider each side, half a block up and down: the feet the box's height further off at most.)
+		return PathGoal.withReach((w, p, planned) -> {
 			double floor = PathGoal.floorAt(w, p, planned);
 			// A ghost in a protected chunk doesn't pick anything up.
 			if (Double.isNaN(floor) || ProtectionZones.isProtected(w, p)) {
@@ -201,6 +202,6 @@ final class DropFetch {
 			double cx = p.getX() + 0.5, cz = p.getZ() + 0.5;
 			return new AABB(cx - half, floor, cz - half, cx + half, floor + height, cz + half)
 					.inflate(1.0, 0.5, 1.0).intersects(itemBox);
-		};
+		}, 1.0 + half + height);
 	}
 }

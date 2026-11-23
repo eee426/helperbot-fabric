@@ -2927,8 +2927,7 @@ public final class Scenarios {
 			return Scenario.Outcome.fail("场景没搭对：没有哪条路因为方块不够被放弃");
 		}
 		BlockPos end = steps.isEmpty() ? start : steps.get(steps.size() - 1).to();
-		var travel = new com.vale.helperbot.path.TravelEstimate(a.level, bot.getInventory(), Mode.NORMAL, target, true);
-		double real = (travel.ticks(start) - travel.ticks(end)) * Mode.NORMAL.speed();
+		double real = (search.estimate(start) - search.estimate(end)) * Mode.NORMAL.speed();
 		double said = search.progressBlocks();
 		String what = String.format(java.util.Locale.ROOT, "说近了 %.1f 格，返回的 %d 步走完近了 %.1f 格", said, steps.size(), real);
 		return Math.abs(said - real) < 0.01 ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
@@ -2941,7 +2940,8 @@ public final class Scenarios {
 
 	/**
 	 * Measures the trip estimate (see the TE scenes): for each window, a search from the bot with the
-	 * kernel's own estimate, then with plain running distance and with the trip estimate in its place.
+	 * kernel's own estimate (at its coarse cells, then at 2 and 8 blocks a side), then with plain
+	 * running distance and with the trip estimate in its place.
 	 * With {@code judge}, the first window is judged: the kernel's search there must find the way, its
 	 * estimate at the start no more than the way costs. Later windows (the target beyond them) are only
 	 * reported: how far on the stretch it found gets.
@@ -2962,10 +2962,14 @@ public final class Scenarios {
 			var limits = windows[w];
 			var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, true);
 			var travel = new com.vale.helperbot.path.TravelEstimate(world, tools, Mode.NORMAL, target, horizontalOnly);
-			String[] names = {"内核", "直线", "赶路估计"};
-			java.util.List<java.util.function.ToDoubleFunction<BlockPos>> aheads = java.util.Arrays.asList(null, travel::straight, travel::ticks);
+			// The kernel's at the coarse cells it has, then at 2 and 8 blocks a side to compare (see CostMap#size).
+			int kept = com.vale.helperbot.path.LocalPathfinder.mapCellSize();
+			String[] names = {"内核", "内核（粗格子 2）", "内核（粗格子 8）", "直线", "赶路估计"};
+			int[] sizes = {kept, 2, 8, kept, kept};
+			java.util.List<java.util.function.ToDoubleFunction<BlockPos>> aheads = java.util.Arrays.asList(null, null, null, travel::straight, travel::ticks);
 			said.append(w == 0 ? "" : " ｜ ").append("范围 ").append(limits.radiusXZ()).append('/').append(limits.up()).append('/').append(limits.down()).append("：");
 			for (int i = 0; i < names.length; i++) {
+				com.vale.helperbot.path.LocalPathfinder.mapCellSize(sizes[i]);
 				long started = System.nanoTime();
 				var search = new com.vale.helperbot.path.LocalPathfinder(world, tools, Mode.NORMAL, drop, from, bot.getY(), goal, target, horizontalOnly,
 						limits, com.vale.helperbot.path.Avoided.NONE, air, k -> false, false, aheads.get(i), false);
@@ -2973,6 +2977,7 @@ public final class Scenarios {
 					// on this thread, to the end
 				}
 				double ms = (System.nanoTime() - started) / 1e6;
+				com.vale.helperbot.path.LocalPathfinder.mapCellSize(kept);
 				var r = search.result();
 				double estimate = search.estimate(from);
 				said.append(names[i]).append(String.format(java.util.Locale.ROOT, "：起点估计 %.0f，", estimate));
@@ -2984,7 +2989,8 @@ public final class Scenarios {
 				} else {
 					said.append(search.hitNodeLimit() ? "到上限也没找到" : "没找到");
 				}
-				said.append(String.format(java.util.Locale.ROOT, "，看了 %d 格，%.0f 毫秒；", search.nodes(), ms));
+				said.append(String.format(java.util.Locale.ROOT, "，看了 %d 格（重看 %d），%.0f 毫秒", search.nodes(), search.reopened(), ms))
+						.append(search.mapMillis() > 0 ? String.format(java.util.Locale.ROOT, "（代价图 %.0f）；", search.mapMillis()) : "；");
 				if (judge && w == 0 && i == 0) {
 					verdict = !r.reachesGoal() ? "内核的搜索没找到"
 							: estimate > search.cost() * 1.05 + 1 ? String.format(java.util.Locale.ROOT, "内核的起点估计 %.0f 比路的代价 %.0f 还大", estimate, search.cost())

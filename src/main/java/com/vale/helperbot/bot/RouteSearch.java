@@ -10,7 +10,6 @@ import com.vale.helperbot.path.PathGoal;
 import com.vale.helperbot.path.PathJob;
 import com.vale.helperbot.path.PathStep;
 import com.vale.helperbot.path.Snapshot;
-import com.vale.helperbot.path.TravelEstimate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
@@ -220,9 +219,10 @@ final class RouteSearch {
 				Math.max(0, from.getY() - c.target.getY()) + LOCK_MARGIN, lockNodes);
 		long started = System.nanoTime();
 		Snapshot world = Snapshot.around(c.bot.level(), from, limits, c.airProfile().limited());
-		TravelEstimate ahead = new TravelEstimate(world, c.bot.getInventory(), c.mode, c.target, false);
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
-		search = startSearch(world, from, c.bot.getY(), limits, c.goal, ahead::ticks, true, false);
+		// The kernel's own estimate, from the blocks (see CostMap). It was the trip estimate, which took
+		// the sea for rock: 21 blocks down in a pool was 10000 ticks off, and the way was never found (W34).
+		search = startSearch(world, from, c.bot.getY(), limits, c.goal, null, true, false);
 		lockedSearch = true;
 		search.await(PLAN_WAIT_NANOS);
 		plannedAt = c.bot.tickCount;

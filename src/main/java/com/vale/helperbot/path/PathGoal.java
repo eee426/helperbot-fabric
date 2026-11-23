@@ -50,6 +50,38 @@ public interface PathGoal {
 		return null;
 	}
 
+	/**
+	 * How far from the target (in blocks, from the target's cell to the feet's) it may hold already: the
+	 * reach of a hand, a sword, a pickup box. The search's estimate counts what's left to there, not to the
+	 * target itself (see CostMap): to a buried block, from where it can be mined with no more digging,
+	 * the last few blocks were priced as dug, and the search was pushed into digging its way up to it
+	 * (RB1: bits of dirt a few blocks off by routes of 14 and 19 steps, out of time). It may say less than
+	 * it is, never more. 0: at the target's cell (or nothing said).
+	 */
+	default double reach() {
+		return 0;
+	}
+
+	/** This goal, saying it may hold this far from the target (see {@link #reach}). */
+	static PathGoal withReach(PathGoal goal, double reach) {
+		return new PathGoal() {
+			@Override
+			public boolean test(BlockGetter world, BlockPos feet, double floor) {
+				return goal.test(world, feet, floor);
+			}
+
+			@Override
+			public List<BlockPos> toClear(BlockGetter world, BlockPos feet, double floor) {
+				return goal.toClear(world, feet, floor);
+			}
+
+			@Override
+			public double reach() {
+				return reach;
+			}
+		};
+	}
+
 	/** Ends at any of these: for one search to many targets (see MovementController#findWay). */
 	static PathGoal anyOf(java.util.Collection<PathGoal> goals) {
 		List<PathGoal> all = List.copyOf(goals);
@@ -74,6 +106,15 @@ public interface PathGoal {
 				}
 				return null;
 			}
+
+			@Override
+			public double reach() {
+				double r = 0;
+				for (PathGoal g : all) {
+					r = Math.max(r, g.reach());
+				}
+				return r;
+			}
 		};
 	}
 
@@ -88,6 +129,11 @@ public interface PathGoal {
 			@Override
 			public List<BlockPos> toClear(BlockGetter world, BlockPos feet, double floor) {
 				return goal.toClear(world, feet, floor);
+			}
+
+			@Override
+			public double reach() {
+				return goal.reach();
 			}
 		};
 	}

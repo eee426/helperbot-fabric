@@ -120,6 +120,8 @@ public final class LocalPathfinder implements Planner {
 	 */
 	private static final double[] PARTIAL_WEIGHTS = {1.5, 2, 2.5, 3, 4, 5, 10};
 	private static final double MIN_PARTIAL_BLOCKS = 5;
+	/** A partial path gets it at least this much nearer, in blocks of running, or it's none (see #step). */
+	private static final double MIN_PARTIAL_GAIN = 1;
 	/** Long partial paths lose their last tenth: the far end, at the edge of what was searched, is the least sure part. */
 	private static final int CUTOFF_MIN_STEPS = 30;
 	private static final double CUTOFF_KEEP = 0.9;
@@ -211,11 +213,15 @@ public final class LocalPathfinder implements Planner {
 	 */
 	private final boolean reachOnly;
 	/**
-	 * What's left beyond the window. Only for partial searches: there it decides which edge of the
-	 * window to head for (up to the surface to run, or on through the rock). Searches that can see
-	 * the target keep plain running distance, which never overestimates.
+	 * What's left beyond the window, from its edge (where the cost map starts, see {@link CostMap}),
+	 * and plain running distance for the flood (see {@link #reachOnly}), which goes by air, not by it.
 	 */
 	private final TravelEstimate travel;
+	/**
+	 * What's left from a cell, from the blocks of the window: the estimate every search steers by
+	 * that's given none of its own. Made on the first {@link #step}, so on the searches' own thread.
+	 */
+	private CostMap map;
 
 	private final NodeHeap open = new NodeHeap();
 	private final Air.Profile air;
@@ -279,17 +285,26 @@ public final class LocalPathfinder implements Planner {
 
 		// The breath it really has: where it needs more before going under, the plan says so (see breathe).
 		int startAir = air.now();
-		startNode = new Node(start, startFloor, 0, heuristic(start) * heuristicWeight, null, null, startAir);
+		// (Its estimate on the first step: see #map.)
+		startNode = new Node(start, startFloor, 0, 0, null, null, startAir);
 		startNode.blocks = BuildingBlocks.count(inventory);
 		open.add(startNode);
 		Node[] first = cell(start);
 		first[cheapest(bucket(startAir))] = startNode;
 		first[mostAir(bucket(startAir))] = startNode;
 		closest = startNode;
-		closestH = heuristic(start);
-		java.util.Arrays.fill(bestPartialValue, closestH);
 		java.util.Arrays.fill(bestPartial, startNode);
 	}
+
+	/** On the first step: the start's estimate, now there's a map for it (see {@link #map}). */
+	private void prime() {
+		double h = heuristic(origin);
+		startNode.f = h * heuristicWeight;
+		closestH = h;
+		java.util.Arrays.fill(bestPartialValue, closestH);
+	}
+
+	private boolean primed;
 
 	/** Runs the search for at most {@code budgetNanos}. Returns true once it has finished. */
 	public boolean step(long budgetNanos) {
@@ -297,6 +312,10 @@ public final class LocalPathfinder implements Planner {
 			return true;
 		}
 		long deadline = System.nanoTime() + budgetNanos;
+		if (!primed) {
+			primed = true;
+			prime();
+		}
 		while (!open.isEmpty() && expanded < limits.maxNodes()) {
 			// Often enough that a slow stretch (under water, lots to dig) can't run far past the
 			// budget: every 128 nodes it overshot to some 35 ms in a tick.
@@ -405,6 +424,9 @@ public final class LocalPathfinder implements Planner {
 					next.wet = wet;
 					open.decreased(next);
 				} else {
+					if (takeCheap && cheap != null && cheap.heapIndex < 0) {
+						reopened++; // gone through already, and now a cheaper way there
+					}
 					next = new Node(c.step().to(), c.floor(), g, toGoal, node, c.step(), airLeft);
 					next.ticks = c.ticks();
 					next.blocks = blocks;
@@ -429,6 +451,14 @@ public final class LocalPathfinder implements Planner {
 		List<PathStep> walked = result.steps();
 		BlockPos reached = walked.isEmpty() ? origin : walked.get(walked.size() - 1).to();
 		progress = (heuristic(origin) - heuristic(reached)) / walkCost;
+		if (!whole && !walked.isEmpty() && progress < MIN_PARTIAL_GAIN && !provenUnreachable()) {
+			// Getting it nowhere is no way: by a ravine it can't cross, with too few blocks to bridge it, the
+			// path was cut to a step or two along the edge, a few tenths "nearer" by the cost map's coarse
+			// cells, and at the widest window it took such steps one after another, never asking for blocks
+			// or saying why (PP2, PP3).
+			result = Result.EMPTY;
+			progress = 0;
+		}
 		return true;
 	}
 
@@ -808,6 +838,8 @@ public final class LocalPathfinder implements Planner {
 			int[] breakTicks;
 			/** Floor height, stored as a bit pattern + 1 so that zero stays "unknown". */
 			long[] floor;
+			/** The cost map's estimate (see #heuristic), NaN until asked: it's asked many times a cell. */
+			double[] estimate;
 			Node[][] nodes;
 		}
 
@@ -925,7 +957,53 @@ public final class LocalPathfinder implements Planner {
 	}
 
 	private double heuristic(BlockPos pos) {
-		return ahead != null ? ahead.applyAsDouble(pos) : partial ? travel.ticks(pos) : travel.straight(pos);
+		if (ahead != null) {
+			return ahead.applyAsDouble(pos);
+		}
+		if (reachOnly) {
+			return travel.straight(pos);
+		}
+		if (map == null) {
+			map = new CostMap(level, inventory, mode, target, horizontalOnly, travel,
+					origin.getX() - limits.radiusXZ(), origin.getY() - limits.down(), origin.getZ() - limits.radiusXZ(),
+					origin.getX() + limits.radiusXZ(), origin.getY() + limits.up(), origin.getZ() + limits.radiusXZ(), sprintSwim(), goal.reach());
+		}
+		Cells.Section s = cells.at(pos);
+		if (s.estimate == null) {
+			s.estimate = new double[Cells.SIZE];
+			java.util.Arrays.fill(s.estimate, Double.NaN);
+		}
+		int i = Cells.index(pos);
+		double h = s.estimate[i];
+		if (Double.isNaN(h)) {
+			h = map.ticks(pos);
+			s.estimate[i] = h;
+		}
+		return h;
+	}
+
+	/** The cost map's coarse cells, blocks a side (see CostMap#size): for the TE scenes to measure others. */
+	public static int mapCellSize() {
+		return CostMap.size;
+	}
+
+	public static void mapCellSize(int blocks) {
+		CostMap.size = blocks;
+	}
+
+	/**
+	 * Cells gone through again: one already gone through came up cheaper later (for the TE scenes). An
+	 * estimate that drops by more than a step costs from one cell to the next makes many of them.
+	 */
+	public int reopened() {
+		return reopened;
+	}
+
+	private int reopened;
+
+	/** Time the cost map took, in ms (for the TE scenes); 0 if there's none. */
+	public double mapMillis() {
+		return map == null ? 0 : map.nanos / 1e6;
 	}
 
 	/**

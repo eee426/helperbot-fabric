@@ -1,7 +1,6 @@
 package com.vale.helperbot.path;
 
 import com.vale.helperbot.guard.InDimension;
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -43,7 +42,6 @@ public final class Snapshot implements BlockGetter, InDimension {
 	/** For columns outside the copy: the world generator's idea of the ground (thread safe, worldgen uses it so). */
 	private final ChunkGenerator generator;
 	private final RandomState randomState;
-	private final Long2IntOpenHashMap generated = new Long2IntOpenHashMap();
 
 	@SuppressWarnings("unchecked")
 	private Snapshot(ServerLevel level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
@@ -53,7 +51,6 @@ public final class Snapshot implements BlockGetter, InDimension {
 		this.height = level.getHeight();
 		this.generator = level.getChunkSource().getGenerator();
 		this.randomState = level.getChunkSource().randomState();
-		generated.defaultReturnValue(Integer.MIN_VALUE);
 		minCX = minX >> 4;
 		minCZ = minZ >> 4;
 		sizeX = (maxX >> 4) - minCX + 1;
@@ -161,15 +158,13 @@ public final class Snapshot implements BlockGetter, InDimension {
 		return null;
 	}
 
-	/** The terrain's top here, as world generation made it, whatever has been built or dug since. */
-	public int groundY(int x, int z) {
-		long key = BlockPos.asLong(x, 0, z);
-		int y = generated.get(key);
-		if (y == Integer.MIN_VALUE) {
-			y = generator.getBaseHeight(x, z, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, this, randomState);
-			generated.put(key, y);
-		}
-		return y;
+	/** World generation, for columns outside the copy (see Worlds#generated: thread safe, world generation uses it so). */
+	ChunkGenerator generator() {
+		return generator;
+	}
+
+	RandomState randomState() {
+		return randomState;
 	}
 
 	public int surfaceY(int x, int z) {
@@ -177,13 +172,7 @@ public final class Snapshot implements BlockGetter, InDimension {
 		if (c >= 0 && loadedChunks[c]) {
 			return surface[c][(x & 15) * 16 + (z & 15)];
 		}
-		long key = BlockPos.asLong(x, 0, z);
-		int y = generated.get(key);
-		if (y == Integer.MIN_VALUE) {
-			y = generator.getBaseHeight(x, z, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, this, randomState);
-			generated.put(key, y);
-		}
-		return y;
+		return Worlds.groundY(this, x, z);
 	}
 
 	@Override
