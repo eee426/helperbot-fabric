@@ -282,7 +282,9 @@ public final class LocalPathfinder implements Planner {
 		startNode = new Node(start, startFloor, 0, heuristic(start) * heuristicWeight, null, null, startAir);
 		startNode.blocks = BuildingBlocks.count(inventory);
 		open.add(startNode);
-		cell(start)[bucket(startAir)] = startNode;
+		Node[] first = cell(start);
+		first[cheapest(bucket(startAir))] = startNode;
+		first[mostAir(bucket(startAir))] = startNode;
 		closest = startNode;
 		closestH = heuristic(start);
 		java.util.Arrays.fill(bestPartialValue, closestH);
@@ -310,7 +312,7 @@ public final class LocalPathfinder implements Planner {
 				}
 				continue;
 			}
-			if (reachOnly && cell(node.pos)[bucket(node.air)] != node) {
+			if (reachOnly && cell(node.pos)[cheapest(bucket(node.air))] != node) {
 				continue; // a route with more air came along while this one waited
 			}
 			if (goal.test(level, node.pos, node.floor) && airForWork(node)) {
@@ -362,26 +364,56 @@ public final class LocalPathfinder implements Planner {
 				double g = node.g + c.cost() * (favored.test(key) ? FAVOR_PREVIOUS : 1);
 				int b = bucket(airLeft);
 				Node[] nodes = cell(c.step().to());
-				if (reachOnly ? !lessAir(nodes, b, airLeft) : !dominated(nodes, b, g)) {
-					double toGoal = heuristic(c.step().to()) * heuristicWeight;
-					Node next = nodes[b];
-					if (next != null && next.heapIndex >= 0 && !reachOnly) {
-						next.set(c.floor(), g, toGoal, node, c.step(), airLeft); // still waiting: just cheaper now
-						next.ticks = c.ticks();
-						next.blocks = blocks;
-						next.wet = wet;
-						open.decreased(next);
-					} else {
-						next = new Node(c.step().to(), c.floor(), g, toGoal, node, c.step(), airLeft);
-						next.ticks = c.ticks();
-						next.blocks = blocks;
-						next.wet = wet;
-						if (reachOnly) {
-							next.f += (air.full() - airLeft) * MOST_AIR_FIRST;
-						}
-						nodes[b] = next;
-						open.add(next);
+				if (reachOnly) {
+					if (lessAir(nodes, b, airLeft)) {
+						continue;
 					}
+					Node next = new Node(c.step().to(), c.floor(), g, heuristic(c.step().to()) * heuristicWeight, node, c.step(), airLeft);
+					next.ticks = c.ticks();
+					next.blocks = blocks;
+					next.wet = wet;
+					next.f += (air.full() - airLeft) * MOST_AIR_FIRST;
+					nodes[b] = next;
+					open.add(next);
+					continue;
+				}
+				// Two kept for each step of air in a cell: the cheapest way there (for the best route)
+				// and the one with the most air (so a way that has enough is never lost). With only the
+				// cheapest, a cheaper way with up to 29 ticks less air pushed out the one that had
+				// enough, and whether it was found came down to which it met first: the same search said
+				// yes or no by how it was steered (W34: 21 steps by the straight-line estimate, "no way"
+				// by the trip estimate, the squid 17 ticks inside the margin).
+				if (dominated(nodes, b, g)) {
+					continue;
+				}
+				Node cheap = nodes[cheapest(b)], most = nodes[mostAir(b)];
+				boolean takeCheap = cheap == null || g < cheap.g;
+				boolean takeAir = most == null || airLeft > most.air;
+				if (!takeCheap && !takeAir) {
+					continue; // no cheaper than the cheapest, no more air than the most: nothing new
+				}
+				double toGoal = heuristic(c.step().to()) * heuristicWeight;
+				Node next;
+				if (takeCheap && cheap != null && cheap.heapIndex >= 0 && (cheap != most || takeAir)) {
+					// Still waiting: just cheaper now (and not the most-air one losing air by it).
+					next = cheap;
+					next.set(c.floor(), g, toGoal, node, c.step(), airLeft);
+					next.ticks = c.ticks();
+					next.blocks = blocks;
+					next.wet = wet;
+					open.decreased(next);
+				} else {
+					next = new Node(c.step().to(), c.floor(), g, toGoal, node, c.step(), airLeft);
+					next.ticks = c.ticks();
+					next.blocks = blocks;
+					next.wet = wet;
+					open.add(next);
+				}
+				if (takeCheap) {
+					nodes[cheapest(b)] = next;
+				}
+				if (takeAir) {
+					nodes[mostAir(b)] = next;
 				}
 			}
 		}
@@ -677,14 +709,33 @@ public final class LocalPathfinder implements Planner {
 		return Math.min(buckets - 1, Math.max(0, airLeft) / AIR_BUCKET);
 	}
 
-	/** Some route already reached this cell at no more cost with at least as much air left. */
-	private static boolean dominated(Node[] nodes, int b, double g) {
-		for (int i = b; i < nodes.length; i++) {
-			if (nodes[i] != null && nodes[i].g <= g) {
+	/**
+	 * Some route already reached this cell in a higher step of air at no more cost: more air and no
+	 * dearer, there's nothing this one could do better. (Within the same step, see the two kept.)
+	 */
+	private boolean dominated(Node[] nodes, int b, double g) {
+		for (int i = b + 1; i < buckets; i++) {
+			Node n = nodes[cheapest(i)];
+			if (n != null && n.g <= g) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/** Routes kept per step of air in a cell: the whole search keeps two (see where they're kept), the flood one. */
+	private int slots() {
+		return reachOnly ? 1 : 2;
+	}
+
+	/** Where in a cell's array the cheapest route with air in step {@code b} is kept. */
+	private int cheapest(int b) {
+		return b * slots();
+	}
+
+	/** And the one with the most air in that step (the same slot for the flood, which keeps one). */
+	private int mostAir(int b) {
+		return b * slots() + slots() - 1;
 	}
 
 	/**
@@ -718,7 +769,7 @@ public final class LocalPathfinder implements Planner {
 		}
 		Node[] nodes = s.nodes[i];
 		if (nodes == null) {
-			nodes = new Node[buckets];
+			nodes = new Node[buckets * slots()];
 			s.nodes[i] = nodes;
 		}
 		return nodes;
