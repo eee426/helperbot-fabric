@@ -25,7 +25,7 @@ final class BuildMoves {
 	static final class Bridge implements Move {
 		@Override
 		public void addSteps(Planner pf, BlockPos p, double cur, From from, List<Candidate> out) {
-			if (!from.canAct() || !from.standing() || !pf.canBuild()) {
+			if (!from.canAct() || !from.standing() || !MoveRules.mayBuild(pf.canBuild(), false)) {
 				return;
 			}
 			for (Direction d : Direction.Plane.HORIZONTAL) {
@@ -36,14 +36,15 @@ final class BuildMoves {
 					continue;
 				}
 				out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, List.of(), under), t.getY(),
-						pf.walkCost() + LocalPathfinder.PLACE_COST));
+						pf.walkCost() + MoveRules.PLACE_COST));
 			}
 		}
 
 		/** Across into the open, a block laid under it first; not from the water (see addSteps). */
 		@Override
 		public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
-			return way == Least.Way.ACROSS && !wet && feet.open && head.clear() ? v.walk() + LocalPathfinder.PLACE_COST : Least.NONE;
+			return way == Least.Way.ACROSS && !wet && MoveRules.mayBuild(v.canBuild(), false) && feet.open && head.clear()
+					? v.walk() + MoveRules.PLACE_COST : Least.NONE;
 		}
 	}
 
@@ -51,14 +52,14 @@ final class BuildMoves {
 	static final class Pillar implements Move {
 		@Override
 		public void addSteps(Planner pf, BlockPos p, double cur, From from, List<Candidate> out) {
-			if (!from.canAct() || !from.standing() || !pf.canBuild()) {
+			if (!from.canAct() || !from.standing() || !MoveRules.mayBuild(pf.canBuild(), false)) {
 				return;
 			}
 			BlockPos up = p.above();
 			// (passable: not where it's steering round either. A player standing in it, which no plan
 			// sees, refused the block every time; the step went on the list after three, and the next
 			// plan, not looking, put it there again: it jumped on the spot till the player moved.)
-			if (!pf.inWindow(up) || !pf.passable(up) || !pf.canPlace(p) || pf.water(p)) {
+			if (!pf.inWindow(up) || !pf.passable(up) || !pf.canPlace(p) || !MoveRules.mayBuild(pf.canBuild(), pf.water(p))) {
 				return;
 			}
 			List<BlockPos> breaks = new ArrayList<>(1);
@@ -66,16 +67,16 @@ final class BuildMoves {
 			double dig = pf.clearCost(p.above(2), breaks, from.digPenalty());
 			if (dig >= 0 && !pf.nearLava(up)) {
 				out.add(new Candidate(new PathStep(PathStep.Type.PILLAR, p, up, breaks, p), up.getY(),
-						LocalPathfinder.ASCEND_EXTRA + LocalPathfinder.PLACE_COST + dig,
-						LocalPathfinder.ASCEND_EXTRA + LocalPathfinder.PLACE_COST + pf.dugTicks()));
+						MoveRules.ASCEND_EXTRA + MoveRules.PLACE_COST + dig,
+						MoveRules.ASCEND_EXTRA + MoveRules.PLACE_COST + pf.dugTicks()));
 			}
 		}
 
 		/** Up into the open, a block laid under it mid-jump, the head's cell dug if it must be; not in water. */
 		@Override
 		public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
-			return way == Least.Way.UP && !wet && feet.open
-					? LocalPathfinder.ASCEND_EXTRA + LocalPathfinder.PLACE_COST + Least.dig(head, false) : Least.NONE;
+			return way == Least.Way.UP && !wet && MoveRules.mayBuild(v.canBuild(), feet.water) && feet.open
+					? MoveRules.ASCEND_EXTRA + MoveRules.PLACE_COST + Least.dig(head, false) : Least.NONE;
 		}
 	}
 }

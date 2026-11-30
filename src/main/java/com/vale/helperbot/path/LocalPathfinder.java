@@ -1,5 +1,6 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.path.moves.MoveRules;
 import net.minecraft.world.level.BlockGetter;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.guard.Placement;
@@ -61,9 +62,6 @@ public final class LocalPathfinder implements Planner {
 	public static Limits[] levels(boolean underwater) {
 		return underwater ? WATER_LEVELS : LEVELS;
 	}
-	/** Extra ticks a jump takes over walking. */
-	public static final double ASCEND_EXTRA = 4.0;
-	public static final double BREAK_OVERHEAD = 3.0;
 	/** Within this above a floor it is on it: the one measure, for the body (see Body#isGrounded) and the search alike. */
 	public static final double ON_GROUND = 0.03;
 	/** Feet height above the cell bottom when floating at a water surface. */
@@ -76,8 +74,6 @@ public final class LocalPathfinder implements Planner {
 	 * by cost, a wide sea took seven goes at each cell, each with a little more air than the last.
 	 */
 	private static final double MOST_AIR_FIRST = 1e6;
-	/** Laying a block: the right-click interval (see Vanilla#USE_INTERVAL), plus a small charge for using a block up. */
-	public static final double PLACE_COST = Vanilla.USE_INTERVAL + 2;
 
 	/**
 	 * Weighted A* for partial searches: leans towards the target, expanding far fewer nodes.
@@ -955,7 +951,7 @@ public final class LocalPathfinder implements Planner {
 			map = new CostMap(level, inventory, mode, target, horizontalOnly, travel,
 					origin.getX() - limits.radiusXZ(), origin.getY() - limits.down(), origin.getZ() - limits.radiusXZ(),
 					origin.getX() + limits.radiusXZ(), origin.getY() + limits.up(), origin.getZ() + limits.radiusXZ(), sprintSwim(), goal.reach(),
-					favored, FAVOR_PREVIOUS, maxDrop);
+					favored, FAVOR_PREVIOUS, maxDrop, canBuild);
 		}
 		Cells.Section s = cells.at(pos);
 		if (s.estimate == null) {
@@ -1126,7 +1122,7 @@ public final class LocalPathfinder implements Planner {
 			if (passable(b)) {
 				// A flower, tall grass: nothing to walking, but in the way of the eye. Gone at a touch.
 				BlockState state = level.getBlockState(b);
-				if (!Guard.canBreak(level, b, state) || !digsDry && !Guard.ofTheSea(state)) {
+				if (!Guard.canBreak(level, b, state) || !MoveRules.mayDig(!digsDry, Guard.ofTheSea(state))) {
 					return;
 				}
 				breaks.add(b);
@@ -1452,7 +1448,7 @@ public final class LocalPathfinder implements Planner {
 			return 0;
 		}
 		// The gate (see Guard#ofTheSea): a route never digs with its head under water, whatever for.
-		if (!digsDry && !Guard.ofTheSea(level.getBlockState(pos))) {
+		if (!MoveRules.mayDig(!digsDry, Guard.ofTheSea(level.getBlockState(pos)))) {
 			return -1e9;
 		}
 		if (reachOnly && !level.getBlockState(pos).is(net.minecraft.tags.BlockTags.ICE)) {
@@ -1487,10 +1483,10 @@ public final class LocalPathfinder implements Planner {
 		BlockPos above = pos.above();
 		for (int i = 0; i < 16 && level.getBlockState(above).getBlock() instanceof FallingBlock; i++) {
 			int t = BreakTimes.estimateTicks(inventory, level, above, level.getBlockState(above));
-			fallers += t == Integer.MAX_VALUE ? 0 : t + BREAK_OVERHEAD;
+			fallers += t == Integer.MAX_VALUE ? 0 : t + MoveRules.BREAK_OVERHEAD;
 			above = above.above();
 		}
-		double real = (ticks + BREAK_OVERHEAD + fallers) * penalty;
+		double real = (ticks + MoveRules.BREAK_OVERHEAD + fallers) * penalty;
 		digTicks += real;
 		return real * mode.digCostFactor + wear(pos) + Guard.breakRiskCost(level, pos);
 	}

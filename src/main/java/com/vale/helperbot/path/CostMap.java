@@ -1,5 +1,6 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.path.moves.MoveRules;
 import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
@@ -115,10 +116,11 @@ final class CostMap {
 	 * @param reach how far from the target the goal may hold (see PathGoal#reach)
 	 * @param favored cells of the previous route, charged {@code favor} of the cost (see {@link #favored})
 	 * @param maxDrop the highest drop onto something hard it may take now (see Least.Speeds)
+	 * @param canBuild it may lay blocks (see Least.Speeds)
 	 */
 	CostMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond,
 			int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, double reach,
-			LongPredicate favored, double favor, int maxDrop) {
+			LongPredicate favored, double favor, int maxDrop, boolean canBuild) {
 		long t0 = System.nanoTime();
 		this.level = level;
 		this.inventory = inventory;
@@ -150,10 +152,7 @@ final class CostMap {
 		// Sprinting it may swim faster: the least of both (see Air#swimTicks). A fall gets faster as it
 		// goes: per block, the least is over the whole height of the window.
 		int height = maxY - minY + 1;
-		speeds = new Least.Speeds(1.0 / mode.speed(),
-				1 / (sprintSwim ? Vanilla.SPRINT_SWIM_SPEED : Vanilla.SWIM_SPEED),
-				1 / (sprintSwim ? Math.max(Vanilla.SPRINT_SWIM_UP_SPEED, Vanilla.SWIM_UP_SPEED) : Vanilla.SWIM_UP_SPEED),
-				Vanilla.fallTicks(height) / height, maxDrop);
+		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, Vanilla.fallTicks(height) / height, maxDrop, canBuild);
 
 		boolean inside = target.getX() >= minX && target.getX() <= maxX && target.getZ() >= minZ && target.getZ() <= maxZ
 				&& (horizontalOnly || (target.getY() >= minY && target.getY() <= maxY));
@@ -723,7 +722,7 @@ final class CostMap {
 				cost = INF; // lava, fire, a fence's top: nothing to dig
 			} else {
 				int ticks = BreakTimes.estimateTicks(inventory, level, at, state);
-				cost = ticks == Integer.MAX_VALUE ? INF : (ticks + LocalPathfinder.BREAK_OVERHEAD) * mode.digCostFactor;
+				cost = ticks == Integer.MAX_VALUE ? INF : (ticks + MoveRules.BREAK_OVERHEAD) * mode.digCostFactor;
 			}
 			digs.put(state, cost);
 			known = cost;

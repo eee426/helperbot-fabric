@@ -1,5 +1,6 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.path.moves.MoveRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import com.vale.helperbot.path.Air;
@@ -746,7 +747,7 @@ public final class CraftPlanner {
 			}
 		}
 		int ticks = BreakTimes.estimateTicksWith(tool, level, p, state);
-		return ticks == Integer.MAX_VALUE ? Double.POSITIVE_INFINITY : ticks + LocalPathfinder.BREAK_OVERHEAD;
+		return ticks == Integer.MAX_VALUE ? Double.POSITIVE_INFINITY : ticks + MoveRules.BREAK_OVERHEAD;
 	}
 
 	/**
@@ -1718,7 +1719,7 @@ public final class CraftPlanner {
 			if (!state.getCollisionShape(level, q).isEmpty()) {
 				solid++;
 				int dig = BreakTimes.estimateTicks(realInventory, level, q, state);
-				ticks += (dig == Integer.MAX_VALUE ? 0 : dig + LocalPathfinder.BREAK_OVERHEAD) + ticks(1);
+				ticks += (dig == Integer.MAX_VALUE ? 0 : dig + MoveRules.BREAK_OVERHEAD) + ticks(1);
 			}
 		}
 		return ticks;

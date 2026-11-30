@@ -1,5 +1,6 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.path.moves.MoveRules;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
@@ -26,7 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class TravelEstimate {
 	/** Climbing one block up through rock: a step dug out of three blocks, and the jump. */
 	private static final int CLIMB_BLOCKS = 3;
-	private static final double CLIMB_EXTRA = LocalPathfinder.ASCEND_EXTRA;
+	private static final double CLIMB_EXTRA = MoveRules.ASCEND_EXTRA;
 	/** Columns this far off count for where the open air is: see {@link #top}. */
 	private static final int AROUND = 2;
 	/** Along the way, a column looked at every this many blocks, and at most so many, for sea or land. */
@@ -209,7 +210,7 @@ public final class TravelEstimate {
 		} else {
 			int ticks = BreakTimes.estimateTicks(inventory, level, pos, state);
 			cost = ticks == Integer.MAX_VALUE ? Double.POSITIVE_INFINITY
-					: (ticks + LocalPathfinder.BREAK_OVERHEAD) * mode.digCostFactor + BreakTimes.wearCost(inventory, state);
+					: (ticks + MoveRules.BREAK_OVERHEAD) * mode.digCostFactor + BreakTimes.wearCost(inventory, state);
 		}
 		digs.put(state, cost);
 		return cost;

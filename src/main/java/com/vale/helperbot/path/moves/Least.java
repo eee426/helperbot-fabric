@@ -56,10 +56,12 @@ public final class Least {
 	}
 
 	/**
-	 * What a move goes at, for this search: speeds per block in path costs (the game's, see Vanilla), and
-	 * the highest drop onto something hard it may take now (see Mode#maxDropFor, Planner#maxDrop).
+	 * What this search's moves may do: walking speed (path cost a block), whether it may sprint-swim on the
+	 * food it has (see Planner#sprintSwim), the least a block of a long fall costs (see CostMap), the
+	 * highest drop onto something hard it may take now (see Planner#maxDrop), whether it may lay blocks
+	 * (see Planner#canBuild).
 	 */
-	public record Speeds(double walk, double swimAcross, double swimUp, double fall, int maxDrop) {
+	public record Speeds(double walk, boolean mayRun, double fall, int maxDrop, boolean canBuild) {
 	}
 
 	/**
@@ -70,6 +72,6 @@ public final class Least {
 		if (c.clear()) {
 			return 0;
 		}
-		return wet && !c.sea ? NONE : c.dig;
+		return MoveRules.mayDig(wet, c.sea) ? c.dig : NONE;
 	}
 }

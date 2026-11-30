@@ -39,7 +39,7 @@ final class DigMove implements Move {
 		pf.resetDig();
 		double dig = pf.clearCost(head, breaks, pen) + pf.clearCost(roof, breaks, pen);
 		if (dig >= 0 && !breaks.isEmpty()) {
-			double swim = 2 / Vanilla.SWIM_UP_SPEED;
+			double swim = Air.swimTicks(0, 2, 0, false); // (the same as least says for it: see there)
 			out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, roof, breaks), roof.getY(), swim + dig, swim + pf.dugTicks()));
 		}
 	}
@@ -70,7 +70,7 @@ final class DigMove implements Move {
 				if (Least.dig(feet, false) == Least.NONE || (h == 0 && feet.clear())) {
 					yield Least.NONE;
 				}
-				yield (head.water ? v.swimUp() : v.walk()) + h;
+				yield (head.water ? Air.swimTicks(0, 1, 0, false) : v.walk()) + h; // (into the water over the roof: swum up as digOutUnder times it)
 			}
 			case DOWN -> {
 				double f = Least.dig(feet, under);
@@ -102,7 +102,7 @@ final class DigMove implements Move {
 		dig = pf.clearCost(p.above(2), breaks, pen) + pf.clearCost(up, breaks, pen) + pf.clearCost(up.above(), breaks, pen);
 		if (dig >= 0 && !breaks.isEmpty() && pf.support(t) && !pf.nearLava(up) && !pf.givenUp(up)) {
 			out.add(new Candidate(new PathStep(PathStep.Type.ASCEND, p, up, breaks), up.getY(),
-					walk + LocalPathfinder.ASCEND_EXTRA + dig, walk + LocalPathfinder.ASCEND_EXTRA + pf.dugTicks()));
+					walk + MoveRules.ASCEND_EXTRA + dig, walk + MoveRules.ASCEND_EXTRA + pf.dugTicks()));
 		}
 
 		// Dig a stair down.

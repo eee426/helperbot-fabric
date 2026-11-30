@@ -42,12 +42,12 @@ final class WalkMove implements Move {
 				boolean intoWater = pf.water(c);
 				if (dy > Vanilla.JUMP_HEIGHT || (dy < -Vanilla.STEP_HEIGHT && !entryClear)
 						|| (diagonal && Math.abs(dy) > Vanilla.STEP_HEIGHT)
-						|| (-dy > pf.maxDrop() + 0.01 && !intoWater)) {
+						|| !MoveRules.mayDrop(-dy, intoWater, pf.maxDrop())) {
 					return;
 				}
 				PathStep.Type type;
 				boolean swimming = intoWater || pf.water(p);
-				double cost = (swimming ? 1.0 / Vanilla.SWIM_SPEED : pf.walkCost()) * (diagonal ? Math.sqrt(2) : 1);
+				double cost = MoveRules.acrossOnFoot(swimming, pf.walkCost()) * (diagonal ? Math.sqrt(2) : 1);
 				if (dy > Vanilla.STEP_HEIGHT) {
 					// Going up a stair from its low side is two half steps, no jump: headroom for
 					// standing up a block higher is enough. Anything else is jumped, and a jump arcs
@@ -61,7 +61,7 @@ final class WalkMove implements Move {
 						}
 					}
 					type = PathStep.Type.ASCEND;
-					cost += stair ? 0 : LocalPathfinder.ASCEND_EXTRA;
+					cost += stair ? 0 : MoveRules.ASCEND_EXTRA;
 				} else if (dy < -Vanilla.STEP_HEIGHT) {
 					type = PathStep.Type.DESCEND;
 					double drop = -dy;
@@ -69,7 +69,7 @@ final class WalkMove implements Move {
 					// down at swimming speed, not like a fall: charged as a fall, every block down under
 					// water was planned 7 ticks short, and deep down the breath ran out before the plan's.
 					cost += (pf.water(p) ? Air.swimTicks(0, drop, 0) : Vanilla.fallTicks(drop))
-							+ (intoWater ? 0 : Math.max(0, drop - Vanilla.SAFE_FALL) * 10);
+							+ MoveRules.landing(drop, intoWater);
 				} else {
 					type = PathStep.Type.WALK;
 				}
@@ -95,9 +95,9 @@ final class WalkMove implements Move {
 			return Least.NONE;
 		}
 		return switch (way) {
-			case ACROSS, UP -> feet.water ? 1.0 / Vanilla.SWIM_SPEED : v.walk();
+			case ACROSS, UP -> MoveRules.acrossOnFoot(feet.water, v.walk());
 			// (Into water: SwimMove's. Through here it falls at least this cell and all the open ones under it.)
-			case DOWN -> feet.water || (feet.landing == Least.Landing.HARD && feet.drop + 1 > v.maxDrop()) ? Least.NONE : v.fall();
+			case DOWN -> feet.water || !MoveRules.mayDrop(feet.drop + 1, feet.landing != Least.Landing.HARD, v.maxDrop()) ? Least.NONE : v.fall();
 		};
 	}
 

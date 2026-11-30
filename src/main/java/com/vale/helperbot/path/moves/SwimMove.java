@@ -46,7 +46,7 @@ final class SwimMove implements Move {
 					if (Double.isNaN(f)) {
 						continue;
 					}
-					boolean sprint = pf.sprintSwim() && Air.submerged(pf.world(), p) && Air.submerged(pf.world(), c);
+					boolean sprint = MoveRules.sprintSwims(pf.sprintSwim(), Air.submerged(pf.world(), p), Air.submerged(pf.world(), c));
 					double ticks = Air.swimTicks(dx, dy, dz, sprint);
 					out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, c, List.of()), f, ticks));
 				}
@@ -54,13 +54,18 @@ final class SwimMove implements Move {
 		}
 	}
 
-	/** Into water, head not in a block: across, up or down at the game's swimming speeds (sprinting if it may). */
+	/**
+	 * Into water, head not in a block: across, up or down, timed as the steps are (Air#swimTicks), sprinting
+	 * by the same rule (see MoveRules#sprintSwims): where it sets off taken as under water, the best it can
+	 * be; where it goes, under water only with the head in water too (at the top it can't sprint).
+	 */
 	@Override
 	public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
 		if (!feet.water || head.solid()) {
 			return Least.NONE;
 		}
-		return way == Least.Way.ACROSS ? v.swimAcross() : v.swimUp();
+		boolean sprint = MoveRules.sprintSwims(v.mayRun(), true, head.water);
+		return way == Least.Way.ACROSS ? Air.swimTicks(1, 0, 0, sprint) : Air.swimTicks(0, 1, 0, sprint);
 	}
 
 	/** Room to swim through: this cell and the one over it. */
