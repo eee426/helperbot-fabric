@@ -329,7 +329,9 @@ public class GatherTask implements BotTask {
 		net.minecraft.world.entity.item.ItemEntity bestItem = lyingBest.item();
 		double bestItemCost = lyingBest.cost();
 		Escape escape = bot.movement().newEscape();
-		if (bestItem != null && lyingBest.lying() >= needed && onlyFrom == null) { // (see tick, for a restock)
+		// (Unless the way to it is dearer than another block: one that fell down a shaft, see DropFetch#tooDear.)
+		if (bestItem != null && lyingBest.lying() >= needed && onlyFrom == null // (see tick, for a restock)
+				&& bestItemCost <= cheapestBlock(bot)) {
 			return fetch(bot, bestItem);
 		}
 		// Also drops ones that changed since the scan (berries picked, crop trampled).
@@ -396,6 +398,27 @@ public class GatherTask implements BotTask {
 		goNear(bot, current);
 		phase = Phase.APPROACH;
 		return Status.RUNNING;
+	}
+
+	/**
+	 * What the cheapest of the nearest few blocks costs now (see MineCost#cost), infinite if none: what an
+	 * item on the ground is weighed against while it's being fetched (see DropFetch#start).
+	 */
+	private double cheapestBlock(BotPlayer bot) {
+		ServerLevel level = bot.level();
+		BlockPos here = bot.blockPosition();
+		Escape escape = bot.movement().newEscape();
+		double best = Double.POSITIVE_INFINITY;
+		List<BlockPos> nearest = targets.stream()
+				.filter(p -> toolFor.containsKey(level.getBlockState(p).getBlock()) && DropAnalysis.dropsFrom(item, level.getBlockState(p)))
+				.sorted(Comparator.comparingDouble(p -> p.distSqr(here))).limit(TARGETS_COMPARED).toList();
+		for (BlockPos p : nearest) {
+			double cost = MineCost.cost(bot, p, item, toolFor.getOrDefault(level.getBlockState(p).getBlock(), Hands.HAND), wanted - collected(bot), escape);
+			if (!Double.isNaN(cost)) {
+				best = Math.min(best, cost);
+			}
+		}
+		return best;
 	}
 
 	/** What it's looking for a way to, each with where it's got at from (see findWay). */
@@ -929,7 +952,7 @@ public class GatherTask implements BotTask {
 	}
 
 	private Status fetch(BotPlayer bot, net.minecraft.world.entity.item.ItemEntity e) {
-		drops.start(bot, e, mode);
+		drops.start(bot, e, mode, wanted - collected(bot), () -> cheapestBlock(bot));
 		phase = Phase.FETCH;
 		return Status.RUNNING;
 	}

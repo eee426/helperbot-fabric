@@ -24,8 +24,10 @@ import java.util.UUID;
  * <p>
  * Fetching one goes through the path planner and follows the item as it moves (sinking, floating,
  * rolling): when it has moved, the plan is made again for where it is now. Nothing moves the bot but
- * the plan. It ends when the item is gone (picked up, or taken or despawned), or when the planner
- * finds no way to it: then that item is set aside and the task picks its next source.
+ * the plan. It ends when the item is gone (picked up, or taken or despawned), when the planner
+ * finds no way to it (then that item is set aside), or when the way the planner finds costs more
+ * than the task's next best source (see {@link #start}; then it's weighed by that way from then on):
+ * either way the task picks its next source.
  * <p>
  * It replaced a layer that collected only what the bot itself had dropped, followed each item
  * towards where it was when the chase began, nudged the bot off its planned spot at the end, and gave
@@ -46,7 +48,9 @@ final class DropFetch {
 		/** It's gone from the ground (picked up, or gone some other way): on to the next source. */
 		GONE,
 		/** The planner finds no way to it: set aside. */
-		UNREACHABLE
+		UNREACHABLE,
+		/** The way the planner finds costs more than the next best source: weighed by that from now on. */
+		DEAR
 	}
 
 	private ItemEntity target;
@@ -56,6 +60,22 @@ final class DropFetch {
 	/** Times the plan said "there, in reach of it" and it wasn't, the item not having moved. */
 	private int falseArrivals;
 	private final Set<UUID> unreachable = new HashSet<>();
+	/** How many of it are still wanted, and what the task's next best source costs (see {@link #start}). */
+	private int needed = 1;
+	private java.util.function.DoubleSupplier instead = () -> Double.POSITIVE_INFINITY;
+	/** The last route it weighed (see {@link #tooDear}). */
+	private Object weighed;
+	/**
+	 * Items it has had a route to (see {@link #tooDear}): the ticks the planner last gave for the way
+	 * there, with the item where. They're weighed by that, while the item stays put (see {@link #cost}),
+	 * not given up for good: what it just mined by its feet was once a hair dearer than the next block,
+	 * and was left lying. (Taken less what walking from there may have saved, it came out cheapest again
+	 * a few steps on, was gone for, found dear, and so round and round.)
+	 */
+	private record Known(double ticks, Vec3 itemAt) {
+	}
+
+	private final java.util.Map<UUID, Known> known = new java.util.HashMap<>();
 
 	/** Wanted items lying within {@code radius}: not in protected chunks, not ones it found no way to. */
 	List<ItemEntity> nearby(BotPlayer bot, Item item, double radius) {
@@ -84,7 +104,7 @@ final class DropFetch {
 		int lying = 0;
 		for (ItemEntity e : nearby(bot, item, radius)) {
 			lying += e.getItem().getCount();
-			double c = cost(bot, e, needed);
+			double c = cost(bot, e, needed, known.get(e.getUUID()));
 			if (c < bestCost) {
 				bestCost = c;
 				best = e;
@@ -98,8 +118,12 @@ final class DropFetch {
 	 * Under water, it used to be a whole dive from the surface, with the bot right next to it: a squid
 	 * ten blocks off won over the ink at its feet. Whether the breath lasts is for the planner to say.
 	 */
-	static double cost(BotPlayer bot, ItemEntity e, int needed) {
-		return bot.distanceTo(e) / Mode.DEFAULT.speed() / Math.max(1, Math.min(e.getItem().getCount(), needed));
+	static double cost(BotPlayer bot, ItemEntity e, int needed, Known known) {
+		double way = bot.distanceTo(e) / Mode.DEFAULT.speed();
+		if (known != null && e.position().distanceTo(known.itemAt()) <= REAIM_DISTANCE) {
+			way = Math.max(way, known.ticks()); // the planner's word on the way, the last it gave
+		}
+		return way / Math.max(1, Math.min(e.getItem().getCount(), needed));
 	}
 
 	boolean active() {
@@ -107,6 +131,17 @@ final class DropFetch {
 	}
 
 	void start(BotPlayer bot, ItemEntity e, Mode mode) {
+		start(bot, e, mode, 1, () -> Double.POSITIVE_INFINITY);
+	}
+
+	/**
+	 * Goes for {@code e}. {@code instead} says what the task's next best source costs now, on the scale of
+	 * {@link #cost} (per item it gives): each route the planner makes to the item is weighed against it.
+	 */
+	void start(BotPlayer bot, ItemEntity e, Mode mode, int needed, java.util.function.DoubleSupplier instead) {
+		this.needed = Math.max(1, needed);
+		this.instead = instead;
+		weighed = null;
 		target = e;
 		inRangeTicks = 0;
 		falseArrivals = 0;
@@ -136,6 +171,10 @@ final class DropFetch {
 		}
 		inRangeTicks = 0;
 		MovementController m = bot.movement();
+		if (tooDear(bot, e, m)) {
+			target = null;
+			return Result.DEAR;
+		}
 		if (m.status() == MovementController.Status.FAILED) {
 			bot.log("去" + e.getItem().getHoverName().getString() + "那里的路找不到（" + m.failReason() + "），先不管它");
 			unreachable.add(e.getUUID());
@@ -164,6 +203,35 @@ final class DropFetch {
 			aim(bot, mode, !idle);
 		}
 		return Result.RUNNING;
+	}
+
+	/**
+	 * Each new route to the item, weighed again by what the planner says it takes (not the straight line
+	 * the choice went by: see {@link #cost}) against the task's next best source; if it's dearer, the
+	 * task goes there first, and the item is weighed by its route from now on (see {@link Known}). A block mined by a
+	 * ravine rolled in and was gone after, the bot digging stairs down 20 blocks bare-handed, with
+	 * dirt all round it on top a second a block (S1s, DF1): the item was chosen next to the bot and
+	 * fell, and nothing asked again.
+	 */
+	private boolean tooDear(BotPlayer bot, ItemEntity e, MovementController m) {
+		Object route = m.route();
+		if (route == null || route == weighed) {
+			return false;
+		}
+		weighed = route;
+		double left = m.ticksLeftOnRoute();
+		if (Double.isNaN(left)) {
+			return false; // (not yet a way to the goal: the next stretch is weighed when there is)
+		}
+		known.put(e.getUUID(), new Known(left, e.position()));
+		double each = left / Math.max(1, Math.min(e.getItem().getCount(), needed));
+		double other = instead.getAsDouble();
+		if (each <= other) {
+			return false;
+		}
+		bot.log(String.format(java.util.Locale.ROOT, "去捡地上的%s（%s）要 %.1f 秒，别处的一个只要 %.1f 秒，先去别处",
+				e.getItem().getHoverName().getString(), e.blockPosition().toShortString(), each / 20, other / 20));
+		return true;
 	}
 
 	/** Plans (again) for where the item is now. */

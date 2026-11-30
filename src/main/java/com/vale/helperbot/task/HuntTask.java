@@ -228,6 +228,13 @@ final class HuntTask {
 		return sources.keySet().stream().anyMatch(t -> t.getCategory() == MobCategory.MONSTER && natural(level, t));
 	}
 
+	/** What the nearest prey costs now, on the drops' scale (see find): infinite if there's none. */
+	private double preyCost(BotPlayer bot) {
+		var prey = nearestPrey(bot, SCAN_RADIUS);
+		return prey == null ? Double.POSITIVE_INFINITY
+				: (bot.distanceTo(prey) * 5 + KILL_TICKS) / Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0));
+	}
+
 	private BotTask.Status find(BotPlayer bot) {
 		target = nearestPrey(bot, SCAN_RADIUS);
 		// What lies on the ground (its kills' drops, or anyone's) against the nearest mob, on one scale.
@@ -238,7 +245,7 @@ final class HuntTask {
 					: (bot.distanceTo(target) * 5 + KILL_TICKS) / Math.max(0.01, sources.getOrDefault(target.getType(), 1.0));
 			if (lyingBest.lying() >= needed || lyingBest.cost() <= preyCost) {
 				target = null;
-				drops.start(bot, lyingBest.item(), mode);
+				drops.start(bot, lyingBest.item(), mode, needed, () -> preyCost(bot));
 				setPhase(Phase.FETCH);
 				return BotTask.Status.RUNNING;
 			}

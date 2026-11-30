@@ -496,6 +496,14 @@ public final class MovementController {
 		return t;
 	}
 
+	/**
+	 * The route in hand, as something to tell one from the next by (it's replaced, never changed, by a
+	 * new plan): for whoever wants to look again at what each new one costs (see task/DropFetch).
+	 */
+	public Object route() {
+		return path;
+	}
+
 	public double escapeTicks() {
 		return newEscape().ticks(feet());
 	}

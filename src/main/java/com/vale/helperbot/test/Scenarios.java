@@ -74,6 +74,33 @@ public final class Scenarios {
 
 				// The same ravine in the other two modes (S1 is normal): safe must not jump down, it
 				// bridges or goes round; aggressive may do what it likes. Both must get there.
+				// 2026-11-30 (S1s now and then out of time): a dirt block mined by the ravine rolled in, and the
+				// bot went after it, digging down bare-handed, with dirt all round it on the surface.
+				new Scenario("DF1", "要 4 块泥土，没工具（安全模式），站在一块石头台子上，草地在几格外：去捡的那块泥土落进台子上 21 格深的竖井，去捡它要徒手挖石头下去：不追下去，去挖草地", 150 * 20, (a, bot, me) -> {
+					a.fill(-1, 37, -4, 7, 40, 4, Blocks.STONE); // a stone platform, the grass beyond it
+					a.fill(3, 20, 0, 3, 40, 0, Blocks.AIR); // a shaft in it, 1 by 1, 21 deep
+					a.set(3, 40, 0, Blocks.GLASS); // a lid for now, the dirt lying on it: taken away once the bot is after it
+					DF1_LID[0] = a.at(3, 40, 0);
+					var dirt = new net.minecraft.world.entity.item.ItemEntity(a.level, a.origin.getX() + 3.5, 41.1, a.origin.getZ() + 0.5,
+							new ItemStack(Items.DIRT), 0, 0, 0);
+					a.level.addFreshEntity(dirt);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.DIRT, 4, Mode.SAFE);
+				}, c -> {
+					if (DF1_LID[0] != null && c.logHas("去捡地上的")) {
+						// It's after the dirt: now it falls down the shaft, as one rolling off the edge did.
+						c.arena().level.setBlock(DF1_LID[0], Blocks.AIR.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL);
+						DF1_LID[0] = null;
+					}
+					BlockPos at = c.bot().blockPosition();
+					if (at.getX() - c.arena().origin.getX() >= -1 && at.getY() <= 39) {
+						return Scenario.Outcome.fail("追着井里的泥土往石头台子里挖，到了 " + at.toShortString());
+					}
+					return c.count(Items.DIRT) >= 4 ? Scenario.Outcome.pass("拿到 4 块，没往台子里挖")
+							: c.ended() ? Scenario.Outcome.fail("任务结束了，只有 " + c.count(Items.DIRT) + " 块") : null;
+				}),
+
 				ravine("S1s", "安全模式：跨过沟走到你身边", Mode.SAFE),
 				ravine("S1a", "激进模式：跨过沟走到你身边", Mode.AGGRESSIVE),
 
@@ -3221,6 +3248,8 @@ public final class Scenarios {
 
 	/** Highest the bot got during a scene (V1, V2). */
 	private static final int[] MAX_Y = {Integer.MIN_VALUE};
+	/** DF1: the glass over the shaft, till the bot goes for the dirt on it. */
+	private static final BlockPos[] DF1_LID = {null};
 
 	/** Result of the plan-only scene: [0] failure reason or null, [1] description. */
 	private static final String[] PLAN_RESULT = new String[2];
