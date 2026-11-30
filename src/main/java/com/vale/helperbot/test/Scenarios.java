@@ -2110,6 +2110,16 @@ public final class Scenarios {
 					return null;
 				}, Scenarios::favoredRuler),
 
+				new Scenario("TE9", "尺子：W21 的竖井（5×5、30 格深，半中间有岩石檐，一边有瀑布），从地面到井底下的钻石（只量估计）", 20, (a, bot, me) -> {
+					a.fill(18, 10, -2, 22, 40, 2, Blocks.AIR);
+					a.fill(18, 25, -2, 19, 26, 2, Blocks.STONE);
+					a.set(22, 40, 0, Blocks.WATER);
+					a.set(20, 9, 0, Blocks.DIAMOND_ORE);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(20, 9, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(52, 32, 64, 1_000_000))),
+
 				// 2026-11-10 player's log (the Nether, a lava lake by a cliff, a few blocks in the bag):
 				// "规划出 5 步（先走一段，方块不够）" over and over for two minutes, getting nowhere.
 				new Scenario("PP1", "沟太宽、身上方块不够搭过去，远处的目标：寻路说的“近了多少”要按真正返回的那段路算（只寻路）", MINUTE, (a, bot, me) -> {

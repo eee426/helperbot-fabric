@@ -100,9 +100,9 @@ public final class TravelEstimate {
 				if (seaFloor == Integer.MIN_VALUE) {
 					seaFloor = Worlds.seaFloorY(level, from.getX(), from.getZ());
 				}
-				cost += y >= seaFloor ? 1 / Air.SWIM_UP_SPEED : climb(Blocks.STONE.defaultBlockState(), p);
+				cost += y >= seaFloor ? 1 / Vanilla.SWIM_UP_SPEED : climb(Blocks.STONE.defaultBlockState(), p);
 			} else if (LocalPathfinder.isWater(level, p)) {
-				cost += 1 / Air.SWIM_UP_SPEED;
+				cost += 1 / Vanilla.SWIM_UP_SPEED;
 			} else if (LocalPathfinder.isPassable(level, p)) {
 				cost += walk;
 			} else {
@@ -146,11 +146,11 @@ public final class TravelEstimate {
 				seaFloor = Worlds.seaFloorY(level, target.getX(), target.getZ());
 			}
 			if (unknown ? y >= seaFloor : LocalPathfinder.isWater(level, p)) {
-				descent += 1 / Air.SWIM_UP_SPEED;
+				descent += 1 / Vanilla.SWIM_UP_SPEED;
 			} else if (!unknown && LocalPathfinder.isPassable(level, p)) {
-				descent += LocalPathfinder.fallTicks(1);
+				descent += Vanilla.fallTicks(1);
 			} else {
-				descent += LocalPathfinder.fallTicks(1) + dig(unknown ? Blocks.STONE.defaultBlockState() : state, p);
+				descent += Vanilla.fallTicks(1) + dig(unknown ? Blocks.STONE.defaultBlockState() : state, p);
 			}
 		}
 		return descent;
@@ -177,7 +177,7 @@ public final class TravelEstimate {
 			}
 		}
 		double share = sea / (double) n;
-		return share / Air.SWIM_SPEED + (1 - share) * walk;
+		return share / Vanilla.SWIM_SPEED + (1 - share) * walk;
 	}
 
 	/**

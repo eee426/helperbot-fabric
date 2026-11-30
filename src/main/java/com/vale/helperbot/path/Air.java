@@ -16,8 +16,6 @@ import net.minecraft.world.level.block.state.BlockState;
  * ticks it needs from a spot to get its head out of the water. Rule: budget >= that, always.
  */
 public final class Air {
-	/** Vanilla air supply. */
-	public static final int MAX_AIR = 300;
 	/** Effectively unlimited (water breathing, conduit power). */
 	public static final int UNLIMITED = 1_000_000;
 	/**
@@ -25,26 +23,6 @@ public final class Air {
 	 * left), never going below this. A player does the same: "one more block, then up".
 	 */
 	public static final float KEEP_HEALTH = 12;
-	private static final int TICKS_PER_HIT = 20;
-	private static final float DAMAGE_PER_HIT = 2;
-	/**
-	 * Swimming speeds, blocks/tick: what the bot really moves at (the movement controller) and what
-	 * planning and the way-up estimate charge, from this one place. Across and up or down are two
-	 * speeds; the planner once charged vertical swimming at the across speed, and a dive took half as
-	 * long again as planned, and the bot turned back for air half way along a planned route.
-	 * Across, not sprinting, as vanilla has it (LivingEntity#travelInWater): 0.02 x 0.98 a tick and
-	 * 0.8 of the speed kept, 0.0196 / (1 - 0.8). It was 0.12, "roughly 0.1-0.15": faster than a player.
-	 */
-	public static final double SWIM_SPEED = 0.098;
-	/**
-	 * Up or down, not sprinting: swimming straight up for air, and the vertical part of any swim. As
-	 * vanilla has it with the jump held (LivingEntity#jumpInLiquid, travelInWater,
-	 * getFluidFallingAdjustedMovement): 0.04 up a tick, then 0.8 of the speed kept and gravity / 16
-	 * (0.005) taken off, so (0.032 - 0.005) / (1 - 0.8) = 0.135 kept, 0.175 a tick moved. Faster than
-	 * across without sprinting: the jump and the forward key push on their own, so up and across are
-	 * timed apart (see swimTicks). It was 0.08, under half of it, and every way up looked long.
-	 */
-	public static final double SWIM_UP_SPEED = 0.175;
 	/**
 	 * Breath kept on top of {@link #reserve} when planning: room for moving a little slower than
 	 * planned, so the bot doesn't reach the breathing layer's limit on a route it was given.
@@ -82,37 +60,23 @@ public final class Air {
 		return blocks * work + dives * (2 * up + breath / air.refill());
 	}
 
-	/**
-	 * Sprint-swimming (vanilla's swimming pose: sprinting with the head under water), blocks/tick
-	 * across, as vanilla has it (LivingEntity#travelInWater): a push of 0.02 times the forward input
-	 * (0.98, LocalPlayer#modifyInput) a tick, and 0.9 of the speed kept (sprinting; 0.8 without), so
-	 * 0.0196 / (1 - 0.9) once it's up to speed. It was 0.17, "a touch under, to be safe": a player
-	 * swims an eighth faster, and a squid it chased kept just out of reach for long.
-	 */
-	public static final double SPRINT_SWIM_SPEED = 0.196;
-	/**
-	 * Sprint-swimming up or down, blocks/tick: the swimming pose turns the speed up and down towards
-	 * where it looks, 0.06 of the way a tick, and keeps 0.8 of it (Player#travel, then travelInWater):
-	 * 0.8 * 0.06 / (1 - 0.8 * 0.94), looking straight up. A little slower than across.
-	 */
-	public static final double SPRINT_SWIM_UP_SPEED = 0.19;
 
 	/**
 	 * Ticks to swim (dx, dy, dz) blocks sprinting, when it can: fully under water at both ends (in the
 	 * swimming pose the eyes are low, so at the surface they'd be under and the air would run).
 	 */
 	public static double swimTicks(double dx, double dy, double dz, boolean sprint) {
-		return sprint ? Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz) / SPRINT_SWIM_SPEED, Math.abs(dy) / SPRINT_SWIM_UP_SPEED)
+		return sprint ? Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz) / Vanilla.SPRINT_SWIM_SPEED, Math.abs(dy) / Vanilla.SPRINT_SWIM_UP_SPEED)
 				: swimTicks(dx, dy, dz);
 	}
 
 	/**
-	 * Ticks to swim (dx, dy, dz) blocks, not sprinting: across at {@link #SWIM_SPEED} and up or down at
-	 * {@link #SWIM_UP_SPEED}, at once, as the forward key and the jump push apart; the slower of the two.
+	 * Ticks to swim (dx, dy, dz) blocks, not sprinting: across at {@link Vanilla#SWIM_SPEED} and up or down at
+	 * {@link Vanilla#SWIM_UP_SPEED}, at once, as the forward key and the jump push apart; the slower of the two.
 	 * (Sprinting it swims where it looks, one speed along the line: see the other swimTicks.)
 	 */
 	public static double swimTicks(double dx, double dy, double dz) {
-		return Math.max(Math.sqrt(dx * dx + dz * dz) / SWIM_SPEED, Math.abs(dy) / SWIM_UP_SPEED);
+		return Math.max(Math.sqrt(dx * dx + dz * dz) / Vanilla.SWIM_SPEED, Math.abs(dy) / Vanilla.SWIM_UP_SPEED);
 	}
 
 	/**
@@ -122,38 +86,32 @@ public final class Air {
 	 * @param full           budget with a full breath (what it has after surfacing)
 	 * @param limited        false: ignore air (e.g. while heading for air: any way up will do)
 	 * @param workTicks      what it will do once there (a fight, say): the goal must leave air for that too
-	 * @param refill         budget won back per tick with the head out of the water (see {@link #REFILL})
+	 * @param refill         budget won back per tick with the head out of the water (see {@link Vanilla#AIR_REFILL})
 	 * @param sprintBlocks   blocks it can sprint-swim on the food it has (see {@link #sprintBlocks}); 0: not at all
 	 */
 	public record Profile(int now, int full, boolean limited, double workTicks, double refill, double sprintBlocks) {
 	}
 
-	/** Vanilla: air comes back 4 points a tick with the head out of the water. */
-	public static final int REFILL = 4;
 
 	private Air() {
 	}
 
 	public static Profile profile(LivingEntity e, boolean limited, double workTicks, double sprintBlocks) {
-		return new Profile(budget(e), fullBudget(e), limited, workTicks, REFILL * airStretch(e), sprintBlocks);
+		return new Profile(budget(e), fullBudget(e), limited, workTicks, Vanilla.AIR_REFILL * airStretch(e), sprintBlocks);
 	}
 
-	/** Vanilla: swimming costs this much exhaustion a block, and 4 exhaustion cost a point of saturation, then of food. */
-	private static final double EXHAUSTION_PER_BLOCK = 0.01, EXHAUSTION_PER_POINT = 4;
-	/** Vanilla: no sprinting at this much food or less. */
-	private static final int SPRINT_FOOD = 6;
 
 	/**
-	 * Blocks it can sprint-swim before hunger stops it: what's left above {@link #SPRINT_FOOD}, in
+	 * Blocks it can sprint-swim before hunger stops it: what's left above {@link Vanilla#SPRINT_FOOD}, in
 	 * saturation and food. How far the current point has gone isn't told, so one point is left out.
 	 */
 	public static double sprintBlocks(Player p) {
 		FoodData food = p.getFoodData();
-		if (food.getFoodLevel() <= SPRINT_FOOD) {
+		if (food.getFoodLevel() <= Vanilla.SPRINT_FOOD) {
 			return 0;
 		}
-		double points = food.getFoodLevel() - SPRINT_FOOD + food.getSaturationLevel() - 1;
-		return Math.max(0, points) * EXHAUSTION_PER_POINT / EXHAUSTION_PER_BLOCK;
+		double points = food.getFoodLevel() - Vanilla.SPRINT_FOOD + food.getSaturationLevel() - 1;
+		return Math.max(0, points) * Vanilla.EXHAUSTION_PER_POINT / Vanilla.SWIM_EXHAUSTION_PER_BLOCK;
 	}
 
 	/** Fully under water: feet and head cells both water (where it may sprint-swim). */
@@ -199,8 +157,8 @@ public final class Air {
 	}
 
 	private static int spareHealthTicks(LivingEntity e) {
-		int hits = (int) Math.floor((e.getHealth() - KEEP_HEALTH) / DAMAGE_PER_HIT);
-		return Math.max(0, hits) * TICKS_PER_HIT;
+		int hits = (int) Math.floor((e.getHealth() - KEEP_HEALTH) / Vanilla.DROWN_DAMAGE_PER_HIT);
+		return Math.max(0, hits) * Vanilla.DROWN_TICKS_PER_HIT;
 	}
 
 	/**

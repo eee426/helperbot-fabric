@@ -32,6 +32,12 @@ public final class Least {
 		public double dig;
 		/** A block of the sea, dug with the head under water too (see Guard#ofTheSea). */
 		public boolean sea;
+		/**
+		 * Under it, open cells this many deep (not counting itself), and then what's there: falling
+		 * through it, that's the least the fall is (it may have started higher), and where it ends.
+		 */
+		public int drop;
+		public Landing landing = Landing.UNKNOWN;
 
 		/** Open or water: nothing to dig. */
 		public boolean clear() {
@@ -44,8 +50,16 @@ public final class Least {
 		}
 	}
 
-	/** Speeds a move goes at, per block in path costs: the game's, for this search (see Air, Mode). */
-	public record Speeds(double walk, double swimAcross, double swimUp, double fall) {
+	/** What a fall ends on: water (any height will do), something hard, or not known (the end of what's copied). */
+	public enum Landing {
+		WATER, HARD, UNKNOWN
+	}
+
+	/**
+	 * What a move goes at, for this search: speeds per block in path costs (the game's, see Vanilla), and
+	 * the highest drop onto something hard it may take now (see Mode#maxDropFor, Planner#maxDrop).
+	 */
+	public record Speeds(double walk, double swimAcross, double swimUp, double fall, int maxDrop) {
 	}
 
 	/**

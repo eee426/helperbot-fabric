@@ -61,11 +61,6 @@ public final class LocalPathfinder implements Planner {
 	public static Limits[] levels(boolean underwater) {
 		return underwater ? WATER_LEVELS : LEVELS;
 	}
-	/** Vanilla auto step-up height. */
-	public static final double STEP_HEIGHT = 0.6;
-	/** Highest ledge a standing jump clears. */
-	public static final double JUMP_HEIGHT = 1.25;
-	public static final double PLAYER_HEIGHT = 1.8;
 	/** Extra ticks a jump takes over walking. */
 	public static final double ASCEND_EXTRA = 4.0;
 	public static final double BREAK_OVERHEAD = 3.0;
@@ -73,8 +68,6 @@ public final class LocalPathfinder implements Planner {
 	public static final double ON_GROUND = 0.03;
 	/** Feet height above the cell bottom when floating at a water surface. */
 	public static final double SWIM_FLOOR = 0.1;
-	/** Swimming across, not sprinting (see Air#SWIM_SPEED). */
-	public static final double SWIM_SPEED = Air.SWIM_SPEED;
 	/** Air is tracked in steps of this many ticks: two routes to a cell differing by less are the same. */
 	private static final int AIR_BUCKET = 30;
 	/**
@@ -83,8 +76,8 @@ public final class LocalPathfinder implements Planner {
 	 * by cost, a wide sea took seven goes at each cell, each with a little more air than the last.
 	 */
 	private static final double MOST_AIR_FIRST = 1e6;
-	/** Vanilla right-click interval (4 ticks), plus a small charge for using a block up. */
-	public static final double PLACE_COST = 4 + 2;
+	/** Laying a block: the right-click interval (see Vanilla#USE_INTERVAL), plus a small charge for using a block up. */
+	public static final double PLACE_COST = Vanilla.USE_INTERVAL + 2;
 
 	/**
 	 * Weighted A* for partial searches: leans towards the target, expanding far fewer nodes.
@@ -265,7 +258,7 @@ public final class LocalPathfinder implements Planner {
 		this.favored = favored;
 		this.air = air;
 		this.escape = new Escape(level, inventory, air);
-		this.buckets = air.limited() ? Math.max(1, Math.min(air.full(), Air.MAX_AIR * 4) / AIR_BUCKET + 1) : 1;
+		this.buckets = air.limited() ? Math.max(1, Math.min(air.full(), Vanilla.MAX_AIR * 4) / AIR_BUCKET + 1) : 1;
 		this.level = level;
 		this.inventory = inventory;
 		this.mode = mode;
@@ -951,11 +944,6 @@ public final class LocalPathfinder implements Planner {
 		}
 	}
 
-	/** Ticks to fall {@code blocks} under vanilla gravity (0.08 blocks/tick²). */
-	public static double fallTicks(double blocks) {
-		return Math.sqrt(2 * blocks / 0.08);
-	}
-
 	private double heuristic(BlockPos pos) {
 		if (ahead != null) {
 			return ahead.applyAsDouble(pos);
@@ -967,7 +955,7 @@ public final class LocalPathfinder implements Planner {
 			map = new CostMap(level, inventory, mode, target, horizontalOnly, travel,
 					origin.getX() - limits.radiusXZ(), origin.getY() - limits.down(), origin.getZ() - limits.radiusXZ(),
 					origin.getX() + limits.radiusXZ(), origin.getY() + limits.up(), origin.getZ() + limits.radiusXZ(), sprintSwim(), goal.reach(),
-					favored, FAVOR_PREVIOUS);
+					favored, FAVOR_PREVIOUS, maxDrop);
 		}
 		Cells.Section s = cells.at(pos);
 		if (s.estimate == null) {
@@ -1317,7 +1305,7 @@ public final class LocalPathfinder implements Planner {
 		// Headroom: air, or water it can be in (feet in an air pocket under water, say: a block just
 		// dug out before the water flows in, where its drop lies). Breath is the air rules' business
 		// (see Air), not whether it fits.
-		int headTop = (int) Math.floor(base + PLAYER_HEIGHT - 1e-4);
+		int headTop = (int) Math.floor(base + Vanilla.PLAYER_HEIGHT - 1e-4);
 		for (int y = c.getY() + 1; y <= headTop; y++) {
 			BlockPos h = new BlockPos(c.getX(), y, c.getZ());
 			if (!isPassable(level, h) && !isOpenWater(level, h)) {

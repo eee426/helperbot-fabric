@@ -30,21 +30,18 @@ public enum Mode {
 
 	public static final Mode DEFAULT = AGGRESSIVE;
 
-	/** Vanilla ground speeds in blocks per tick. */
-	public static final double WALK_SPEED = 0.2158;
-	public static final double SPRINT_SPEED = 0.2806;
 
 	/** Ground speed used for planning (the bot drops to walking when it's too hungry to sprint). */
 	public double speed() {
-		return sprint ? SPRINT_SPEED : WALK_SPEED;
+		return sprint ? Vanilla.SPRINT_SPEED : Vanilla.WALK_SPEED;
 	}
 
 	/**
-	 * Drop limit for the current health: falls over 3 blocks deal (height - 3) damage, and the
-	 * bot always keeps at least 6 health (3 hearts) after landing.
+	 * Drop limit for the current health: falls over {@link Vanilla#SAFE_FALL} blocks deal a point a block
+	 * more, and the bot always keeps at least 6 health (3 hearts) after landing.
 	 */
 	public int maxDropFor(float health) {
 		int safeExtra = Math.max(0, (int) Math.floor(health) - 6);
-		return Math.min(maxDrop, 3 + (this == SAFE ? 0 : safeExtra));
+		return Math.min(maxDrop, Vanilla.SAFE_FALL + (this == SAFE ? 0 : safeExtra));
 	}
 }

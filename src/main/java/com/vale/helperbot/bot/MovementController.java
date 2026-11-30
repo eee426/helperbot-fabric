@@ -1,5 +1,6 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.path.Vanilla;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.guard.Placement;
 import com.vale.helperbot.guard.ProtectionZones;
@@ -367,7 +368,7 @@ public final class MovementController {
 		if (len < 1e-3) {
 			return false;
 		}
-		double step = Math.min(Mode.WALK_SPEED, len);
+		double step = Math.min(Vanilla.WALK_SPEED, len);
 		double nx = bot.getX() + dx / len * step, nz = bot.getZ() + dz / len * step;
 		BlockPos cell = feet();
 		if (Math.abs(nx - (cell.getX() + 0.5)) > MAX_NUDGE || Math.abs(nz - (cell.getZ() + 0.5)) > MAX_NUDGE) {
@@ -1304,16 +1305,16 @@ public final class MovementController {
 			double mx, my, mz;
 			if (sprint) {
 				// Where it looks, along the line (see Air#swimTicks).
-				double s = Math.min(Air.SPRINT_SWIM_SPEED, len) / len;
+				double s = Math.min(Vanilla.SPRINT_SWIM_SPEED, len) / len;
 				mx = dx * s;
-				my = Math.max(-Air.SPRINT_SWIM_UP_SPEED, Math.min(Air.SPRINT_SWIM_UP_SPEED, dy * s));
+				my = Math.max(-Vanilla.SPRINT_SWIM_UP_SPEED, Math.min(Vanilla.SPRINT_SWIM_UP_SPEED, dy * s));
 				mz = dz * s;
 			} else {
 				// The forward key across, the jump up (or sneaking down), each at its own speed.
 				double across = Math.sqrt(dx * dx + dz * dz);
-				double s = across > Body.EPS ? Math.min(LocalPathfinder.SWIM_SPEED, across) / across : 0;
+				double s = across > Body.EPS ? Math.min(Vanilla.SWIM_SPEED, across) / across : 0;
 				mx = dx * s;
-				my = Math.max(-Air.SWIM_UP_SPEED, Math.min(Air.SWIM_UP_SPEED, dy));
+				my = Math.max(-Vanilla.SWIM_UP_SPEED, Math.min(Vanilla.SWIM_UP_SPEED, dy));
 				mz = dz * s;
 			}
 			if (Math.abs(dx) > Body.EPS || Math.abs(dz) > Body.EPS) {

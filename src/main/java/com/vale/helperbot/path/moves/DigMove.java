@@ -1,5 +1,6 @@
 package com.vale.helperbot.path.moves;
 
+import com.vale.helperbot.path.Vanilla;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Candidate;
 import com.vale.helperbot.path.LocalPathfinder;
@@ -38,7 +39,7 @@ final class DigMove implements Move {
 		pf.resetDig();
 		double dig = pf.clearCost(head, breaks, pen) + pf.clearCost(roof, breaks, pen);
 		if (dig >= 0 && !breaks.isEmpty()) {
-			double swim = 2 / Air.SWIM_UP_SPEED;
+			double swim = 2 / Vanilla.SWIM_UP_SPEED;
 			out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, roof, breaks), roof.getY(), swim + dig, swim + pf.dugTicks()));
 		}
 	}

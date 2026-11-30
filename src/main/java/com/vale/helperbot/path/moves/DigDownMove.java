@@ -1,5 +1,6 @@
 package com.vale.helperbot.path.moves;
 
+import com.vale.helperbot.path.Vanilla;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Candidate;
 import com.vale.helperbot.path.Escape;
@@ -20,19 +21,23 @@ import java.util.List;
 final class DigDownMove implements Move {
 	/** One block down: swimming in water, falling otherwise. */
 	static double down(Planner pf, BlockPos p) {
-		return pf.water(p) ? Air.swimTicks(0, 1, 0) : LocalPathfinder.fallTicks(1);
+		return pf.water(p) ? Air.swimTicks(0, 1, 0) : Vanilla.fallTicks(1);
 	}
 
 	/**
 	 * Down into it: dug out first (standing in the cell over it: water there is the head under, and with
-	 * the head under only what's of the sea is dug), or open already.
+	 * the head under only what's of the sea is dug), or open already; either way with something right
+	 * under it to land on (see addSteps: a floor in the cell below, support or water under the dug one),
+	 * a block down and no more. Without that it said an open shaft could be gone down a block at a time
+	 * at falling speed, round the rule of the drop (TE9: a shaft 30 deep, 102 for what takes 752).
 	 */
 	@Override
 	public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
-		if (way != Least.Way.DOWN || feet.water) {
-			return Least.NONE; // (into water: SwimMove's)
+		if (way != Least.Way.DOWN || feet.water || feet.drop > 0) {
+			return Least.NONE; // (into water: SwimMove's; further down: walking's drop)
 		}
-		return v.fall() + Least.dig(feet, wet || head.water);
+		// (A block down and no more: a block's fall, as addSteps charges it, not the least a block of a long one.)
+		return Vanilla.fallTicks(1) + Least.dig(feet, wet || head.water);
 	}
 
 	@Override
@@ -45,7 +50,7 @@ final class DigDownMove implements Move {
 			double f = pf.floor(below);
 			if (!Double.isNaN(f) && f < cur - 1e-3) {
 				// In water it goes down at swimming speed, not like a fall (see Air#swimTicks).
-				double ticks = pf.water(p) ? Air.swimTicks(0, cur - f, 0) : LocalPathfinder.fallTicks(cur - f);
+				double ticks = pf.water(p) ? Air.swimTicks(0, cur - f, 0) : Vanilla.fallTicks(cur - f);
 				out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, below, List.of()), f, ticks));
 			}
 			return;

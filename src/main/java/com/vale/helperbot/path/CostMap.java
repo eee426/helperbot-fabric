@@ -114,10 +114,11 @@ final class CostMap {
 	 * @param sprintSwim it may sprint-swim on the food it has (see Planner#sprintSwim)
 	 * @param reach how far from the target the goal may hold (see PathGoal#reach)
 	 * @param favored cells of the previous route, charged {@code favor} of the cost (see {@link #favored})
+	 * @param maxDrop the highest drop onto something hard it may take now (see Least.Speeds)
 	 */
 	CostMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond,
 			int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, double reach,
-			LongPredicate favored, double favor) {
+			LongPredicate favored, double favor, int maxDrop) {
 		long t0 = System.nanoTime();
 		this.level = level;
 		this.inventory = inventory;
@@ -150,9 +151,9 @@ final class CostMap {
 		// goes: per block, the least is over the whole height of the window.
 		int height = maxY - minY + 1;
 		speeds = new Least.Speeds(1.0 / mode.speed(),
-				1 / (sprintSwim ? Air.SPRINT_SWIM_SPEED : Air.SWIM_SPEED),
-				1 / (sprintSwim ? Math.max(Air.SPRINT_SWIM_UP_SPEED, Air.SWIM_UP_SPEED) : Air.SWIM_UP_SPEED),
-				LocalPathfinder.fallTicks(height) / height);
+				1 / (sprintSwim ? Vanilla.SPRINT_SWIM_SPEED : Vanilla.SWIM_SPEED),
+				1 / (sprintSwim ? Math.max(Vanilla.SPRINT_SWIM_UP_SPEED, Vanilla.SWIM_UP_SPEED) : Vanilla.SWIM_UP_SPEED),
+				Vanilla.fallTicks(height) / height, maxDrop);
 
 		boolean inside = target.getX() >= minX && target.getX() <= maxX && target.getZ() >= minZ && target.getZ() <= maxZ
 				&& (horizontalOnly || (target.getY() >= minY && target.getY() <= maxY));
@@ -551,9 +552,15 @@ final class CostMap {
 		return e;
 	}
 
-	/** All a move is told of a cell, in one number: what digging it costs, and whether it's open, water, of the sea. */
-	private static long kind(Least.Cell c) {
-		return (Double.doubleToLongBits(c.dig) & ~7L) | (c.open ? 1 : 0) | (c.water ? 2 : 0) | (c.sea ? 4 : 0);
+	/**
+	 * All a move is told of a cell, in one number: what digging it costs (but for the last bits of it),
+	 * whether it's open, water, of the sea, and the fall under it (deeper than any drop it may take is
+	 * all the same).
+	 */
+	private long kind(Least.Cell c) {
+		long drop = Math.min(c.drop, speeds.maxDrop() + 1);
+		return (Double.doubleToLongBits(c.dig) & ~0xFFFL) | (c.open ? 1 : 0) | (c.water ? 2 : 0) | (c.sea ? 4 : 0)
+				| (long) c.landing.ordinal() << 3 | drop << 5;
 	}
 
 	/** Going into a block {@code way}: the least any move says it costs (see Move#least). */
@@ -634,6 +641,53 @@ final class CostMap {
 		return least;
 	}
 
+	/**
+	 * Per column (x, z) of the window, from its bottom up: for each height, how many open cells are under
+	 * it (not counting itself), and what's under those (see Least.Cell#drop). Worked out once a column.
+	 */
+	private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> falls = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+	private static final Least.Landing[] LANDINGS = Least.Landing.values();
+
+	private void fallUnder(int x, int y, int z, Least.Cell c) {
+		long key = BlockPos.asLong(x, 0, z);
+		int[] column = falls.get(key);
+		if (column == null) {
+			// Two ints a height: open cells under it, and what they end on (a Landing's ordinal). Under
+			// the window's bottom isn't known: a fall into there may end anywhere.
+			int top = maxY + 2;
+			column = new int[(top - minY + 1) * 2];
+			int depth = 0;
+			Least.Landing under = Least.Landing.UNKNOWN;
+			for (int yy = minY; yy <= top; yy++) {
+				int i = (yy - minY) * 2;
+				column[i] = depth;
+				column[i + 1] = under.ordinal();
+				at.set(x, yy, z);
+				if (!Worlds.loaded(level, at) || level.getBlockState(at).is(Blocks.VOID_AIR)) {
+					depth = 0;
+					under = Least.Landing.UNKNOWN;
+				} else if (LocalPathfinder.isWater(level, at)) {
+					depth = 0;
+					under = Least.Landing.WATER;
+				} else if (LocalPathfinder.isPassable(level, at)) {
+					depth++; // open: one more under the cell over it, landing where this one would
+				} else {
+					depth = 0;
+					under = Least.Landing.HARD;
+				}
+			}
+			falls.put(key, column);
+		}
+		int i = (y - minY) * 2;
+		if (i < 0 || i + 1 >= column.length) {
+			c.drop = 0;
+			c.landing = Least.Landing.UNKNOWN;
+			return;
+		}
+		c.drop = column[i];
+		c.landing = LANDINGS[column[i + 1]];
+	}
+
 	/** The block there, as the moves see it (see Least.Cell): open, water to swim, or a block and what digging it costs. */
 	private void describe(int x, int y, int z, Least.Cell c) {
 		at.set(x, y, z);
@@ -641,6 +695,8 @@ final class CostMap {
 		c.water = false;
 		c.dig = INF;
 		c.sea = false;
+		fallUnder(x, y, z, c);
+		at.set(x, y, z);
 		if (!Worlds.loaded(level, at)) {
 			return;
 		}

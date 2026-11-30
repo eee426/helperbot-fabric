@@ -38,7 +38,7 @@ public final class Escape {
 	private static final int MAX_UP = 64;
 	/** Most cells {@link #nearby} goes through: about what a breath covers in a narrow tunnel. */
 	private static final int NEARBY_CELLS = 512;
-	private static final double UP_TICKS = 1 / Air.SWIM_UP_SPEED;
+	private static final double UP_TICKS = 1 / Vanilla.SWIM_UP_SPEED;
 
 	private final BlockGetter level;
 	private final Inventory inventory;
@@ -58,7 +58,7 @@ public final class Escape {
 		this.level = level;
 		this.inventory = inventory;
 		this.sprintBlocks = air.sprintBlocks();
-		this.sideTicks = 1 / (sprintBlocks >= SIZE * 2 ? Air.SPRINT_SWIM_SPEED : LocalPathfinder.SWIM_SPEED);
+		this.sideTicks = 1 / (sprintBlocks >= SIZE * 2 ? Vanilla.SPRINT_SWIM_SPEED : Vanilla.SWIM_SPEED);
 		upMemo.defaultReturnValue(Double.NaN);
 		memo.defaultReturnValue(Double.NaN);
 	}
@@ -225,7 +225,7 @@ public final class Escape {
 				sprint = false;
 			}
 			// Like the swim itself (see Air#submerged): the last block, head coming out, isn't sprinted.
-			t += sprint ? 1 / Air.SPRINT_SWIM_UP_SPEED : UP_TICKS;
+			t += sprint ? 1 / Vanilla.SPRINT_SWIM_UP_SPEED : UP_TICKS;
 			head = next;
 		}
 		upMemo.put(key, result);

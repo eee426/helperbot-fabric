@@ -1,5 +1,6 @@
 package com.vale.helperbot.path.moves;
 
+import com.vale.helperbot.path.Vanilla;
 import java.util.List;
 
 /**
@@ -28,8 +29,8 @@ public final class Moves {
 		ground.dig = 0;
 		air.open = true;
 		air.dig = 0;
-		Least.Speeds v = new Least.Speeds(1.0 / mode.speed(), 1 / com.vale.helperbot.path.Air.SWIM_SPEED,
-				1 / com.vale.helperbot.path.Air.SWIM_UP_SPEED, com.vale.helperbot.path.LocalPathfinder.fallTicks(1));
+		Least.Speeds v = new Least.Speeds(1.0 / mode.speed(), 1 / Vanilla.SWIM_SPEED,
+				1 / Vanilla.SWIM_UP_SPEED, Vanilla.fallTicks(1), mode.maxDrop);
 		double least = Least.NONE;
 		for (Move m : ALL) {
 			least = Math.min(least, m.least(Least.Way.ACROSS, ground, air, false, v));
