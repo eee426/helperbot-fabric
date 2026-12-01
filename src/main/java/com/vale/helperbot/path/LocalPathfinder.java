@@ -103,6 +103,11 @@ public final class LocalPathfinder implements Planner {
 	 */
 	private static final double FAVOR_PREVIOUS = 0.5;
 	/**
+	 * No previous route: nothing's charged {@link #FAVOR_PREVIOUS}. Passed as this one, the cost map knows
+	 * no cell is cheaper than its moves say (see CostMap#steer); any other test, and it must allow for some.
+	 */
+	public static final LongPredicate NO_ROUTE = k -> false;
+	/**
 	 * A partial path is picked by trading progress against cost at several weights (lowest first),
 	 * taking the first that gets at least {@link #MIN_PARTIAL_BLOCKS} away from the start: not
 	 * just "closest to the target", which could be an expensive dead end (borrowed from Baritone).
@@ -948,10 +953,10 @@ public final class LocalPathfinder implements Planner {
 			return travel.straight(pos);
 		}
 		if (map == null) {
-			map = new CostMap(level, inventory, mode, target, horizontalOnly, travel,
+			map = new CostMap(level, inventory, mode, target, horizontalOnly, travel, origin,
 					origin.getX() - limits.radiusXZ(), origin.getY() - limits.down(), origin.getZ() - limits.radiusXZ(),
 					origin.getX() + limits.radiusXZ(), origin.getY() + limits.up(), origin.getZ() + limits.radiusXZ(), sprintSwim(), goal.reach(),
-					favored, FAVOR_PREVIOUS, maxDrop, canBuild);
+					favored, favored == NO_ROUTE ? 1 : FAVOR_PREVIOUS, maxDrop, canBuild);
 		}
 		Cells.Section s = cells.at(pos);
 		if (s.estimate == null) {

@@ -331,7 +331,8 @@ final class RouteSearch {
 		com.vale.helperbot.path.Avoided avoided = avoidedNow();
 		it.unimi.dsi.fastutil.longs.LongOpenHashSet favored = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath);
 		PathJob job = new PathJob(new LocalPathfinder(world, tools, c.mode, c.mode.maxDropFor(c.bot.getHealth()), start, startFloor,
-				goal, c.target, c.horizontalOnly, limits, avoided, air, favored::contains, whole, ahead, reachOnly));
+				goal, c.target, c.horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
+				whole, ahead, reachOnly));
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		return job;
 	}
@@ -429,7 +430,7 @@ final class RouteSearch {
 		LocalPathfinder.Limits limits = levels[minLevel];
 		LocalPathfinder live = new LocalPathfinder(c.bot.level(), c.bot.getInventory(), c.mode, c.mode.maxDropFor(c.bot.getHealth()),
 				c.feet(), c.bot.getY(), c.goal, c.target, c.horizontalOnly, limits, avoidedNow(), c.airProfile(),
-				new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath)::contains);
+				c.lastPath.isEmpty() ? LocalPathfinder.NO_ROUTE : new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath)::contains);
 		long started = System.nanoTime();
 		boolean done = false;
 		while (!done && System.nanoTime() - started < 200_000_000L) {

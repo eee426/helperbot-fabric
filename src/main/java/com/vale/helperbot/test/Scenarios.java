@@ -2160,7 +2160,7 @@ public final class Scenarios {
 					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, false);
 					var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
 					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()),
-							from, bot.getY(), (w, p, floor) -> p.equals(target), target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, k -> false);
+							from, bot.getY(), (w, p, floor) -> p.equals(target), target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE);
 					while (!search.step(1_000_000_000L)) {
 						// on this thread, to the end
 					}
@@ -3001,7 +3001,7 @@ public final class Scenarios {
 		BlockPos target = a.at(400, Arena.SURFACE, 0);
 		var search = new com.vale.helperbot.path.LocalPathfinder(a.level, bot.getInventory(), Mode.NORMAL,
 				Mode.NORMAL.maxDropFor(bot.getHealth()), start, bot.getY(), (w, p, floor) -> p.equals(target), target, true,
-				com.vale.helperbot.path.LocalPathfinder.LEVELS[0], com.vale.helperbot.path.Avoided.NONE, bot.movement().airProfile(), k -> false);
+				com.vale.helperbot.path.LocalPathfinder.LEVELS[0], com.vale.helperbot.path.Avoided.NONE, bot.movement().airProfile(), com.vale.helperbot.path.LocalPathfinder.NO_ROUTE);
 		while (!search.step(50_000_000L)) {
 			// on this thread, to the end
 		}
@@ -3055,7 +3055,7 @@ public final class Scenarios {
 				com.vale.helperbot.path.LocalPathfinder.mapCellSize(sizes[i]);
 				long started = System.nanoTime();
 				var search = new com.vale.helperbot.path.LocalPathfinder(world, tools, Mode.NORMAL, drop, from, bot.getY(), goal, target, horizontalOnly,
-						limits, com.vale.helperbot.path.Avoided.NONE, air, k -> false, false, aheads.get(i), false);
+						limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, aheads.get(i), false);
 				while (!search.step(1_000_000_000L)) {
 					// on this thread, to the end
 				}
@@ -3098,7 +3098,7 @@ public final class Scenarios {
 		var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, true);
 		int drop = Mode.NORMAL.maxDropFor(bot.getHealth());
 		com.vale.helperbot.path.PathGoal goal = (w, p, floor) -> p.equals(target);
-		java.util.function.LongPredicate none = k -> false;
+		java.util.function.LongPredicate none = com.vale.helperbot.path.LocalPathfinder.NO_ROUTE;
 		var first = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, drop, from, bot.getY(), goal, target, false,
 				limits, com.vale.helperbot.path.Avoided.NONE, air, none, false, null, false);
 		while (!first.step(1_000_000_000L)) {

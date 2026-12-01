@@ -44,9 +44,17 @@ import com.vale.helperbot.path.moves.Least;
  *
  * <p>From the target out (or, with the target beyond the window, in from the window's edge, each
  * edge cell starting at what's left from there by {@link TravelEstimate}), the cheapest way between
- * the centres of coarse cells is worked out, only as far as the search asks: Dijkstra, resumed for
- * each cell asked about that isn't settled yet. A block's figure is the cheapest of: straight to the
- * middle of a coarse cell round it, and on from there.
+ * the centres of coarse cells is worked out, only as far as the search asks: an A* from the target
+ * towards the bot (see {@link #steer}), resumed for each cell asked about that isn't settled yet. A
+ * block's figure is the cheapest of: straight to the middle of a coarse cell round it, and on from
+ * there.
+ *
+ * <p>Towards the bot, not out every way: the search's first question is the bot's own cell, the one
+ * furthest from the target, and out every way (Dijkstra) that settled every cell nearer the target
+ * than the bot first, near enough the whole window for a target 100 blocks off on open ground (E2:
+ * 0.7 s a search, for an A* that then went 1000 cells along a straight line). Steered by
+ * {@link #steer}, which never says more than the moves cost, a cell once settled has the same figure
+ * Dijkstra gave it; only fewer are worked out.
  *
  * <p>The least each way, so it errs low: the search can't be steered off a way that's there by it
  * (as the trip estimate did under water, W34), and it's close enough in rock and water that the
@@ -94,8 +102,19 @@ final class CostMap {
 	 * estimate at all (TE7).
 	 */
 	private final float[] leastInto;
-	/** Ways to go on from, by their figure (bits of the double: positive doubles sort like their bits). */
+	/**
+	 * Ways to go on from, by their figure and what's left from there to the bot at the least (see
+	 * {@link #steer}): bits of the double, positive doubles sort like their bits.
+	 */
 	private final LongHeapPriorityQueue queue = new LongHeapPriorityQueue();
+	/** Where the search sets off from, the middle of the bot's block (x and z): what the map is steered to. */
+	private final double fromX, fromZ;
+	/**
+	 * Per block across, the least any move says going into any block costs (see {@link #steer}), the
+	 * previous route's share and a hair for the figures kept as floats taken off: never more than a
+	 * coarse cell's figure across over its width.
+	 */
+	private final double perBlock;
 	/** The moves' speeds for this search (see Least.Speeds). */
 	private final Least.Speeds speeds;
 	/**
@@ -111,6 +130,7 @@ final class CostMap {
 	long nanos;
 
 	/**
+	 * @param from where the search sets off (the map is worked out towards it, see {@link #steer})
 	 * @param minX the window, inclusive, in blocks; {@code target} may be anywhere
 	 * @param sprintSwim it may sprint-swim on the food it has (see Planner#sprintSwim)
 	 * @param reach how far from the target the goal may hold (see PathGoal#reach)
@@ -118,7 +138,7 @@ final class CostMap {
 	 * @param maxDrop the highest drop onto something hard it may take now (see Least.Speeds)
 	 * @param canBuild it may lay blocks (see Least.Speeds)
 	 */
-	CostMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond,
+	CostMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond, BlockPos from,
 			int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, double reach,
 			LongPredicate favored, double favor, int maxDrop, boolean canBuild) {
 		long t0 = System.nanoTime();
@@ -153,6 +173,9 @@ final class CostMap {
 		// goes: per block, the least is over the whole height of the window.
 		int height = maxY - minY + 1;
 		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, Vanilla.fallTicks(height) / height, maxDrop, canBuild, false);
+		fromX = from.getX() + 0.5;
+		fromZ = from.getZ() + 0.5;
+		perBlock = leastAcross(speeds) * Math.min(1, favor) * (1 - 1e-6);
 
 		boolean inside = target.getX() >= minX && target.getX() <= maxX && target.getZ() >= minZ && target.getZ() <= maxZ
 				&& (horizontalOnly || (target.getY() >= minY && target.getY() <= maxY));
@@ -323,9 +346,8 @@ final class CostMap {
 		while (!settled[state] && !queue.isEmpty()) {
 			long top = queue.dequeueLong();
 			int ms = (int) (top & 0xFFFFFFL);
-			double d = Double.longBitsToDouble(top >>> 24 << 24);
-			if (settled[ms] || d > dist[ms]) {
-				continue;
+			if (settled[ms] || top >>> 24 > key(ms, dist[ms]) >>> 24) {
+				continue; // (a way here since found cheaper)
 			}
 			settled[ms] = true;
 			int m = ms >> 1, layer = ms & 1;
@@ -754,8 +776,50 @@ final class CostMap {
 	}
 
 	private void push(int state, double d) {
-		// The figure's bits with the index in the low 24 (the figure loses those bits, a hair).
-		queue.enqueue((Double.doubleToLongBits(d) >>> 24 << 24) | state);
+		// The order's bits with the index in the low 24 (the figure loses those bits, a hair).
+		queue.enqueue((key(state, d) >>> 24 << 24) | state);
+	}
+
+	/** What a way to the target from here ({@code d}) is taken in order by: with the least left from the bot to here (see {@link #steer}). */
+	private long key(int state, double d) {
+		return Double.doubleToLongBits(d + steer(state >> 1));
+	}
+
+	/**
+	 * The least from where the search sets off to the middle of coarse cell {@code cell}: the straight
+	 * line across, at {@link #perBlock}. What steers the map's A* towards the bot.
+	 *
+	 * <p>Never more than the map's own moves between the cells cost, so a cell settled has the figure it
+	 * would have settled out every way: between the middles of two coarse cells side by side is half the
+	 * width of each, and crossing half of each costs half its figure across, never less than
+	 * {@link #perBlock} a block of width (each slice of it at least one block's least, see {@link #work});
+	 * a diagonal, as {@link #across} puts the two ways together, is no less than its straight line; up and
+	 * down only add (see {@link #cost}), and dry and wet in the same cell are the same distance off. A
+	 * straight line from a fixed point then drops by no more than a move costs from one cell to the next.
+	 */
+	private double steer(int cell) {
+		int jx = cell / (ny * nz), jz = cell % nz;
+		double dx = middle(minX, maxX, jx) - fromX, dz = middle(minZ, maxZ, jz) - fromZ;
+		return perBlock * Math.sqrt(dx * dx + dz * dz);
+	}
+
+	/**
+	 * Per block across, the least any move says, over every kind of block there is to go into: open or
+	 * water, under open or water, the head under or not. A block to dig only adds to what going into it
+	 * costs (see Move#least), so those can only be dearer.
+	 */
+	private static double leastAcross(Least.Speeds v) {
+		double least = INF;
+		for (int kind = 0; kind < 8; kind++) {
+			Least.Cell feet = new Least.Cell(), head = new Least.Cell();
+			feet.water = (kind & 1) != 0;
+			feet.open = !feet.water;
+			head.water = (kind & 2) != 0;
+			head.open = !head.water;
+			feet.dig = head.dig = 0;
+			least = Math.min(least, com.vale.helperbot.path.moves.Moves.least(Least.Way.ACROSS, feet, head, (kind & 4) != 0, v));
+		}
+		return least == INF ? 0 : least;
 	}
 
 	private BlockPos centre(int ix, int iy, int iz) {
