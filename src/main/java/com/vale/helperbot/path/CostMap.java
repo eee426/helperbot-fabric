@@ -93,6 +93,12 @@ final class CostMap {
 	private final float[] crossing;
 	/** Per coarse cell: there's open air in it, where wet turns dry (worked out with the figures). */
 	private final boolean[] airy;
+	/**
+	 * Per coarse cell, dry and wet (cell * 2 + DRY or WET): some block in it can be gone into across by
+	 * a move that goes on the diagonal (see Move#diagonal). Where none can, across it both ways is a
+	 * zigzag (see {@link #across(int, int, double, double)}).
+	 */
+	private final boolean[] diagonal;
 	/** Per coarse cell: up through it setting off dry and coming out wet (out of a dry mine into the sea). */
 	private final float[] upIntoWater;
 	/**
@@ -163,6 +169,7 @@ final class CostMap {
 		Arrays.fill(dist, INF);
 		settled = new boolean[n * 2];
 		airy = new boolean[n];
+		diagonal = new boolean[n * 2];
 		upIntoWater = new float[n];
 		leastInto = new float[n * 6];
 		crossing = new float[n * 8];
@@ -421,11 +428,25 @@ final class CostMap {
 	/**
 	 * Across in x and z at once, from what each alone costs: as a diagonal goes (both at a time, the root
 	 * of the squares), not the slower of the two. With the slower, a block to the side cost nothing, and
-	 * the search spread out sideways (TE1: twice the cells of plain distance). Digging has no diagonal,
-	 * so there it's less than the real cost, as it should be.
+	 * the search spread out sideways (TE1: twice the cells of plain distance). Only for what may go on
+	 * the diagonal: see the other across.
 	 */
 	private static double across(double x, double z) {
 		return x == 0 ? z : z == 0 ? x : Math.sqrt(x * x + z * z);
+	}
+
+	/**
+	 * Across coarse cell {@code cell} in x and z at once, from what each alone costs ({@code x}, {@code z}):
+	 * as a diagonal goes where some move that goes on the diagonal can go into a block of it; where none
+	 * can (all of it to dig, in rock), x + z. There every block is gone into by a move that only goes
+	 * straight (see Move#diagonal), each step along one way: into each slice across x by a step along x,
+	 * into each across z by another along z, each at least that slice's cheapest block, so the two
+	 * figures added up are still the least. (As a diagonal it was 71% of that at worst, and in rock the
+	 * search went through more cells for it: TE2.) Where some block can be walked or swum into, the way
+	 * may go on the diagonal there, and the diagonal it stays.
+	 */
+	private double across(int cell, int layer, double x, double z) {
+		return diagonal[cell * 2 + layer] ? across(x, z) : x + z;
 	}
 
 	/**
@@ -437,7 +458,7 @@ final class CostMap {
 			work(cell);
 		}
 		int f = cell * 8 + layer * 4;
-		double c = across(dx != 0 ? crossing[f + ACROSS_X] : 0, dz != 0 ? crossing[f + ACROSS_Z] : 0);
+		double c = across(cell, layer, dx != 0 ? crossing[f + ACROSS_X] : 0, dz != 0 ? crossing[f + ACROSS_Z] : 0);
 		if (dy > 0) {
 			c = Math.max(c, crossing[f + UP]);
 		} else if (dy < 0) {
@@ -452,7 +473,7 @@ final class CostMap {
 			work(cell);
 		}
 		int f = cell * 8 + DRY * 4;
-		return Math.max(across(dx != 0 ? crossing[f + ACROSS_X] : 0, dz != 0 ? crossing[f + ACROSS_Z] : 0), upIntoWater[cell]);
+		return Math.max(across(cell, DRY, dx != 0 ? crossing[f + ACROSS_X] : 0, dz != 0 ? crossing[f + ACROSS_Z] : 0), upIntoWater[cell]);
 	}
 
 	private boolean airy(int cell) {
@@ -497,6 +518,12 @@ final class CostMap {
 						}
 					}
 					wetAfter[b] = head.water;
+					for (int layer = DRY; layer <= WET; layer++) {
+						// (Dry, not a block it goes wet in: dry, it doesn't go there, see below.)
+						if (e[6 + layer] != 0 && (layer == WET || !head.water)) {
+							diagonal[cell * 2 + layer] = true;
+						}
+					}
 					if (!head.water && head.open && feet.clear()) {
 						airy[cell] = true; // somewhere to have the head out in the open air
 					}
@@ -562,11 +589,13 @@ final class CostMap {
 		}
 		double[] e = byHead.get(h);
 		if (e == null) {
-			e = new double[6];
+			// Each way dry and wet, then dry and wet whether a move that goes on the diagonal can go in (1 or 0).
+			e = new double[8];
 			for (int layer = DRY; layer <= WET; layer++) {
 				for (Least.Way way : Least.Way.values()) {
 					e[layer * 3 + way.ordinal()] = enter(way, feet, head, layer == WET);
 				}
+				e[6 + layer] = com.vale.helperbot.path.moves.Moves.diagonalInto(feet, head, layer == WET, speeds) ? 1 : 0;
 			}
 			byHead.put(h, e);
 		}

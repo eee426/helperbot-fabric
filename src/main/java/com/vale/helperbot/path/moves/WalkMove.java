@@ -89,6 +89,12 @@ final class WalkMove implements Move {
 	 * onto something hard no further than the drop it may take, into water as far as it likes. (It
 	 * used to say any fall at all would do, and down an open shaft 30 deep it was all but free: W21.)
 	 */
+	/** On level ground it steps on the diagonal too (see addSteps). */
+	@Override
+	public boolean diagonal() {
+		return true;
+	}
+
 	@Override
 	public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
 		if (feet.solid() || head.solid()) {

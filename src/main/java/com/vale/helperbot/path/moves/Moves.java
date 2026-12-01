@@ -33,6 +33,19 @@ public final class Moves {
 	}
 
 	/**
+	 * Some move that goes on the diagonal (see Move#diagonal) can go into this block across: if none can,
+	 * a way through a stretch of such blocks is a zigzag (see CostMap).
+	 */
+	public static boolean diagonalInto(Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+		for (Move m : ALL) {
+			if (m.diagonal() && m.least(Least.Way.ACROSS, feet, head, wet, v) < Least.NONE) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Per block across open ground, at the least any move says (see Move#least): what getting about
 	 * costs, for what doesn't plan the way (the craft planner's guess at how far off things are).
 	 */

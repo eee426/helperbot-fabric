@@ -36,6 +36,15 @@ public interface Move {
 	}
 
 	/**
+	 * Its steps go on the diagonal across (x and z at once) as well as straight: as {@link #addSteps}
+	 * makes them. A move that only goes straight (tunnelling, bridging) gets x blocks along and z across
+	 * in x + z steps, a zigzag, and the estimate counts it so where no other move can go (see CostMap).
+	 */
+	default boolean diagonal() {
+		return false;
+	}
+
+	/**
 	 * @param digPenalty how much slower mining is from here (head under water, floating)
 	 * @param canAct     not in a protected chunk: it may dig and build (there it's a ghost)
 	 * @param standing   on a floor: building and digging down assume a firm stand

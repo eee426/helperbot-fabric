@@ -59,6 +59,12 @@ final class SwimMove implements Move {
 	 * by the same rule (see MoveRules#sprintSwims): where it sets off taken as under water, the best it can
 	 * be; where it goes, under water only with the head in water too (at the top it can't sprint).
 	 */
+	/** It swims on the diagonal on the level too (see addSteps). */
+	@Override
+	public boolean diagonal() {
+		return true;
+	}
+
 	@Override
 	public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
 		if (!feet.water || head.solid()) {
