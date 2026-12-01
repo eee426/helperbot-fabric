@@ -226,6 +226,23 @@ final class CostMap {
 					}
 				}
 			}
+			// And where the goal may hold inside the window already (its reach coming into it from a target
+			// beyond): each cell it may reach into starts at what's left from there too. From the edge alone
+			// those cells were a stretch more off than they are, the way on from the edge counted on top
+			// (E2: a trip to within 16 blocks of a place, 28 ticks over a route of 23).
+			if (this.reach > 0) {
+				for (int ix = 0; ix < nx; ix++) {
+					for (int iy = 0; iy < ny; iy++) {
+						for (int iz = 0; iz < nz; iz++) {
+							if (mayHold(ix, iy, iz)) {
+								double d = beyond.ticks(centre(ix, iy, iz));
+								seed(index(ix, iy, iz) * 2 + DRY, d);
+								seed(index(ix, iy, iz) * 2 + WET, d);
+							}
+						}
+					}
+				}
+			}
 		}
 		nanos += System.nanoTime() - t0;
 	}
@@ -755,9 +772,8 @@ final class CostMap {
 
 	/**
 	 * A block as the moves see it (see Least.Cell): open, water to swim, or a block and what digging it
-	 * costs as the search prices it (its time with the best tool, the mode's reluctance; not the tool's
-	 * wear, which only makes it dearer). For the cost map and the trip estimate alike. The fall under it
-	 * is the caller's.
+	 * costs as the search prices it (its time with the best tool, the mode's reluctance, the tool's wear).
+	 * For the cost map and the trip estimate alike. The fall under it is the caller's.
 	 */
 	static void read(BlockGetter level, BlockPos at, BlockState state, Inventory inventory, Mode mode,
 					 IdentityHashMap<BlockState, Double> digs, Least.Cell c) {
@@ -789,7 +805,10 @@ final class CostMap {
 				cost = INF; // lava, fire, a fence's top: nothing to dig
 			} else {
 				int ticks = BreakTimes.estimateTicks(inventory, level, at, state);
-				cost = ticks == Integer.MAX_VALUE ? INF : (ticks + MoveRules.BREAK_OVERHEAD) * mode.digCostFactor;
+				// The wear as the search charges it for every block it digs (see LocalPathfinder#clearCost):
+				// with it left out, a block of rock was 12% under in the cost map (iron pickaxe, TE2).
+				cost = ticks == Integer.MAX_VALUE ? INF
+						: (ticks + MoveRules.BREAK_OVERHEAD) * mode.digCostFactor + BreakTimes.wearCost(inventory, state);
 			}
 			digs.put(state, cost);
 			known = cost;
@@ -849,6 +868,22 @@ final class CostMap {
 			least = Math.min(least, com.vale.helperbot.path.moves.Moves.least(Least.Way.ACROSS, feet, head, (kind & 4) != 0, v));
 		}
 		return least == INF ? 0 : least;
+	}
+
+	/**
+	 * Some block of coarse cell (ix, iy, iz) is within the goal's reach of the target (see PathGoal#reach):
+	 * the nearest of it, across only where the height doesn't count.
+	 */
+	private boolean mayHold(int ix, int iy, int iz) {
+		double dx = gap(minX + ix * s, Math.min(maxX, minX + ix * s + s - 1), target.getX());
+		double dz = gap(minZ + iz * s, Math.min(maxZ, minZ + iz * s + s - 1), target.getZ());
+		double dy = horizontalOnly ? 0 : gap(minY + iy * s, Math.min(maxY, minY + iy * s + s - 1), target.getY());
+		return dx * dx + dy * dy + dz * dz <= reach * reach;
+	}
+
+	/** Blocks from {@code at} to the nearest of {@code lo..hi}: 0 inside. */
+	private static double gap(int lo, int hi, int at) {
+		return at < lo ? lo - at : at > hi ? at - hi : 0;
 	}
 
 	private BlockPos centre(int ix, int iy, int iz) {

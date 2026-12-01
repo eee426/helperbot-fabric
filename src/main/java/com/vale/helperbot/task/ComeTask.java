@@ -11,6 +11,14 @@ import net.minecraft.server.level.ServerPlayer;
 public class ComeTask implements BotTask {
 	private static final double ARRIVE_DISTANCE = 3.0;
 
+	/**
+	 * Within {@link #ARRIVE_DISTANCE} of the player, saying so to the search (see PathGoal#reach): what's
+	 * left is counted to there, not to the player's own block, 3 blocks of running over.
+	 */
+	private static com.vale.helperbot.path.PathGoal near(BlockPos playerPos) {
+		return com.vale.helperbot.path.PathGoal.withReach((w, p, floor) -> p.closerThan(playerPos, ARRIVE_DISTANCE), ARRIVE_DISTANCE);
+	}
+
 	private final ServerPlayer player;
 	private final Mode mode;
 	private BlockPos lastTarget;
@@ -60,10 +68,10 @@ public class ComeTask implements BotTask {
 			state.lastTarget = null;
 		}
 		if (state.lastTarget == null || movement.status() == MovementController.Status.IDLE) {
-			movement.goTo((w, p, floor) -> p.closerThan(playerPos, ARRIVE_DISTANCE), playerPos, mode);
+			movement.goTo(near(playerPos), playerPos, mode);
 			state.lastTarget = playerPos;
 		} else if (state.lastTarget.distSqr(playerPos) > 16) {
-			movement.redirect((w, p, floor) -> p.closerThan(playerPos, ARRIVE_DISTANCE), playerPos);
+			movement.redirect(near(playerPos), playerPos);
 			state.lastTarget = playerPos;
 		}
 		return switch (movement.status()) {

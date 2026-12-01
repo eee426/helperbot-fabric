@@ -24,10 +24,14 @@ import java.util.IdentityHashMap;
  * loaded) water down to world generation's sea bed and rock below it. And the blocks round each are
  * taken for rock (see Least.Speeds#rockAround): going up through rock without blocks to lay is then a
  * stair, two blocks dug a level (see MoveRules#upThrough). (It used to have its own: three blocks a
- * level, a jump, two blocks a block of tunnel, the tool's wear on top; and before that it took the sea
+ * level, a jump, two blocks a block of tunnel, the tool's wear on top (the wear is the moves' now, in what
+ * digging a block costs, see CostMap#read); and before that it took the sea
  * for rock, 21 blocks down in a pool some 10000 ticks off, not 140: TE4.)
  *
- * <p>All in path costs, like the search's.
+ * <p>All in path costs, like the search's. To where the goal may hold, not the target itself (see
+ * PathGoal#reach): a trip to within 16 blocks of a place priced to the place was 16 blocks of running
+ * over what it costs, at the cost map's window edge too, with the goal's ring reaching into the window
+ * (E2: the search's estimate 59 ticks over a route of 23).
  */
 public final class TravelEstimate {
 	/** Columns this far off count for where the open air is: see {@link #top}. */
@@ -40,6 +44,8 @@ public final class TravelEstimate {
 	private final Mode mode;
 	private final BlockPos target;
 	private final boolean horizontalOnly;
+	/** How far from the target the goal may hold already (see PathGoal#reach). */
+	private final double reach;
 	private final boolean ceiling;
 	private final double walk;
 	/**
@@ -60,6 +66,12 @@ public final class TravelEstimate {
 	private final IdentityHashMap<BlockState, Double> digs = new IdentityHashMap<>();
 
 	public TravelEstimate(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly) {
+		this(level, inventory, mode, target, horizontalOnly, 0);
+	}
+
+	/** @param reach how far from the target the goal may hold already (see PathGoal#reach): what's left is to there */
+	public TravelEstimate(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, double reach) {
+		this.reach = Math.max(0, reach);
 		this.level = level;
 		this.inventory = inventory;
 		this.mode = mode;
@@ -76,7 +88,7 @@ public final class TravelEstimate {
 
 	/** Running speed the whole way: a lower bound, as nothing goes across faster. */
 	public double straight(BlockPos from) {
-		return distance(from) * walk;
+		return shorter(distance(from)) * walk;
 	}
 
 	/** Ticks left from {@code from}: the cheaper of tunnelling on, or up, across and down. */
@@ -85,8 +97,17 @@ public final class TravelEstimate {
 		if (Double.isNaN(across)) {
 			across = across(from);
 		}
-		double overland = rise(from) + horizontal * across + descent();
-		return Math.min(distance(from) * tunnel, overland);
+		double overland = rise(from) + shorter(horizontal) * across + descent();
+		return Math.min(shorter(distance(from)) * tunnel, overland);
+	}
+
+	/**
+	 * A way this long to the target, short by the reach: as far as the goal may already hold. Across and
+	 * down at the far end (see {@link #descent}) are each cut short by all of it, which together is less
+	 * than any way to the goal, never more.
+	 */
+	private double shorter(double blocks) {
+		return Math.max(0, blocks - reach);
 	}
 
 	/**
@@ -128,7 +149,9 @@ public final class TravelEstimate {
 		}
 		int top = top(target.getX(), target.getZ());
 		Least.Cell[] column = column(target.getX(), target.getZ(), target.getY(), top + 1);
-		for (int i = column.length - 2; i >= 1 && descent < Double.POSITIVE_INFINITY; i--) {
+		// Not the levels within reach over the target: the goal may hold with the feet there already.
+		int last = Math.max(1, (int) Math.floor(reach) + 1);
+		for (int i = column.length - 2; i >= last && descent < Double.POSITIVE_INFINITY; i--) {
 			double c = Moves.least(Least.Way.DOWN, column[i], column[i + 1], column[i + 1].water, speeds);
 			if (c == Double.POSITIVE_INFINITY) {
 				c = Moves.least(Least.Way.DOWN, rock, column[i + 1], false, speeds);

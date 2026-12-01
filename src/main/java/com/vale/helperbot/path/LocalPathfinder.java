@@ -275,7 +275,7 @@ public final class LocalPathfinder implements Planner {
 				? Math.max(Math.abs(target.getX() - start.getX()), Math.abs(target.getZ() - start.getZ())) > limits.radiusXZ()
 				: !inWindow(target));
 		this.heuristicWeight = partial ? PARTIAL_HEURISTIC_WEIGHT : 1.0;
-		this.travel = new TravelEstimate(level, inventory, mode, target, horizontalOnly);
+		this.travel = new TravelEstimate(level, inventory, mode, target, horizontalOnly, goal.reach());
 
 		// The breath it really has: where it needs more before going under, the plan says so (see breathe).
 		int startAir = air.now();
