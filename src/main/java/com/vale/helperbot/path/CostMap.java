@@ -180,8 +180,8 @@ final class CostMap {
 		// goes: per block, the least is over the whole height of the window.
 		int height = maxY - minY + 1;
 		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, Vanilla.fallTicks(height) / height, maxDrop, canBuild, false);
-		fromX = from.getX() + 0.5;
-		fromZ = from.getZ() + 0.5;
+		fromX = point(from.getX());
+		fromZ = point(from.getZ());
 		perBlock = leastAcross(speeds) * Math.min(1, favor) * (1 - 1e-6);
 
 		boolean inside = target.getX() >= minX && target.getX() <= maxX && target.getZ() >= minZ && target.getZ() <= maxZ
@@ -206,7 +206,7 @@ final class CostMap {
 							// From the cell's middle, as the ways between cells and on to a block go (see #between):
 							// from the block by it, half a block off each way, a cell beside the target started up
 							// to most of a block's way too dear (E2, 1 tick over by the target on open land).
-							double d = straight(middle(minX, maxX, ix) - 0.5, middle(minY, maxY, iy) - 0.5, middle(minZ, maxZ, iz) - 0.5, cell, layer);
+							double d = straight(middle(minX, maxX, ix), middle(minY, maxY, iy), middle(minZ, maxZ, iz), cell, layer);
 							// The target's own cell may be one there's no way across (half of it a wall), and
 							// straight from its middle then is "no way": nothing, which is never too much, or the
 							// map has nowhere to start from (TE7, in a box of bedrock).
@@ -222,7 +222,7 @@ final class CostMap {
 				for (int iy = 0; iy < ny; iy++) {
 					for (int iz = 0; iz < nz; iz++) {
 						if (ix == 0 || iy == 0 || iz == 0 || ix == nx - 1 || iy == ny - 1 || iz == nz - 1) {
-							double d = beyond.ticks(centre(ix, iy, iz));
+							double d = beyond.ticks(blockAtMiddle(ix, iy, iz));
 							seed(index(ix, iy, iz) * 2 + DRY, d);
 							seed(index(ix, iy, iz) * 2 + WET, d);
 						}
@@ -238,7 +238,7 @@ final class CostMap {
 					for (int iy = 0; iy < ny; iy++) {
 						for (int iz = 0; iz < nz; iz++) {
 							if (mayHold(ix, iy, iz)) {
-								double d = beyond.ticks(centre(ix, iy, iz));
+								double d = beyond.ticks(blockAtMiddle(ix, iy, iz));
 								seed(index(ix, iy, iz) * 2 + DRY, d);
 								seed(index(ix, iy, iz) * 2 + WET, d);
 							}
@@ -302,8 +302,8 @@ final class CostMap {
 	/** Straight from the block to the middle of coarse cell {@code to}, at the cheaper rates of it and the block's own. */
 	private double between(BlockPos from, int to, int own, int layer) {
 		int jx = to / (ny * nz), jy = (to / nz) % ny, jz = to % nz;
-		double dx = Math.abs(middle(minX, maxX, jx) - (from.getX() + 0.5)), dz = Math.abs(middle(minZ, maxZ, jz) - (from.getZ() + 0.5));
-		double dy = middle(minY, maxY, jy) - (from.getY() + 0.5);
+		double dx = Math.abs(middle(minX, maxX, jx) - point(from.getX())), dz = Math.abs(middle(minZ, maxZ, jz) - point(from.getZ()));
+		double dy = middle(minY, maxY, jy) - point(from.getY());
 		double c = across(times(dx, rate(own, to, layer, 1, 0, 0)), times(dz, rate(own, to, layer, 0, 0, 1)));
 		return Math.abs(dy) < 1e-9 ? c : Math.max(c, times(Math.abs(dy), rate(own, to, layer, 0, dy > 0 ? 1 : -1, 0)));
 	}
@@ -317,10 +317,33 @@ final class CostMap {
 		return blocks == 0 ? 0 : blocks * each;
 	}
 
-	/** The middle of coarse cell {@code i} along one way, in block coordinates (cells at the window's end are cut short). */
+	// ---- Points. Every point the map works with is in one frame: a block's own coordinates are its
+	// corner, its centre half a block in (see #point). A block becomes a point only by #point, a coarse
+	// cell only by #middle; a cell becomes a block only by #blockAtMiddle, for what takes blocks alone.
+	// (Two frames side by side once had a cell's middle half a block off each way from where the ways
+	// to it went: 1 tick over by the target, E2.)
+
+	/** A block's centre along one way, as a point: the one way a block becomes a point. */
+	private static double point(int block) {
+		return block + 0.5;
+	}
+
+	/**
+	 * The middle of coarse cell {@code i} along one way, as a point (see {@link #point}): with 4 blocks a
+	 * side, on the line between its second block and its third (cells at the window's end are cut short).
+	 */
 	private double middle(int min, int max, int i) {
 		int lo = min + i * s;
 		return (lo + Math.min(max + 1, lo + s)) / 2.0;
+	}
+
+	/**
+	 * The block coarse cell (ix, iy, iz)'s middle is on the corner of (the one past it each way): for
+	 * what takes blocks alone, the trip estimate. Up to half a block off the middle each way, the one
+	 * place a cell is taken for a block.
+	 */
+	private BlockPos blockAtMiddle(int ix, int iy, int iz) {
+		return new BlockPos(Math.min(maxX, minX + ix * s + s / 2), Math.min(maxY, minY + iy * s + s / 2), Math.min(maxZ, minZ + iz * s + s / 2));
 	}
 
 	/**
@@ -330,14 +353,14 @@ final class CostMap {
 	 * coarse cells (see {@link #cost}).
 	 */
 	private double straight(BlockPos from, int cell, int layer) {
-		return straight(from.getX(), from.getY(), from.getZ(), cell, layer);
+		return straight(point(from.getX()), point(from.getY()), point(from.getZ()), cell, layer);
 	}
 
-	/** The same from a point, in the blocks' own frame (a block's centre at its whole coordinates). */
-	private double straight(double fx, double fy, double fz, int cell, int layer) {
+	/** The same from a point (see {@link #point}), to the target's centre. */
+	private double straight(double px, double py, double pz, int cell, int layer) {
 		int tcell = index(tx, horizontalOnly ? (cell / nz) % ny : ty, tz);
-		double dx = Math.abs(fx - target.getX()), dz = Math.abs(fz - target.getZ());
-		double dy = horizontalOnly ? 0 : target.getY() - fy;
+		double dx = Math.abs(px - point(target.getX())), dz = Math.abs(pz - point(target.getZ()));
+		double dy = horizontalOnly ? 0 : point(target.getY()) - py;
 		// Only as far as where the goal may hold: the way to the target, short by the reach.
 		double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
 		double shorter = length <= reach ? 0 : (length - reach) / length;
@@ -897,10 +920,6 @@ final class CostMap {
 	/** Blocks from {@code at} to the nearest of {@code lo..hi}: 0 inside. */
 	private static double gap(int lo, int hi, int at) {
 		return at < lo ? lo - at : at > hi ? at - hi : 0;
-	}
-
-	private BlockPos centre(int ix, int iy, int iz) {
-		return new BlockPos(Math.min(maxX, minX + ix * s + s / 2), Math.min(maxY, minY + iy * s + s / 2), Math.min(maxZ, minZ + iz * s + s / 2));
 	}
 
 	private int index(int ix, int iy, int iz) {

@@ -1,0 +1,680 @@
+<title>HelperBot 代价图演示</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a lab notebook — one wide canvas as the bench, step tabs above it, readings beside it, notes below. */
+:root {
+  --bg: #f3f5f2;
+  --panel: #ffffff;
+  --fg: #1d2420;
+  --muted: #5d6a63;
+  --line: #d4dbd6;
+  --accent: #2f6f4e;
+  --accent-soft: #dcebe2;
+  --air: #e9f1f6;
+  --water: #4f8fc9;
+  --water-deep: #2f6aa3;
+  --stone: #8b8f8c;
+  --stone-dark: #6c706d;
+  --coal: #262a28;
+  --over: #d2452f;
+  --under: #2f6f4e;
+  --path: #f0b429;
+  --seen: rgba(240, 180, 41, 0.35);
+  --grid: rgba(29, 36, 32, 0.55);
+  --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141917; --panel: #1c2320; --fg: #e6ece8; --muted: #9aa8a0; --line: #2f3934;
+    --accent: #7fc8a0; --accent-soft: #23362c; --air: #22303a; --water: #3f7fb8; --water-deep: #2a5a8a;
+    --stone: #6f7471; --stone-dark: #575b59; --coal: #0b0d0c; --over: #ff7a5f; --under: #7fc8a0;
+    --path: #f5c451; --seen: rgba(245, 196, 81, 0.30); --grid: rgba(230, 236, 232, 0.55); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141917; --panel: #1c2320; --fg: #e6ece8; --muted: #9aa8a0; --line: #2f3934;
+  --accent: #7fc8a0; --accent-soft: #23362c; --air: #22303a; --water: #3f7fb8; --water-deep: #2a5a8a;
+  --stone: #6f7471; --stone-dark: #575b59; --coal: #0b0d0c; --over: #ff7a5f; --under: #7fc8a0;
+  --path: #f5c451; --seen: rgba(245, 196, 81, 0.30); --grid: rgba(230, 236, 232, 0.55); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.7;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+}
+main { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+h1 { font-size: 1.75rem; margin: 0; text-wrap: balance; letter-spacing: 0.01em; }
+h2 { font-size: 1.2rem; margin: 0 0 8px; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 0 0 4px; }
+p { margin: 0; max-width: 68ch; }
+.lead { color: var(--muted); }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+.bench { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .bench { grid-template-columns: minmax(0, 1fr); } }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.steps button, .seg button {
+  font: inherit; font-size: 0.9rem; border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+  padding: 6px 12px; border-radius: 6px; cursor: pointer;
+}
+.steps button[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.steps button:focus-visible, .seg button:focus-visible, .act:focus-visible { outline: 2px solid var(--path); outline-offset: 2px; }
+.stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.canvas-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; }
+canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; cursor: crosshair; }
+.steptext { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.label { font-size: 0.78rem; color: var(--muted); letter-spacing: 0.06em; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.act { font: inherit; border: none; background: var(--path); color: #1d2420; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+.stats { display: grid; grid-template-columns: auto auto; gap: 4px 12px; font-variant-numeric: tabular-nums; }
+.stats dt { color: var(--muted); }
+.stats dd { margin: 0; text-align: right; font-family: var(--font-mono); }
+.bad { color: var(--over); font-weight: 600; }
+.good { color: var(--under); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.85rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; border: 1px solid var(--line); }
+.detail { font-family: var(--font-mono); font-size: 0.8rem; white-space: pre-wrap; color: var(--fg); min-height: 3em; }
+.notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .notes { grid-template-columns: minmax(0, 1fr); } }
+.note { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.note ul { margin: 0; padding-left: 1.2em; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<main>
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <h1>HelperBot 代价图演示</h1>
+    <p class="lead">把三维的代价图压成一张侧视的二维图来演示：每一步怎么算、算出来的数怎么指挥 A* 找路，以及“最后一段”用不同算法时会发生什么。数字是简化过的示意，算法的结构和真代码一样。</p>
+  </header>
+
+  <section class="bench">
+    <div class="stage">
+      <div class="steps" role="group" aria-label="步骤" id="steps"></div>
+      <div class="canvas-wrap"><canvas id="cv" width="960" height="560" aria-label="侧视图"></canvas></div>
+      <div class="legend" id="legend"></div>
+      <div class="steptext" id="steptext"></div>
+    </div>
+    <aside class="side">
+      <div class="box">
+        <div class="label">场景</div>
+        <div class="seg" role="group" aria-label="场景" id="scenes"></div>
+      </div>
+      <div class="box">
+        <div class="label">目标附近“最后一段”怎么估</div>
+        <div class="seg" role="group" aria-label="最后一段的算法" id="modes"></div>
+        <p style="font-size:0.85rem;color:var(--muted)" id="modetext"></p>
+      </div>
+      <div class="box">
+        <div class="label">读数</div>
+        <dl class="stats" id="stats"></dl>
+        <button class="act" id="run" type="button">让 A* 跑一遍</button>
+      </div>
+      <div class="box">
+        <div class="label">点一个粗格看它的数</div>
+        <div class="detail" id="detail">（在第 3 步点图上的粗格）</div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="notes">
+    <div class="note">
+      <h2>它是像洪水一样往四周算，还是定向的？</h2>
+      <p>都有一点。先把搜索窗口（机器人周围那一块）整个切成 4×4×4 的粗格，这一步是“全切”。但每个粗格的数只在用到时才去读方块算，粗格之间“到目标还要多少”也只算到 A* 问到的地方为止：从目标开始，朝机器人那边一圈圈推过去（11 月 30 日改成定向的那一处）。所以是全切、按需算、朝机器人方向推。</p>
+    </div>
+    <div class="note">
+      <h2>它在粗格里面找路吗？会找几种方案？</h2>
+      <p>不找路，也不出方案。每个粗格只记几个数：横着穿过它、往上穿过它、往下穿过它最少要多少刻，头在水外、头在水下各一套。然后粗格和粗格之间算“从这里到目标最少要多少”，得到的是一张“每个地方还要多少”的分布图。真正的路由寻路内核一步一步找，估计只告诉它先看哪里。</p>
+    </div>
+    <div class="note">
+      <h2>问题出在哪</h2>
+      <p>粗格之间那部分分得清头在水里还是水外，算得对。离目标最近的那一两个粗格，代码把“剩下的直线距离”乘一个单价就完事了。一条线只能有一个单价，可它经过的地方性质不同：先是能游的水，再是在水里挖不动的海底。取两团的平均，岸边会多算（TE5）；取团里最便宜的那格，就会以为“从海里往下挖”很便宜（W66 那个坑）。在上面切到“W66 海中小岛”，换不同的算法让 A* 跑一遍就能看到。</p>
+    </div>
+    <div class="note">
+      <h2>两全的做法是什么意思</h2>
+      <p>目标周围那几个粗格不再用一条直线估，而是用代价图本来就有的“每块最少要多少”，逐块算一遍，同时记着头在水里还是水外。在水里碰到海底石头就走不下去，假路自然没了；岸边哪几块是陆地也一块块知道，不会多算。外面的粗格照旧粗算。估计还是估计，只是终点附近不再粗化。看第 7 步的动画。</p>
+    </div>
+    <div class="note">
+      <h2>会不会拖慢别的</h2>
+      <p>逐块算只在每次搜索开始、第一次要估计时做一次，在后台线程里，和机器人走路、挖方块无关。框是 3×3×3 个粗格，约 1700 块，比代价图现在每次要读的方块少得多。要小心的是“到站圈很大”的目标（探索赶路，16 格内算到站）：那时框会大很多，得给它定上限，超过就退回现在的算法。</p>
+    </div>
+    <div class="note">
+      <h2>路中间有半水半陆的粗格，会不会也估高</h2>
+      <p>可能会。整团横穿一个粗格时，每一片都得进一次，“每片最便宜的那格加起来”一定不比真实贵，半水半陆也一样。但粗格之间是从中心连到中心，每条连线只穿过两团各一半，按整团的一半算；如果路只经过便宜的那一半（比如岸边只走陆地那半团），就会估高。连成一长串时这些“半团”大多两两凑成整团，所以路中间很少出事；在终点附近、机器人脚下、路线拐弯的地方，就可能露出来。实测里抓到的几处都在终点附近，每处几刻。</p>
+    </div>
+  </section>
+
+  <section class="note">
+    <h2>这几次改动管到哪些事</h2>
+    <p>代价图只在“全量搜索”和“窗口搜索”里当估计用。下面是各种任务走路时用的是哪种搜索。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>任务里的走路</th><th>用的搜索</th><th>估计用的是</th></tr></thead>
+        <tbody>
+          <tr><td>采集：走到矿石、方块旁边</td><td>全量搜索</td><td>代价图</td></tr>
+          <tr><td>打猎：追远处的猎物；16 格内小窗口追</td><td>全量搜索 / 窗口搜索</td><td>代价图</td></tr>
+          <tr><td>打水里的猎物（单只追）</td><td>全量搜索</td><td>代价图</td></tr>
+          <tr><td>捡掉落物</td><td>全量搜索</td><td>代价图</td></tr>
+          <tr><td>放工作台、熔炉时走到能放的地方</td><td>全量搜索</td><td>代价图</td></tr>
+          <tr><td>装水、岩浆：站到旁边</td><td>全量搜索</td><td>代价图</td></tr>
+          <tr><td>回到玩家身边</td><td>全量搜索 / 窗口搜索</td><td>代价图</td></tr>
+          <tr><td>探索赶路（去下一处群系、结构）</td><td>窗口搜索（先走一段）</td><td>代价图，窗口外接赶路估计</td></tr>
+          <tr><td>走路中途边走边算下一段</td><td>窗口搜索</td><td>代价图</td></tr>
+          <tr><td>水里一批目标一起找（海草、海带、水下一群猎物）</td><td>洪水搜索</td><td>不用代价图：直线跑步距离</td></tr>
+          <tr><td>保护区里找出口</td><td>一次搜完</td><td>不用代价图：到出口还有几格</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="note">
+    <h2>这张图和真代码的差别</h2>
+    <ul>
+      <li>真代码是三维的，粗格之间连 26 个方向；这里是侧视二维，连 8 个方向。</li>
+      <li>真代码的数来自走法（走、游、挖、搭桥、垫柱子、往下挖）和原版数据；这里只用四个示意的数：踩着地走一格 4 刻，游一格 6 刻，挖一块石头 40 刻（头必须在水外），往下掉一格 1 刻，往上穿过空气 4 刻，悬空往前要搭方块 12 刻。</li>
+      <li>“头在水里”在这里简化成“你所在的那一格是水”。</li>
+      <li>A* 在这里每格只看上下左右四个邻居，不分气够不够。</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  const INF = Infinity, S = 4;
+  const AIR = 0, WATER = 1, STONE = 2, COAL = 3;
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+
+  // ---------- scenes ----------
+  const SCENES = {
+    w66: {
+      name: "W66 海中小岛",
+      text: "海面在上，海底是石头，海中间有一座露出水面的石头岛，煤埋在岛正下方的石头里。机器人在左边的海面上。头在水下不能挖，唯一的路是游到岛边、上岸、从岛上往下挖。",
+      build() {
+        const W = 48, H = 28, g = [];
+        for (let y = 0; y < H; y++) { g.push([]); for (let x = 0; x < W; x++) g[y].push(y < 12 ? STONE : y <= 19 ? WATER : AIR); }
+        for (let y = 12; y <= 21; y++) for (let x = 30; x <= 36; x++) g[y][x] = STONE;
+        g[9][33] = COAL;
+        return { W, H, g, bot: [4, 20], target: [33, 9] };
+      }
+    },
+    te5: {
+      name: "TE5 上岸",
+      text: "左边是海，右边是陆地，目标在岸上，离岸边几格。机器人从左边的海面出发，游过去、上岸、走过去。岸边那个粗格一半是水、一半是陆地。",
+      build() {
+        const W = 48, H = 28, g = [];
+        for (let y = 0; y < H; y++) { g.push([]); for (let x = 0; x < W; x++) g[y].push(y < 12 ? STONE : y <= 19 ? (x < 26 ? WATER : STONE) : AIR); }
+        return { W, H, g, bot: [3, 20], target: [31, 20] };
+      }
+    }
+  };
+  const MODES = {
+    avg: { name: "现在：取平均", text: "最后一段 = 直线距离 × 机器人所在粗格和目标粗格两团的平均单价（真代码的 half）。" },
+    cheap: { name: "都取最便宜", text: "最后一段 = 直线距离 × 两团里最便宜那一格的单价，上下左右都这样。" },
+    jia: { name: "横着最便宜，上下平均", text: "方案甲：横着按最便宜那一格，往上往下仍取平均。" },
+    exact: { name: "两全：终点附近逐块", text: "目标周围 3×3 个粗格逐块算，记着头在水里还是水外；外面照旧粗算，两边取小。" }
+  };
+  const STEPS = [
+    { name: "1 世界和规矩", text: "<h3>世界和规矩</h3><p>这是侧视图：左右是水平方向，上下是高度。浅蓝是空气，深蓝是水，灰色是石头，黑色那块是目标。黄圈是机器人。</p><p>示意的规矩：踩着地走一格 4 刻，游一格 6 刻，挖一块石头 40 刻，往下掉一格 1 刻，往上穿过空气 4 刻，悬空往前要搭方块 12 刻。<b>头在水里（站在水格里）不能挖石头。</b></p>" },
+    { name: "2 切成粗格", text: "<h3>切成粗格</h3><p>搜索窗口整个切成粗格，真代码是 4×4×4，这里是 4×4。粗线就是粗格的边。后面的计算都以粗格为单位，所以快。</p>" },
+    { name: "3 每个粗格的数", text: "<h3>每个粗格只记几个数</h3><p>每个粗格算“横着穿过它最少多少刻”：把它竖着切成 4 片，每片取最便宜的那一格，加起来。往上、往下也一样，按层切。头在水外、头在水下各算一套：头在水下那一套里，石头是“挖不了”。</p><p>格子里的数是“头在水外、横着穿过”的那个。<b>点任何一个粗格</b>，右边会列出它全部的数。</p>" },
+    { name: "4 从目标往外推", text: "<h3>从目标往外推</h3><p>目标周围的几个粗格先起步：按“最后一段”的算法（右边可以切换）算出它们离目标多少。然后粗格之间一格格往外推，每个粗格得到“从它中心到目标最少多少刻”。头在水外、水下分开推：水外进水随时可以，水里出水只能在有空气的粗格。</p><p>格子里显示的是两套里小的那个，越红越远，灰色是到不了。按“重放”看推的顺序。</p>" },
+    { name: "5 每一块的估计", text: "<h3>每一块的估计，和真实比</h3><p>一块方块的估计 = 走到旁边某个粗格中心的直线 + 那个粗格的数，取最小；离目标近的，再和“最后一段”的直线比一次。</p><p>颜色是估计和真实的比：<span class='good'>绿越深越准</span>，<span class='bad'>红色是估贵了</span>（比真实还多，违反只许估低），白色是估得很低。切换右边的算法看变化。</p><p style='color:var(--muted);font-size:0.88rem'>石头里面的格子不比：机器人只有挖开才站进去，这个简化模型在石头深处不准。</p>" },
+    { name: "6 A* 用估计找路", text: "<h3>A* 用估计找路</h3><p>A* 每次先看“已走的 + 估计还要的”最小的那一格。估计准，它就笔直过去；估计在某处特别低，它就会被吸到那里去反复看。</p><p>黄色是 A* 看过的格子，粗黄线是找到的路。按右边“让 A* 跑一遍”，看看各个算法下看了多少格。</p>" },
+    { name: "7 逐块算是什么", text: "<h3>两全：终点附近逐块算</h3><p>虚线框是目标周围 3×3 个粗格，只有这里逐块算，外面照旧粗算。</p><p>从目标那一块开始，像水波一样一块一块往外推：每推到一块，就用“进这一块最少要多少”加上去，谁更便宜谁先定下来。绿色的块是“头在水外”时定下的，蓝色是“头在水下”。<b>红色短线</b>是推不过去的地方：一边是水、一边是石头，头在水下不能挖，所以这条边不存在。</p><p>推完以后，框里每一块都知道自己离目标真正最少要多少（只算框里的路）。框边上那几个粗格的中心就拿这个数起步，再交给外面的粗格网络接着推；框里的方块，取“逐块的数”和“粗算的数”里小的那个，所以绕到框外更近的路也不会丢。按“重放”再看一遍。</p>" }
+  ];
+
+  let scene = "w66", mode = "avg", step = 0;
+  let world, calc, anim = null, hover = null, picked = null;
+
+  // ---------- rules ----------
+  function at(w, x, y) {
+    if (x < 0 || x >= w.W) return -1;
+    if (y < 0) return STONE;
+    if (y >= w.H) return AIR;
+    return w.g[y][x];
+  }
+  const solid = t => t === STONE || t === COAL;
+  // Going into block (x, y) moving "x" across, "u" up or "d" down, with the head under water or not.
+  function entry(w, x, y, dir, wet) {
+    const t = at(w, x, y);
+    if (t === -1) return INF;
+    if (t === WATER) return 6;
+    if (solid(t)) return wet ? INF : 40;
+    if (dir === "d") return 1;
+    const below = at(w, x, y - 1);
+    if (dir === "u") return below === WATER ? 6 : 4; // (up through open air: as walking, the least a jump or a climb takes)
+    if (solid(below)) return 4;
+    if (below === WATER) return 6;
+    return 12;
+  }
+  const wetAt = (w, x, y) => at(w, x, y) === WATER;
+  const NB4 = [[1, 0, "x"], [-1, 0, "x"], [0, 1, "u"], [0, -1, "d"]];
+
+  // ---------- heap ----------
+  class Heap {
+    constructor() { this.a = []; }
+    push(k, v) { const a = this.a; a.push([k, v]); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } }
+    pop() { const a = this.a, top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; }
+    get size() { return this.a.length; }
+  }
+
+  // Real least ticks from each block to the target, by the block rules (or only inside a region).
+  function truthFrom(w, inside, order) {
+    const d = new Float64Array(w.W * w.H).fill(INF), h = new Heap();
+    const [tx, ty] = w.target;
+    d[ty * w.W + tx] = 0; h.push(0, ty * w.W + tx);
+    while (h.size) {
+      const [k, b] = h.pop(); if (k > d[b]) continue;
+      if (order) order.push(b);
+      const bx = b % w.W, by = (b / w.W) | 0;
+      for (const [dx, dy, dir] of NB4) {
+        const ax = bx - dx, ay = by - dy;
+        if (ax < 0 || ay < 0 || ax >= w.W || ay >= w.H || (inside && !inside(ax, ay))) continue;
+        const c = entry(w, bx, by, dir, wetAt(w, ax, ay));
+        if (c === INF) continue;
+        const a = ay * w.W + ax, nd = k + c;
+        if (nd < d[a]) { d[a] = nd; h.push(nd, a); }
+      }
+    }
+    return d;
+  }
+
+  // ---------- the cost map ----------
+  function buildCalc(w, mode) {
+    const CW = Math.ceil(w.W / S), CH = Math.ceil(w.H / S), n = CW * CH;
+    const fig = [], least = [], airy = [], upW = [];
+    for (let j = 0; j < CH; j++) for (let i = 0; i < CW; i++) {
+      const c = j * CW + i, x0 = i * S, y0 = j * S, sx = Math.min(S, w.W - x0), sy = Math.min(S, w.H - y0);
+      let hasAir = false;
+      for (let y = y0; y < y0 + sy; y++) for (let x = x0; x < x0 + sx; x++) if (at(w, x, y) === AIR) hasAir = true;
+      airy[c] = hasAir;
+      for (let st = 0; st < 2; st++) {
+        const wet = st === 1;
+        // Dry stays dry: a block that puts the head in water is not dry's.
+        const e = (x, y, dir) => (!wet && wetAt(w, x, y)) ? INF : entry(w, x, y, dir, wet);
+        const f = { X: 0, U: 0, D: 0, sliceX: [], sliceU: [], sliceD: [] }, l = { X: INF, U: INF, D: INF };
+        for (let x = x0; x < x0 + sx; x++) { let m = INF; for (let y = y0; y < y0 + sy; y++) { const v = e(x, y, "x"); m = Math.min(m, v); l.X = Math.min(l.X, v); } f.sliceX.push(m); f.X += m; }
+        for (let y = y0; y < y0 + sy; y++) {
+          let mu = INF, md = INF;
+          for (let x = x0; x < x0 + sx; x++) { const u = e(x, y, "u"), dd = e(x, y, "d"); mu = Math.min(mu, u); md = Math.min(md, dd); l.U = Math.min(l.U, u); l.D = Math.min(l.D, dd); }
+          f.sliceU.push(mu); f.sliceD.push(md); f.U += mu; f.D += md;
+        }
+        fig[c * 2 + st] = f; least[c * 2 + st] = l;
+      }
+      // Up through it setting off dry, coming out wet: row by row, dry till it goes into water.
+      let dry = 0, wetV = INF;
+      for (let y = y0; y < y0 + sy; y++) {
+        let mDry = INF, mWater = INF, mWet = INF;
+        for (let x = x0; x < x0 + sx; x++) {
+          const t = at(w, x, y);
+          if (t === WATER) mWater = Math.min(mWater, entry(w, x, y, "u", false));
+          else mDry = Math.min(mDry, entry(w, x, y, "u", false));
+          mWet = Math.min(mWet, entry(w, x, y, "u", true));
+        }
+        const nWet = Math.min(wetV + mWet, dry + mWater);
+        dry = dry + mDry; wetV = nWet;
+      }
+      upW[c] = wetV;
+    }
+    const [tX, tY] = w.target, ti = (tX / S) | 0, tj = (tY / S) | 0, tc = tj * CW + ti;
+    const tpx = tX + 0.5, tpy = tY + 0.5;
+    const mid = (i, j) => [Math.min(w.W, i * S + S) / 2 + i * S / 2, Math.min(w.H, j * S + S) / 2 + j * S / 2];
+    const times = (b, r) => b === 0 ? 0 : b * r;
+    const inRing = (i, j) => Math.abs(i - ti) <= 1 && Math.abs(j - tj) <= 1;
+    // Exact by the blocks round the target (the "both ways" idea): only inside the 3x3 cells.
+    const fine = mode === "exact" ? truthFrom(w, (x, y) => inRing((x / S) | 0, (y / S) | 0)) : null;
+
+    // Per block rates of the last stretch, from coarse cell c (and the target's), in state st.
+    function lastRates(c, st, up) {
+      const a = fig[c * 2 + st], b = fig[tc * 2 + st], la = least[c * 2 + st], lb = least[tc * 2 + st];
+      const avgX = (a.X + b.X) / (2 * S), avgY = up ? (a.U + b.U) / (2 * S) : (a.D + b.D) / (2 * S);
+      const lowX = Math.min(la.X, lb.X), lowY = up ? Math.min(la.U, lb.U) : Math.min(la.D, lb.D);
+      if (mode === "cheap") return [lowX, lowY];
+      if (mode === "jia") return [lowX, avgY];
+      return [avgX, avgY];
+    }
+    function straight(px, py, c, st) {
+      const dx = Math.abs(px - tpx), dy = tpy - py;
+      const [rx, ry] = lastRates(c, st, dy > 0);
+      return Math.max(times(dx, rx), times(Math.abs(dy), ry));
+    }
+
+    // Coarse cells: the least from each one's middle to the target, dry and wet.
+    const V = new Float64Array(n * 2).fill(INF), done = new Uint8Array(n * 2), order = [], h = new Heap();
+    const seed = (s, v) => { if (v < V[s]) { V[s] = v; h.push(v, s); } };
+    for (let j = 0; j < CH; j++) for (let i = 0; i < CW; i++) {
+      if (!inRing(i, j)) continue;
+      const c = j * CW + i, [mx, my] = mid(i, j);
+      for (let st = 0; st < 2; st++) {
+        let v;
+        if (fine) {
+          // The blocks round the middle, by the blocks themselves.
+          v = INF;
+          for (const [ox, oy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+            const bx = Math.floor(mx) + ox, by = Math.floor(my) + oy;
+            if (bx >= 0 && by >= 0 && bx < w.W && by < w.H && (st === 1) === wetAt(w, bx, by)) v = Math.min(v, fine[by * w.W + bx]);
+          }
+        } else v = straight(mx, my, c, st);
+        // (The target's own cell with no way across: nothing, as the code does. Block by block that's known, and stays.)
+        seed(c * 2 + st, c === tc && v === INF && !fine ? 0 : v);
+      }
+    }
+    const cost = (c, st, dx, dy) => {
+      const f = fig[c * 2 + st];
+      const across = dx !== 0 ? f.X : 0, vert = dy > 0 ? f.U : dy < 0 ? f.D : 0;
+      return Math.max(across, vert);
+    };
+    while (h.size) {
+      const [k, s] = h.pop(); if (done[s] || k > V[s]) continue;
+      done[s] = 1; order.push(s);
+      const m = s >> 1, st = s & 1, mi = m % CW, mj = (m / CW) | 0;
+      // Dry goes into the water anywhere; out of it only where there's air.
+      const other = m * 2 + (1 - st);
+      if (!done[other] && (st === 1 || airy[m]) && V[s] < V[other]) { V[other] = V[s]; h.push(V[s], other); }
+      // Out of a dry mine up into the water: dry in the cell under, wet in this one.
+      if (st === 1) for (let dx = -1; dx <= 1; dx++) {
+        const ni = mi - dx, nj = mj - 1;
+        if (ni < 0 || nj < 0 || ni >= CW) continue;
+        const nb = nj * CW + ni, ns = nb * 2;
+        if (done[ns]) continue;
+        const nd = V[s] + Math.min(Math.max(upW[nb], dx ? fig[nb * 2].X : 0) + cost(m, 1, dx, 1), cost(nb, 0, dx, 1) + Math.max(upW[m], dx ? fig[m * 2].X : 0)) / 2;
+        if (nd < V[ns]) { V[ns] = nd; h.push(nd, ns); }
+      }
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const ni = mi - dx, nj = mj - dy;
+        if (ni < 0 || nj < 0 || ni >= CW || nj >= CH) continue;
+        const nb = nj * CW + ni, ns = nb * 2 + st;
+        if (done[ns]) continue;
+        const step = (cost(nb, st, dx, dy) + cost(m, st, dx, dy)) / 2, nd = V[s] + step;
+        if (nd < V[ns]) { V[ns] = nd; h.push(nd, ns); }
+      }
+    }
+
+    // Each block: straight to a coarse cell's middle round it, then on; by the target, the last stretch too.
+    const est = new Float64Array(w.W * w.H);
+    for (let y = 0; y < w.H; y++) for (let x = 0; x < w.W; x++) {
+      const st = wetAt(w, x, y) ? 1 : 0, oi = (x / S) | 0, oj = (y / S) | 0, own = oj * CW + oi;
+      const px = x + 0.5, py = y + 0.5;
+      let best = INF;
+      if (inRing(oi, oj)) best = fine ? fine[y * w.W + x] : straight(px, py, own, st);
+      if (x === tX && y === tY) best = 0;
+      for (let j = Math.max(0, oj - 1); j <= Math.min(CH - 1, oj + 1); j++) for (let i = Math.max(0, oi - 1); i <= Math.min(CW - 1, oi + 1); i++) {
+        const c = j * CW + i, v = V[c * 2 + st]; if (v === INF) continue;
+        const [mx, my] = mid(i, j), dx = Math.abs(mx - px), dy = my - py;
+        const fa = fig[own * 2 + st], fb = fig[c * 2 + st], la = least[own * 2 + st], lb = least[c * 2 + st];
+        let rx = Math.min(fa.X, fb.X) / S, ry = dy > 0 ? Math.min(fa.U, fb.U) / S : Math.min(fa.D, fb.D) / S;
+        if (mode === "cheap" || mode === "jia" || mode === "exact") { if (mode !== "exact") rx = Math.min(la.X, lb.X); if (mode === "cheap") ry = dy > 0 ? Math.min(la.U, lb.U) : Math.min(la.D, lb.D); }
+        if (rx === INF) rx = Math.min(la.X, lb.X);
+        if (ry === INF) ry = dy > 0 ? Math.min(la.U, lb.U) : Math.min(la.D, lb.D);
+        const b = Math.max(times(dx, rx), times(Math.abs(dy), ry));
+        best = Math.min(best, v + b);
+      }
+      est[y * w.W + x] = best;
+    }
+    const fineOrder = [], fineDemo = truthFrom(w, (x, y) => inRing((x / S) | 0, (y / S) | 0), fineOrder);
+    const ring = [Math.max(0, ti - 1) * S, Math.max(0, tj - 1) * S, Math.min(w.W, (ti + 2) * S), Math.min(w.H, (tj + 2) * S)];
+    return { CW, CH, fig, least, airy, V, order, est, tc, truth: truthFrom(w, null), fineOrder, fineDemo, ring };
+  }
+
+  // ---------- A* on the blocks ----------
+  function astar(w, est) {
+    const [sx, sy] = w.bot, [tx, ty] = w.target, n = w.W * w.H;
+    const g = new Float64Array(n).fill(INF), from = new Int32Array(n).fill(-1), closed = new Uint8Array(n), seen = [], h = new Heap();
+    const s = sy * w.W + sx, t = ty * w.W + tx;
+    const H = b => { const v = est[b]; return v === INF ? 1e6 : v; };
+    g[s] = 0; h.push(H(s), s);
+    while (h.size) {
+      const [, a] = h.pop(); if (closed[a]) continue; closed[a] = 1; seen.push(a);
+      if (a === t) break;
+      const ax = a % w.W, ay = (a / w.W) | 0, wet = wetAt(w, ax, ay);
+      for (const [dx, dy, dir] of NB4) {
+        const bx = ax + dx, by = ay + dy;
+        if (bx < 0 || by < 0 || bx >= w.W || by >= w.H) continue;
+        const c = entry(w, bx, by, dir, wet); if (c === INF) continue;
+        const b = by * w.W + bx; if (closed[b]) continue;
+        const ng = g[a] + c;
+        if (ng < g[b]) { g[b] = ng; from[b] = a; h.push(ng + H(b), b); }
+      }
+    }
+    const path = [];
+    if (g[t] < INF) for (let b = t; b !== -1; b = from[b]) path.push(b);
+    return { seen, path: path.reverse(), cost: g[t] };
+  }
+
+  // ---------- drawing ----------
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  let px = 20, ox = 0, oy = 0;
+  function layout() {
+    const wrap = cv.parentElement.clientWidth - 22;
+    px = Math.max(8, Math.min(22, Math.floor(wrap / world.W)));
+    cv.width = world.W * px; cv.height = world.H * px;
+    cv.style.width = Math.min(cv.width, wrap) + "px";
+  }
+  const sxy = (x, y) => [x * px, (world.H - 1 - y) * px];
+  function drawWorld() {
+    const C = { [AIR]: css("--air"), [WATER]: css("--water"), [STONE]: css("--stone"), [COAL]: css("--coal") };
+    for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) {
+      const [X, Y] = sxy(x, y); ctx.fillStyle = C[world.g[y][x]]; ctx.fillRect(X, Y, px, px);
+    }
+    ctx.strokeStyle = "rgba(0,0,0,0.08)"; ctx.lineWidth = 1;
+    for (let x = 0; x <= world.W; x++) { ctx.beginPath(); ctx.moveTo(x * px + 0.5, 0); ctx.lineTo(x * px + 0.5, cv.height); ctx.stroke(); }
+    for (let y = 0; y <= world.H; y++) { ctx.beginPath(); ctx.moveTo(0, y * px + 0.5); ctx.lineTo(cv.width, y * px + 0.5); ctx.stroke(); }
+  }
+  function drawCells() {
+    ctx.strokeStyle = css("--grid"); ctx.lineWidth = 2;
+    for (let i = 0; i <= calc.CW; i++) { const X = Math.min(world.W, i * S) * px; ctx.beginPath(); ctx.moveTo(X, 0); ctx.lineTo(X, cv.height); ctx.stroke(); }
+    for (let j = 0; j <= calc.CH; j++) { const Y = cv.height - Math.min(world.H, j * S) * px; ctx.beginPath(); ctx.moveTo(0, Y); ctx.lineTo(cv.width, Y); ctx.stroke(); }
+  }
+  function cellRect(c) {
+    const i = c % calc.CW, j = (c / calc.CW) | 0, x0 = i * S, y0 = j * S, w = Math.min(S, world.W - x0), h = Math.min(S, world.H - y0);
+    return [x0 * px, cv.height - (y0 + h) * px, w * px, h * px];
+  }
+  function label(text, X, Y, size, color) {
+    ctx.font = `600 ${size}px ${css("--font-mono") || "monospace"}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.strokeText(text, X, Y);
+    ctx.fillStyle = color || "#1d2420"; ctx.fillText(text, X, Y);
+  }
+  const fmt = v => v === INF ? "∞" : v >= 1000 ? (v / 1000).toFixed(1) + "k" : Math.round(v) + "";
+  function heat(v, maxV) {
+    if (v === INF) return "rgba(90,90,90,0.55)";
+    const t = Math.min(1, v / maxV);
+    return `rgba(${Math.round(250 - 40 * t)},${Math.round(230 - 170 * t)},${Math.round(200 - 160 * t)},0.78)`;
+  }
+  function drawMarks() {
+    const [bx, by] = sxy(world.bot[0], world.bot[1]);
+    ctx.fillStyle = css("--path"); ctx.strokeStyle = "#1d2420"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(bx + px / 2, by + px / 2, px * 0.42, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    const [tx, ty] = sxy(world.target[0], world.target[1]);
+    ctx.strokeStyle = css("--path"); ctx.lineWidth = 3; ctx.strokeRect(tx + 1.5, ty + 1.5, px - 3, px - 3);
+  }
+
+  function render(progress) {
+    layout();
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    drawWorld();
+    if (step >= 1) drawCells();
+    const fs = Math.max(9, Math.round(px * 0.62));
+    if (step === 2) {
+      for (let c = 0; c < calc.CW * calc.CH; c++) {
+        const [X, Y, Wd, Hd] = cellRect(c);
+        label(fmt(calc.fig[c * 2].X), X + Wd / 2, Y + Hd / 2, fs);
+      }
+    }
+    if (step === 3) {
+      const shown = progress == null ? calc.order.length : Math.floor(calc.order.length * progress);
+      const vis = new Set(calc.order.slice(0, shown).map(s => s >> 1));
+      let maxV = 1; for (const v of calc.V) if (v < INF) maxV = Math.max(maxV, v);
+      for (let c = 0; c < calc.CW * calc.CH; c++) {
+        const [X, Y, Wd, Hd] = cellRect(c), v = Math.min(calc.V[c * 2], calc.V[c * 2 + 1]);
+        if (!vis.has(c)) continue;
+        ctx.fillStyle = heat(v, maxV); ctx.fillRect(X + 1, Y + 1, Wd - 2, Hd - 2);
+        label(fmt(v), X + Wd / 2, Y + Hd / 2, fs);
+      }
+      // The cells by the target start first: mark them.
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = css("--path"); ctx.lineWidth = 2;
+      const ti = calc.tc % calc.CW, tj = (calc.tc / calc.CW) | 0;
+      const x0 = Math.max(0, ti - 1) * S, x1 = Math.min(world.W, (ti + 2) * S), y0 = Math.max(0, tj - 1) * S, y1 = Math.min(world.H, (tj + 2) * S);
+      ctx.strokeRect(x0 * px, cv.height - y1 * px, (x1 - x0) * px, (y1 - y0) * px); ctx.setLineDash([]);
+    }
+    if (step === 4) {
+      for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) {
+        const b = y * world.W + x, e = calc.est[b], t = calc.truth[b];
+        const [X, Y] = sxy(x, y);
+        if (solid(world.g[y][x])) continue; // (inside rock: not compared, see the step's note)
+        let col;
+        if (t === INF) col = e < 1e5 ? "rgba(210,69,47,0.35)" : "rgba(90,90,90,0.45)";
+        else if (e > t * 1.0001 + 0.01) col = "rgba(210,69,47,0.85)";
+        else { const r = t === 0 ? 1 : e / t; col = `rgba(47,111,78,${(0.1 + 0.75 * r).toFixed(2)})`; }
+        ctx.fillStyle = col; ctx.fillRect(X, Y, px, px);
+      }
+      drawCells();
+    }
+    if (step === 5 && anim && anim.result) {
+      const r = anim.result, shown = progress == null ? r.seen.length : Math.floor(r.seen.length * progress);
+      ctx.fillStyle = css("--seen");
+      for (let k = 0; k < shown; k++) { const b = r.seen[k], [X, Y] = sxy(b % world.W, (b / world.W) | 0); ctx.fillRect(X, Y, px, px); }
+      if (progress == null || progress >= 1) {
+        ctx.strokeStyle = css("--path"); ctx.lineWidth = Math.max(3, px * 0.3); ctx.lineJoin = "round"; ctx.beginPath();
+        r.path.forEach((b, k) => { const [X, Y] = sxy(b % world.W, (b / world.W) | 0); const cx = X + px / 2, cy = Y + px / 2; k ? ctx.lineTo(cx, cy) : ctx.moveTo(cx, cy); });
+        ctx.stroke();
+      }
+    }
+    if (step === 6) {
+      const [x0, y0, x1, y1] = calc.ring;
+      // Outside the box: dimmed, coarse as ever.
+      ctx.fillStyle = "rgba(20,25,22,0.45)";
+      for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) {
+        if (x >= x0 && x < x1 && y >= y0 && y < y1) continue;
+        const [X, Y] = sxy(x, y); ctx.fillRect(X, Y, px, px);
+      }
+      const shown = progress == null ? calc.fineOrder.length : Math.floor(calc.fineOrder.length * progress);
+      let maxV = 1; for (const b of calc.fineOrder) maxV = Math.max(maxV, calc.fineDemo[b]);
+      for (let k = 0; k < shown; k++) {
+        const b = calc.fineOrder[k], x = b % world.W, y = (b / world.W) | 0, [X, Y] = sxy(x, y), v = calc.fineDemo[b];
+        const wet = wetAt(world, x, y), t = Math.min(1, v / maxV);
+        ctx.fillStyle = wet ? `rgba(40,110,190,${(0.95 - 0.6 * t).toFixed(2)})` : `rgba(47,140,90,${(0.95 - 0.6 * t).toFixed(2)})`;
+        ctx.fillRect(X + 1, Y + 1, px - 2, px - 2);
+        if (px >= 16 && (progress == null || progress >= 1)) label(fmt(v), X + px / 2, Y + px / 2, Math.max(8, Math.round(px * 0.42)), "#1d2420");
+      }
+      // Edges that don't exist: from water into rock (no digging with the head under).
+      ctx.strokeStyle = css("--over"); ctx.lineWidth = Math.max(2, px * 0.18);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        if (!wetAt(world, x, y)) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < x0 || ny < y0 || nx >= x1 || ny >= y1 || !solid(at(world, nx, ny))) continue;
+          const [X, Y] = sxy(x, y);
+          ctx.beginPath();
+          if (dx) { const ex = X + (dx > 0 ? px : 0); ctx.moveTo(ex, Y + 2); ctx.lineTo(ex, Y + px - 2); }
+          else { const ey = Y + (dy > 0 ? 0 : px); ctx.moveTo(X + 2, ey); ctx.lineTo(X + px - 2, ey); }
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([6, 4]); ctx.strokeStyle = css("--path"); ctx.lineWidth = 2;
+      ctx.strokeRect(x0 * px, cv.height - y1 * px, (x1 - x0) * px, (y1 - y0) * px); ctx.setLineDash([]);
+    }
+    if (picked != null && step === 2) {
+      const [X, Y, Wd, Hd] = cellRect(picked); ctx.strokeStyle = css("--path"); ctx.lineWidth = 3; ctx.strokeRect(X + 1.5, Y + 1.5, Wd - 3, Hd - 3);
+    }
+    drawMarks();
+  }
+
+  // ---------- readings ----------
+  function stats() {
+    const w = world, b0 = w.bot[1] * w.W + w.bot[0];
+    let over = 0, worst = 0;
+    for (let b = 0; b < w.W * w.H; b++) {
+      if (solid(w.g[(b / w.W) | 0][b % w.W])) continue;
+      const e = calc.est[b], t = calc.truth[b]; if (t < INF && e > t * 1.0001 + 0.01) { over++; worst = Math.max(worst, e - t); }
+    }
+    const r = anim && anim.result;
+    const rows = [
+      ["起点的估计", fmt(calc.est[b0]) + " 刻"],
+      ["起点的真实", fmt(calc.truth[b0]) + " 刻"],
+      ["估计 / 真实", calc.truth[b0] ? (calc.est[b0] / calc.truth[b0]).toFixed(2) : "-"],
+      ["估贵的格子（空气和水里）", over ? `<span class="bad">${over} 块，最多贵 ${worst.toFixed(1)} 刻</span>` : `<span class="good">没有</span>`],
+      ["A* 看了", r ? `${r.seen.length} 格` : "还没跑"],
+      ["A* 找到的路", r ? (r.cost < INF ? `${Math.round(r.cost)} 刻` : "没找到") : "-"]
+    ];
+    document.getElementById("stats").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  }
+
+  function detail(c) {
+    const i = c % calc.CW, j = (c / calc.CW) | 0, lines = [`粗格 (${i}, ${j})   有空气：${calc.airy[c] ? "是" : "否"}`];
+    for (let st = 0; st < 2; st++) {
+      const f = calc.fig[c * 2 + st], l = calc.least[c * 2 + st];
+      lines.push("", st ? "头在水下：" : "头在水外：");
+      lines.push(`  横着穿过 ${fmt(f.X)} = 各片最便宜 [${f.sliceX.map(fmt).join(", ")}]`);
+      lines.push(`  往上穿过 ${fmt(f.U)}   往下穿过 ${fmt(f.D)}`);
+      lines.push(`  团里最便宜的一格：横 ${fmt(l.X)} 上 ${fmt(l.U)} 下 ${fmt(l.D)}`);
+    }
+    lines.push("", `到目标最少：水外 ${fmt(calc.V[c * 2])}，水下 ${fmt(calc.V[c * 2 + 1])}`);
+    document.getElementById("detail").textContent = lines.join("\n");
+  }
+
+  // ---------- controls ----------
+  function buttons(id, items, current, onPick) {
+    const el = document.getElementById(id);
+    el.innerHTML = "";
+    Object.entries(items).forEach(([k, v]) => {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = v.name || v;
+      b.setAttribute("aria-pressed", String(k === current)); b.onclick = () => onPick(k); el.appendChild(b);
+    });
+  }
+  function refreshControls() {
+    buttons("steps", Object.fromEntries(STEPS.map((s, k) => [k, s])), String(step), k => { step = +k; stopAnim(); if (step === 3) play(2000); else if (step === 6) play(4000); else if (step === 5) runAstar(); else render(); refreshControls(); });
+    buttons("scenes", SCENES, scene, k => { scene = k; rebuild(); });
+    buttons("modes", MODES, mode, k => { mode = k; calc = buildCalc(world, mode); anim = null; stopAnim(); if (step === 5) runAstar(); else if (step === 3) play(1500); else if (step === 6) play(3000); else render(); refreshControls(); stats(); });
+    const st = document.getElementById("steptext");
+    st.innerHTML = STEPS[step].text + `<p style="color:var(--muted);font-size:0.88rem">${SCENES[scene].text}</p>` + (step === 3 || step === 6 ? `<p><button class="act" type="button" id="replay">重放</button></p>` : "");
+    const rp = document.getElementById("replay"); if (rp) rp.onclick = () => play(step === 6 ? 4000 : 2000);
+    document.getElementById("modetext").textContent = MODES[mode].text;
+    const lg = [["--air", "空气"], ["--water", "水"], ["--stone", "石头"], ["--coal", "目标"], ["--path", "机器人 / 路"]];
+    let extra = "";
+    if (step === 4) extra = `<span><i class="sw" style="background:rgba(47,111,78,0.8)"></i>估得准</span><span><i class="sw" style="background:rgba(47,111,78,0.15)"></i>估得低</span><span><i class="sw" style="background:rgba(210,69,47,0.85)"></i>估贵了</span>`;
+    if (step === 5) extra = `<span><i class="sw" style="background:var(--seen)"></i>A* 看过的格子</span>`;
+    if (step === 6) extra = `<span><i class="sw" style="background:rgba(47,140,90,0.8)"></i>头在水外定下的块</span><span><i class="sw" style="background:rgba(40,110,190,0.8)"></i>头在水下定下的块</span><span><i class="sw" style="background:var(--over)"></i>水里挖不了，边不存在</span>`;
+    document.getElementById("legend").innerHTML = lg.map(([v, t]) => `<span><i class="sw" style="background:var(${v})"></i>${t}</span>`).join("") + extra;
+  }
+  let raf = 0;
+  function stopAnim() { cancelAnimationFrame(raf); raf = 0; }
+  function play(ms) {
+    stopAnim();
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) { render(); return; }
+    const t0 = performance.now();
+    const tick = now => { const p = Math.min(1, (now - t0) / ms); render(p); if (p < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+  }
+  function runAstar() {
+    step = 5; anim = { result: astar(world, calc.est) }; stats(); refreshControls(); play(2200);
+  }
+  function rebuild() {
+    world = SCENES[scene].build(); calc = buildCalc(world, mode); anim = null; picked = null; stopAnim();
+    document.getElementById("detail").textContent = "（在第 3 步点图上的粗格）";
+    if (step === 5) runAstar(); else if (step === 6) play(3000); else render();
+    refreshControls(); stats();
+  }
+  document.getElementById("run").onclick = runAstar;
+  cv.addEventListener("click", ev => {
+    const r = cv.getBoundingClientRect(), x = Math.floor((ev.clientX - r.left) / r.width * world.W), y = world.H - 1 - Math.floor((ev.clientY - r.top) / r.height * world.H);
+    const c = ((y / S) | 0) * calc.CW + ((x / S) | 0);
+    picked = c; detail(c);
+    if (step !== 2) { step = 2; refreshControls(); }
+    render();
+  });
+  addEventListener("resize", () => render());
+  rebuild();
+})();
+</script>
