@@ -203,7 +203,10 @@ final class CostMap {
 						int cell = index(ix, iy, iz);
 						boolean own = ix == tx && iz == tz && (horizontalOnly || iy == ty);
 						for (int layer = DRY; layer <= WET; layer++) {
-							double d = straight(centre(ix, iy, iz), cell, layer);
+							// From the cell's middle, as the ways between cells and on to a block go (see #between):
+							// from the block by it, half a block off each way, a cell beside the target started up
+							// to most of a block's way too dear (E2, 1 tick over by the target on open land).
+							double d = straight(middle(minX, maxX, ix) - 0.5, middle(minY, maxY, iy) - 0.5, middle(minZ, maxZ, iz) - 0.5, cell, layer);
 							// The target's own cell may be one there's no way across (half of it a wall), and
 							// straight from its middle then is "no way": nothing, which is never too much, or the
 							// map has nowhere to start from (TE7, in a box of bedrock).
@@ -268,6 +271,11 @@ final class CostMap {
 			// a search that stops once the nearest cell is at the edge went on to its limit every time (40000
 			// cells for each stretch of a walk on open land, where 1500 did).
 			near = beyond.ticks(pos);
+		} else if (reach > 0 && mayHold(ox, oy, oz)) {
+			// Where the goal's reach comes into the window from a target beyond: from the block itself too,
+			// as at the edge. By the middles round it alone, a block where the goal holds already was still
+			// some way off (E2: 2.5 ticks at the end of a route).
+			near = beyond.ticks(pos);
 		}
 		// Straight to the middle of one of the coarse cells round it, then on from there: the cheapest.
 		// Smooth (a block on it changes it by no more than a block's cost), and the ground under it, dear to
@@ -322,9 +330,14 @@ final class CostMap {
 	 * coarse cells (see {@link #cost}).
 	 */
 	private double straight(BlockPos from, int cell, int layer) {
+		return straight(from.getX(), from.getY(), from.getZ(), cell, layer);
+	}
+
+	/** The same from a point, in the blocks' own frame (a block's centre at its whole coordinates). */
+	private double straight(double fx, double fy, double fz, int cell, int layer) {
 		int tcell = index(tx, horizontalOnly ? (cell / nz) % ny : ty, tz);
-		double dx = Math.abs(from.getX() - target.getX()), dz = Math.abs(from.getZ() - target.getZ());
-		double dy = horizontalOnly ? 0 : target.getY() - from.getY();
+		double dx = Math.abs(fx - target.getX()), dz = Math.abs(fz - target.getZ());
+		double dy = horizontalOnly ? 0 : target.getY() - fy;
 		// Only as far as where the goal may hold: the way to the target, short by the reach.
 		double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
 		double shorter = length <= reach ? 0 : (length - reach) / length;
