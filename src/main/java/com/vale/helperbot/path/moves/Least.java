@@ -59,9 +59,11 @@ public final class Least {
 	 * What this search's moves may do: walking speed (path cost a block), whether it may sprint-swim on the
 	 * food it has (see Planner#sprintSwim), the least a block of a long fall costs (see CostMap), the
 	 * highest drop onto something hard it may take now (see Planner#maxDrop), whether it may lay blocks
-	 * (see Planner#canBuild).
+	 * (see Planner#canBuild), and whether the blocks round a cell are taken for rock (where none are seen,
+	 * as beyond a search's window, see TravelEstimate) or not known (the cost map, which reads a cell's
+	 * own blocks but not its neighbours').
 	 */
-	public record Speeds(double walk, boolean mayRun, double fall, int maxDrop, boolean canBuild) {
+	public record Speeds(double walk, boolean mayRun, double fall, int maxDrop, boolean canBuild, boolean rockAround) {
 	}
 
 	/**

@@ -2147,6 +2147,34 @@ public final class Scenarios {
 					return null;
 				}, c -> ruler(c, c.arena().at(20, 9, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(52, 32, 64, 1_000_000))),
 
+				new Scenario("TE10", "尺子：地下（y=0，离地面 41 格）的小洞，同一高度 50 格外的一格，铁镐，没方块：第一档窗口看不到目标，“先走一段”往前挖，不往上爬（地面再挖下来要挖 80 多级台阶）（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
+					teleport(bot, a, 0, 0, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> {
+					BotPlayer bot = c.bot();
+					BlockPos from = bot.blockPosition();
+					BlockPos target = c.arena().at(50, 0, 0);
+					var limits = com.vale.helperbot.path.LocalPathfinder.LEVELS[0];
+					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, false);
+					var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()),
+							from, bot.getY(), (w, p, floor) -> p.equals(target), target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, k -> false);
+					while (!search.step(1_000_000_000L)) {
+						// on this thread, to the end
+					}
+					var steps = search.result().steps();
+					if (steps.isEmpty()) {
+						return Scenario.Outcome.fail("一步也没有");
+					}
+					BlockPos end = steps.get(steps.size() - 1).to();
+					var travel = new com.vale.helperbot.path.TravelEstimate(world, bot.getInventory(), Mode.NORMAL, target, false);
+					String said = String.format(java.util.Locale.ROOT, "先走一段 %d 步，停在 %s（往上 %d 格、往前 %d 格），近了 %.1f 格；从起点的估计 %.0f",
+							steps.size(), end.toShortString(), end.getY() - from.getY(), end.getX() - from.getX(), search.progressBlocks(), travel.ticks(from));
+					return end.getY() - from.getY() > 3 ? Scenario.Outcome.fail("往上爬了：" + said) : Scenario.Outcome.pass(said);
+				}),
+
 				// 2026-11-10 player's log (the Nether, a lava lake by a cliff, a few blocks in the bag):
 				// "规划出 5 步（先走一段，方块不够）" over and over for two minutes, getting nowhere.
 				new Scenario("PP1", "沟太宽、身上方块不够搭过去，远处的目标：寻路说的“近了多少”要按真正返回的那段路算（只寻路）", MINUTE, (a, bot, me) -> {

@@ -70,7 +70,9 @@ final class DigMove implements Move {
 				if (Least.dig(feet, false) == Least.NONE || (h == 0 && feet.clear())) {
 					yield Least.NONE;
 				}
-				yield (head.water ? Air.swimTicks(0, 1, 0, false) : v.walk()) + h; // (into the water over the roof: swum up as digOutUnder times it)
+				// Into the water over the roof: swum up as digOutUnder times it. Otherwise up through a block: a
+				// pillar or a stair, by the one rule (see MoveRules#upThrough).
+				yield head.water ? Air.swimTicks(0, 1, 0, false) + h : MoveRules.upThrough(h, v.walk(), v.canBuild(), v.rockAround());
 			}
 			case DOWN -> {
 				double f = Least.dig(feet, under);

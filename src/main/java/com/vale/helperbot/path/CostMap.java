@@ -152,7 +152,7 @@ final class CostMap {
 		// Sprinting it may swim faster: the least of both (see Air#swimTicks). A fall gets faster as it
 		// goes: per block, the least is over the whole height of the window.
 		int height = maxY - minY + 1;
-		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, Vanilla.fallTicks(height) / height, maxDrop, canBuild);
+		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, Vanilla.fallTicks(height) / height, maxDrop, canBuild, false);
 
 		boolean inside = target.getX() >= minX && target.getX() <= maxX && target.getZ() >= minZ && target.getZ() <= maxZ
 				&& (horizontalOnly || (target.getY() >= minY && target.getY() <= maxY));
@@ -562,13 +562,9 @@ final class CostMap {
 				| (long) c.landing.ordinal() << 3 | drop << 5;
 	}
 
-	/** Going into a block {@code way}: the least any move says it costs (see Move#least). */
+	/** Going into a block {@code way}: the least any move says it costs (see Moves#least). */
 	private double enter(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet) {
-		double least = INF;
-		for (com.vale.helperbot.path.moves.Move m : com.vale.helperbot.path.moves.Moves.ALL) {
-			least = Math.min(least, m.least(way, feet, head, wet, speeds));
-		}
-		return least;
+		return com.vale.helperbot.path.moves.Moves.least(way, feet, head, wet, speeds);
 	}
 
 	/**
@@ -703,6 +699,21 @@ final class CostMap {
 		if (state.is(Blocks.VOID_AIR)) {
 			return;
 		}
+		read(level, at, state, inventory, mode, digs, c);
+	}
+
+	/**
+	 * A block as the moves see it (see Least.Cell): open, water to swim, or a block and what digging it
+	 * costs as the search prices it (its time with the best tool, the mode's reluctance; not the tool's
+	 * wear, which only makes it dearer). For the cost map and the trip estimate alike. The fall under it
+	 * is the caller's.
+	 */
+	static void read(BlockGetter level, BlockPos at, BlockState state, Inventory inventory, Mode mode,
+					 IdentityHashMap<BlockState, Double> digs, Least.Cell c) {
+		c.open = false;
+		c.water = false;
+		c.dig = INF;
+		c.sea = false;
 		if (LocalPathfinder.isWater(level, at)) {
 			if (LocalPathfinder.isOpenWater(level, at)) {
 				c.water = true;
@@ -715,6 +726,11 @@ final class CostMap {
 			return;
 		}
 		c.sea = com.vale.helperbot.guard.Guard.ofTheSea(state);
+		c.dig = dig(level, at, state, inventory, mode, digs);
+	}
+
+	/** Digging a block like this out, as the estimates price it (see {@link #read}); infinite if it can't be. Kept a state. */
+	static double dig(BlockGetter level, BlockPos at, BlockState state, Inventory inventory, Mode mode, IdentityHashMap<BlockState, Double> digs) {
 		Double known = digs.get(state);
 		if (known == null) {
 			double cost;
@@ -727,7 +743,7 @@ final class CostMap {
 			digs.put(state, cost);
 			known = cost;
 		}
-		c.dig = known;
+		return known;
 	}
 
 	private void seed(int state, double d) {

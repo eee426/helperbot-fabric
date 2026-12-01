@@ -20,6 +20,19 @@ public final class Moves {
 	}
 
 	/**
+	 * Going into a block {@code way} with these feet and head cells, with the head under water when it
+	 * sets off ({@code wet}) or not: the least any move says it costs (see Move#least). The one question
+	 * the estimates ask of the moves, the cost map in the search's window and the trip estimate beyond it.
+	 */
+	public static double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+		double least = Least.NONE;
+		for (Move m : ALL) {
+			least = Math.min(least, m.least(way, feet, head, wet, v));
+		}
+		return least;
+	}
+
+	/**
 	 * Per block across open ground, at the least any move says (see Move#least): what getting about
 	 * costs, for what doesn't plan the way (the craft planner's guess at how far off things are).
 	 */
@@ -29,11 +42,7 @@ public final class Moves {
 		ground.dig = 0;
 		air.open = true;
 		air.dig = 0;
-		Least.Speeds v = new Least.Speeds(1.0 / mode.speed(), false, Vanilla.fallTicks(1), mode.maxDrop, false);
-		double least = Least.NONE;
-		for (Move m : ALL) {
-			least = Math.min(least, m.least(Least.Way.ACROSS, ground, air, false, v));
-		}
-		return least;
+		Least.Speeds v = new Least.Speeds(1.0 / mode.speed(), false, Vanilla.fallTicks(1), mode.maxDrop, false, false);
+		return least(Least.Way.ACROSS, ground, air, false, v);
 	}
 }

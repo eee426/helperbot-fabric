@@ -1,6 +1,7 @@
 package com.vale.helperbot.path;
 
-import com.vale.helperbot.path.moves.MoveRules;
+import com.vale.helperbot.path.moves.Least;
+import com.vale.helperbot.path.moves.Moves;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
@@ -8,26 +9,27 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.IdentityHashMap;
+
 /**
  * Rough ticks left to a far target, for what no search has seen: beyond its window (the cost map
  * starts from it at the window's edge, see {@link CostMap}), and for the walker's "is it getting
- * closer" (see MovementController#remaining). Two ways on: tunnel the whole way at digging speed,
- * or up to the open air, across, and down to the target at the far end. The cheaper one counts, so
- * going up pays off by itself on long trips and doesn't on short ones; there's no "go up past N
- * blocks" rule.
+ * closer" (see MovementController#remaining). Two ways on: tunnel the whole way, or up to the open air,
+ * across, and down to the target at the far end. The cheaper one counts, so going up pays off by
+ * itself on long trips and doesn't on short ones; there's no "go up past N blocks" rule.
  *
- * <p>Up and down go by the blocks that are there where they're known: water is swum, open cells
- * are walked (or fallen), rock is dug, and what can't be dug can't be gone through. (It used to
- * take everything under the surface for rock, the sea too: 21 blocks down in a pool was some
- * 10000 ticks off, not 140, and a search steering by that never found the way; see TE4.) Across
- * goes at walking speed, or swimming over what's sea along the way.
+ * <p>Every block on the way is priced by asking the moves what going into it costs at the least (see
+ * Moves#least), the one question the cost map asks too: it has no prices or rules of its own. The
+ * blocks are the ones there where they're known; where they aren't (beyond a search's copy, a chunk not
+ * loaded) water down to world generation's sea bed and rock below it. And the blocks round each are
+ * taken for rock (see Least.Speeds#rockAround): going up through rock without blocks to lay is then a
+ * stair, two blocks dug a level (see MoveRules#upThrough). (It used to have its own: three blocks a
+ * level, a jump, two blocks a block of tunnel, the tool's wear on top; and before that it took the sea
+ * for rock, 21 blocks down in a pool some 10000 ticks off, not 140: TE4.)
  *
- * <p>All in path costs, like the search's, with the same prices for walking, swimming and digging.
+ * <p>All in path costs, like the search's.
  */
 public final class TravelEstimate {
-	/** Climbing one block up through rock: a step dug out of three blocks, and the jump. */
-	private static final int CLIMB_BLOCKS = 3;
-	private static final double CLIMB_EXTRA = MoveRules.ASCEND_EXTRA;
 	/** Columns this far off count for where the open air is: see {@link #top}. */
 	private static final int AROUND = 2;
 	/** Along the way, a column looked at every this many blocks, and at most so many, for sea or land. */
@@ -40,14 +42,22 @@ public final class TravelEstimate {
 	private final boolean horizontalOnly;
 	private final boolean ceiling;
 	private final double walk;
-	/** Per block of tunnel: walking it plus digging feet and head (stone, best tool); infinite if it can't. */
+	/**
+	 * What its moves may do here: the mode's speed and drop (its health isn't known: the most it may drop),
+	 * sprinting as the mode does (its food isn't known), blocks to lay if it has any it may, the rock taken
+	 * to be round what's priced.
+	 */
+	private final Least.Speeds speeds;
+	/** Rock, as taken to be where nothing's known (stone, with what it would dig it with). */
+	private final Least.Cell rock = new Least.Cell();
+	/** Per block of tunnel through rock; infinite if it can't. */
 	private final double tunnel;
 	/** Per block across, worked out on the first ask from where it was asked: see {@link #across}. */
 	private double across = Double.NaN;
 	/** Going down at the far end to the target: worked out once. */
 	private double descent = Double.NaN;
 	private final Long2DoubleOpenHashMap rises = new Long2DoubleOpenHashMap();
-	private final java.util.IdentityHashMap<BlockState, Double> digs = new java.util.IdentityHashMap<>();
+	private final IdentityHashMap<BlockState, Double> digs = new IdentityHashMap<>();
 
 	public TravelEstimate(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly) {
 		this.level = level;
@@ -57,7 +67,10 @@ public final class TravelEstimate {
 		this.horizontalOnly = horizontalOnly;
 		this.ceiling = Worlds.hasCeiling(level);
 		this.walk = 1.0 / mode.speed();
-		this.tunnel = walk + 2 * dig(Blocks.STONE.defaultBlockState(), target);
+		boolean canBuild = com.vale.helperbot.guard.Rules.open() && BuildingBlocks.count(inventory) > 0;
+		this.speeds = new Least.Speeds(walk, mode.sprint, Vanilla.fallTicks(1), mode.maxDrop, canBuild, true);
+		rock.dig = CostMap.dig(level, target, Blocks.STONE.defaultBlockState(), inventory, mode, digs);
+		this.tunnel = Moves.least(Least.Way.ACROSS, rock, rock, false, speeds);
 		rises.defaultReturnValue(Double.NaN);
 	}
 
@@ -77,9 +90,9 @@ public final class TravelEstimate {
 	}
 
 	/**
-	 * Up from here to the open air: each block above priced as what it is. Where nothing is known (above
-	 * a search's copy of the world), it's water down to world generation's sea bed and rock below that.
-	 * In a dimension with a roof there's no going up: across from where it is.
+	 * Up from here to the open air: each level going into it from under (see Moves#least), with the head
+	 * under water if the cell it rises into is water. In a dimension with a roof there's no going up:
+	 * across from where it is.
 	 */
 	private double rise(BlockPos from) {
 		if (ceiling) {
@@ -91,27 +104,80 @@ public final class TravelEstimate {
 			return known;
 		}
 		int top = top(from.getX(), from.getZ());
+		Least.Cell[] column = column(from.getX(), from.getZ(), from.getY() + 1, top + 1);
 		double cost = 0;
-		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-		int seaFloor = Integer.MIN_VALUE;
-		for (int y = from.getY() + 1; y < top + 1 && cost < Double.POSITIVE_INFINITY; y++) {
-			p.set(from.getX(), y, from.getZ());
-			BlockState state = known(p);
-			if (state == null) {
-				if (seaFloor == Integer.MIN_VALUE) {
-					seaFloor = Worlds.seaFloorY(level, from.getX(), from.getZ());
-				}
-				cost += y >= seaFloor ? 1 / Vanilla.SWIM_UP_SPEED : climb(Blocks.STONE.defaultBlockState(), p);
-			} else if (LocalPathfinder.isWater(level, p)) {
-				cost += 1 / Vanilla.SWIM_UP_SPEED;
-			} else if (LocalPathfinder.isPassable(level, p)) {
-				cost += walk;
-			} else {
-				cost += climb(state, p);
-			}
+		for (int i = 0; i + 1 < column.length && cost < Double.POSITIVE_INFINITY; i++) {
+			cost += Moves.least(Least.Way.UP, column[i], column[i + 1], column[i].water, speeds);
 		}
 		rises.put(key, cost);
 		return cost;
+	}
+
+	/**
+	 * Down at the far end, from the open air to the target: each level going into it from over (see
+	 * Moves#least), with the head under water if the cell it leaves is water. Where it can't drop (a fall
+	 * onto something hard too far), it digs down beside, through the rock taken to be round it.
+	 */
+	private double descent() {
+		if (!Double.isNaN(descent)) {
+			return descent;
+		}
+		descent = 0;
+		if (horizontalOnly || ceiling) {
+			return descent;
+		}
+		int top = top(target.getX(), target.getZ());
+		Least.Cell[] column = column(target.getX(), target.getZ(), target.getY(), top + 1);
+		for (int i = column.length - 2; i >= 1 && descent < Double.POSITIVE_INFINITY; i--) {
+			double c = Moves.least(Least.Way.DOWN, column[i], column[i + 1], column[i + 1].water, speeds);
+			if (c == Double.POSITIVE_INFINITY) {
+				c = Moves.least(Least.Way.DOWN, rock, column[i + 1], false, speeds);
+			}
+			descent += c;
+		}
+		return descent;
+	}
+
+	/**
+	 * The cells of a column from {@code fromY} up to {@code toY}, as the moves see them (see CostMap#read),
+	 * each with the fall under it (open cells under it in the column, and what they end on).
+	 */
+	private Least.Cell[] column(int x, int z, int fromY, int toY) {
+		int n = Math.max(0, toY - fromY + 1);
+		Least.Cell[] cells = new Least.Cell[n];
+		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+		int seaFloor = Integer.MIN_VALUE;
+		int depth = 0;
+		Least.Landing under = Least.Landing.UNKNOWN;
+		for (int i = 0; i < n; i++) {
+			int y = fromY + i;
+			p.set(x, y, z);
+			Least.Cell c = new Least.Cell();
+			BlockState state = known(p);
+			if (state != null) {
+				CostMap.read(level, p, state, inventory, mode, digs, c);
+			} else {
+				if (seaFloor == Integer.MIN_VALUE) {
+					seaFloor = Worlds.seaFloorY(level, x, z);
+				}
+				if (y >= seaFloor) {
+					c.water = true;
+					c.dig = 0;
+				} else {
+					c.dig = rock.dig;
+				}
+			}
+			c.drop = depth;
+			c.landing = under;
+			if (c.open) {
+				depth++;
+			} else {
+				depth = 0;
+				under = c.water ? Least.Landing.WATER : Least.Landing.HARD;
+			}
+			cells[i] = c;
+		}
+		return cells;
 	}
 
 	/**
@@ -127,40 +193,11 @@ public final class TravelEstimate {
 		return y - 1;
 	}
 
-	/** Down at the far end, from the open air to the target: water swum, open cells fallen, rock dug. */
-	private double descent() {
-		if (!Double.isNaN(descent)) {
-			return descent;
-		}
-		descent = 0;
-		if (horizontalOnly || ceiling) {
-			return descent;
-		}
-		int top = top(target.getX(), target.getZ());
-		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-		int seaFloor = Integer.MIN_VALUE;
-		for (int y = top; y > target.getY(); y--) {
-			p.set(target.getX(), y, target.getZ());
-			BlockState state = known(p);
-			boolean unknown = state == null;
-			if (unknown && seaFloor == Integer.MIN_VALUE) {
-				seaFloor = Worlds.seaFloorY(level, target.getX(), target.getZ());
-			}
-			if (unknown ? y >= seaFloor : LocalPathfinder.isWater(level, p)) {
-				descent += 1 / Vanilla.SWIM_UP_SPEED;
-			} else if (!unknown && LocalPathfinder.isPassable(level, p)) {
-				descent += Vanilla.fallTicks(1);
-			} else {
-				descent += Vanilla.fallTicks(1) + dig(unknown ? Blocks.STONE.defaultBlockState() : state, p);
-			}
-		}
-		return descent;
-	}
-
 	/**
-	 * Per block across, from {@code from} to the target: walking, or swimming at the surface over the
-	 * columns along the way that are sea (a column every {@link #SAMPLE_EVERY} blocks, the share that's
-	 * water). Where the chunk is there it's the block on top; elsewhere world generation's sea bed.
+	 * Per block across, from {@code from} to the target: over land or over the sea, as the moves price
+	 * going across into open ground or into water at the top (see Moves#least), by the share of columns
+	 * along the way that are sea (one every {@link #SAMPLE_EVERY} blocks). Where the chunk is there it's
+	 * the block on top; elsewhere world generation's sea bed.
 	 */
 	private double across(BlockPos from) {
 		double dx = target.getX() - from.getX(), dz = target.getZ() - from.getZ();
@@ -177,8 +214,15 @@ public final class TravelEstimate {
 				sea++;
 			}
 		}
+		Least.Cell open = new Least.Cell(), water = new Least.Cell();
+		open.open = true;
+		open.dig = 0;
+		water.water = true;
+		water.dig = 0;
+		double overLand = Moves.least(Least.Way.ACROSS, open, open, false, speeds);
+		double overSea = Moves.least(Least.Way.ACROSS, water, open, false, speeds);
 		double share = sea / (double) n;
-		return share / Vanilla.SWIM_SPEED + (1 - share) * walk;
+		return share * overSea + (1 - share) * overLand;
 	}
 
 	/**
@@ -191,29 +235,6 @@ public final class TravelEstimate {
 		}
 		BlockState state = level.getBlockState(p);
 		return state.is(Blocks.VOID_AIR) ? null : state;
-	}
-
-	/** Up one block through this: a step dug out of three blocks like it, and the jump. */
-	private double climb(BlockState state, BlockPos pos) {
-		return walk + CLIMB_EXTRA + CLIMB_BLOCKS * dig(state, pos);
-	}
-
-	/** Digging one block like this, as the search prices it; infinite if it can't be. */
-	private double dig(BlockState state, BlockPos pos) {
-		Double known = digs.get(state);
-		if (known != null) {
-			return known;
-		}
-		double cost;
-		if (BlockTable.dangerous(state)) {
-			cost = Double.POSITIVE_INFINITY;
-		} else {
-			int ticks = BreakTimes.estimateTicks(inventory, level, pos, state);
-			cost = ticks == Integer.MAX_VALUE ? Double.POSITIVE_INFINITY
-					: (ticks + MoveRules.BREAK_OVERHEAD) * mode.digCostFactor + BreakTimes.wearCost(inventory, state);
-		}
-		digs.put(state, cost);
-		return cost;
 	}
 
 	private double distance(BlockPos from) {
