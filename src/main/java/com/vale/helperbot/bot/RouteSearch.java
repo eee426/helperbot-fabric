@@ -81,7 +81,6 @@ final class RouteSearch {
 	 * again from there. False if it isn't in a protected area.
 	 */
 	boolean startZoneSearch() {
-		airCheck = false; // a new search: whatever comes back is this one's (see startAirCheck)
 		BlockPos from = c.feet();
 		ZoneExit exit = c.leaving != null ? c.leaving : ZoneExit.at(c.bot.level(), from);
 		if (exit == null) {
@@ -125,7 +124,6 @@ final class RouteSearch {
 	 * the bot, so what it doesn't find is looked for again, top to bottom, before it's believed.
 	 */
 	void startWay() {
-		airCheck = false;
 		ServerLevel level = c.bot.level();
 		BlockPos from = c.feet();
 		int minX = from.getX(), maxX = minX, minZ = from.getZ(), maxZ = minZ;
@@ -210,7 +208,6 @@ final class RouteSearch {
 
 	/** The box around the bot and the target, one search, to the end: see {@link #locked}. */
 	void startLocked() {
-		airCheck = false;
 		zoneSearch = false;
 		zoneRoute = false;
 		BlockPos from = c.feet();
@@ -272,7 +269,6 @@ final class RouteSearch {
 	}
 
 	void startPlanning(int levelIndex) {
-		airCheck = false;
 		if (c.locked) {
 			startLocked();
 			return;
@@ -286,6 +282,9 @@ final class RouteSearch {
 		if (search != null) {
 			search.cancel();
 		}
+		searchFrom = c.feet();
+		searchFloor = c.bot.getY();
+		searchBreath = Air.budget(c.bot);
 		// On the way up for air the window is gone through to the end, not leaning anywhere (see
 		// LocalPathfinder#whole): the goal is anywhere to breathe, and the place it heads for is only
 		// straight up. Leaning that way it stopped at the window's edge, under a lid of rock 18 up,
@@ -340,12 +339,64 @@ final class RouteSearch {
 	/** A search for further along: the breath the plan has for there, not what it has now. -1: now. */
 	private int breathAtStart = -1;
 
+	/** Where the search under way (one of startPlanning's) set off from, and on what breath. */
+	private BlockPos searchFrom;
+	private double searchFloor;
+	private int searchBreath;
+
 	/**
-	 * The search under way is the one asking if a breath would help (see {@link #startAirCheck}), with
-	 * this much breath.
+	 * A search asked from a place, whose answer is about that place wherever it is when it comes: whether
+	 * a breath would help (see {@link #startAirCheck}; {@code breath}, the breath it would have back
+	 * there), or the task's own search in the widest window, under water, when the breath layer took
+	 * over (-1; {@code breathThen}, the breath it set off on). Each used to be the search under way, and
+	 * the breath layer planning its way up in its place dropped it: nothing from the end of a sealed
+	 * cave was never heard, nor whether a breath would help there, and down it went again after the
+	 * breath, the same (WB4). Now it goes on in the background, put by with the task (see
+	 * MovementController#TaskState), and back from the breath its answer is there.
 	 */
-	private boolean airCheck;
-	private int airCheckBreath;
+	record Question(PathJob job, PathGoal goal, BlockPos from, double floor, LocalPathfinder.Limits limits, int breathThen, int breath) {
+	}
+
+	/** The question out, if any: the movement waits on it, as on any search (see MovementController#tickMoving). */
+	Question question;
+
+	void cancelQuestion() {
+		if (question != null) {
+			question.job().cancel();
+			question = null;
+		}
+	}
+
+	/**
+	 * What to put by with the task as the breath layer takes over (see MovementController#capture): the
+	 * question out, or the search under way if it's the widest window's, under water (a no from there is
+	 * the one that counts, and the breath is what cut it short); taken from here, not cancelled.
+	 */
+	Question putBy() {
+		Question q = question;
+		question = null;
+		if (q == null && search != null && !lockedSearch && !zoneSearch && wayTargets == null && searchFrom != null
+				&& searchLevel == levels.length - 1 && c.headUnderwater()) {
+			q = new Question(search, c.goal, searchFrom, searchFloor, levels[searchLevel], searchBreath, -1);
+			search = null;
+		}
+		return q;
+	}
+
+	/**
+	 * Takes a bit of the way (or all of it) a search found. The searches that found nothing in a row
+	 * start over only for one that gets there or gets nearer than it's been (see
+	 * MovementController#nearerThanEver): a bit that only takes it back where it was isn't a way on, and
+	 * taken for one, two in a row that found nothing never came (WB4: down from the air hole to the end
+	 * of a sealed cave, nothing from there, up for air, down again).
+	 */
+	private void adoptPart(LocalPathfinder.Result result) {
+		boolean on = result.reachesGoal() || c.nearerThanEver(result.steps().get(result.steps().size() - 1).to());
+		c.adopt(result);
+		if (on) {
+			c.emptyPlans = 0;
+		}
+	}
 
 	/**
 	 * Under water and nowhere to go, some ways turned down for want of breath: would a breath help?
@@ -356,29 +407,46 @@ final class RouteSearch {
 	 * False if there's nothing to ask: no way up at all, or no more breath to be had back here than now.
 	 */
 	boolean startAirCheck() {
-		double up = c.escapeTicks();
+		return startAirCheck(c.feet(), c.bot.getY(), levels[searchLevel], Air.budget(c.bot), c.escapeTicks(), "现在");
+	}
+
+	/** The same from {@code from}, where it had {@code breathThen} and the way up takes {@code up} ticks. */
+	private boolean startAirCheck(BlockPos from, double floor, LocalPathfinder.Limits limits, int breathThen, double up, String then) {
 		if (Double.isInfinite(up)) {
 			c.bot.log("气不够走下去，但看不出怎么上去：没法问换口气有没有用，当作普通的找不到路（换气层看到上不去，自己会接手）");
 			return false;
 		}
 		int breath = (int) Math.max(0, Air.fullBudget(c.bot) - up);
-		if (breath <= Air.budget(c.bot)) {
-			c.bot.log("气不够走下去，但换完气回到这里也只剩 " + breath + " 刻（现在 " + Air.budget(c.bot) + " 刻，上去要 " + (int) up + " 刻）：换气没用，不去换气");
+		if (breath <= breathThen) {
+			c.bot.log("气不够走下去，但换完气回到这里也只剩 " + breath + " 刻（" + then + " " + breathThen + " 刻，上去要 " + (int) up + " 刻）：换气没用，不去换气");
 			return false;
 		}
 		breathAtStart = breath;
-		search = startSearch(c.feet(), c.bot.getY(), levels[searchLevel], c.goal, null, c.ignoreAir);
+		cancelQuestion();
+		question = new Question(startSearch(from, floor, limits, c.goal, null, c.ignoreAir), c.goal, from, floor, limits, breathThen, breath);
 		breathAtStart = -1;
-		airCheck = true;
-		airCheckBreath = breath;
 		plannedAt = c.bot.tickCount;
 		return true;
 	}
 
-	private void endAirCheck(LocalPathfinder.Result result) {
-		PathJob check = search;
-		airCheck = false;
-		search = null;
+	/** What the question out came to, once it has (see {@link #question}). */
+	void pollQuestion() {
+		Question asked = question;
+		c.bot.perf().testWait(asked.job().paceForTests());
+		if (!finished(asked.job())) {
+			return;
+		}
+		question = null;
+		if (asked.goal() != c.goal) {
+			return; // (asked for another goal: nothing to say about this one)
+		}
+		if (asked.breath() < 0) {
+			ownSearchAnswered(asked);
+			return;
+		}
+		PathJob check = asked.job();
+		LocalPathfinder.Result result = check.result();
+		int airCheckBreath = asked.breath();
 		c.resetStep();
 		// Worth a breath by the rule the search back here would go by (see continuePlanning): to the
 		// goal, or real progress on a way not proven to lead nowhere. Any step at all used to do: a
@@ -387,14 +455,44 @@ final class RouteSearch {
 		boolean proven = check.provenUnreachable();
 		double progress = check.progressBlocks();
 		if (result.reachesGoal() || (!proven && !result.steps().isEmpty() && progress >= MIN_USEFUL_PROGRESS)) {
+			c.path = null;
+			if (!c.headUnderwater() || Air.budget(c.bot) >= airCheckBreath) {
+				// It has had the breath meanwhile (the breath layer went up for one while this went on):
+				// on with the way, from here.
+				c.bot.log("按换完气回来时的气（" + airCheckBreath + " 刻）再搜一次：能走 " + result.steps().size() + " 步"
+						+ (result.reachesGoal() ? "，能到终点" : "，近了 " + String.format("%.1f", progress) + " 格") + "；已经换过气了，接着走");
+				return;
+			}
 			c.bot.log("按换完气回来时的气（" + airCheckBreath + " 刻）再搜一次：能走 " + result.steps().size() + " 步"
 					+ (result.reachesGoal() ? "，能到终点" : "，近了 " + String.format("%.1f", progress) + " 格") + "，这口气不够走下去，先去换气");
-			c.path = null;
 			c.airRequested = true;
 			return;
 		}
 		String why = result.steps().isEmpty() ? "也走不出去" : proven ? "搜完了，确定到不了" : "只近了 " + String.format("%.1f", progress) + " 格，没用";
 		c.bot.log("按换完气回来时的气（" + airCheckBreath + " 刻）再搜一次" + why + "：不是气的问题，不去换气");
+		c.noPathForAir = false;
+		c.onNoPath();
+	}
+
+	/**
+	 * The task's own search in the widest window, put by as the breath layer took over (see
+	 * {@link #putBy}), has come to something. A way: from where it was, not from here; planning from
+	 * here finds its own. None: there was none from there, as if it had come before the breath (and, if
+	 * breath was why, whether a breath would help is asked from there).
+	 */
+	private void ownSearchAnswered(Question asked) {
+		PathJob job = asked.job();
+		LocalPathfinder.Result result = job.result();
+		if (!result.steps().isEmpty() || result.reachesGoal()) {
+			return;
+		}
+		c.resetStep();
+		c.bot.log("在 ±" + asked.limits().radiusXZ() + " 格内找不到路（换气前从 " + asked.from().toShortString() + " 搜的）：" + job.diagnose());
+		double up = new com.vale.helperbot.path.Escape(c.bot.level(), c.bot.getInventory(), c.airProfile()).ticks(asked.from());
+		if (!c.ignoreAir && job.airRejected() > 0
+				&& startAirCheck(asked.from(), asked.floor(), asked.limits(), asked.breathThen(), up, "那时")) {
+			return;
+		}
 		c.noPathForAir = false;
 		c.onNoPath();
 	}
@@ -454,7 +552,6 @@ final class RouteSearch {
 
 	void cancelSearches() {
 		lockedSearch = false;
-		airCheck = false;
 		if (search != null) {
 			search.cancel();
 			search = null;
@@ -488,10 +585,6 @@ final class RouteSearch {
 			return;
 		}
 		LocalPathfinder.Result result = search.result();
-		if (airCheck) {
-			endAirCheck(result);
-			return;
-		}
 		boolean wasZone = zoneSearch;
 		zoneSearch = false;
 		if (c.tracking && !wasZone && !result.reachesGoal() && c.target != null && c.inSight(c.target)) {
@@ -562,9 +655,8 @@ final class RouteSearch {
 		}
 		c.bot.log("规划出 " + result.steps().size() + " 步（±" + radius + " 格，"
 				+ (result.reachesGoal() ? "能到终点" : "先走一段") + ended + "）");
-		c.adopt(result);
+		adoptPart(result);
 		zoneRoute = wasZone;
-		c.emptyPlans = 0;
 		if (!wasZone && result.reachesGoal() && searchLevel > minLevel) {
 			// The way there takes a window this wide: plan again from it, not from the small one, which
 			// can't see the goal and heads off the way the target lies. Under water, where it plans
@@ -642,8 +734,7 @@ final class RouteSearch {
 		if (!useful || next.provenUnreachable() || (!result.reachesGoal() && ProtectionZones.isProtected(c.bot.level(), c.feet()))) {
 			return false; // let the normal planner try (and widen the search if needed)
 		}
-		c.adopt(result);
-		c.emptyPlans = 0;
+		adoptPart(result);
 		c.resetStep();
 		return true;
 	}

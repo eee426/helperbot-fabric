@@ -274,6 +274,7 @@ public final class MovementController {
 		this.tracking = true;
 		this.replanRequested = true;
 		routes.cancelSearches();
+		routes.cancelQuestion();
 		this.bestDistance = Double.MAX_VALUE;
 	}
 
@@ -301,6 +302,7 @@ public final class MovementController {
 		status = Status.IDLE;
 		path = null;
 		routes.cancelSearches();
+		routes.cancelQuestion();
 		replanRequested = false;
 		routes.wayTargets = null;
 		goal = null;
@@ -423,23 +425,56 @@ public final class MovementController {
 	// ---- chasing in a fight, then back to the task -------------------------------------
 
 	boolean engaged;
-	private PathGoal savedGoal;
-	private BlockPos savedTarget;
-	private Status savedStatus;
-	private boolean savedHorizontalOnly;
-	private boolean savedLocked;
-	private boolean savedTracking;
+	/** What the task had it doing, while a chase or a breath has it (see {@link #engage}, {@link TaskState}). */
+	private TaskState saved;
+
 	/**
-	 * How the task's own way was getting on (see {@link #checkProgress}): the nearest it had been, how
-	 * long since, the recoveries, how wide the windows had gone. Kept over the chase or the breath and
-	 * given back after, not started again: a way going nowhere in a sea cave was cut short by a breath
-	 * every 20-odd seconds, each time from nothing, and the 20 seconds that end it never came; up, back,
-	 * the same plan, up again till the time ran out (WB5, with an estimate that had it try more small
-	 * stretches first).
+	 * All the task's own movement is, for whoever borrows it (a chase or a breath, see {@link #engage};
+	 * the restock, see {@link #lend}) to put by and give back whole: where to and how, how its way was
+	 * getting on (the nearest it had been and how long since, the recoveries, how wide the windows had
+	 * gone, the searches that found nothing in a row), what a whole search found, and a search asked
+	 * from a place, if one is out (see RouteSearch#question). One list for all of
+	 * them: each kept its own, and what one left out was started again from nothing every time. The
+	 * watchdog's, left out of the chase's: a way going nowhere in a sea cave, cut short by a breath
+	 * every 20-odd seconds, never reached the 20 seconds that end it (WB5); the searches that found
+	 * nothing, left out too, and two in a row never came (WB4). A task's state that's new goes here.
 	 */
-	private double savedBestDistance;
-	private int savedTicksWithoutProgress, savedRecoveries, savedMinLevel;
-	private double savedEscalatedAt;
+	record TaskState(PathGoal goal, BlockPos target, Mode mode, Status status, boolean horizontalOnly, boolean locked,
+					 boolean tracking, double goalWork, int lockNodes, BlockPos provenFrom, BlockPos shortOfBlocksAt,
+					 double bestDistance, int ticksWithoutProgress, int recoveries, int emptyPlans, int minLevel,
+					 double escalatedAtDistance, RouteSearch.Question question) {
+	}
+
+	/** The task's movement, put by (see {@link TaskState}); a question out on the breath goes with it. */
+	private TaskState capture() {
+		TaskState s = new TaskState(goal, target, mode, status, horizontalOnly, locked, tracking, goalWork, routes.lockNodes,
+				provenFrom, shortOfBlocksAt, bestDistance, ticksWithoutProgress, recoveries, emptyPlans, routes.minLevel,
+				routes.escalatedAtDistance, routes.putBy());
+		return s;
+	}
+
+	/** Back to the task's movement as it was put by (see {@link TaskState}). */
+	private void restore(TaskState s) {
+		goal = s.goal();
+		target = s.target();
+		mode = s.mode();
+		status = s.status();
+		horizontalOnly = s.horizontalOnly();
+		locked = s.locked();
+		tracking = s.tracking();
+		goalWork = s.goalWork();
+		routes.lockNodes = s.lockNodes();
+		provenFrom = s.provenFrom();
+		shortOfBlocksAt = s.shortOfBlocksAt();
+		bestDistance = s.bestDistance();
+		ticksWithoutProgress = s.ticksWithoutProgress();
+		recoveries = s.recoveries();
+		emptyPlans = s.emptyPlans();
+		routes.minLevel = s.minLevel();
+		routes.escalatedAtDistance = s.escalatedAtDistance();
+		routes.cancelQuestion();
+		routes.question = s.question();
+	}
 
 	/**
 	 * Go somewhere for a fight (e.g. to get at a skeleton), remembering the task's own
@@ -454,17 +489,7 @@ public final class MovementController {
 		paused = false;
 		if (!engaged) {
 			engaged = true;
-			savedGoal = goal;
-			savedTarget = target;
-			savedStatus = status;
-			savedHorizontalOnly = horizontalOnly;
-			savedLocked = locked;
-			savedTracking = tracking;
-			savedBestDistance = bestDistance;
-			savedTicksWithoutProgress = ticksWithoutProgress;
-			savedRecoveries = recoveries;
-			savedMinLevel = routes.minLevel;
-			savedEscalatedAt = routes.escalatedAtDistance;
+			saved = capture();
 			locked = false;
 			lastPath.clear();
 			goal = chaseGoal;
@@ -474,6 +499,7 @@ public final class MovementController {
 			status = Status.MOVING;
 			bestDistance = Double.MAX_VALUE;
 			ticksWithoutProgress = 0;
+			emptyPlans = 0;
 			replan(why);
 		} else if (status != Status.MOVING) {
 			goal = chaseGoal;
@@ -559,17 +585,8 @@ public final class MovementController {
 		engaged = false;
 		ignoreAir = false;
 		lastPath.clear();
-		goal = savedGoal;
-		target = savedTarget;
-		status = savedStatus;
-		horizontalOnly = savedHorizontalOnly;
-		locked = savedLocked;
-		tracking = savedTracking;
-		bestDistance = savedBestDistance;
-		ticksWithoutProgress = savedTicksWithoutProgress;
-		recoveries = savedRecoveries;
-		routes.minLevel = savedMinLevel;
-		routes.escalatedAtDistance = savedEscalatedAt;
+		restore(saved);
+		saved = null;
 		replan("战斗结束，回到原来的事");
 	}
 
@@ -627,6 +644,12 @@ public final class MovementController {
 			} else {
 				routes.startWay();
 			}
+			return;
+		}
+		if (routes.question != null) {
+			// A search asked from a place (whether a breath would help, or its own from before a breath):
+			// thinking too, till it says (see RouteSearch#question).
+			routes.pollQuestion();
 			return;
 		}
 		if (routes.search != null) {
@@ -771,6 +794,17 @@ public final class MovementController {
 				fail("用最大搜索范围也没能靠近目标，可能在原地绕圈");
 			}
 		}
+	}
+
+	/**
+	 * A way that ends here would get it nearer than it has been on this trip (by {@link #checkProgress}'s
+	 * measure): what makes a bit of the way a way on, where the searches that found nothing start over
+	 * (see RouteSearch#adoptPart). Nearer than where it set off from wasn't: back up for air, the same
+	 * bit of the way back down to where there was none was nearer than the air hole, and it started
+	 * over every time (WB4).
+	 */
+	boolean nearerThanEver(BlockPos end) {
+		return target == null || remaining(end) < bestDistance - 0.5;
 	}
 
 	private TravelEstimate travel;
@@ -1106,9 +1140,15 @@ public final class MovementController {
 		return true;
 	}
 
-	/** What the task had the movement doing, while the restock reflex borrows it. */
-	public record Lent(PathGoal goal, BlockPos target, Mode mode, Status status, boolean horizontalOnly, boolean locked,
-					   boolean tracking, double goalWork, int lockNodes, int emptyPlans, boolean wantedBlocks, BlockPos provenFrom, BlockPos shortOfBlocksAt) {
+	/** What the task had the movement doing (see {@link TaskState}), and whether it was waiting for blocks, while the restock reflex borrows it. */
+	public static final class Lent {
+		private final TaskState task;
+		private final boolean wantedBlocks;
+
+		private Lent(TaskState task, boolean wantedBlocks) {
+			this.task = task;
+			this.wantedBlocks = wantedBlocks;
+		}
 	}
 
 	/**
@@ -1127,8 +1167,7 @@ public final class MovementController {
 
 	/** Lend it to the restock reflex: what it was doing, to give back with {@link #takeBack}; meanwhile it's free. */
 	public Lent lend() {
-		Lent was = new Lent(goal, target, mode, status, horizontalOnly, locked, tracking, goalWork, routes.lockNodes, emptyPlans,
-				wantsBlocks, provenFrom, shortOfBlocksAt);
+		Lent was = new Lent(capture(), wantsBlocks);
 		stop();
 		lent = true;
 		return was;
@@ -1153,25 +1192,11 @@ public final class MovementController {
 	public void takeBack(Lent lent, boolean gotBlocks) {
 		stop();
 		this.lent = false;
-		goal = lent.goal();
-		target = lent.target();
-		mode = lent.mode();
-		status = lent.status();
-		horizontalOnly = lent.horizontalOnly();
-		locked = lent.locked();
-		tracking = lent.tracking();
-		goalWork = lent.goalWork();
-		routes.lockNodes = lent.lockNodes();
-		provenFrom = lent.provenFrom();
-		shortOfBlocksAt = lent.shortOfBlocksAt();
-		emptyPlans = lent.emptyPlans();
-		bestDistance = Double.MAX_VALUE;
-		ticksWithoutProgress = 0;
-		recoveries = 0;
+		restore(lent.task);
 		if (status != Status.MOVING) {
 			return;
 		}
-		if (lent.wantedBlocks()) {
+		if (lent.wantedBlocks) {
 			if (gotBlocks) {
 				emptyPlans = 0;
 			} else {
