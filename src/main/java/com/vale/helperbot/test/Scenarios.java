@@ -3032,7 +3032,7 @@ public final class Scenarios {
 
 	/**
 	 * Measures the trip estimate (see the TE scenes): for each window, a search from the bot with the
-	 * kernel's own estimate (at its coarse cells, then at 2 and 8 blocks a side), then with plain
+	 * kernel's own estimate (see BlockMap), then with plain
 	 * running distance and with the trip estimate in its place.
 	 * With {@code judge}, the first window is judged: the kernel's search there must find the way, its
 	 * estimate at the start no more than the way costs. Later windows (the target beyond them) are only
@@ -3054,14 +3054,11 @@ public final class Scenarios {
 			var limits = windows[w];
 			var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, true);
 			var travel = new com.vale.helperbot.path.TravelEstimate(world, tools, Mode.NORMAL, target, horizontalOnly);
-			// The kernel's at the coarse cells it has, then block by block (cells of 1: BlockMap) and at 8 blocks a side to compare.
-			int kept = com.vale.helperbot.path.LocalPathfinder.mapCellSize();
-			String[] names = {"内核", "逐块", "内核（粗格子 8）", "直线", "赶路估计"};
-			int[] sizes = {kept, 1, 8, kept, kept};
-			java.util.List<java.util.function.ToDoubleFunction<BlockPos>> aheads = java.util.Arrays.asList(null, null, null, travel::straight, travel::ticks);
+			// The kernel's own estimate (see BlockMap), then plain running distance and the trip estimate to compare.
+			String[] names = {"内核", "直线", "赶路估计"};
+			java.util.List<java.util.function.ToDoubleFunction<BlockPos>> aheads = java.util.Arrays.asList(null, travel::straight, travel::ticks);
 			said.append(w == 0 ? "" : " ｜ ").append("范围 ").append(limits.radiusXZ()).append('/').append(limits.up()).append('/').append(limits.down()).append("：");
 			for (int i = 0; i < names.length; i++) {
-				com.vale.helperbot.path.LocalPathfinder.mapCellSize(sizes[i]);
 				long started = System.nanoTime();
 				var search = new com.vale.helperbot.path.LocalPathfinder(world, tools, Mode.NORMAL, drop, from, bot.getY(), goal, target, horizontalOnly,
 						limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, aheads.get(i), false);
@@ -3069,7 +3066,6 @@ public final class Scenarios {
 					// on this thread, to the end
 				}
 				double ms = (System.nanoTime() - started) / 1e6;
-				com.vale.helperbot.path.LocalPathfinder.mapCellSize(kept);
 				var r = search.result();
 				double estimate = search.estimate(from);
 				said.append(names[i]).append(String.format(java.util.Locale.ROOT, "：起点估计 %.0f，", estimate));

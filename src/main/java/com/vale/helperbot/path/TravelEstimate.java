@@ -12,7 +12,7 @@ import java.util.IdentityHashMap;
 
 /**
  * Rough ticks left to a far target, for what no search has seen: beyond its window (the cost map
- * starts from it at the window's edge, see {@link CostMap}), and for the walker's "is it getting
+ * starts from it at the window's edge, see {@link BlockMap}), and for the walker's "is it getting
  * closer" (see MovementController#remaining). Two ways on: tunnel the whole way, or up to the open air,
  * across, and down to the target at the far end. The cheaper one counts, so going up pays off by
  * itself on long trips and doesn't on short ones; there's no "go up past N blocks" rule.
@@ -24,7 +24,7 @@ import java.util.IdentityHashMap;
  * taken for rock (see Least.Speeds#rockAround): going up through rock without blocks to lay is then a
  * stair, two blocks dug a level (see MoveRules#upThrough). (It used to have its own: three blocks a
  * level, a jump, two blocks a block of tunnel, the tool's wear on top (the wear is the moves' now, in what
- * digging a block costs, see CostMap#read); and before that it took the sea
+ * digging a block costs, see BlockMap#read); and before that it took the sea
  * for rock, 21 blocks down in a pool some 10000 ticks off, not 140: TE4.)
  *
  * <p>All in path costs, like the search's. To where the goal may hold, not the target itself (see
@@ -82,7 +82,7 @@ public final class TravelEstimate {
 		this.walk = 1.0 / mode.speed();
 		boolean canBuild = com.vale.helperbot.guard.Rules.open() && BuildingBlocks.count(inventory) > 0;
 		this.speeds = new Least.Speeds(walk, mode.sprint, Vanilla.fallTicks(1), mode.maxDrop, canBuild, true);
-		rock.dig = CostMap.dig(level, target, Blocks.STONE.defaultBlockState(), inventory, mode, digs);
+		rock.dig = BlockMap.dig(level, target, Blocks.STONE.defaultBlockState(), inventory, mode, digs);
 		this.tunnel = Moves.least(Least.Way.ACROSS, rock, rock, false, speeds);
 	}
 
@@ -188,7 +188,7 @@ public final class TravelEstimate {
 	}
 
 	/**
-	 * The cells of a column from {@code fromY} up to {@code toY}, as the moves see them (see CostMap#read),
+	 * The cells of a column from {@code fromY} up to {@code toY}, as the moves see them (see BlockMap#read),
 	 * each with the fall under it (open cells under it in the column, and what they end on).
 	 */
 	private Least.Cell[] column(int x, int z, int fromY, int toY) {
@@ -204,7 +204,7 @@ public final class TravelEstimate {
 			Least.Cell c = new Least.Cell();
 			BlockState state = known(p);
 			if (state != null) {
-				CostMap.read(level, p, state, inventory, mode, digs, c);
+				BlockMap.read(level, p, state, inventory, mode, digs, c);
 			} else {
 				if (seaFloor == Integer.MIN_VALUE) {
 					seaFloor = Worlds.seaFloorY(level, x, z);

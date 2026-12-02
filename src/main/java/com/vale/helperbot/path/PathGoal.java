@@ -53,7 +53,7 @@ public interface PathGoal {
 	/**
 	 * How far from the target (in blocks, from the target's cell to the feet's) it may hold already: the
 	 * reach of a hand, a sword, a pickup box. The search's estimate counts what's left to there, not to the
-	 * target itself (see CostMap): to a buried block, from where it can be mined with no more digging,
+	 * target itself (see BlockMap): to a buried block, from where it can be mined with no more digging,
 	 * the last few blocks were priced as dug, and the search was pushed into digging its way up to it
 	 * (RB1: bits of dirt a few blocks off by routes of 14 and 19 steps, out of time). It may say less than
 	 * it is, never more. 0: at the target's cell (or nothing said).

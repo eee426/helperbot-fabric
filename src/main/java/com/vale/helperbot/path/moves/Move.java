@@ -13,7 +13,7 @@ import java.util.List;
  * <p>
  * To add a move, one class here and one entry in {@link Moves#ALL}: its steps ({@link #addSteps}) and
  * the least they can cost ({@link #least}), which is all the search's estimate knows of it (see
- * CostMap). If no existing step type moves the bot the right way, a new step type with its executor
+ * BlockMap). If no existing step type moves the bot the right way, a new step type with its executor
  * (see bot/StepExecutor): a step type with none stops the server as it starts, so it can't be missed.
  */
 public interface Move {
@@ -38,7 +38,7 @@ public interface Move {
 	/**
 	 * Its steps go on the diagonal across (x and z at once) as well as straight: as {@link #addSteps}
 	 * makes them. A move that only goes straight (tunnelling, bridging) gets x blocks along and z across
-	 * in x + z steps, a zigzag, and the estimate counts it so where no other move can go (see CostMap).
+	 * in x + z steps, a zigzag, and the estimate counts it so where no other move can go (see BlockMap).
 	 */
 	default boolean diagonal() {
 		return false;

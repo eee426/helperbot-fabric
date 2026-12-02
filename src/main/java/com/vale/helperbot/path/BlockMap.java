@@ -1,6 +1,7 @@
 package com.vale.helperbot.path;
 
 import com.vale.helperbot.path.moves.Least;
+import com.vale.helperbot.path.moves.MoveRules;
 import com.vale.helperbot.path.moves.Moves;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
@@ -18,10 +19,13 @@ import java.util.function.LongPredicate;
 /**
  * What's left from a block to the target, block by block: the cheapest way there through the blocks of
  * the window, each step at the least the moves say going into the block it goes into costs (see
- * Move#least). The coarse-cell map (CostMap) asks the same of the moves, but gets from a cell to the
- * next by way of their middles, at figures for the whole of each cell; this one has no cells, only the
- * blocks and the steps between them, so it can only ever say less than a way through them costs, and
- * says as much as the moves let it.
+ * Move#least). No coarse cells, only the blocks and the steps between them, so it can only ever say
+ * less than a way through them costs, and says as much as the moves let it. (It took the place of a map of coarse cells, 4 blocks a side, each
+ * with a figure for crossing it, and ways between their middles: a block's way went by a middle that
+ * wasn't on it, and where a cell was half rock, half sea, from under the sea bed into the sea was no
+ * way at all, TE11; across the sea and on the previous route it said more than the way cost, TE5, TE8.
+ * Ways through each cell between doors on its faces would have cost more than going block by block:
+ * of 64 blocks in a cell, 56 are on its faces.)
  *
  * <p>A step goes from a block into one of the 26 round it. Across (x or z) it costs what going into the
  * block across costs; on the diagonal, that times the root of 2 (as a walk on the diagonal is charged),
@@ -41,7 +45,7 @@ import java.util.function.LongPredicate;
  * <p>It doesn't know the breath, the blocks laid or dug on the way, or the water let in: the search
  * checks those step by step, the map only says where to look first.
  */
-final class BlockMap implements WindowEstimate {
+final class BlockMap {
 	private static final double INF = Double.POSITIVE_INFINITY;
 	/** Steered by when nothing better is known (a block the map can't get to the target from). */
 	private static final double FAR = 1e7;
@@ -83,7 +87,7 @@ final class BlockMap implements WindowEstimate {
 	private final LongHeapPriorityQueue queue = new LongHeapPriorityQueue();
 	/** Where the search sets off from, the middle of the bot's block (x and z): what the map is steered to. */
 	private final double fromX, fromZ;
-	/** Per block across, the least any step goes for (see CostMap#leastAcross), the previous route's share and a hair taken off. */
+	/** Per block across, the least any step goes for (see {@link #leastAcross}), the previous route's share and a hair taken off. */
 	private final double perBlock;
 	private final Least.Speeds speeds;
 	/** Blocks of the previous route, which the search charges a share of (see LocalPathfinder#FAVOR_PREVIOUS): so the map does too. */
@@ -94,7 +98,15 @@ final class BlockMap implements WindowEstimate {
 	private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
 	private long nanos;
 
-	/** As CostMap's, which see. */
+	/**
+	 * @param from where the search sets off (the map is worked out towards it, see {@link #steer})
+	 * @param minX the window, inclusive, in blocks; {@code target} may be anywhere
+	 * @param sprintSwim it may sprint-swim on the food it has (see Planner#sprintSwim)
+	 * @param reach how far from the target the goal may hold (see PathGoal#reach)
+	 * @param favored blocks of the previous route, charged {@code favor} of the cost (see {@link #favored})
+	 * @param maxDrop the highest drop onto something hard it may take now (see Least.Speeds)
+	 * @param canBuild it may lay blocks (see Least.Speeds)
+	 */
 	BlockMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond, BlockPos from,
 			 int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, double reach,
 			 LongPredicate favored, double favor, int maxDrop, boolean canBuild) {
@@ -129,7 +141,7 @@ final class BlockMap implements WindowEstimate {
 		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, Vanilla.fallTicks(height) / height, maxDrop, canBuild, false);
 		fromX = from.getX() + 0.5;
 		fromZ = from.getZ() + 0.5;
-		perBlock = CostMap.leastAcross(speeds) * Math.min(1, favor) * (1 - 1e-6);
+		perBlock = leastAcross(speeds) * Math.min(1, favor) * (1 - 1e-6);
 
 		// Where the goal may hold: within its reach of the target (cell to cell, see PathGoal#reach), across
 		// only where the height doesn't count. Nothing's left from there.
@@ -173,13 +185,13 @@ final class BlockMap implements WindowEstimate {
 		nanos += System.nanoTime() - t0;
 	}
 
-	@Override
-	public long nanos() {
+	/** Time it took so far (for the TE scenes). */
+	long nanos() {
 		return nanos;
 	}
 
-	@Override
-	public double ticks(BlockPos pos) {
+	/** What's left from here at the least. */
+	double ticks(BlockPos pos) {
 		long t0 = System.nanoTime();
 		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ;
 		double d;
@@ -298,7 +310,8 @@ final class BlockMap implements WindowEstimate {
 	}
 
 	/**
-	 * What the moves said for each kind of feet and head (see CostMap#entries): going in each way, dry
+	 * What the moves said for each kind of feet and head, asked once a kind (a window has few: asking
+	 * every move about every block was most of the time): going in each way, dry
 	 * and wet; dry and wet, whether a move that goes on the diagonal can go in (1 or 0); the head in
 	 * water (1 or 0); and the kind's place in {@link #kinds}.
 	 */
@@ -354,14 +367,22 @@ final class BlockMap implements WindowEstimate {
 		return id;
 	}
 
-	/** All a move is told of a block, in one number (see CostMap#kind). */
+	/**
+	 * All a move is told of a block, in one number: what digging it costs (but for the last bits of it),
+	 * whether it's open, water, of the sea, and the fall under it (deeper than any drop it may take is
+	 * all the same).
+	 */
 	private long kind(Least.Cell c) {
 		long drop = Math.min(c.drop, speeds.maxDrop() + 1);
 		return (Double.doubleToLongBits(c.dig) & ~0xFFFL) | (c.open ? 1 : 0) | (c.water ? 2 : 0) | (c.sea ? 4 : 0)
 				| (long) c.landing.ordinal() << 3 | drop << 5;
 	}
 
-	/** Per column (x, z) of the window: open cells under each height and what they end on (see CostMap#fallUnder). */
+	/**
+	 * Per column (x, z) of the window, from its bottom up: for each height, how many open cells are under
+	 * it (not counting itself), and what's under those (see Least.Cell#drop). Worked out once a column;
+	 * under the window's bottom isn't known, and a fall into there may end anywhere.
+	 */
 	private final Long2ObjectOpenHashMap<int[]> falls = new Long2ObjectOpenHashMap<>();
 	private static final Least.Landing[] LANDINGS = Least.Landing.values();
 
@@ -403,7 +424,7 @@ final class BlockMap implements WindowEstimate {
 		c.landing = LANDINGS[column[i + 1]];
 	}
 
-	/** The block there, as the moves see it (see CostMap#describe). */
+	/** The block there, as the moves see it (see Least.Cell): open, water to swim, or a block and what digging it costs. */
 	private void describe(int x, int y, int z, Least.Cell c) {
 		c.open = false;
 		c.water = false;
@@ -418,7 +439,72 @@ final class BlockMap implements WindowEstimate {
 		if (state.is(Blocks.VOID_AIR)) {
 			return;
 		}
-		CostMap.read(level, at, state, inventory, mode, digs, c);
+		read(level, at, state, inventory, mode, digs, c);
+	}
+
+	/**
+	 * A block as the moves see it (see Least.Cell): open, water to swim, or a block and what digging it
+	 * costs as the search prices it (its time with the best tool, the mode's reluctance, the tool's wear).
+	 * For the cost map and the trip estimate alike. The fall under it is the caller's.
+	 */
+	static void read(BlockGetter level, BlockPos at, BlockState state, Inventory inventory, Mode mode,
+					 IdentityHashMap<BlockState, Double> digs, Least.Cell c) {
+		c.open = false;
+		c.water = false;
+		c.dig = INF;
+		c.sea = false;
+		if (LocalPathfinder.isWater(level, at)) {
+			if (LocalPathfinder.isOpenWater(level, at)) {
+				c.water = true;
+				c.dig = 0;
+				return;
+			}
+		} else if (LocalPathfinder.isPassable(level, at)) {
+			c.open = true;
+			c.dig = 0;
+			return;
+		}
+		c.sea = com.vale.helperbot.guard.Guard.ofTheSea(state);
+		c.dig = dig(level, at, state, inventory, mode, digs);
+	}
+
+	/** Digging a block like this out, as the estimates price it (see {@link #read}); infinite if it can't be. Kept a state. */
+	static double dig(BlockGetter level, BlockPos at, BlockState state, Inventory inventory, Mode mode, IdentityHashMap<BlockState, Double> digs) {
+		Double known = digs.get(state);
+		if (known == null) {
+			double cost;
+			if (BlockTable.dangerous(state) || BlockTable.empty(state, level, at)) {
+				cost = INF; // lava, fire, a fence's top: nothing to dig
+			} else {
+				int ticks = BreakTimes.estimateTicks(inventory, level, at, state);
+				// The wear as the search charges it for every block it digs (see LocalPathfinder#clearCost):
+				// with it left out, a block of rock was 12% under in the cost map (iron pickaxe, TE2).
+				cost = ticks == Integer.MAX_VALUE ? INF
+						: (ticks + MoveRules.BREAK_OVERHEAD) * mode.digCostFactor + BreakTimes.wearCost(inventory, state);
+			}
+			digs.put(state, cost);
+			known = cost;
+		}
+		return known;
+	}
+
+	/**
+	 * Per block across, the least any move says, over every kind of block there is to go into: open or
+	 * water, under open or water, the head under or not. A block to dig only adds to what going into it
+	 * costs (see Move#least), so those can only be dearer.
+	 */
+	private static double leastAcross(Least.Speeds v) {
+		double least = INF;
+		for (int kind = 0; kind < 8; kind++) {
+			Least.Cell feet = new Least.Cell(), head = new Least.Cell();
+			feet.water = (kind & 1) != 0;
+			feet.open = !feet.water;
+			head.water = (kind & 2) != 0;
+			head.open = !head.water;
+			feet.dig = head.dig = 0;
+			least = Math.min(least, com.vale.helperbot.path.moves.Moves.least(Least.Way.ACROSS, feet, head, (kind & 4) != 0, v));
+		}
+		return least == INF ? 0 : least;
 	}
 
 	private void push(int i) {

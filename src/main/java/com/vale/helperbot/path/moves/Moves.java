@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * Every move the bot knows, the one place they're listed: the search asks each about every cell for its
- * steps, and the search's estimate asks each what it can cost at the least (see {@link Move}, CostMap).
+ * steps, and the search's estimate asks each what it can cost at the least (see {@link Move}, BlockMap).
  */
 public final class Moves {
 	public static final List<Move> ALL = List.of(
@@ -34,7 +34,7 @@ public final class Moves {
 
 	/**
 	 * Some move that goes on the diagonal (see Move#diagonal) can go into this block across: if none can,
-	 * a way through a stretch of such blocks is a zigzag (see CostMap).
+	 * a way through a stretch of such blocks is a zigzag (see BlockMap).
 	 */
 	public static boolean diagonalInto(Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
 		for (Move m : ALL) {

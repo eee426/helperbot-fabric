@@ -1,7 +1,7 @@
 package com.vale.helperbot.path.moves;
 
 /**
- * What a move says of itself for the search's estimate (see Move#least, CostMap): the least a step of
+ * What a move says of itself for the search's estimate (see Move#least, BlockMap): the least a step of
  * it can cost going into a block, by what's in that block and the one over it. Each move says it for
  * itself, next to the steps it plans, so a new move is known to the estimate by being in
  * {@link Moves#ALL}, with nothing to write anywhere else. It may say less than any real step costs,
@@ -57,7 +57,7 @@ public final class Least {
 
 	/**
 	 * What this search's moves may do: walking speed (path cost a block), whether it may sprint-swim on the
-	 * food it has (see Planner#sprintSwim), the least a block of a long fall costs (see CostMap), the
+	 * food it has (see Planner#sprintSwim), the least a block of a long fall costs (see BlockMap), the
 	 * highest drop onto something hard it may take now (see Planner#maxDrop), whether it may lay blocks
 	 * (see Planner#canBuild), and whether the blocks round a cell are taken for rock (where none are seen,
 	 * as beyond a search's window, see TravelEstimate) or not known (the cost map, which reads a cell's

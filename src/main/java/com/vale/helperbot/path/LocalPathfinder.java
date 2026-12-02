@@ -104,7 +104,7 @@ public final class LocalPathfinder implements Planner {
 	private static final double FAVOR_PREVIOUS = 0.5;
 	/**
 	 * No previous route: nothing's charged {@link #FAVOR_PREVIOUS}. Passed as this one, the cost map knows
-	 * no cell is cheaper than its moves say (see CostMap#steer); any other test, and it must allow for some.
+	 * no cell is cheaper than its moves say (see BlockMap#steer); any other test, and it must allow for some.
 	 */
 	public static final LongPredicate NO_ROUTE = k -> false;
 	/**
@@ -213,7 +213,7 @@ public final class LocalPathfinder implements Planner {
 	 */
 	private final boolean reachOnly;
 	/**
-	 * What's left beyond the window, from its edge (where the cost map starts, see {@link CostMap}),
+	 * What's left beyond the window, from its edge (where the cost map starts, see {@link BlockMap}),
 	 * and plain running distance for the flood (see {@link #reachOnly}), which goes by air, not by it.
 	 */
 	private final TravelEstimate travel;
@@ -221,7 +221,7 @@ public final class LocalPathfinder implements Planner {
 	 * What's left from a cell, from the blocks of the window: the estimate every search steers by
 	 * that's given none of its own. Made on the first {@link #step}, so on the searches' own thread.
 	 */
-	private WindowEstimate map;
+	private BlockMap map;
 
 	private final NodeHeap open = new NodeHeap();
 	private final Air.Profile air;
@@ -968,12 +968,7 @@ public final class LocalPathfinder implements Planner {
 			int x0 = origin.getX() - limits.radiusXZ(), y0 = origin.getY() - limits.down(), z0 = origin.getZ() - limits.radiusXZ();
 			int x1 = origin.getX() + limits.radiusXZ(), y1 = origin.getY() + limits.up(), z1 = origin.getZ() + limits.radiusXZ();
 			double favor = favored == NO_ROUTE ? 1 : FAVOR_PREVIOUS;
-			// The block-by-block map (see BlockMap) where it's asked for (HELPERBOT_MAP=block), or coarse cells of
-			// one block (the TE scenes' row for it); the coarse one otherwise, till the block map has replaced it.
-			map = BLOCK_MAP || CostMap.size == 1
-					? new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(),
-					favored, favor, maxDrop, canBuild)
-					: new CostMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(),
+			map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(),
 					favored, favor, maxDrop, canBuild);
 		}
 		Cells.Section s = cells.at(pos);
@@ -990,14 +985,14 @@ public final class LocalPathfinder implements Planner {
 		return h;
 	}
 
-	/** The cost map's coarse cells, blocks a side (see CostMap#size): for the TE scenes to measure others. */
 	/**
 	 * The estimate along a route found, against what the route really has left from each of its cells: more
-	 * anywhere is an estimate over, which the search's order may not have (see CostMap, "only ever less"),
+	 * anywhere is an estimate over, which the search's order may not have (see BlockMap, "only ever less"),
 	 * logged with where. (The checks that found the ways it was over: E2 59 ticks over a route of 23, the
-	 * goal's reach not counted beyond the window; the cell's middle half a block off; the goal's ring
-	 * coming into the window. What's left of it is by way of the cells' middles, see BUGS.md.) Only the
-	 * cost map's own estimate: a search steered by something else isn't its.
+	 * goal's reach not counted beyond the window; the coarse map's cell middles half a block off, and its
+	 * ways by them. What's left is goals that hold further off than their reach says, and the trip
+	 * estimate at the window's edge, see BUGS.md.) Only the cost map's own estimate: a search steered by
+	 * something else isn't its.
 	 */
 	private void checkEstimate(Node end) {
 		if (ahead != null || reachOnly || map == null) {
@@ -1015,22 +1010,11 @@ public final class LocalPathfinder implements Planner {
 			}
 		}
 		if (where != null) {
-			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK estimate over by {} at {}: said {}, the route had {} left (route {} ticks from {} to {}, window {}, reach {}, coarse cells {})",
+			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK estimate over by {} at {}: said {}, the route had {} left (route {} ticks from {} to {}, window {}, reach {})",
 					String.format(java.util.Locale.ROOT, "%.2f", worst), where.toShortString(), String.format(java.util.Locale.ROOT, "%.2f", said),
 					String.format(java.util.Locale.ROOT, "%.2f", left), String.format(java.util.Locale.ROOT, "%.1f", end.g), origin.toShortString(),
-					target.toShortString(), limits.radiusXZ(), goal.reach(), CostMap.size);
+					target.toShortString(), limits.radiusXZ(), goal.reach());
 		}
-	}
-
-	/** The block-by-block map for every search (see BlockMap): HELPERBOT_MAP=block, to compare it on all the scenes. */
-	static final boolean BLOCK_MAP = "block".equals(System.getenv("HELPERBOT_MAP"));
-
-	public static int mapCellSize() {
-		return CostMap.size;
-	}
-
-	public static void mapCellSize(int blocks) {
-		CostMap.size = blocks;
 	}
 
 	/**

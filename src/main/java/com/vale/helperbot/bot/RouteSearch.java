@@ -217,7 +217,7 @@ final class RouteSearch {
 		long started = System.nanoTime();
 		Snapshot world = Snapshot.around(c.bot.level(), from, limits, c.airProfile().limited());
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
-		// The kernel's own estimate, from the blocks (see CostMap). It was the trip estimate, which took
+		// The kernel's own estimate, from the blocks (see BlockMap). It was the trip estimate, which took
 		// the sea for rock: 21 blocks down in a pool was 10000 ticks off, and the way was never found (W34).
 		search = startSearch(world, from, c.bot.getY(), limits, c.goal, null, true, false);
 		lockedSearch = true;

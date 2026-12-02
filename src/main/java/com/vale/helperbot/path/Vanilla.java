@@ -3,7 +3,7 @@ package com.vale.helperbot.path;
 /**
  * The game's own numbers for how a player moves, falls, swims, breathes and tires, in one place: what
  * the moves plan with (path/moves), what the body does (bot/Body), what the estimates and the breath
- * rule charge (CostMap, TravelEstimate, Air). Each says where in vanilla it comes from. What the bot
+ * rule charge (BlockMap, TravelEstimate, Air). Each says where in vanilla it comes from. What the bot
  * chooses for itself (how much it may fall at what health, what a block laid is worth, margins) is
  * not here but with what chooses it (Mode, LocalPathfinder, Air).
  */
