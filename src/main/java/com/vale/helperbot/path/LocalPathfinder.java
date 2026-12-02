@@ -1010,8 +1010,11 @@ public final class LocalPathfinder implements Planner {
 		}
 		double worst = 0, said = 0, left = 0;
 		BlockPos where = null;
+		// Past a stop on the way (see PathGoal#done), the rest as the estimate says there: it's what the
+		// estimate before it has to be no more than.
+		double past = goal.done(level, end.pos, end.floor) ? 0 : heuristic(end.pos);
 		for (Node n = end; n != null; n = n.parent) {
-			double l = end.g - n.g, h = heuristic(n.pos);
+			double l = end.g - n.g + past, h = heuristic(n.pos);
 			if (h > l * (1 + 1e-6) + 1e-6 && h - l > worst) {
 				worst = h - l;
 				where = n.pos;

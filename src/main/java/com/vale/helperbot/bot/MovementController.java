@@ -259,7 +259,10 @@ public final class MovementController {
 
 	/** Walk out of the protected area it's in, by the nearest way that leads out. */
 	public void leaveZone(ZoneExit exit, Mode mode) {
-		goTo((w, p, floor) -> exit.outside(w, p), exit.nearestOutside(feet()), mode);
+		// Anywhere out (see PathGoal#anywhereFrom), the flood's blocks off at the least: priced to the
+		// nearest chunk out alone, out a few blocks to the side of it was priced as the way to it (Z6, 35
+		// ticks where it was out already).
+		goTo(PathGoal.anywhereFrom((w, p, floor) -> exit.outside(w, p), exit::blocksOut), exit.nearestOutside(feet()), mode);
 		locked = false;
 		horizontalOnly = false;
 		leaving = exit;

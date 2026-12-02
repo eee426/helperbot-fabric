@@ -32,6 +32,17 @@ public interface PathGoal {
 	}
 
 	/**
+	 * Where it holds ({@link #test}), is the trip over there, or is it only somewhere to stop on the way,
+	 * the rest still to go (see {@link #orAlso}: out of a protected area on the way through it)? The
+	 * estimate check counts what's left past a stop as the estimate says there (see
+	 * LocalPathfinder#checkEstimate): taken for nothing, every way through a protected area was "over"
+	 * by just that (Z7: 71.28 over, the estimate where it came out 71.3).
+	 */
+	default boolean done(BlockGetter world, BlockPos feet, double floor) {
+		return test(world, feet, floor);
+	}
+
+	/**
 	 * Where the feet are in that cell, for a goal: the plan's height if it gave one, else the cell's
 	 * floor as the world has it now (NaN if it can't stand there now). The one place that decides it.
 	 */
@@ -80,6 +91,14 @@ public interface PathGoal {
 
 	/** Holds wherever {@code test} does, which may be anywhere (see {@link #elsewhere}): only the search's own steps find it. */
 	static PathGoal anywhere(PathGoal test) {
+		return anywhereFrom(test, feet -> 0);
+	}
+
+	/**
+	 * Holds wherever {@code test} does, {@code blocks} blocks across off at the least (see
+	 * {@link #elsewhere}): out of a protected area, the flood's blocks to its edge (see ZoneExit).
+	 */
+	static PathGoal anywhereFrom(PathGoal test, java.util.function.ToDoubleFunction<BlockPos> blocks) {
 		return new PathGoal() {
 			@Override
 			public boolean test(BlockGetter world, BlockPos feet, double floor) {
@@ -88,7 +107,7 @@ public interface PathGoal {
 
 			@Override
 			public double elsewhere(BlockPos feet) {
-				return 0;
+				return blocks.applyAsDouble(feet);
 			}
 		};
 	}
@@ -114,6 +133,11 @@ public interface PathGoal {
 			@Override
 			public double elsewhere(BlockPos feet) {
 				return goal.elsewhere(feet);
+			}
+
+			@Override
+			public boolean done(BlockGetter world, BlockPos feet, double floor) {
+				return goal.done(world, feet, floor);
 			}
 		};
 	}
@@ -160,6 +184,16 @@ public interface PathGoal {
 				}
 				return e;
 			}
+
+			@Override
+			public boolean done(BlockGetter world, BlockPos feet, double floor) {
+				for (PathGoal g : all) {
+					if (g.done(world, feet, floor)) {
+						return true;
+					}
+				}
+				return false;
+			}
 		};
 	}
 
@@ -192,15 +226,21 @@ public interface PathGoal {
 			public double elsewhere(BlockPos feet) {
 				return goal.elsewhere(feet);
 			}
+
+			@Override
+			public boolean done(BlockGetter world, BlockPos feet, double floor) {
+				return goal.done(world, feet, floor) && also.test(world, feet, floor);
+			}
 		};
 	}
 
 	/**
-	 * This goal, or also where {@code also} holds (the work in place stays this goal's). Priced as this
-	 * goal alone (see {@link #elsewhere}): where only {@code also} holds the estimate may say more than
-	 * the way there costs. Known and kept: out of a protected area on the way through it, priced too
-	 * (by the flood's blocks to the edge, which goes by whole chunks), the search went the cheapest way
-	 * out, not the way to the target, and took twice to three times as long (Z9, Z10; see BUGS.md).
+	 * This goal, or also where {@code also} holds (the work in place stays this goal's): there, a stop on
+	 * the way (see {@link #done}), the rest of the way to this goal still to go. Priced as this goal
+	 * alone (see {@link #elsewhere}), which is right for that: the search stops at the stop where the
+	 * way to it and the estimate on from there come to least. Priced by {@code also} too (the flood's
+	 * blocks out of a protected area), it went the cheapest way out, not the way to the target, and took
+	 * two to three times as long (Z9, Z10).
 	 */
 	static PathGoal orAlso(PathGoal goal, PathGoal also) {
 		return new PathGoal() {
@@ -222,6 +262,11 @@ public interface PathGoal {
 			@Override
 			public double elsewhere(BlockPos feet) {
 				return goal.elsewhere(feet);
+			}
+
+			@Override
+			public boolean done(BlockGetter world, BlockPos feet, double floor) {
+				return goal.done(world, feet, floor); // (where only "also" holds: a stop on the way)
 			}
 		};
 	}
