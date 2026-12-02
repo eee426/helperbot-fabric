@@ -185,6 +185,19 @@ final class BlockMap {
 		nanos += System.nanoTime() - t0;
 	}
 
+	/** Per block across, the least any step goes for (see {@link #perBlock}): for what's priced by the block (see PathGoal#elsewhere). */
+	double perBlock() {
+		return perBlock;
+	}
+
+	/**
+	 * Per block across at the least, open or water, for a mode (sprinting as it may): for an estimate of
+	 * its own, so it says no more than the cost map would (see RouteSearch#startZoneSearch).
+	 */
+	static double leastAcross(Mode mode) {
+		return leastAcross(new Least.Speeds(1.0 / mode.speed(), mode.sprint, Vanilla.fallTicks(1), mode.maxDrop, false, false));
+	}
+
 	/** Time it took so far (for the TE scenes). */
 	long nanos() {
 		return nanos;

@@ -957,12 +957,22 @@ public final class LocalPathfinder implements Planner {
 		}
 	}
 
+	/** Per block across at the least for a mode, as the cost map prices it (see BlockMap#leastAcross): for estimates of others' own. */
+	public static double leastAcross(Mode mode) {
+		return BlockMap.leastAcross(mode);
+	}
+
 	private double heuristic(BlockPos pos) {
 		if (ahead != null) {
 			return ahead.applyAsDouble(pos);
 		}
 		if (reachOnly) {
 			return travel.straight(pos);
+		}
+		// Where else the goal may hold (see PathGoal#elsewhere): anywhere, and there's nothing to say.
+		double elsewhere = goal.elsewhere(pos);
+		if (elsewhere == 0) {
+			return 0;
 		}
 		if (map == null) {
 			int x0 = origin.getX() - limits.radiusXZ(), y0 = origin.getY() - limits.down(), z0 = origin.getZ() - limits.radiusXZ();
@@ -979,7 +989,7 @@ public final class LocalPathfinder implements Planner {
 		int i = Cells.index(pos);
 		double h = s.estimate[i];
 		if (Double.isNaN(h)) {
-			h = map.ticks(pos);
+			h = Math.min(map.ticks(pos), elsewhere * map.perBlock());
 			s.estimate[i] = h;
 		}
 		return h;

@@ -570,8 +570,10 @@ public final class MovementController {
 		ignoreAir = true; // read when it plans, next tick
 		// A cell whose head space is still a block to dig only counts if it won't be water once dug
 		// (the goal sees the world as it is now, not as the path will leave it).
-		engage((w, p, floor) -> Air.breathable(w, p)
-				&& (LocalPathfinder.isPassable(w, p.above()) || !Escape.floodsWhenDug(w, p.above())),
+		// Anywhere to breathe (see PathGoal#anywhere): the place it heads for is only straight up, and
+		// priced to there the estimate was "no way" by the air hole beside it, under bedrock (WB3).
+		engage(PathGoal.anywhere((w, p, floor) -> Air.breathable(w, p)
+				&& (LocalPathfinder.isPassable(w, p.above()) || !Escape.floodsWhenDug(w, p.above()))),
 				f.above(Math.max(2, body.waterAbove())), "去换气");
 		// Anywhere to breathe, not a place: up the windows, whatever gets nearer (see BotPlayer#breathe).
 		tracking = false;

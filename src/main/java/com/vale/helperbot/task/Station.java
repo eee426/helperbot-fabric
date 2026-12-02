@@ -133,7 +133,10 @@ final class Station {
 		bot.log("这里放不下" + name + "，去有地方的位置（大致朝 " + shore.toShortString() + "）");
 		heading = shore;
 		BlockPos here = bot.movement().feet();
-		com.vale.helperbot.path.PathGoal room = (w, p, floor) -> !p.equals(here) && roomBeside(w, p, floor);
+		// Anywhere with room (see PathGoal#anywhere): the shore is only which way to look. Priced to it, a
+		// spot with room a block off was a way to the shore off (ST4, ST6, ST8, W50, Z6); not priced, the
+		// same scenes as fast or faster.
+		com.vale.helperbot.path.PathGoal room = com.vale.helperbot.path.PathGoal.anywhere((w, p, floor) -> !p.equals(here) && roomBeside(w, p, floor));
 		if (bot.movement().isInWater()) {
 			bot.movement().findWay(List.of(shore), room, com.vale.helperbot.path.Mode.DEFAULT);
 		} else {

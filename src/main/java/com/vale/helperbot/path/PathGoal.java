@@ -62,6 +62,37 @@ public interface PathGoal {
 		return 0;
 	}
 
+	/**
+	 * Where else it may hold, besides within its reach of the target: blocks across from {@code feet}
+	 * to the nearest such place, at the least (infinite: nowhere else, the default; 0: anywhere, as
+	 * far as anyone can say beforehand). The search's estimate is the cheaper of the way to the target
+	 * (see BlockMap) and this many blocks at the cheapest a block across goes for (see
+	 * LocalPathfinder#heuristic), so it says no more than the way to either. A goal that holds anywhere
+	 * that will do (anywhere to breathe), or also somewhere else (out of a protected area), and said
+	 * only where its target was: the estimate priced the way to the target, and where it really held
+	 * was dearer by it than it was (WB3: by the air hole beside it, "no way", the target over it
+	 * through bedrock; Z7: out of the protected area 36 blocks off, priced to within 16 of the target,
+	 * 100 ticks over).
+	 */
+	default double elsewhere(BlockPos feet) {
+		return Double.POSITIVE_INFINITY;
+	}
+
+	/** Holds wherever {@code test} does, which may be anywhere (see {@link #elsewhere}): only the search's own steps find it. */
+	static PathGoal anywhere(PathGoal test) {
+		return new PathGoal() {
+			@Override
+			public boolean test(BlockGetter world, BlockPos feet, double floor) {
+				return test.test(world, feet, floor);
+			}
+
+			@Override
+			public double elsewhere(BlockPos feet) {
+				return 0;
+			}
+		};
+	}
+
 	/** This goal, saying it may hold this far from the target (see {@link #reach}). */
 	static PathGoal withReach(PathGoal goal, double reach) {
 		return new PathGoal() {
@@ -78,6 +109,11 @@ public interface PathGoal {
 			@Override
 			public double reach() {
 				return reach;
+			}
+
+			@Override
+			public double elsewhere(BlockPos feet) {
+				return goal.elsewhere(feet);
 			}
 		};
 	}
@@ -115,6 +151,15 @@ public interface PathGoal {
 				}
 				return r;
 			}
+
+			@Override
+			public double elsewhere(BlockPos feet) {
+				double e = Double.POSITIVE_INFINITY;
+				for (PathGoal g : all) {
+					e = Math.min(e, g.elsewhere(feet));
+				}
+				return e;
+			}
 		};
 	}
 
@@ -142,10 +187,21 @@ public interface PathGoal {
 			public double reach() {
 				return goal.reach();
 			}
+
+			@Override
+			public double elsewhere(BlockPos feet) {
+				return goal.elsewhere(feet);
+			}
 		};
 	}
 
-	/** This goal, or also where {@code also} holds (the work in place stays this goal's). */
+	/**
+	 * This goal, or also where {@code also} holds (the work in place stays this goal's). Priced as this
+	 * goal alone (see {@link #elsewhere}): where only {@code also} holds the estimate may say more than
+	 * the way there costs. Known and kept: out of a protected area on the way through it, priced too
+	 * (by the flood's blocks to the edge, which goes by whole chunks), the search went the cheapest way
+	 * out, not the way to the target, and took twice to three times as long (Z9, Z10; see BUGS.md).
+	 */
 	static PathGoal orAlso(PathGoal goal, PathGoal also) {
 		return new PathGoal() {
 			@Override
@@ -161,6 +217,11 @@ public interface PathGoal {
 			@Override
 			public double reach() {
 				return goal.reach();
+			}
+
+			@Override
+			public double elsewhere(BlockPos feet) {
+				return goal.elsewhere(feet);
 			}
 		};
 	}

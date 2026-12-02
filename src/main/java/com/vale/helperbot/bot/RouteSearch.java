@@ -90,14 +90,17 @@ final class RouteSearch {
 		java.util.function.ToDoubleFunction<BlockPos> ahead = null;
 		int reach = Math.max(LocalPathfinder.LEVELS[2].radiusXZ(), (int) Math.sqrt(from.distSqr(c.target)) + 16);
 		if (c.leaving != null) {
-			double walk = 1.0 / c.mode.speed();
-			ahead = p -> exit.blocksOut(p) * walk;
+			// At the cheapest a block across goes for, as the cost map prices (walking it was, and swimming
+			// may be cheaper).
+			double least = LocalPathfinder.leastAcross(c.mode);
+			ahead = p -> exit.blocksOut(p) * least;
 		} else if (!exit.contains(c.target)) {
 			// Going through: any way out nearer the target than here will do. One further off is the
 			// way it came in, and it would come straight back in.
 			PathGoal original = c.goal;
 			BlockPos to = c.target;
 			double now = flatDistSq(from, to);
+			// Priced by the target alone (see PathGoal#orAlso): the way out is found on the way there.
 			searchGoal = PathGoal.orAlso(original, (w, p, f) -> exit.outside(w, p) && flatDistSq(p, to) < now);
 		}
 		int radius = Math.min(reach, (c.bot.level().getServer().getPlayerList().getViewDistance() + 1) * 16);
