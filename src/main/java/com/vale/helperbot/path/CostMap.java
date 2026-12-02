@@ -109,6 +109,19 @@ final class CostMap {
 	 */
 	private final float[] leastInto;
 	/**
+	 * Per coarse cell, dry and wet ((cell * 2 + layer) * 4): up from its bottom to its middle, up from its
+	 * middle to its top, down from its top to its middle, down from its middle to its bottom (see
+	 * {@link #vertical}). Straight up or down from one cell's middle to the next one's, the way goes through
+	 * the half of each between them, not all of both. Taken so where one of the two can't be crossed whole:
+	 * a cell with rock under and water over had no way down into it with the head under (the rock), nor any
+	 * other, and a dry pocket under the sea bed had no way into the sea at all (TE11: "no way", 10 million,
+	 * for a route of 596). Not everywhere: taken for every way up and down, the estimate in a sea cave
+	 * changed enough that the search, which keeps a route or two a cell for each band of breath, kept the
+	 * wrong ones first and found no way out of the air hole at all (WB5, 0 of 3).
+	 */
+	private final float[] halves;
+	private static final int UP_IN = 0, UP_OUT = 1, DOWN_IN = 2, DOWN_OUT = 3;
+	/**
 	 * Ways to go on from, by their figure and what's left from there to the bot at the least (see
 	 * {@link #steer}): bits of the double, positive doubles sort like their bits.
 	 */
@@ -172,6 +185,7 @@ final class CostMap {
 		diagonal = new boolean[n * 2];
 		upIntoWater = new float[n];
 		leastInto = new float[n * 6];
+		halves = new float[n * 8];
 		crossing = new float[n * 8];
 		Arrays.fill(crossing, Float.NaN);
 		this.favored = favored;
@@ -455,8 +469,12 @@ final class CostMap {
 						if (settled[ns]) {
 							continue;
 						}
-						// From its centre into this one's (moving dx, dy, dz): half of each, the slowest way it moves.
+						// From its centre into this one's (moving dx, dy, dz): half of each, the slowest way it moves;
+						// straight up or down, the halves it goes through (see #halves).
 						double step = (cost(nb, layer, dx, dy, dz) + cost(m, layer, dx, dy, dz)) / 2;
+						if (step == INF && dx == 0 && dz == 0) {
+							step = vertically(nb, layer, m, layer, dy); // (one of them can't be crossed whole: see #halves)
+						}
 						double nd = dist[ms] + step;
 						if (nd < dist[ns]) {
 							dist[ns] = nd;
@@ -465,7 +483,11 @@ final class CostMap {
 						// Wet there, dry here: out of the water in that one, where there's air.
 						int wet = nb * 2 + WET;
 						if (layer == DRY && !settled[wet] && airy(nb)) {
-							double wd = dist[ms] + (cost(nb, WET, dx, dy, dz) + cost(m, DRY, dx, dy, dz)) / 2;
+							double wstep = (cost(nb, WET, dx, dy, dz) + cost(m, DRY, dx, dy, dz)) / 2;
+							if (wstep == INF && dx == 0 && dz == 0) {
+								wstep = vertically(nb, WET, m, DRY, dy); // (see #halves)
+							}
+							double wd = dist[ms] + wstep;
 							if (wd < dist[wet]) {
 								dist[wet] = wd;
 								push(wet, wd);
@@ -518,6 +540,22 @@ final class CostMap {
 			c = Math.max(c, crossing[f + DOWN]);
 		}
 		return c;
+	}
+
+	/**
+	 * Straight up ({@code dy} 1) or down (-1) from the middle of coarse cell {@code a} ({@code la}: dry or wet
+	 * there) to the middle of {@code b}, the one over or under it ({@code lb}): out of the half of {@code a}
+	 * towards {@code b} and into the half of {@code b} towards {@code a} (see {@link #halves}).
+	 */
+	private double vertically(int a, int la, int b, int lb, int dy) {
+		if (Float.isNaN(crossing[a * 8])) {
+			work(a);
+		}
+		if (Float.isNaN(crossing[b * 8])) {
+			work(b);
+		}
+		return dy > 0 ? halves[(a * 2 + la) * 4 + UP_OUT] + halves[(b * 2 + lb) * 4 + UP_IN]
+				: halves[(a * 2 + la) * 4 + DOWN_OUT] + halves[(b * 2 + lb) * 4 + DOWN_IN];
 	}
 
 	/** Up through this coarse cell (moving dx, dz across too) setting off dry, coming out wet: see {@link #upIntoWater}. */
@@ -605,10 +643,19 @@ final class CostMap {
 			int f = cell * 8 + layer * 4;
 			crossing[f + ACROSS_X] = (float) sum(sliceX);
 			crossing[f + ACROSS_Z] = (float) sum(sliceZ);
-			crossing[f + UP] = (float) vertical(in, wetAfter, Least.Way.UP.ordinal(), layer, layer, sx, sy, sz);
-			crossing[f + DOWN] = (float) vertical(in, wetAfter, Least.Way.DOWN.ordinal(), layer, layer, sx, sy, sz);
+			int up = Least.Way.UP.ordinal(), down = Least.Way.DOWN.ordinal();
+			crossing[f + UP] = (float) vertical(in, wetAfter, up, layer, layer, sx, sy, sz, 0, sy);
+			crossing[f + DOWN] = (float) vertical(in, wetAfter, down, layer, layer, sx, sy, sz, 0, sy);
+			// Half of it up or down (see #halves). With 4 layers: up in, its layers 0 and 1; up out, 2 and 3;
+			// down in, 3 and 2; down out, 1 and 0. Cut short to an odd number at the window's end, the middle
+			// layer is going in, not going out (the middle is in it).
+			int h = (cell * 2 + layer) * 4;
+			halves[h + UP_IN] = (float) vertical(in, wetAfter, up, layer, layer, sx, sy, sz, 0, (sy + 1) / 2);
+			halves[h + UP_OUT] = (float) vertical(in, wetAfter, up, layer, layer, sx, sy, sz, (sy + 1) / 2, sy);
+			halves[h + DOWN_IN] = (float) vertical(in, wetAfter, down, layer, layer, sx, sy, sz, sy / 2, sy);
+			halves[h + DOWN_OUT] = (float) vertical(in, wetAfter, down, layer, layer, sx, sy, sz, 0, sy / 2);
 		}
-		upIntoWater[cell] = (float) vertical(in, wetAfter, Least.Way.UP.ordinal(), DRY, WET, sx, sy, sz);
+		upIntoWater[cell] = (float) vertical(in, wetAfter, Least.Way.UP.ordinal(), DRY, WET, sx, sy, sz, 0, sy);
 		for (int layer = DRY; layer <= WET; layer++) {
 			for (int way = 0; way < 3; way++) {
 				double least = INF;
@@ -678,9 +725,10 @@ final class CostMap {
 	 * and from there it goes on wet; wet, it stays wet (out of the water is between coarse cells, see
 	 * #settle). Not the cheapest block of each layer added up: those needn't be over each other, and with
 	 * the sea beside an island the top layers were the water's, the bottom ones under the island, as if
-	 * it could go down in the water and on down under the island (W66).
+	 * it could go down in the water and on down under the island (W66). Only its layers j0 to j1 (half of
+	 * it, see {@link #halves}; none, nothing).
 	 */
-	private static double vertical(double[][][] in, boolean[] wetAfter, int way, int start, int end, int sx, int sy, int sz) {
+	private static double vertical(double[][][] in, boolean[] wetAfter, int way, int start, int end, int sx, int sy, int sz, int j0, int j1) {
 		boolean up = way == Least.Way.UP.ordinal();
 		int across = Least.Way.ACROSS.ordinal();
 		int cols = sx * sz;
@@ -691,8 +739,8 @@ final class CostMap {
 			cur[start * cols + c] = 0;
 		}
 		double[] next = new double[cols * 2];
-		for (int l = 0; l < sy; l++) {
-			int j = up ? l : sy - 1 - l;
+		for (int l = 0; l < j1 - j0; l++) {
+			int j = up ? j0 + l : j1 - 1 - l;
 			Arrays.fill(next, INF);
 			for (int i = 0; i < sx; i++) {
 				for (int k = 0; k < sz; k++) {

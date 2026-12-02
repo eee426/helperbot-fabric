@@ -7,9 +7,10 @@
 #   scripts\run-scenarios.ps1 NE5 -Seed 1   a fixed world seed: the Nether (made from the seed alone)
 #                                             is then the one of a player's world with that seed
 #   scripts/run-scenarios.ps1 -Coverage       then gradlew coverageReport: build/reports/jacoco/coverageReport/html/index.html
+#   scripts\run-scenarios.ps1 TE -Hcheck     every route found checks the estimate along it; any over is printed (HCHECK)
 # The report is written to run\scenario-report.md (with -Repeat: run\repeat\report-N.md and
 # run\repeat\summary.md). Scenes: src\main\java\com\vale\helperbot\test\Scenarios.java
-param([string[]]$Only = @("all"), [int]$Repeat = 1, [switch]$Coverage, [string]$Seed = "")
+param([string[]]$Only = @("all"), [int]$Repeat = 1, [switch]$Coverage, [string]$Seed = "", [switch]$Hcheck)
 
 $root = Split-Path -Parent $PSScriptRoot
 $run = Join-Path $root "run"
@@ -41,9 +42,11 @@ function Invoke-Scenes {
 	if (Test-Path $world) { Remove-Item -Recurse -Force $world }
 	if (Test-Path $report) { Remove-Item -Force $report }
 	$env:HELPERBOT_SCENARIOS = $Only -join ","
+	if ($Hcheck) { $env:HELPERBOT_HCHECK = "1" }
 	& (Join-Path $root "gradlew.bat") -p $root runServer $(if ($Coverage) { "-Pcoverage" }) --console=plain 2>&1 |
-		Select-String -Pattern "SCENARIO|Exception|ERROR" | ForEach-Object { $_.Line }
+		Select-String -Pattern "SCENARIO|HCHECK|Exception|ERROR" | ForEach-Object { $_.Line }
 	Remove-Item Env:\HELPERBOT_SCENARIOS
+	if ($Hcheck) { Remove-Item Env:\HELPERBOT_HCHECK }
 }
 
 if ($Repeat -le 1) {

@@ -2130,6 +2130,15 @@ public final class Scenarios {
 					return null;
 				}, c -> ruler(c, c.arena().at(0, 28, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(8, 16, 8, 1_000_000))),
 
+				new Scenario("TE11", "尺子：一片海（水面 y=38），海底（y=29）正好切在粗格中间（下半石头、上半水），机器人在海底下 8 格的干洞里，目标在 16 格外的海水中：从干洞往上挖进海、再游过去（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-26, 30, -26, 26, 38, 26, Blocks.WATER);
+					a.fill(-26, 39, -26, 26, 40, 26, Blocks.AIR); // air over the sea, to breathe
+					a.fill(0, 20, 0, 0, 21, 0, Blocks.AIR); // the dry pocket it stands in
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(16, 34, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 24, 16, 1_000_000))),
+
 				new Scenario("TE8", "尺子：TE2 的矿洞，搜一次，再把这条路当“上一条路”（代价打五折）搜第二次：第二次的估计也不超过路的代价（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
 					teleport(bot, a, 0, 0, 0);

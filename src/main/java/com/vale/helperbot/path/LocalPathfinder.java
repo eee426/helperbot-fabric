@@ -108,6 +108,12 @@ public final class LocalPathfinder implements Planner {
 	 */
 	public static final LongPredicate NO_ROUTE = k -> false;
 	/**
+	 * Set HELPERBOT_HCHECK (scriptsun-scenarios.ps1 -Hcheck) and every search that finds the way checks its
+	 * estimate along it: at no cell of the route may it say more is left than the route has left (see
+	 * {@link #checkEstimate}). Off, it costs nothing.
+	 */
+	private static final boolean CHECK_ESTIMATE = System.getenv("HELPERBOT_HCHECK") != null;
+	/**
 	 * A partial path is picked by trading progress against cost at several weights (lowest first),
 	 * taking the first that gets at least {@link #MIN_PARTIAL_BLOCKS} away from the start: not
 	 * just "closest to the target", which could be an expensive dead end (borrowed from Baritone).
@@ -321,6 +327,9 @@ public final class LocalPathfinder implements Planner {
 				if (airForWork(node)) {
 					result = reconstruct(node, true);
 					resultCost = node.g;
+					if (CHECK_ESTIMATE) {
+						checkEstimate(node);
+					}
 					progress = (heuristic(origin) - heuristic(node.pos)) / walkCost;
 					return true;
 				}
@@ -332,6 +341,9 @@ public final class LocalPathfinder implements Planner {
 			if (goal.test(level, node.pos, node.floor) && airForWork(node)) {
 				result = reconstruct(node, true);
 				resultCost = node.g;
+				if (CHECK_ESTIMATE) {
+					checkEstimate(node);
+				}
 				progress = (heuristic(origin) - heuristic(node.pos)) / walkCost;
 				return true;
 			}
@@ -973,6 +985,37 @@ public final class LocalPathfinder implements Planner {
 	}
 
 	/** The cost map's coarse cells, blocks a side (see CostMap#size): for the TE scenes to measure others. */
+	/**
+	 * The estimate along a route found, against what the route really has left from each of its cells: more
+	 * anywhere is an estimate over, which the search's order may not have (see CostMap, "only ever less"),
+	 * logged with where. (The checks that found the ways it was over: E2 59 ticks over a route of 23, the
+	 * goal's reach not counted beyond the window; the cell's middle half a block off; the goal's ring
+	 * coming into the window. What's left of it is by way of the cells' middles, see BUGS.md.) Only the
+	 * cost map's own estimate: a search steered by something else isn't its.
+	 */
+	private void checkEstimate(Node end) {
+		if (ahead != null || reachOnly || map == null) {
+			return;
+		}
+		double worst = 0, said = 0, left = 0;
+		BlockPos where = null;
+		for (Node n = end; n != null; n = n.parent) {
+			double l = end.g - n.g, h = heuristic(n.pos);
+			if (h > l * (1 + 1e-6) + 1e-6 && h - l > worst) {
+				worst = h - l;
+				where = n.pos;
+				said = h;
+				left = l;
+			}
+		}
+		if (where != null) {
+			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK estimate over by {} at {}: said {}, the route had {} left (route {} ticks from {} to {}, window {}, reach {}, coarse cells {})",
+					String.format(java.util.Locale.ROOT, "%.2f", worst), where.toShortString(), String.format(java.util.Locale.ROOT, "%.2f", said),
+					String.format(java.util.Locale.ROOT, "%.2f", left), String.format(java.util.Locale.ROOT, "%.1f", end.g), origin.toShortString(),
+					target.toShortString(), limits.radiusXZ(), goal.reach(), CostMap.size);
+		}
+	}
+
 	public static int mapCellSize() {
 		return CostMap.size;
 	}
