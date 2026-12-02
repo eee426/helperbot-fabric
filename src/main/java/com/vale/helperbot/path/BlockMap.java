@@ -262,7 +262,9 @@ final class BlockMap {
 						continue;
 					}
 					int layer = entries(b)[HEAD_WATER] != 0 ? WET : DRY;
-					double c = step(e, f, layer, dx, dy, dz);
+					// Straight down, the head goes into the block it sets off from: it's in it, so it's clear
+					// (see #downInto).
+					double c = step(dy < 0 && dx == 0 && dz == 0 ? downInto(n) : e, f, layer, dx, dy, dz);
 					if (c == INF) {
 						continue;
 					}
@@ -276,6 +278,49 @@ final class BlockMap {
 			}
 		}
 	}
+
+	/**
+	 * Going straight down into block {@code n}: what's said of going in (see {@link #entries(int)}) with
+	 * the block over it, where the head goes, as it is once the feet have been in it, clear. Read as the
+	 * world has it, a block of rock there (dug on the way, as the block the step sets off from) made the
+	 * way down into the water under it no way at all (W52: down through the floor of a sealed cave into
+	 * the water under it, 68 ticks, and the map went round by a way of 293). Dug, it's open, or water if
+	 * the water comes in: the cheaper of the two each way.
+	 */
+	private double[] downInto(int n) {
+		int lx = n / (ny * nz), ly = (n / nz) % ny, lz = n % nz;
+		int feet = cellKind((lx * cy + ly) * nz + lz), head = cellKind((lx * cy + ly + 1) * nz + lz);
+		double[] e = entries(n);
+		if (!cellKinds.get(head).solid()) {
+			return e;
+		}
+		double[] d = dug.get(feet);
+		if (d == null) {
+			if (openId < 0) {
+				Least.Cell open = new Least.Cell(), water = new Least.Cell();
+				open.open = true;
+				open.dig = 0;
+				water.water = true;
+				water.dig = 0;
+				openId = cellKinds.size();
+				cellKinds.add(open);
+				waterId = cellKinds.size();
+				cellKinds.add(water);
+			}
+			double[] o = entries(feet, openId), w = entries(feet, waterId);
+			d = e.clone();
+			for (int k = 0; k < 6; k++) {
+				d[k] = Math.min(o[k], w[k]);
+			}
+			dug.put(feet, d);
+		}
+		return d;
+	}
+
+	/** Per kind of block, what going straight down into it costs with the head's block dug (see {@link #downInto}). */
+	private final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<double[]> dug = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+	/** The kinds of a block dug out: open, or water come in (see {@link #downInto}); -1 till first needed. */
+	private int openId = -1, waterId = -1;
 
 	/**
 	 * A step (dx, dy, dz) into a block of kind {@code e}, setting off wet or dry ({@code layer}), its costs

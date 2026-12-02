@@ -118,6 +118,33 @@ public interface PathGoal {
 		};
 	}
 
+	/**
+	 * This goal, only where {@code also} holds too: its reach and its work in place stay this goal's
+	 * (fewer cells where it holds, none further off). Written out by hand, a goal with more to it was a
+	 * new one, of no reach: to scoop water, "in reach of it" and "not standing in it" made one that said
+	 * it held at the water's own cell, and the cost map priced the way into the water, 12 to 16 ticks
+	 * over at the end of every way there, and for lava and powder snow, which can't be gone into, no way
+	 * at all (U5, U6).
+	 */
+	static PathGoal and(PathGoal goal, PathGoal also) {
+		return new PathGoal() {
+			@Override
+			public boolean test(BlockGetter world, BlockPos feet, double floor) {
+				return goal.test(world, feet, floor) && also.test(world, feet, floor);
+			}
+
+			@Override
+			public List<BlockPos> toClear(BlockGetter world, BlockPos feet, double floor) {
+				return goal.toClear(world, feet, floor);
+			}
+
+			@Override
+			public double reach() {
+				return goal.reach();
+			}
+		};
+	}
+
 	/** This goal, or also where {@code also} holds (the work in place stays this goal's). */
 	static PathGoal orAlso(PathGoal goal, PathGoal also) {
 		return new PathGoal() {

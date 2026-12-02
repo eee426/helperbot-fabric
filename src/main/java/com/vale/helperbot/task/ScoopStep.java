@@ -12,6 +12,7 @@ import com.vale.helperbot.knowledge.Interactions;
 import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
+import com.vale.helperbot.path.PathGoal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
@@ -255,11 +256,12 @@ final class ScoopStep {
 	private void startApproach(BotPlayer bot) {
 		BlockPos t = target;
 		Set<Block> at = way.at();
-		var reach = MineSpot.reachGoal(t, MineSpot.reach(bot) - 0.5, bot.getEyeHeight(), true, true);
-		bot.movement().goTo((w, p, floor) -> reach.test(w, p, floor)
-				&& !at.contains(w.getBlockState(p).getBlock()) && !at.contains(w.getBlockState(p.below()).getBlock())
+		// In reach as for mining it (vanilla's buckets and bottles reach as far as a hand mines, see
+		// Item#getPlayerPOVHitResult): it was half a block short of that, for no reason it said.
+		var reach = MineSpot.reachGoal(t, MineSpot.reach(bot), bot.getEyeHeight(), true, true);
+		bot.movement().goTo(PathGoal.and(reach, (w, p, floor) -> !at.contains(w.getBlockState(p).getBlock()) && !at.contains(w.getBlockState(p.below()).getBlock())
 				&& !w.getFluidState(p).is(net.minecraft.tags.FluidTags.LAVA) && !w.getFluidState(p.below()).is(net.minecraft.tags.FluidTags.LAVA)
-				&& !LocalPathfinder.isWater(w, p.above()), t, mode);
+				&& !LocalPathfinder.isWater(w, p.above())), t, mode);
 		stage = Stage.GOTO;
 	}
 
