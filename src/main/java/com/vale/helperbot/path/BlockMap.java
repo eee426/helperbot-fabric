@@ -1,0 +1,450 @@
+package com.vale.helperbot.path;
+
+import com.vale.helperbot.path.moves.Least;
+import com.vale.helperbot.path.moves.Moves;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
+import java.util.function.LongPredicate;
+
+/**
+ * What's left from a block to the target, block by block: the cheapest way there through the blocks of
+ * the window, each step at the least the moves say going into the block it goes into costs (see
+ * Move#least). The coarse-cell map (CostMap) asks the same of the moves, but gets from a cell to the
+ * next by way of their middles, at figures for the whole of each cell; this one has no cells, only the
+ * blocks and the steps between them, so it can only ever say less than a way through them costs, and
+ * says as much as the moves let it.
+ *
+ * <p>A step goes from a block into one of the 26 round it. Across (x or z) it costs what going into the
+ * block across costs; on the diagonal, that times the root of 2 (as a walk on the diagonal is charged),
+ * and only where a move that goes on the diagonal can go into it (see Move#diagonal); up or down, what
+ * going into it up or down costs; up or down and across at once (a stair, a jump onto a ledge, off one),
+ * the dearer of the two, as one step of a move does both. A fall goes through the blocks under it one at
+ * a time, each at the least a block of a long fall costs. Wet or dry, setting off: the head under water
+ * in the block it sets off from or not (see Guard#ofTheSea: wet, only what's of the sea is dug), which
+ * the block says itself, so out of a dry mine up through its roof into the sea is a step like any other.
+ *
+ * <p>From where the goal may hold out (or, with the target beyond the window, in from the window's faces,
+ * each at what's left from there by {@link TravelEstimate}), an A* towards the bot, resumed for each
+ * block asked about that isn't settled yet: steered by the straight line across to the bot at the least
+ * a block across costs, which no step goes under (across a block at least that, on the diagonal the root
+ * of 2 of it, up and down only add), so a block settled has the figure plain Dijkstra would give it.
+ *
+ * <p>It doesn't know the breath, the blocks laid or dug on the way, or the water let in: the search
+ * checks those step by step, the map only says where to look first.
+ */
+final class BlockMap implements WindowEstimate {
+	private static final double INF = Double.POSITIVE_INFINITY;
+	/** Steered by when nothing better is known (a block the map can't get to the target from). */
+	private static final double FAR = 1e7;
+	private static final double ROOT2 = Math.sqrt(2);
+	private static final int DRY = 0, WET = 1;
+	private static final int ACROSS = Least.Way.ACROSS.ordinal(), UP = Least.Way.UP.ordinal(), DOWN = Least.Way.DOWN.ordinal();
+	/** Where a block is in the map's A*: not reached, reached, its figure known for good. */
+	private static final byte NEW = 0, OPEN = 1, SETTLED = 2;
+	/** The low bits of a queue entry: the block's index. */
+	private static final long INDEX = (1L << 24) - 1;
+	/** In a block's kind: what's said of going into it (see {@link #entries}), where. */
+	private static final int DIAGONAL = 6, HEAD_WATER = 8, KIND = 9;
+
+	private final BlockGetter level;
+	private final Inventory inventory;
+	private final Mode mode;
+	private final TravelEstimate beyond;
+	private final int minX, minY, minZ, maxX, maxY, maxZ;
+	private final int nx, ny, nz;
+	/** Per block: the cheapest way to where the goal may hold from it, as far as known. */
+	private final double[] dist;
+	private final byte[] state;
+	/**
+	 * Per block: 0 till it's read, then its kind's place in {@link #kinds} plus one, times two, plus one
+	 * if it's on the previous route (see {@link #favored}).
+	 */
+	private final int[] kind;
+	/** Per block: a face of the window, in the queue at the least the trip estimate can say, not yet asked. */
+	private final boolean[] face;
+	private final ArrayList<double[]> kinds = new ArrayList<>();
+	/**
+	 * Per block of the window and the layer over it ((x * cy + y) * nz + z, see {@link #cellKind}): 0 till
+	 * it's read, then its kind's number plus one.
+	 */
+	private final int[] cell;
+	private final int cy;
+	private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap cellIds = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+	private final ArrayList<Least.Cell> cellKinds = new ArrayList<>();
+	private final LongHeapPriorityQueue queue = new LongHeapPriorityQueue();
+	/** Where the search sets off from, the middle of the bot's block (x and z): what the map is steered to. */
+	private final double fromX, fromZ;
+	/** Per block across, the least any step goes for (see CostMap#leastAcross), the previous route's share and a hair taken off. */
+	private final double perBlock;
+	private final Least.Speeds speeds;
+	/** Blocks of the previous route, which the search charges a share of (see LocalPathfinder#FAVOR_PREVIOUS): so the map does too. */
+	private final LongPredicate favored;
+	private final double favor;
+	private final IdentityHashMap<BlockState, Double> digs = new IdentityHashMap<>();
+	private final Least.Cell feetCell = new Least.Cell();
+	private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+	private long nanos;
+
+	/** As CostMap's, which see. */
+	BlockMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond, BlockPos from,
+			 int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, double reach,
+			 LongPredicate favored, double favor, int maxDrop, boolean canBuild) {
+		long t0 = System.nanoTime();
+		this.level = level;
+		this.inventory = inventory;
+		this.mode = mode;
+		this.beyond = beyond;
+		this.minX = minX;
+		this.minY = minY;
+		this.minZ = minZ;
+		this.maxX = maxX;
+		this.maxY = maxY;
+		this.maxZ = maxZ;
+		nx = maxX - minX + 1;
+		ny = maxY - minY + 1;
+		nz = maxZ - minZ + 1;
+		long n = (long) nx * ny * nz;
+		if (n > INDEX) {
+			throw new IllegalArgumentException("window too big for the block map: " + n + " blocks");
+		}
+		dist = new double[(int) n];
+		Arrays.fill(dist, INF);
+		state = new byte[(int) n];
+		kind = new int[(int) n];
+		face = new boolean[(int) n];
+		cy = ny + 1;
+		cell = new int[nx * cy * nz];
+		this.favored = favored;
+		this.favor = favor;
+		int height = maxY - minY + 1;
+		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, Vanilla.fallTicks(height) / height, maxDrop, canBuild, false);
+		fromX = from.getX() + 0.5;
+		fromZ = from.getZ() + 0.5;
+		perBlock = CostMap.leastAcross(speeds) * Math.min(1, favor) * (1 - 1e-6);
+
+		// Where the goal may hold: within its reach of the target (cell to cell, see PathGoal#reach), across
+		// only where the height doesn't count. Nothing's left from there.
+		double r = Math.max(0, reach);
+		int ri = (int) Math.floor(r + 1e-9);
+		int tx = target.getX(), ty = target.getY(), tz = target.getZ();
+		for (int x = Math.max(minX, tx - ri); x <= Math.min(maxX, tx + ri); x++) {
+			for (int z = Math.max(minZ, tz - ri); z <= Math.min(maxZ, tz + ri); z++) {
+				int y0 = horizontalOnly ? minY : Math.max(minY, ty - ri), y1 = horizontalOnly ? maxY : Math.min(maxY, ty + ri);
+				for (int y = y0; y <= y1; y++) {
+					double d2 = sq(x - tx) + sq(z - tz) + (horizontalOnly ? 0 : sq(y - ty));
+					if (d2 <= r * r + 1e-9) {
+						int i = index(x - minX, y - minY, z - minZ);
+						dist[i] = 0;
+						state[i] = OPEN;
+						push(i);
+					}
+				}
+			}
+		}
+		boolean inside = tx >= minX && tx <= maxX && tz >= minZ && tz <= maxZ && (horizontalOnly || (ty >= minY && ty <= maxY));
+		if (!inside) {
+			// The target beyond the window: in from its faces, each at what's left from there. Asking the
+			// trip estimate of every block of them is more than most searches need: each goes in at the least
+			// it can say (see TravelEstimate#leastTicks), and is asked when it comes up.
+			for (int lx = 0; lx < nx; lx++) {
+				for (int ly = 0; ly < ny; ly++) {
+					for (int lz = 0; lz < nz; lz++) {
+						if (lx == 0 || ly == 0 || lz == 0 || lx == nx - 1 || ly == ny - 1 || lz == nz - 1) {
+							int i = index(lx, ly, lz);
+							if (state[i] == NEW) {
+								face[i] = true;
+								at.set(minX + lx, minY + ly, minZ + lz);
+								enqueue(i, beyond.leastTicks(at));
+							}
+						}
+					}
+				}
+			}
+		}
+		nanos += System.nanoTime() - t0;
+	}
+
+	@Override
+	public long nanos() {
+		return nanos;
+	}
+
+	@Override
+	public double ticks(BlockPos pos) {
+		long t0 = System.nanoTime();
+		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ;
+		double d;
+		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) {
+			d = beyond.ticks(pos); // (outside the window: the search doesn't go there)
+		} else {
+			int i = index(lx, ly, lz);
+			settle(i);
+			d = state[i] == SETTLED ? dist[i] : INF;
+		}
+		nanos += System.nanoTime() - t0;
+		return d == INF ? FAR + beyond.straight(pos) : d;
+	}
+
+	/** Goes on with the cheapest ways out from where the goal may hold till block {@code goal}'s is known. */
+	private void settle(int goal) {
+		while (state[goal] != SETTLED && !queue.isEmpty()) {
+			long top = queue.dequeueLong();
+			int n = (int) (top & INDEX);
+			if (state[n] == SETTLED) {
+				continue;
+			}
+			if (face[n]) {
+				// A face of the window come up at the least it could be: now what the trip estimate says.
+				face[n] = false;
+				at.set(minX + n / (ny * nz), minY + (n / nz) % ny, minZ + n % nz);
+				double d = beyond.ticks(at);
+				if (d < dist[n]) {
+					dist[n] = d;
+				}
+				if (dist[n] < INF) {
+					state[n] = OPEN;
+					push(n);
+				}
+				continue;
+			}
+			if (top >>> 24 != key(n) >>> 24) {
+				continue; // (a way here since found cheaper)
+			}
+			state[n] = SETTLED;
+			expand(n);
+		}
+	}
+
+	/** Every block a step goes into {@code n} from, at what the step costs (going into n). */
+	private void expand(int n) {
+		double[] e = entries(n);
+		double f = (kind[n] & 1) != 0 ? favor : 1;
+		int x = n / (ny * nz), y = (n / nz) % ny, z = n % nz;
+		double here = dist[n];
+		for (int dx = -1; dx <= 1; dx++) {
+			int bx = x - dx;
+			if (bx < 0 || bx >= nx) {
+				continue;
+			}
+			for (int dy = -1; dy <= 1; dy++) {
+				int by = y - dy;
+				if (by < 0 || by >= ny) {
+					continue;
+				}
+				for (int dz = -1; dz <= 1; dz++) {
+					int bz = z - dz;
+					if ((dx | dy | dz) == 0 || bz < 0 || bz >= nz) {
+						continue;
+					}
+					int b = index(bx, by, bz);
+					if (state[b] == SETTLED) {
+						continue;
+					}
+					int layer = entries(b)[HEAD_WATER] != 0 ? WET : DRY;
+					double c = step(e, f, layer, dx, dy, dz);
+					if (c == INF) {
+						continue;
+					}
+					double nd = here + c;
+					if (nd < dist[b]) {
+						dist[b] = nd;
+						state[b] = OPEN;
+						push(b);
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * A step (dx, dy, dz) into a block of kind {@code e}, setting off wet or dry ({@code layer}), its costs
+	 * times {@code f} (the previous route's share): see the class's doc.
+	 */
+	private static double step(double[] e, double f, int layer, int dx, int dy, int dz) {
+		int h = Math.abs(dx) + Math.abs(dz);
+		if (h == 2 && e[DIAGONAL + layer] == 0) {
+			return INF;
+		}
+		double a = e[layer * 3 + ACROSS] * f;
+		double across = h == 0 ? 0 : h == 1 ? a : a * ROOT2;
+		if (dy == 0) {
+			return across;
+		}
+		double v = e[layer * 3 + (dy > 0 ? UP : DOWN)] * f;
+		return h == 0 ? v : Math.max(across, v);
+	}
+
+	/** What's said of going into block {@code i} (see {@link #entries(int, int)}): read on first ask. */
+	private double[] entries(int i) {
+		int k = kind[i];
+		if (k == 0) {
+			int x = minX + i / (ny * nz), y = minY + (i / nz) % ny, z = minZ + i % nz;
+			int lx = i / (ny * nz), ly = (i / nz) % ny, lz = i % nz;
+			double[] e = entries(cellKind((lx * cy + ly) * nz + lz), cellKind((lx * cy + ly + 1) * nz + lz));
+			k = (((int) e[KIND] + 1) << 1) | (favored.test(BlockPos.asLong(x, y, z)) ? 1 : 0);
+			kind[i] = k;
+			return e;
+		}
+		return kinds.get((k >> 1) - 1);
+	}
+
+	/**
+	 * What the moves said for each kind of feet and head (see CostMap#entries): going in each way, dry
+	 * and wet; dry and wet, whether a move that goes on the diagonal can go in (1 or 0); the head in
+	 * water (1 or 0); and the kind's place in {@link #kinds}.
+	 */
+	private final Long2ObjectOpenHashMap<double[]> asked = new Long2ObjectOpenHashMap<>();
+
+	private double[] entries(int feetKind, int headKind) {
+		long pair = (long) feetKind << 32 | headKind;
+		double[] e = asked.get(pair);
+		if (e == null) {
+			Least.Cell feet = cellKinds.get(feetKind), head = cellKinds.get(headKind);
+			e = new double[10];
+			for (int layer = DRY; layer <= WET; layer++) {
+				for (Least.Way way : Least.Way.values()) {
+					e[layer * 3 + way.ordinal()] = Moves.least(way, feet, head, layer == WET, speeds);
+				}
+				e[DIAGONAL + layer] = Moves.diagonalInto(feet, head, layer == WET, speeds) ? 1 : 0;
+			}
+			e[HEAD_WATER] = head.water ? 1 : 0;
+			e[KIND] = kinds.size();
+			kinds.add(e);
+			asked.put(pair, e);
+		}
+		return e;
+	}
+
+	/**
+	 * Block {@code i}'s kind as the moves see it (see {@link #kind(Least.Cell)}), a number for each kind
+	 * there is, read once a block: as the feet of a step and the head of the one under (once each way,
+	 * reading was most of the map's time in a big window, TE6). Index {@code i} may be in the layer over
+	 * the window (see {@link #cell}).
+	 */
+	private int cellKind(int i) {
+		int k = cell[i];
+		if (k != 0) {
+			return k - 1;
+		}
+		describe(minX + i / (cy * nz), minY + (i / nz) % cy, minZ + i % nz, feetCell);
+		long key = kind(feetCell);
+		int id = cellIds.getOrDefault(key, -1);
+		if (id < 0) {
+			Least.Cell copy = new Least.Cell();
+			copy.open = feetCell.open;
+			copy.water = feetCell.water;
+			copy.dig = feetCell.dig;
+			copy.sea = feetCell.sea;
+			copy.drop = feetCell.drop;
+			copy.landing = feetCell.landing;
+			id = cellKinds.size();
+			cellKinds.add(copy);
+			cellIds.put(key, id);
+		}
+		cell[i] = id + 1;
+		return id;
+	}
+
+	/** All a move is told of a block, in one number (see CostMap#kind). */
+	private long kind(Least.Cell c) {
+		long drop = Math.min(c.drop, speeds.maxDrop() + 1);
+		return (Double.doubleToLongBits(c.dig) & ~0xFFFL) | (c.open ? 1 : 0) | (c.water ? 2 : 0) | (c.sea ? 4 : 0)
+				| (long) c.landing.ordinal() << 3 | drop << 5;
+	}
+
+	/** Per column (x, z) of the window: open cells under each height and what they end on (see CostMap#fallUnder). */
+	private final Long2ObjectOpenHashMap<int[]> falls = new Long2ObjectOpenHashMap<>();
+	private static final Least.Landing[] LANDINGS = Least.Landing.values();
+
+	private void fallUnder(int x, int y, int z, Least.Cell c) {
+		long key = BlockPos.asLong(x, 0, z);
+		int[] column = falls.get(key);
+		if (column == null) {
+			int top = maxY + 2;
+			column = new int[(top - minY + 1) * 2];
+			int depth = 0;
+			Least.Landing under = Least.Landing.UNKNOWN;
+			for (int yy = minY; yy <= top; yy++) {
+				int i = (yy - minY) * 2;
+				column[i] = depth;
+				column[i + 1] = under.ordinal();
+				at.set(x, yy, z);
+				if (!Worlds.loaded(level, at) || level.getBlockState(at).is(Blocks.VOID_AIR)) {
+					depth = 0;
+					under = Least.Landing.UNKNOWN;
+				} else if (LocalPathfinder.isWater(level, at)) {
+					depth = 0;
+					under = Least.Landing.WATER;
+				} else if (LocalPathfinder.isPassable(level, at)) {
+					depth++;
+				} else {
+					depth = 0;
+					under = Least.Landing.HARD;
+				}
+			}
+			falls.put(key, column);
+		}
+		int i = (y - minY) * 2;
+		if (i < 0 || i + 1 >= column.length) {
+			c.drop = 0;
+			c.landing = Least.Landing.UNKNOWN;
+			return;
+		}
+		c.drop = column[i];
+		c.landing = LANDINGS[column[i + 1]];
+	}
+
+	/** The block there, as the moves see it (see CostMap#describe). */
+	private void describe(int x, int y, int z, Least.Cell c) {
+		c.open = false;
+		c.water = false;
+		c.dig = INF;
+		c.sea = false;
+		fallUnder(x, y, z, c);
+		at.set(x, y, z);
+		if (!Worlds.loaded(level, at)) {
+			return;
+		}
+		BlockState state = level.getBlockState(at);
+		if (state.is(Blocks.VOID_AIR)) {
+			return;
+		}
+		CostMap.read(level, at, state, inventory, mode, digs, c);
+	}
+
+	private void push(int i) {
+		enqueue(i, dist[i]);
+	}
+
+	/** In the queue at {@code d} and the least left from the bot to there (see the class's doc); the index in the low bits. */
+	private void enqueue(int i, double d) {
+		queue.enqueue((Double.doubleToLongBits(d + steer(i)) >>> 24 << 24) | i);
+	}
+
+	private long key(int i) {
+		return Double.doubleToLongBits(dist[i] + steer(i));
+	}
+
+	/** The least from where the search sets off to block {@code i}: the straight line across at {@link #perBlock}. */
+	private double steer(int i) {
+		double dx = minX + i / (ny * nz) + 0.5 - fromX, dz = minZ + i % nz + 0.5 - fromZ;
+		return perBlock * Math.sqrt(dx * dx + dz * dz);
+	}
+
+	private int index(int lx, int ly, int lz) {
+		return (lx * ny + ly) * nz + lz;
+	}
+
+	private static double sq(double v) {
+		return v * v;
+	}
+}

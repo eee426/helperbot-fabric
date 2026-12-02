@@ -221,7 +221,7 @@ public final class LocalPathfinder implements Planner {
 	 * What's left from a cell, from the blocks of the window: the estimate every search steers by
 	 * that's given none of its own. Made on the first {@link #step}, so on the searches' own thread.
 	 */
-	private CostMap map;
+	private WindowEstimate map;
 
 	private final NodeHeap open = new NodeHeap();
 	private final Air.Profile air;
@@ -965,10 +965,16 @@ public final class LocalPathfinder implements Planner {
 			return travel.straight(pos);
 		}
 		if (map == null) {
-			map = new CostMap(level, inventory, mode, target, horizontalOnly, travel, origin,
-					origin.getX() - limits.radiusXZ(), origin.getY() - limits.down(), origin.getZ() - limits.radiusXZ(),
-					origin.getX() + limits.radiusXZ(), origin.getY() + limits.up(), origin.getZ() + limits.radiusXZ(), sprintSwim(), goal.reach(),
-					favored, favored == NO_ROUTE ? 1 : FAVOR_PREVIOUS, maxDrop, canBuild);
+			int x0 = origin.getX() - limits.radiusXZ(), y0 = origin.getY() - limits.down(), z0 = origin.getZ() - limits.radiusXZ();
+			int x1 = origin.getX() + limits.radiusXZ(), y1 = origin.getY() + limits.up(), z1 = origin.getZ() + limits.radiusXZ();
+			double favor = favored == NO_ROUTE ? 1 : FAVOR_PREVIOUS;
+			// The block-by-block map (see BlockMap) where it's asked for (HELPERBOT_MAP=block), or coarse cells of
+			// one block (the TE scenes' row for it); the coarse one otherwise, till the block map has replaced it.
+			map = BLOCK_MAP || CostMap.size == 1
+					? new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(),
+					favored, favor, maxDrop, canBuild)
+					: new CostMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(),
+					favored, favor, maxDrop, canBuild);
 		}
 		Cells.Section s = cells.at(pos);
 		if (s.estimate == null) {
@@ -1016,6 +1022,9 @@ public final class LocalPathfinder implements Planner {
 		}
 	}
 
+	/** The block-by-block map for every search (see BlockMap): HELPERBOT_MAP=block, to compare it on all the scenes. */
+	static final boolean BLOCK_MAP = "block".equals(System.getenv("HELPERBOT_MAP"));
+
 	public static int mapCellSize() {
 		return CostMap.size;
 	}
@@ -1036,7 +1045,7 @@ public final class LocalPathfinder implements Planner {
 
 	/** Time the cost map took, in ms (for the TE scenes); 0 if there's none. */
 	public double mapMillis() {
-		return map == null ? 0 : map.nanos / 1e6;
+		return map == null ? 0 : map.nanos() / 1e6;
 	}
 
 	/**

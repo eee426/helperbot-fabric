@@ -2,7 +2,6 @@ package com.vale.helperbot.path;
 
 import com.vale.helperbot.path.moves.Least;
 import com.vale.helperbot.path.moves.Moves;
-import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.BlockGetter;
@@ -60,9 +59,11 @@ public final class TravelEstimate {
 	private final double tunnel;
 	/** Per block across, worked out on the first ask from where it was asked: see {@link #across}. */
 	private double across = Double.NaN;
+	/** The cheapest of {@link #tunnel} and across over land or sea: see {@link #leastTicks}. */
+	private double cheapest = Double.NaN;
 	/** Going down at the far end to the target: worked out once. */
 	private double descent = Double.NaN;
-	private final Long2DoubleOpenHashMap rises = new Long2DoubleOpenHashMap();
+	private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<double[]> rises = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
 	private final IdentityHashMap<BlockState, Double> digs = new IdentityHashMap<>();
 
 	public TravelEstimate(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly) {
@@ -83,12 +84,31 @@ public final class TravelEstimate {
 		this.speeds = new Least.Speeds(walk, mode.sprint, Vanilla.fallTicks(1), mode.maxDrop, canBuild, true);
 		rock.dig = CostMap.dig(level, target, Blocks.STONE.defaultBlockState(), inventory, mode, digs);
 		this.tunnel = Moves.least(Least.Way.ACROSS, rock, rock, false, speeds);
-		rises.defaultReturnValue(Double.NaN);
 	}
 
 	/** Running speed the whole way: a lower bound, as nothing goes across faster. */
 	public double straight(BlockPos from) {
 		return shorter(distance(from)) * walk;
+	}
+
+	/**
+	 * No more than {@link #ticks} from here, and cheap: the way across alone, at the cheapest rate either
+	 * way across has (through rock, over land, over the sea), up and down left out. For the block map,
+	 * which starts the window's faces at this and works out what {@link #ticks} says only for those it
+	 * gets to (see BlockMap).
+	 */
+	public double leastTicks(BlockPos from) {
+		if (Double.isNaN(cheapest)) {
+			Least.Cell open = new Least.Cell(), water = new Least.Cell();
+			open.open = true;
+			open.dig = 0;
+			water.water = true;
+			water.dig = 0;
+			cheapest = Math.min(tunnel, Math.min(Moves.least(Least.Way.ACROSS, open, open, false, speeds),
+					Moves.least(Least.Way.ACROSS, water, open, false, speeds)));
+		}
+		double horizontal = Math.sqrt(sq(from.getX() - target.getX()) + sq(from.getZ() - target.getZ()));
+		return shorter(horizontal) * cheapest;
 	}
 
 	/** Ticks left from {@code from}: the cheaper of tunnelling on, or up, across and down. */
@@ -119,19 +139,25 @@ public final class TravelEstimate {
 		if (ceiling) {
 			return 0;
 		}
-		long key = from.asLong();
-		double known = rises.get(key);
-		if (!Double.isNaN(known)) {
-			return known;
+		// Per column, from the lowest asked up, what's left up from each height: the block map asks every
+		// height of a column at the window's faces, and from each again up the column was the most of its
+		// time (TE6: 6000 asks, 46 ms).
+		long key = BlockPos.asLong(from.getX(), 0, from.getZ());
+		double[] known = rises.get(key);
+		int y = from.getY();
+		if (known == null || y < (int) known[0]) {
+			int top = top(from.getX(), from.getZ());
+			Least.Cell[] column = column(from.getX(), from.getZ(), y + 1, top + 1);
+			// [0] the height it's from, then from each height up (the last: nothing over it to go into).
+			known = new double[Math.max(1, column.length) + 1];
+			known[0] = y;
+			for (int i = column.length - 2; i >= 0; i--) {
+				known[i + 1] = known[i + 2] + Moves.least(Least.Way.UP, column[i], column[i + 1], column[i].water, speeds);
+			}
+			rises.put(key, known);
 		}
-		int top = top(from.getX(), from.getZ());
-		Least.Cell[] column = column(from.getX(), from.getZ(), from.getY() + 1, top + 1);
-		double cost = 0;
-		for (int i = 0; i + 1 < column.length && cost < Double.POSITIVE_INFINITY; i++) {
-			cost += Moves.least(Least.Way.UP, column[i], column[i + 1], column[i].water, speeds);
-		}
-		rises.put(key, cost);
-		return cost;
+		int i = y - (int) known[0] + 1;
+		return i < known.length ? known[i] : 0;
 	}
 
 	/**

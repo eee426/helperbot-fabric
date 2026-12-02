@@ -3054,10 +3054,10 @@ public final class Scenarios {
 			var limits = windows[w];
 			var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, true);
 			var travel = new com.vale.helperbot.path.TravelEstimate(world, tools, Mode.NORMAL, target, horizontalOnly);
-			// The kernel's at the coarse cells it has, then at 2 and 8 blocks a side to compare (see CostMap#size).
+			// The kernel's at the coarse cells it has, then block by block (cells of 1: BlockMap) and at 8 blocks a side to compare.
 			int kept = com.vale.helperbot.path.LocalPathfinder.mapCellSize();
-			String[] names = {"内核", "内核（粗格子 2）", "内核（粗格子 8）", "直线", "赶路估计"};
-			int[] sizes = {kept, 2, 8, kept, kept};
+			String[] names = {"内核", "逐块", "内核（粗格子 8）", "直线", "赶路估计"};
+			int[] sizes = {kept, 1, 8, kept, kept};
 			java.util.List<java.util.function.ToDoubleFunction<BlockPos>> aheads = java.util.Arrays.asList(null, null, null, travel::straight, travel::ticks);
 			said.append(w == 0 ? "" : " ｜ ").append("范围 ").append(limits.radiusXZ()).append('/').append(limits.up()).append('/').append(limits.down()).append("：");
 			for (int i = 0; i < names.length; i++) {

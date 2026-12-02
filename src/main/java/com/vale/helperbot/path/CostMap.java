@@ -61,7 +61,7 @@ import com.vale.helperbot.path.moves.Least;
  * search goes much straighter than by distance alone (see the TE scenes). It doesn't know the breath:
  * the search checks that step by step, the map only says where to look first.
  */
-final class CostMap {
+final class CostMap implements WindowEstimate {
 	/** Blocks a side of a coarse cell (a test can set it to measure others: see the TE scenes). */
 	static volatile int size = 4;
 	private static final double INF = Double.POSITIVE_INFINITY;
@@ -250,8 +250,14 @@ final class CostMap {
 		nanos += System.nanoTime() - t0;
 	}
 
+	@Override
+	public long nanos() {
+		return nanos;
+	}
+
 	/** What's left from here: by the middles of the coarse cells round it (and by the target, straight to it). */
-	double ticks(BlockPos pos) {
+	@Override
+	public double ticks(BlockPos pos) {
 		long t0 = System.nanoTime();
 		int own = own(pos);
 		int ox = own / (ny * nz), oy = (own / nz) % ny, oz = own % nz;
@@ -892,7 +898,7 @@ final class CostMap {
 	 * water, under open or water, the head under or not. A block to dig only adds to what going into it
 	 * costs (see Move#least), so those can only be dearer.
 	 */
-	private static double leastAcross(Least.Speeds v) {
+	static double leastAcross(Least.Speeds v) {
 		double least = INF;
 		for (int kind = 0; kind < 8; kind++) {
 			Least.Cell feet = new Least.Cell(), head = new Least.Cell();
