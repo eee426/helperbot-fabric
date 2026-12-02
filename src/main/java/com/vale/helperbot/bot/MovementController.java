@@ -429,6 +429,17 @@ public final class MovementController {
 	private boolean savedHorizontalOnly;
 	private boolean savedLocked;
 	private boolean savedTracking;
+	/**
+	 * How the task's own way was getting on (see {@link #checkProgress}): the nearest it had been, how
+	 * long since, the recoveries, how wide the windows had gone. Kept over the chase or the breath and
+	 * given back after, not started again: a way going nowhere in a sea cave was cut short by a breath
+	 * every 20-odd seconds, each time from nothing, and the 20 seconds that end it never came; up, back,
+	 * the same plan, up again till the time ran out (WB5, with an estimate that had it try more small
+	 * stretches first).
+	 */
+	private double savedBestDistance;
+	private int savedTicksWithoutProgress, savedRecoveries, savedMinLevel;
+	private double savedEscalatedAt;
 
 	/**
 	 * Go somewhere for a fight (e.g. to get at a skeleton), remembering the task's own
@@ -449,6 +460,11 @@ public final class MovementController {
 			savedHorizontalOnly = horizontalOnly;
 			savedLocked = locked;
 			savedTracking = tracking;
+			savedBestDistance = bestDistance;
+			savedTicksWithoutProgress = ticksWithoutProgress;
+			savedRecoveries = recoveries;
+			savedMinLevel = routes.minLevel;
+			savedEscalatedAt = routes.escalatedAtDistance;
 			locked = false;
 			lastPath.clear();
 			goal = chaseGoal;
@@ -549,9 +565,11 @@ public final class MovementController {
 		horizontalOnly = savedHorizontalOnly;
 		locked = savedLocked;
 		tracking = savedTracking;
-		bestDistance = Double.MAX_VALUE;
-		ticksWithoutProgress = 0;
-		recoveries = 0;
+		bestDistance = savedBestDistance;
+		ticksWithoutProgress = savedTicksWithoutProgress;
+		recoveries = savedRecoveries;
+		routes.minLevel = savedMinLevel;
+		routes.escalatedAtDistance = savedEscalatedAt;
 		replan("战斗结束，回到原来的事");
 	}
 
