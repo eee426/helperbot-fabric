@@ -23,6 +23,32 @@ public final class MineSpot {
 	private MineSpot() {
 	}
 
+	/**
+	 * The bot's size where it will stand to do something, for every goal that plans a spot (in reach to
+	 * mine, scoop, hit, pick up): standing, as vanilla has a player (see Player#getDimensions). Not as it
+	 * is now: planned while it swam, prone (eyes 0.4 up, 0.6 tall), a spot was reckoned for that, but it
+	 * stops to do the thing and stands up; an item under the ice was out of reach of every cell (W42,
+	 * W70), a squid hit at was reckoned from the eyes of a swimmer (W64). Standing, since routes only go
+	 * where there's room to stand (see LocalPathfinder#floorHeight: the headroom of a player standing),
+	 * and so does every spot one ends at; a route through a one-high gap, prone, isn't planned (see
+	 * BUGS.md), and if it ever is, the size there is to come from here, by the cell.
+	 */
+	public static net.minecraft.world.entity.EntityDimensions standing(Player player) {
+		return player.getDimensions(net.minecraft.world.entity.Pose.STANDING);
+	}
+
+	/**
+	 * Furthest any point of {@code box} is from {@code from}: what a goal's reach (see PathGoal#reach)
+	 * adds for a thing's size, from where it is (an entity's position, the bottom middle of its box) to
+	 * its far corner. Its larger side was taken for that: a squid, 0.8 a side, has a corner 0.98 off.
+	 */
+	public static double farthest(net.minecraft.world.phys.AABB box, Vec3 from) {
+		double dx = Math.max(Math.abs(box.minX - from.x), Math.abs(box.maxX - from.x));
+		double dy = Math.max(Math.abs(box.minY - from.y), Math.abs(box.maxY - from.y));
+		double dz = Math.max(Math.abs(box.minZ - from.z), Math.abs(box.maxZ - from.z));
+		return Math.sqrt(dx * dx + dy * dy + dz * dz);
+	}
+
 	/** How far it may stand from what it mines. */
 	public static double reach(Player player) {
 		return player.blockInteractionRange() - REACH_MARGIN;

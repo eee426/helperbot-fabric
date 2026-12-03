@@ -258,7 +258,7 @@ final class ScoopStep {
 		Set<Block> at = way.at();
 		// In reach as for mining it (vanilla's buckets and bottles reach as far as a hand mines, see
 		// Item#getPlayerPOVHitResult): it was half a block short of that, for no reason it said.
-		var reach = MineSpot.reachGoal(t, MineSpot.reach(bot), bot.getEyeHeight(), true, true);
+		var reach = MineSpot.reachGoal(t, MineSpot.reach(bot), MineSpot.standing(bot).eyeHeight(), true, true);
 		bot.movement().goTo(PathGoal.and(reach, (w, p, floor) -> !at.contains(w.getBlockState(p).getBlock()) && !at.contains(w.getBlockState(p.below()).getBlock())
 				&& !w.getFluidState(p).is(net.minecraft.tags.FluidTags.LAVA) && !w.getFluidState(p.below()).is(net.minecraft.tags.FluidTags.LAVA)
 				&& !LocalPathfinder.isWater(w, p.above())), t, mode);

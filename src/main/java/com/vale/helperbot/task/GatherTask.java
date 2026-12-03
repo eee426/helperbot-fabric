@@ -433,7 +433,7 @@ public class GatherTask implements BotTask {
 		wayTo.clear();
 		for (BlockPos p : targets) {
 			if (Guard.ofTheSea(level.getBlockState(p))) {
-				wayTo.put(p, MineSpot.reachGoal(p, MineSpot.reach(bot), bot.getEyeHeight(), MineSpot.exposed(level, p), false));
+				wayTo.put(p, MineSpot.reachGoal(p, MineSpot.reach(bot), MineSpot.standing(bot).eyeHeight(), MineSpot.exposed(level, p), false));
 			}
 		}
 		bot.movement().findWay(List.copyOf(wayTo.keySet()), PathGoal.anyOf(wayTo.values()), mode);
@@ -475,7 +475,7 @@ public class GatherTask implements BotTask {
 		double reach = MineSpot.reach(bot);
 		// Not from inside a protected chunk: it can't do anything there (see ProtectionZones).
 		ServerLevel level = bot.level();
-		double eyeHeight = bot.getEyeHeight();
+		double eyeHeight = MineSpot.standing(bot).eyeHeight(); // (where it will stand, see MineSpot#standing)
 		// With a face open to air or water it must also be in sight, like a player has to see what
 		// they mine: within reach isn't enough from the bottom of a hole, with the floor in between
 		// (it stopped there, set about mining the floor as "in the way", and gave the block up).

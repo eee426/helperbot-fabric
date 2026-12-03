@@ -29,6 +29,11 @@ import net.minecraft.world.phys.Vec3;
  * {@link MovementController}, which keeps every move within what a real player could do.
  */
 public class BotPlayer extends ServerPlayer {
+	/** Standing fits where it is, by vanilla's own rule for a player's pose (see Player#updatePlayerPose). */
+	public boolean fitsStanding() {
+		return canPlayerFitWithinBlocksAndEntitiesWhen(net.minecraft.world.entity.Pose.STANDING);
+	}
+
 	/** Foods with nasty side effects the bot won't eat. */
 	private static final Set<Item> BAD_FOOD = Set.of(Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO,
 			Items.PUFFERFISH, Items.CHORUS_FRUIT, Items.SUSPICIOUS_STEW, Items.CHICKEN);

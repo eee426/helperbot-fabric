@@ -259,8 +259,16 @@ final class DropFetch {
 	 */
 	private static PathGoal pickupSpot(BotPlayer bot, ItemEntity e) {
 		AABB itemBox = e.getBoundingBox();
-		double half = bot.getBbWidth() / 2, height = bot.getBbHeight();
-		// (The box a block wider each side, half a block up and down: the feet the box's height further off at most.)
+		// Standing where it picks up (see MineSpot#standing), not as it is now: swimming, 0.6 tall, an
+		// item under the ice was out of reach of every cell (W42).
+		var size = com.vale.helperbot.path.MineSpot.standing(bot);
+		double half = size.width() / 2, height = size.height();
+		// The pickup box round the feet (a block wider each side, half a block up and down): its far corner
+		// from the feet, and the item's far corner from where it is (see MineSpot#farthest). The item's
+		// own size was left out: a few tenths short.
+		AABB pickup = new AABB(-half, 0, -half, half, height, half).inflate(1.0, 0.5, 1.0);
+		double reach = com.vale.helperbot.path.MineSpot.farthest(pickup, net.minecraft.world.phys.Vec3.ZERO)
+				+ com.vale.helperbot.path.MineSpot.farthest(itemBox, e.position());
 		return PathGoal.withReach((w, p, planned) -> {
 			double floor = PathGoal.floorAt(w, p, planned);
 			// A ghost in a protected chunk doesn't pick anything up.
@@ -270,6 +278,6 @@ final class DropFetch {
 			double cx = p.getX() + 0.5, cz = p.getZ() + 0.5;
 			return new AABB(cx - half, floor, cz - half, cx + half, floor + height, cz + half)
 					.inflate(1.0, 0.5, 1.0).intersects(itemBox);
-		}, 1.0 + half + height);
+		}, reach);
 	}
 }

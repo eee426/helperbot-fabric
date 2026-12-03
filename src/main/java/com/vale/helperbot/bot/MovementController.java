@@ -294,7 +294,6 @@ public final class MovementController {
 	public void stop() {
 		hands.abortBreaking();
 		work = null;
-		stillTicks = 0;
 		paused = false;
 		locked = false;
 		tracking = false;
@@ -323,8 +322,18 @@ public final class MovementController {
 		return hands;
 	}
 
+	/**
+	 * Where it is with the destination. Arrived means there as the plan has it: standing (see
+	 * MineSpot#standing), if standing fits there by vanilla's own rule (it stands up the tick after it
+	 * stops sprinting); till then, still on its way. Taken as arrived while it still lay as it had swum
+	 * up, every judgment there by its real body (in reach of the item, of the block) went by the
+	 * swimmer's: a kelp drop over it was "not in reach", three times, and given up (W31). Where standing
+	 * doesn't fit (a trapdoor over it, a hole stopped to one high), vanilla keeps it prone, and it has
+	 * arrived as it is.
+	 */
 	public Status status() {
-		return status;
+		return status == Status.ARRIVED && bot.getPose() == net.minecraft.world.entity.Pose.SWIMMING && bot.fitsStanding()
+				? Status.MOVING : status;
 	}
 
 	/**
@@ -595,9 +604,6 @@ public final class MovementController {
 		replan("战斗结束，回到原来的事");
 	}
 
-	/** Ticks in a row it hasn't moved, on its way (see tick). */
-	private int stillTicks;
-
 	void tick() {
 		if (paused) {
 			bot.setSprinting(false);
@@ -609,14 +615,13 @@ public final class MovementController {
 		if (status == Status.MOVING) {
 			double x = bot.getX(), y = bot.getY(), z = bot.getZ();
 			tickMoving();
-			// Not going anywhere (thinking, mining, placing): not sprinting either. Under water it
-			// would stay in the swimming pose, lying still with its eyes low. Mining at once; else
-			// only from the second tick standing still: the one tick of planning again, between one
-			// stretch and the next, stood it up and down again each time it chased something that
-			// turned, at half the speed for that tick, a jerk every few blocks.
+			// Not going anywhere (thinking, mining, placing): not sprinting either, as a player who stops,
+			// and under water it stands up the next tick, as vanilla has it. (It once waited a second tick
+			// still, so the one tick of planning again between stretches didn't stand it up and down: a
+			// rule of its own, and arriving under water it lay there and was judged by a swimmer's reach,
+			// W31; see #status.)
 			boolean still = bot.getX() == x && bot.getY() == y && bot.getZ() == z;
-			stillTicks = still ? stillTicks + 1 : 0;
-			if (still && (stillTicks > 1 || hands.breaking() != null)) {
+			if (still) {
 				bot.setSprinting(false);
 			}
 		} else {
@@ -709,7 +714,13 @@ public final class MovementController {
 					replanRequested = false;
 					routes.startPlanning(routes.minLevel);
 					routes.continuePlanning();
-					return;
+					// Planned within the tick (as most are): on with its first step now, as a player who
+					// changes their mind doesn't stop to think. Stopping that tick, under water it stood up
+					// (vanilla: no sprint, no swimming pose), and chasing something that moved, a jerk at
+					// every new plan (SW2).
+					if (routes.search != null || status != Status.MOVING || path == null || index >= path.size()) {
+						return;
+					}
 				}
 			}
 		}

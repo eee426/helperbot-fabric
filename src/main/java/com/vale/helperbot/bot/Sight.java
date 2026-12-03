@@ -39,13 +39,15 @@ public final class Sight {
 		// Where the target is now (the goal is made again when it moves off).
 		AABB box = target.getBoundingBox();
 		Vec3 targetEye = target.getEyePosition();
-		double eyeHeight = bot.getEyeHeight();
+		// Standing where it hits from (see MineSpot#standing), not as it is now.
+		double eyeHeight = com.vale.helperbot.path.MineSpot.standing(bot).eyeHeight();
 		// A little inside the real reach, so a slightly moving target is still in range on arrival.
 		double reach = bot.entityInteractionRange() - 0.3;
 		// Not from inside a protected chunk: it's a ghost there and can't hit anything.
-		// (The eye within reach of the target's box: the feet a box and an eye's height further off at most.)
+		// (The eye within reach of the target's box: the feet an eye's height and the box's far corner from
+		// where the target is further off at most, see MineSpot#farthest.)
 		return PathGoal.withReach((w, p, floor) -> !com.vale.helperbot.guard.ProtectionZones.isProtected(w, p)
 				&& canHitFrom(w, com.vale.helperbot.path.MineSpot.eyeAt(w, p, floor, eyeHeight), box, targetEye, reach),
-				reach + eyeHeight + Math.max(box.getXsize(), box.getYsize()));
+				reach + eyeHeight + com.vale.helperbot.path.MineSpot.farthest(box, target.position()));
 	}
 }

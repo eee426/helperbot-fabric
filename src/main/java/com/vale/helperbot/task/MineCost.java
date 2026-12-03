@@ -58,7 +58,7 @@ final class MineCost {
 			for (int dx = -r; dx <= r; dx++) {
 				for (int dz = -r; dz <= r; dz++) {
 					BlockPos q = p.offset(dx, dy, dz);
-					if (!MineSpot.isSpot(level, q, p, center, reach, bot.getEyeHeight(), mustSee)) {
+					if (!MineSpot.isSpot(level, q, p, center, reach, MineSpot.standing(bot).eyeHeight(), mustSee)) {
 						continue;
 					}
 					anyStand |= Air.breathable(level, q) || MineSpot.stillWater(level, q);
@@ -84,7 +84,7 @@ final class MineCost {
 				}
 			}
 		}
-		if (!anyStand && !MineSpot.nearWater(level, p) && (sea || MineSpot.headOut(level, p, reach, bot.getEyeHeight()))) {
+		if (!anyStand && !MineSpot.nearWater(level, p) && (sea || MineSpot.headOut(level, p, reach, MineSpot.standing(bot).eyeHeight()))) {
 			// Buried (ore in solid rock, stone under the dirt): nowhere to stand next to it yet, but
 			// digging a way there makes one, like a player would. Costed by what's in the way. (It used
 			// to count as unreachable, so with no stone in the open it never got any cobblestone.)

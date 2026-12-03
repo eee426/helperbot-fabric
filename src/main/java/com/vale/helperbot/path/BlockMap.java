@@ -144,7 +144,9 @@ final class BlockMap {
 		perBlock = leastAcross(speeds) * Math.min(1, favor) * (1 - 1e-6);
 
 		// Where the goal may hold: within its reach of the target (cell to cell, see PathGoal#reach), across
-		// only where the height doesn't count. Nothing's left from there.
+		// only where the height doesn't count. Nothing's left from there. (Not from any point of one cell to
+		// any of the other: that took in a ring of sea bed beside an island as where coal under it could
+		// be mined from, and the whole search went into the sea to its million cells, W66.)
 		double r = Math.max(0, reach);
 		int ri = (int) Math.floor(r + 1e-9);
 		int tx = target.getX(), ty = target.getY(), tz = target.getZ();
