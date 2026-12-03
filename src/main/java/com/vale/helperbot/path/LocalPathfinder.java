@@ -91,9 +91,12 @@ public final class LocalPathfinder implements Planner {
 	 * {@code air}: the breath budget the plan expects on arriving at the end of each step (see Air).
 	 * {@code work}: what's to be mined from where it ends for the goal to hold, in that order (see
 	 * PathGoal#toClear), checked like the digs on the way; null if nothing.
+	 * {@code end}: the world as the route leaves it where it ends (see AfterRoute), what the goal held
+	 * on; null for the world as it is. Whoever asks again which goal it reaches asks it of this: asked
+	 * of the world as it was, the ice it dug through on the way was still there (W41).
 	 */
-	public record Result(List<PathStep> steps, boolean reachesGoal, List<Double> ticks, List<Integer> air, List<BlockPos> work) {
-		static final Result EMPTY = new Result(List.of(), false, List.of(), List.of(), null);
+	public record Result(List<PathStep> steps, boolean reachesGoal, List<Double> ticks, List<Integer> air, List<BlockPos> work, BlockGetter end) {
+		static final Result EMPTY = new Result(List.of(), false, List.of(), List.of(), null, null);
 	}
 
 	/**
@@ -150,6 +153,8 @@ public final class LocalPathfinder implements Planner {
 		int blocks;
 		/** Cells near here this route dug that are water by now (see {@link Wet}). */
 		Wet wet;
+		/** Cells near here this route dug (see {@link Dug}). */
+		Dug dug;
 		/** The work in place the goal asked for from here, checked (see {@link #workHere}): reaching it is the end. */
 		List<BlockPos> work;
 
@@ -325,7 +330,7 @@ public final class LocalPathfinder implements Planner {
 			Node node = open.poll();
 			if (node.work != null) {
 				if (airForWork(node)) {
-					result = reconstruct(node, true);
+					result = reconstruct(node, true, afterRoute(node));
 					resultCost = node.g;
 					if (CHECK_ESTIMATE) {
 						checkEstimate(node);
@@ -338,8 +343,8 @@ public final class LocalPathfinder implements Planner {
 			if (reachOnly && cell(node.pos)[cheapest(bucket(node.air))] != node) {
 				continue; // a route with more air came along while this one waited
 			}
-			if (goal.test(level, node.pos, node.floor) && airForWork(node)) {
-				result = reconstruct(node, true);
+			if (goal.test(afterRoute(node), node.pos, node.floor) && airForWork(node)) {
+				result = reconstruct(node, true, afterRoute(node));
 				resultCost = node.g;
 				if (CHECK_ESTIMATE) {
 					checkEstimate(node);
@@ -367,7 +372,7 @@ public final class LocalPathfinder implements Planner {
 			}
 			List<Candidate> steps = neighbours(node);
 			if (!reachOnly) {
-				List<BlockPos> clear = goal.toClear(level, node.pos, node.floor);
+				List<BlockPos> clear = goal.toClear(afterRoute(node), node.pos, node.floor);
 				if (clear != null && !clear.isEmpty()) {
 					workHere(node, clear);
 				}
@@ -378,6 +383,7 @@ public final class LocalPathfinder implements Planner {
 			}
 			for (Candidate c : steps) {
 				Wet wet = wetAfter(node, c.step());
+				Dug dug = dugAfter(node, c.step());
 				int airLeft = airAfter(node, c, wet);
 				if (airLeft < 0) {
 					continue; // couldn't get back up from there in time
@@ -399,6 +405,7 @@ public final class LocalPathfinder implements Planner {
 					next.ticks = c.ticks();
 					next.blocks = blocks;
 					next.wet = wet;
+					next.dug = dug;
 					next.f += (air.full() - airLeft) * MOST_AIR_FIRST;
 					nodes[b] = next;
 					open.add(next);
@@ -428,6 +435,7 @@ public final class LocalPathfinder implements Planner {
 					next.ticks = c.ticks();
 					next.blocks = blocks;
 					next.wet = wet;
+					next.dug = dug;
 					open.decreased(next);
 				} else {
 					if (takeCheap && cheap != null && cheap.heapIndex < 0) {
@@ -437,6 +445,7 @@ public final class LocalPathfinder implements Planner {
 					next.ticks = c.ticks();
 					next.blocks = blocks;
 					next.wet = wet;
+					next.dug = dug;
 					open.add(next);
 				}
 				if (takeCheap) {
@@ -448,7 +457,7 @@ public final class LocalPathfinder implements Planner {
 			}
 		}
 		Node end = partialEnd();
-		result = end == startNode ? Result.EMPTY : beforeBuilding(reconstruct(end, false), end.blocks);
+		result = end == startNode ? Result.EMPTY : beforeBuilding(reconstruct(end, false, null), end.blocks);
 		resultCost = end.g;
 		// What walking the steps it hands back gains: they may stop short of the node they were made
 		// for (its last tenth, or the bridge it hasn't the blocks to finish). Measured at that node, a
@@ -627,6 +636,60 @@ public final class LocalPathfinder implements Planner {
 			}
 			return false;
 		}
+	}
+
+	/**
+	 * Cells a route dug, near where it is by now: what the goal sees there is open (see AfterRoute).
+	 * Only those near enough to count are kept (see {@link #dugKept}).
+	 */
+	record Dug(BlockPos pos, Dug next) {
+		static boolean has(Dug d, BlockPos pos) {
+			for (; d != null; d = d.next) {
+				if (d.pos.equals(pos)) {
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
+	/**
+	 * How far from where a route is what it dug can matter to the goal: the eye (a block and a bit
+	 * over the feet) and what it reaches from there, and the cells by the feet it stands on.
+	 */
+	private int dugKept() {
+		return Math.max(WET_KEPT, (int) Math.ceil(goal.reach()) + 2);
+	}
+
+	/** {@code from}'s dug cells near where {@code step} ends, and those it digs itself. */
+	private Dug dugAfter(Node from, PathStep step) {
+		if (step.toBreak().isEmpty() && from.dug == null) {
+			return null;
+		}
+		BlockPos to = step.to();
+		int keep = dugKept();
+		Dug kept = null;
+		boolean all = true;
+		for (Dug d = from.dug; d != null; d = d.next) {
+			if (Math.max(Math.abs(d.pos.getX() - to.getX()), Math.max(Math.abs(d.pos.getY() - to.getY()),
+					Math.abs(d.pos.getZ() - to.getZ()))) <= keep) {
+				kept = new Dug(d.pos, kept);
+			} else {
+				all = false;
+			}
+		}
+		if (all) {
+			kept = from.dug; // nothing dropped: share it as it is
+		}
+		for (BlockPos b : step.toBreak()) {
+			kept = new Dug(b, kept);
+		}
+		return kept;
+	}
+
+	/** The world as the route to {@code node} leaves it, for its goal (see AfterRoute). */
+	private BlockGetter afterRoute(Node node) {
+		return node.dug == null && node.wet == null ? level : new AfterRoute(level, node.dug, node.wet);
 	}
 
 	/** Further than this from where a route is, what it flooded is forgotten (see {@link Wet}). */
@@ -1021,7 +1084,7 @@ public final class LocalPathfinder implements Planner {
 		BlockPos where = null;
 		// Past a stop on the way (see PathGoal#done), the rest as the estimate says there: it's what the
 		// estimate before it has to be no more than.
-		double past = goal.done(level, end.pos, end.floor) ? 0 : heuristic(end.pos);
+		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos);
 		for (Node n = end; n != null; n = n.parent) {
 			double l = end.g - n.g + past, h = heuristic(n.pos);
 			if (h > l * (1 + 1e-6) + 1e-6 && h - l > worst) {
@@ -1067,13 +1130,13 @@ public final class LocalPathfinder implements Planner {
 		for (int i = 0; i < partial.steps().size(); i++) {
 			if (partial.steps().get(i).place() != null) {
 				return i == 0 ? Result.EMPTY : new Result(new ArrayList<>(partial.steps().subList(0, i)), false,
-						new ArrayList<>(partial.ticks().subList(0, i)), new ArrayList<>(partial.air().subList(0, i)), null);
+						new ArrayList<>(partial.ticks().subList(0, i)), new ArrayList<>(partial.air().subList(0, i)), null, null);
 			}
 		}
 		return partial;
 	}
 
-	private static Result reconstruct(Node node, boolean reachesGoal) {
+	private static Result reconstruct(Node node, boolean reachesGoal, BlockGetter end) {
 		List<BlockPos> work = node.work;
 		List<PathStep> steps = new ArrayList<>();
 		List<Double> ticks = new ArrayList<>();
@@ -1092,7 +1155,7 @@ public final class LocalPathfinder implements Planner {
 			ticks = new ArrayList<>(ticks.subList(0, keep));
 			air = new ArrayList<>(air.subList(0, keep));
 		}
-		return new Result(steps, reachesGoal, ticks, air, work);
+		return new Result(steps, reachesGoal, ticks, air, work, reachesGoal ? end : null);
 	}
 
 	// ---- neighbours ---------------------------------------------------------------------
@@ -1221,6 +1284,7 @@ public final class LocalPathfinder implements Planner {
 		done.ticks = node.ticks;
 		done.blocks = node.blocks;
 		done.wet = node.wet;
+		done.dug = node.dug;
 		done.work = List.copyOf(breaks);
 		open.add(done);
 	}

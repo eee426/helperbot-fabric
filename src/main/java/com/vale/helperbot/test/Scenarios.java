@@ -2189,6 +2189,40 @@ public final class Scenarios {
 					return null;
 				}, c -> ruler(c, c.arena().at(16, 34, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 24, 16, 1_000_000))),
 
+				new Scenario("RG1", "问寻路内核：湖边岸里的煤（离水一格，在土里），机器人在湖里：路线挖下去站在煤旁边挖它，不把煤当路上的方块挖穿（实测：判断站位看的是现在的世界，路线自己刚挖开的井还当是土、挡着视线，煤上面那格不算站位，路线把煤挖穿，站到它原来的位置下面去）", 20, (a, bot, me) -> {
+					a.fill(-7, 36, -3, -1, 40, 3, Blocks.WATER); // a lake in the plain, open to the sky
+					a.set(1, 38, 0, Blocks.COAL_ORE); // in the bank, a block in from the water
+					teleport(bot, a, -2, 39, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> {
+					BlockPos ore = c.arena().at(1, 38, 0);
+					var r = mineRoute(c, ore);
+					if (!r.reachesGoal()) {
+						return Scenario.Outcome.fail("内核说到不了");
+					}
+					for (var st : r.steps()) {
+						if (st.toBreak().contains(ore)) {
+							return Scenario.Outcome.fail("路线把煤当路上的方块挖了：" + describe(c, r));
+						}
+					}
+					return Scenario.Outcome.pass("站在 " + describe(c, r));
+				}),
+
+				new Scenario("RG2", "问寻路内核：岸里一口竖井往下挖，井的下半截紧贴着顶上盖住的水（挖开就进水），煤在井底下：只有站在下半截才够得着，头都在水里，判到不了（实测：判断站位看的是现在的世界，井里那几格还是土，说头在水外；挖下去，水灌进来，总闸不让挖，白跑一趟）", 20, (a, bot, me) -> {
+					a.fill(-8, 30, -4, 8, 40, 4, Blocks.BEDROCK);
+					a.fill(-7, 35, -3, -1, 38, 3, Blocks.WATER); // water under a roof, open to the sky at its far end
+					a.fill(-7, 39, -3, -7, 40, 3, Blocks.AIR);
+					a.fill(0, 35, 0, 0, 40, 0, Blocks.DIRT); // where to dig down, by the water from 38 down
+					a.set(0, 34, 0, Blocks.COAL_ORE); // under it: in reach from 37 down, not from 38
+					teleport(bot, a, 0, 41, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> {
+					var r = mineRoute(c, c.arena().at(0, 34, 0));
+					return r.reachesGoal() ? Scenario.Outcome.fail("内核说能到：" + describe(c, r)) : Scenario.Outcome.pass("判到不了");
+				}),
+
 				new Scenario("TE8", "尺子：TE2 的矿洞，搜一次，再把这条路当“上一条路”（代价打五折）搜第二次：第二次的估计也不超过路的代价（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
 					teleport(bot, a, 0, 0, 0);
@@ -3137,6 +3171,40 @@ public final class Scenarios {
 			}
 		}
 		return verdict == null ? Scenario.Outcome.pass(said.toString()) : Scenario.Outcome.fail(verdict + "：" + said);
+	}
+
+	/** The kernel's own search from the bot for a place to mine {@code block} from, as gathering asks (see GatherTask#goNear). */
+	private static com.vale.helperbot.path.LocalPathfinder.Result mineRoute(Scenario.Context c, BlockPos block) {
+		BotPlayer bot = c.bot();
+		var level = c.arena().level;
+		var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000);
+		var world = com.vale.helperbot.path.Snapshot.around(level, bot.blockPosition(), limits, bot.movement().headUnderwater());
+		var goal = com.vale.helperbot.path.MineSpot.reachGoal(block, com.vale.helperbot.path.MineSpot.reach(bot), com.vale.helperbot.path.MineSpot.standing(bot).eyeHeight(),
+				com.vale.helperbot.path.MineSpot.exposed(level, block), !com.vale.helperbot.guard.Guard.ofTheSea(level.getBlockState(block)));
+		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+		var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+				goal, block, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+		while (!search.step(1_000_000_000L)) {
+			// on this thread, to the end
+		}
+		return search.result();
+	}
+
+	/** Where a route ends, in the scene's own x and z, and what it digs on the way. */
+	private static String describe(Scenario.Context c, com.vale.helperbot.path.LocalPathfinder.Result r) {
+		StringBuilder s = new StringBuilder();
+		BlockPos o = c.arena().origin;
+		if (!r.steps().isEmpty()) {
+			BlockPos end = r.steps().get(r.steps().size() - 1).to();
+			s.append(end.getX() - o.getX()).append(", ").append(end.getY()).append(", ").append(end.getZ() - o.getZ());
+		}
+		s.append("（挖：");
+		for (var st : r.steps()) {
+			for (BlockPos b : st.toBreak()) {
+				s.append(b.getX() - o.getX()).append(',').append(b.getY()).append(',').append(b.getZ() - o.getZ()).append(' ');
+			}
+		}
+		return s.append("）").toString();
 	}
 
 	/**

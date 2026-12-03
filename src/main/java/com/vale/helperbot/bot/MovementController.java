@@ -228,6 +228,7 @@ public final class MovementController {
 		BlockPos from = feet();
 		goTo(anyOf, targets.stream().min(java.util.Comparator.comparingDouble(from::distSqr)).orElse(from), mode);
 		routes.wayEnd = null;
+		routes.wayWorld = null;
 		routes.wayTargets = targets;
 		routes.wayOneSide = true;
 		routes.wayDug = false;
@@ -249,6 +250,14 @@ public final class MovementController {
 	/** Where the route {@link #findWay} found comes out. */
 	public BlockPos wayEnd() {
 		return routes.wayEnd;
+	}
+
+	/**
+	 * The world as that route leaves it where it comes out: what to ask which of the targets it reaches
+	 * (see LocalPathfinder.Result#end).
+	 */
+	public net.minecraft.world.level.BlockGetter wayWorld() {
+		return routes.wayWorld != null ? routes.wayWorld : bot.level();
 	}
 
 	/** Of what {@link #findWay} looked for, the one the route leads to: the rest is no longer the goal. */
@@ -793,17 +802,6 @@ public final class MovementController {
 				fail("用最大搜索范围也没能靠近目标，可能在原地绕圈");
 			}
 		}
-	}
-
-	/**
-	 * A way that ends here would get it nearer than it has been on this trip (by {@link #checkProgress}'s
-	 * measure): what makes a bit of the way a way on, where the searches that found nothing start over
-	 * (see RouteSearch#adoptPart). Nearer than where it set off from wasn't: back up for air, the same
-	 * bit of the way back down to where there was none was nearer than the air hole, and it started
-	 * over every time (WB4).
-	 */
-	boolean nearerThanEver(BlockPos end) {
-		return target == null || remaining(end) < bestDistance - 0.5;
 	}
 
 	private TravelEstimate travel;

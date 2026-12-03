@@ -325,7 +325,7 @@ final class HuntTask {
 		bot.movement().stop();
 		target = null;
 		for (Map.Entry<Mob, com.vale.helperbot.path.PathGoal> e : wayTo.entrySet()) {
-			if (end != null && e.getKey().isAlive() && e.getValue().test(bot.level(), end)
+			if (end != null && e.getKey().isAlive() && e.getValue().test(bot.movement().wayWorld(), end)
 					&& (target == null || e.getKey().distanceToSqr(bot) < target.distanceToSqr(bot))) {
 				target = e.getKey();
 			}
@@ -340,7 +340,7 @@ final class HuntTask {
 		// reach").
 		boolean gone = false;
 		for (Map.Entry<Mob, com.vale.helperbot.path.PathGoal> e : wayTo.entrySet()) {
-			if (end != null && !e.getKey().isAlive() && e.getValue().test(bot.level(), end)) {
+			if (end != null && !e.getKey().isAlive() && e.getValue().test(bot.movement().wayWorld(), end)) {
 				gone = true;
 			}
 		}

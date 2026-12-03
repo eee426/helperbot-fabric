@@ -53,6 +53,8 @@ final class RouteSearch {
 	/** Set while it's yet to know if there's a way to these (see MovementController#findWay). */
 	List<BlockPos> wayTargets;
 	BlockPos wayEnd;
+	/** The world as that route leaves it there (see LocalPathfinder.Result#end), or null. */
+	net.minecraft.world.level.BlockGetter wayWorld;
 	/** Looking only up from the bot, or only down from it (see startWay). */
 	boolean wayOneSide;
 	/** The search that digs has had its say (see endWay). */
@@ -200,6 +202,7 @@ final class RouteSearch {
 			return;
 		}
 		wayEnd = result.steps().isEmpty() ? c.feet() : result.steps().get(result.steps().size() - 1).to();
+		wayWorld = result.end();
 		if (result.steps().isEmpty()) {
 			c.status = MovementController.Status.ARRIVED;
 			c.path = null;
@@ -384,21 +387,6 @@ final class RouteSearch {
 			search = null;
 		}
 		return q;
-	}
-
-	/**
-	 * Takes a bit of the way (or all of it) a search found. The searches that found nothing in a row
-	 * start over only for one that gets there or gets nearer than it's been (see
-	 * MovementController#nearerThanEver): a bit that only takes it back where it was isn't a way on, and
-	 * taken for one, two in a row that found nothing never came (WB4: down from the air hole to the end
-	 * of a sealed cave, nothing from there, up for air, down again).
-	 */
-	private void adoptPart(LocalPathfinder.Result result) {
-		boolean on = result.reachesGoal() || c.nearerThanEver(result.steps().get(result.steps().size() - 1).to());
-		c.adopt(result);
-		if (on) {
-			c.emptyPlans = 0;
-		}
 	}
 
 	/**
@@ -659,7 +647,8 @@ final class RouteSearch {
 		}
 		c.bot.log("规划出 " + result.steps().size() + " 步（±" + radius + " 格，"
 				+ (result.reachesGoal() ? "能到终点" : "先走一段") + ended + "）");
-		adoptPart(result);
+		c.adopt(result);
+		c.emptyPlans = 0;
 		zoneRoute = wasZone;
 		if (!wasZone && result.reachesGoal() && searchLevel > minLevel) {
 			// The way there takes a window this wide: plan again from it, not from the small one, which
@@ -738,7 +727,8 @@ final class RouteSearch {
 		if (!useful || next.provenUnreachable() || (!result.reachesGoal() && ProtectionZones.isProtected(c.bot.level(), c.feet()))) {
 			return false; // let the normal planner try (and widen the search if needed)
 		}
-		adoptPart(result);
+		c.adopt(result);
+		c.emptyPlans = 0;
 		c.resetStep();
 		return true;
 	}

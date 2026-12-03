@@ -21,6 +21,7 @@ public final class Worlds {
 	 * put a table on) climbed for the bedrock.
 	 */
 	public static boolean hasCeiling(BlockGetter world) {
+		world = AfterRoute.under(world);
 		if (world instanceof Snapshot s) {
 			return s.hasCeiling;
 		}
@@ -29,6 +30,7 @@ public final class Worlds {
 
 	/** Is the chunk there (loaded live, or copied into the snapshot)? */
 	public static boolean loaded(BlockGetter world, BlockPos pos) {
+		world = AfterRoute.under(world);
 		if (world instanceof Snapshot s) {
 			return s.loaded(pos);
 		}
@@ -61,6 +63,7 @@ public final class Worlds {
 		net.minecraft.world.level.chunk.ChunkGenerator generator;
 		net.minecraft.world.level.levelgen.RandomState random;
 		net.minecraft.world.level.LevelHeightAccessor heights;
+		world = AfterRoute.under(world);
 		if (world instanceof Snapshot s) {
 			generator = s.generator();
 			random = s.randomState();
@@ -105,6 +108,7 @@ public final class Worlds {
 	 * anything (like the biome search does).
 	 */
 	public static int surfaceY(BlockGetter world, int x, int z) {
+		world = AfterRoute.under(world);
 		if (world instanceof Snapshot s) {
 			return s.surfaceY(x, z);
 		}

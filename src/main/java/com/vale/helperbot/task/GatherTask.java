@@ -451,7 +451,7 @@ public class GatherTask implements BotTask {
 		BlockPos end = bot.movement().wayEnd();
 		BlockPos reached = null;
 		for (Map.Entry<BlockPos, PathGoal> e : wayTo.entrySet()) {
-			if (end != null && (reached == null || e.getKey().distSqr(end) < reached.distSqr(end)) && e.getValue().test(level, end)) {
+			if (end != null && (reached == null || e.getKey().distSqr(end) < reached.distSqr(end)) && e.getValue().test(bot.movement().wayWorld(), end)) {
 				reached = e.getKey();
 			}
 		}
