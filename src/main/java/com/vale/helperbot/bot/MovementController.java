@@ -537,8 +537,16 @@ public final class MovementController {
 		return newEscape().ticks(feet());
 	}
 
+	/** The boxes of the way up asked about last, its own asks and its searches', kept while no block in them changes (see Escape.Kept). */
+	private final Escape.Kept keptEscape = new Escape.Kept();
+
+	/** (For the searches, see RouteSearch: the same boxes.) */
+	Escape.Kept keptEscape() {
+		return keptEscape;
+	}
+
 	public Escape newEscape() {
-		Escape escape = new Escape(bot.level(), bot.getInventory(), airProfile());
+		Escape escape = new Escape(bot.level(), bot.getInventory(), airProfile(), keptEscape);
 		return headUnderwater() ? escape : escape.fromAbove();
 	}
 

@@ -334,7 +334,7 @@ final class RouteSearch {
 		it.unimi.dsi.fastutil.longs.LongOpenHashSet favored = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath);
 		PathJob job = new PathJob(new LocalPathfinder(world, tools, c.mode, c.mode.maxDropFor(c.bot.getHealth()), start, startFloor,
 				goal, c.target, c.horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
-				whole, ahead, reachOnly));
+				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()));
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		return job;
 	}
@@ -491,7 +491,7 @@ final class RouteSearch {
 		}
 		c.resetStep();
 		c.bot.log("在 ±" + asked.limits().radiusXZ() + " 格内找不到路（换气前从 " + asked.from().toShortString() + " 搜的）：" + job.diagnose());
-		double up = new com.vale.helperbot.path.Escape(c.bot.level(), c.bot.getInventory(), c.airProfile()).ticks(asked.from());
+		double up = new com.vale.helperbot.path.Escape(c.bot.level(), c.bot.getInventory(), c.airProfile(), c.bot.movement().keptEscape()).ticks(asked.from());
 		if (!c.ignoreAir && job.airRejected() > 0
 				&& startAirCheck(asked.from(), asked.floor(), asked.limits(), asked.breathThen(), up, "那时")) {
 			return;
@@ -531,7 +531,8 @@ final class RouteSearch {
 		LocalPathfinder.Limits limits = levels[minLevel];
 		LocalPathfinder live = new LocalPathfinder(c.bot.level(), c.bot.getInventory(), c.mode, c.mode.maxDropFor(c.bot.getHealth()),
 				c.feet(), c.bot.getY(), c.goal, c.target, c.horizontalOnly, limits, avoidedNow(), c.airProfile(),
-				c.lastPath.isEmpty() ? LocalPathfinder.NO_ROUTE : new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath)::contains);
+				c.lastPath.isEmpty() ? LocalPathfinder.NO_ROUTE : new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath)::contains)
+				.keeping(c.bot.movement().keptEscape());
 		long started = System.nanoTime();
 		boolean done = false;
 		while (!done && System.nanoTime() - started < 200_000_000L) {

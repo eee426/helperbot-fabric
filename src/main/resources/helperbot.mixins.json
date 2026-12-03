@@ -6,7 +6,9 @@
 	"mixins": [
 		"AxeItemAccessor",
 		"ConcretePowderBlockAccessor",
+		"FoodDataAccessor",
 		"ItemEntityMixin",
+		"LevelChunkMixin",
 		"MobMixin",
 		"SleepStatusMixin"
 	],

@@ -627,6 +627,46 @@ public final class Scenarios {
 					return c.ended() ? Scenario.Outcome.pass("换了 " + breaths + " 次气（" + c.bot().lastTaskStatus() + "）") : null;
 				}),
 
+				new Scenario("WB7", "玩家存档里的地下含水洞（scenes/glow-ocean-stuck.bin，整块下移 22 格让海平面对上 41，横向平移保持 16 格对齐：上去要多久按 16×16 的块算，对不齐就算得不一样）：机器人在洞里水下 (291, 29, -229)，气 335，要去西边的冷海：不在原地泡着、一步都不走（实测：每次搜路“起点的下一步 17 个，因为气不够排除 17 个”，泡了 3 分钟）", 2 * MINUTE, (a, bot, me) -> {
+					// Anchored so the scene's x and z are the game's, give or take whole tiles of 16.
+					int ax = a.origin.getX() - Math.floorDiv(a.origin.getX() - 291, 16) * 16, az = a.origin.getZ() - Math.floorDiv(a.origin.getZ() + 229, 16) * 16;
+					if (!a.paste("glow-ocean-stuck.bin", ax, az, WB5_DY)) {
+						throw new IllegalStateException("没有地形文件 scenes/glow-ocean-stuck.bin");
+					}
+					teleport(bot, a, 291 - ax, 29 + WB5_DY, -229 - az);
+					bot.setAirSupply(255); // 335 of 380 with its health's share, as it had
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.IRON_PICKAXE, 1);
+					give(bot, Items.BREAD, 16);
+					return farTrip(a.at(239 - ax, WB5_DY, -286 - az), Mode.NORMAL);
+				}, c -> {
+					int stuck = c.logCount("因为气不够排除 17 个");
+					if (stuck >= 3) {
+						return Scenario.Outcome.fail("在原地一步都不走，反复说气不够（" + stuck + " 次）");
+					}
+					return c.ended() ? Scenario.Outcome.pass("走了（" + c.bot().lastTaskStatus() + "）") : null;
+				}),
+
+				new Scenario("WB8", "WB7 的根子，人造：地下一片水（33×9，三层能游，一千多格，四面基岩），只有东头一根竖井通到一个空气小格，竖井正下面那两格是基岩（最下两层没有直通上去的柱子）；机器人在最上层，离竖井 12 格，满气，去小格：游过去，不被当成“上不去”拉去换气（实测：下一层那格按层看没有直通的柱子，往外摸 512 格没摸到，答“上不去”，还把摸过的前一半连机器人那格都记成“上不去”；机器人脚在下一层，满气时报“上去要 ? 秒”）", MINUTE, (a, bot, me) -> {
+					a.fill(-18, 20, -6, 18, 31, 6, Blocks.BEDROCK);
+					a.fill(-16, 22, -4, 16, 25, 4, Blocks.WATER);
+					a.fill(14, 22, 0, 14, 23, 0, Blocks.BEDROCK); // under the shaft: the lower layers have no column straight up
+					a.fill(14, 26, 0, 14, 27, 0, Blocks.WATER); // the shaft through the roof
+					a.fill(14, 28, 0, 14, 29, 0, Blocks.AIR); // the pocket to breathe in
+					teleport(bot, a, 2, 24, 0);
+					return toCell(a.at(14, 27, 0), Mode.NORMAL);
+				}, c -> {
+					if (c.logHas("该换气了")) {
+						// A full breath and 80 ticks of a way: only a way up taken for none sends it up for air.
+						return Scenario.Outcome.fail("满气被迫换气：" + c.log().lines().filter(l -> l.contains("该换气了")).findFirst().orElse(""));
+					}
+					if (!c.ended()) {
+						return null;
+					}
+					return c.bot().getBlockX() == c.arena().origin.getX() + 14 && c.bot().getBlockY() >= 27 ? Scenario.Outcome.pass("游到了小格")
+							: Scenario.Outcome.fail("没到（" + c.bot().lastTaskStatus() + "，气不够排除 " + c.logCount("因为气不够排除") + " 次）");
+				}),
+
 				new Scenario("WB6", "封死的水下隧道（两格高，30 格长，四面基岩），第 18 格头顶有个空气小格；机器人在一头（头在外面），饿得不能冲刺，一口气游不到 26 格外的另一头：在小格里停下等气满（要两三秒），看门狗不把这当成卡住（实测发现：“原地 2 秒没动……第 9/33 步 WAIT”）", MINUTE, (a, bot, me) -> {
 					// Bedrock: no digging up and walking over the top (with stone it set about the roof
 					// with its bare hands, floating, for the whole minute).

@@ -441,26 +441,8 @@ public final class SoakRunner {
 		int y1 = Math.clamp(at.getY() + CAPTURE_UP, y0, level.getMaxY());
 		int sx = 2 * CAPTURE_XZ + 1, sy = y1 - y0 + 1, sz = 2 * CAPTURE_XZ + 1;
 		Path dir = out.resolve("captures");
-		try (DataOutputStream d = new DataOutputStream(new java.io.BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(dir.resolve(name + ".bin")))))) {
-			Map<BlockState, Integer> palette = new LinkedHashMap<>();
-			short[] cells = new short[sx * sy * sz];
-			BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-			int i = 0;
-			for (int y = 0; y < sy; y++) {
-				for (int z = 0; z < sz; z++) {
-					for (int x = 0; x < sx; x++) {
-						BlockState s = level.getBlockState(p.set(x0 + x, y0 + y, z0 + z));
-						cells[i++] = (short) (int) palette.computeIfAbsent(s, k -> palette.size());
-					}
-				}
-			}
-			d.write((x0 + " " + y0 + " " + z0 + " " + sx + " " + sy + " " + sz + "\n" + palette.size() + "\n").getBytes(StandardCharsets.UTF_8));
-			for (BlockState s : palette.keySet()) {
-				d.write((net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(s) + "\n").getBytes(StandardCharsets.UTF_8));
-			}
-			for (short c : cells) {
-				d.writeShort(c);
-			}
+		try {
+			SceneExport.write(level, x0, y0, z0, sx, sy, sz, dir.resolve(name + ".bin"));
 		} catch (IOException e) {
 			event("存现场失败：" + e);
 			return;

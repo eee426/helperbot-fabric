@@ -225,7 +225,7 @@ public final class LocalPathfinder implements Planner {
 
 	private final NodeHeap open = new NodeHeap();
 	private final Air.Profile air;
-	private final Escape escape;
+	private Escape escape;
 	private final int buckets;
 	private final Node startNode;
 	private Node closest;
@@ -657,6 +657,15 @@ public final class LocalPathfinder implements Planner {
 			}
 		}
 		return kept;
+	}
+
+	/**
+	 * The way up worked out with the boxes {@code kept} by whoever asks for this bot (see Escape.Kept):
+	 * what an earlier search or the breathing layer made from the same blocks isn't made again.
+	 */
+	public LocalPathfinder keeping(Escape.Kept kept) {
+		escape = new Escape(level, inventory, air, kept);
+		return this;
 	}
 
 	/** {@link Escape#floodsWhenDug}, with what the route flooded itself as the water it is by then. */

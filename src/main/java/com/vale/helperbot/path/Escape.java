@@ -4,63 +4,121 @@ import net.minecraft.world.level.BlockGetter;
 import com.vale.helperbot.guard.Guard;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongArrayList;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.block.state.BlockState;
 
-import java.util.ArrayDeque;
 import java.util.Arrays;
-import java.util.PriorityQueue;
 
 /**
- * How long from a spot under water until the head is out, swimming: sideways (to a column with a
- * better way up: open water, the hole it came down through) and then straight up. With nothing but
- * a ceiling there is no way up, and that's what the planner goes by: it doesn't go where only
- * digging would get it out. (That's the breathing layer's last resort, for what plans can't foresee.)
- * What those two don't see, a tunnel going up at a slant, say, the cells around are gone through
- * for (see {@link #nearby}).
+ * How long from a spot under water until the head is out, swimming. With nothing but a ceiling there
+ * is no way up, and that's what the planner goes by: it doesn't go where only digging would get it
+ * out. (That's the breathing layer's last resort, for what plans can't foresee.)
  *
- * <p>The sideways part is a shortest-path field per layer, built for a tile of columns at a time
- * (plus a margin, so ways up just across the tile's edge count too): under ice or a cave ceiling
- * the nearest opening can be well away, and a player swims back to it rather than digging up.
- * One instance memoises everything, so it's cheap to ask about many cells (the planner does).
+ * <p>One answer for every shape of way: a shortest-time field over a box of cells (a tile of 16 by 16
+ * columns and 16 layers, and 12 more each way, so ways out just past its edges count too), spread out
+ * from every place the head is out at once, through every cell the bot fits in: across, up and down,
+ * and across with a block up or down (a stairway dug at a slant). Above the box only the column
+ * straight up is looked at. Each cell keeps its time and which way it goes on: the way out from
+ * anywhere in the box is known once the box is, and asking about any number of cells is cheap (the
+ * planner does).
+ *
+ * <p>It used to be two: a field for each layer (across, then straight up), and when that found no way,
+ * a search out from the cell, a block at a time, stopped at 512 cells. Searched out to its end and
+ * finding nothing, it marked the nearer half "no way" for the cells after it (under wide ice each cell
+ * went through 512, ten times the time); from one layer down in a flooded cave it stopped short of a
+ * way out six blocks off, and marked the bot's own cell, 34 ticks from air by its own layer, no way:
+ * not one step was let through, and it sat there (WB7, WB8).
+ *
+ * <p>Sprinting is as far as the food goes, from where it starts: the field's way out is followed
+ * block by block from the cell asked about, sprinted while the food lasts and plain after (see
+ * {@link #along}). The way itself is chosen by the speeds it starts with: a way that would be quicker
+ * once the food runs out half way isn't looked for (it never gets a way shorter than it is).
  */
 public final class Escape {
-	/** Columns per tile side, and how far past its edges a tile's field looks for ways up. */
+	/** Columns per tile side and layers per section, and how far past their edges a box looks. */
 	private static final int TILE = 16, MARGIN = 12;
 	private static final int SIZE = TILE + 2 * MARGIN;
-	/** How far from a cell an estimate may look: sideways (a tile and its margin) and up. */
-	public static final int REACH_SIDEWAYS = TILE + MARGIN, REACH_UP = 64 + 2;
-	/** Give up looking up after this many blocks (deeper than any ocean). */
+	private static final int LAYER = SIZE * SIZE;
+	/** Give up looking straight up above a box after this many blocks (deeper than any ocean). */
 	private static final int MAX_UP = 64;
-	/** Most cells {@link #nearby} goes through: about what a breath covers in a narrow tunnel. */
-	private static final int NEARBY_CELLS = 512;
-	private static final double UP_TICKS = 1 / Vanilla.SWIM_UP_SPEED;
+	/** How far from a cell an estimate may look: sideways, up (the box, then straight up) and down. */
+	public static final int REACH_SIDEWAYS = TILE + MARGIN, REACH_UP = TILE + MARGIN + MAX_UP + 2, REACH_DOWN = TILE + MARGIN;
+	/** The fastest it swims any way, blocks a tick: a time is at least so many blocks of way (see {@link #along}). */
+	private static final double TOP_SPEED = Math.max(Vanilla.SPRINT_SWIM_SPEED, Math.max(Vanilla.SPRINT_SWIM_UP_SPEED, Vanilla.SWIM_UP_SPEED));
+
+	/**
+	 * The moves through the field, each next to its opposite (m ^ 1): across, up, down, and across
+	 * with a block up or down.
+	 */
+	private static final int[] DX = {1, -1, 0, 0, 1, -1, 1, -1, 0, 0, 0, 0, 0, 0};
+	private static final int[] DY = {0, 0, 0, 0, 1, -1, -1, 1, 1, -1, -1, 1, 1, -1};
+	private static final int[] DZ = {0, 0, 1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 0, 0};
+	/** {@link Box#next} of a cell the head is out of, or that goes straight up out of the box. */
+	private static final byte OUT = -1;
 
 	private final BlockGetter level;
 	private final Inventory inventory;
-	/** How far up it can sprint-swim on its food: the first so many blocks are the fast ones. */
+	/** How far it can sprint-swim on its food (see Air#sprintBlocks). */
 	private final double sprintBlocks;
-	/** A block sideways. Only sprinting if the food lasts for any way across a field. */
-	private final double sideTicks;
-	private final Long2DoubleOpenHashMap upMemo = new Long2DoubleOpenHashMap();
 	private final Long2DoubleOpenHashMap memo = new Long2DoubleOpenHashMap();
-	/** Per tile and layer: ticks to air from each cell, swimming sideways first (no standing start). */
-	private final Long2ObjectOpenHashMap<double[]> fields = new Long2ObjectOpenHashMap<>();
+	/** Per tile and section: the field (see {@link #box}). */
+	private final Long2ObjectOpenHashMap<Box> boxes = new Long2ObjectOpenHashMap<>();
+	/** Boxes kept from earlier asks on the live world, or null (see {@link Kept}). */
+	private final Kept kept;
 
 	/** See {@link #fromAbove}. */
 	private boolean fromAbove;
 
+	/** One box's field: per cell the ticks to air and the move it goes on by ({@link #OUT} at the end). */
+	private record Box(int x0, int y0, int z0, float[] ticks, byte[] next, boolean[] wetHead) {
+		int index(int x, int y, int z) {
+			return ((y - y0) * SIZE + (x - x0)) * SIZE + (z - z0);
+		}
+	}
+
 	public Escape(BlockGetter level, Inventory inventory, Air.Profile air) {
+		this(level, inventory, air, null);
+	}
+
+	/** Using and adding to the boxes {@code kept} from before (on the live world: see {@link Kept}). */
+	public Escape(BlockGetter level, Inventory inventory, Air.Profile air, Kept kept) {
 		this.level = level;
 		this.inventory = inventory;
 		this.sprintBlocks = air.sprintBlocks();
-		this.sideTicks = 1 / (sprintBlocks >= SIZE * 2 ? Vanilla.SPRINT_SWIM_SPEED : Vanilla.SWIM_SPEED);
-		upMemo.defaultReturnValue(Double.NaN);
+		this.kept = kept;
 		memo.defaultReturnValue(Double.NaN);
+	}
+
+	/**
+	 * Boxes kept from one ask to the next, for one asker on the live world, each with the count of
+	 * block changes it was made at (see BlockChanges): one changed since, and it's made again. The
+	 * breathing layer asks every tick under water, and it used to make the box it's in every time,
+	 * some 27 ms a tick; across a box takes it seconds. Only the last few are kept.
+	 */
+	public static final class Kept {
+		/** About what the searches round the bot and its own asks use at once. */
+		private static final int MOST = 16;
+		/** A box made at this count of changes (see BlockChanges), sprinting or not (the way out is chosen by the speeds it starts with). */
+		private record Made(Box box, long version) {
+		}
+		private record Key(long tile, boolean sprinting) {
+		}
+		private final java.util.LinkedHashMap<Key, Made> boxes = new java.util.LinkedHashMap<>(32, 0.75f, true);
+
+		private synchronized Box get(Key key, long version) {
+			Made m = boxes.get(key);
+			return m != null && m.version == version ? m.box : null;
+		}
+
+		private synchronized void put(Key key, long version, Box box) {
+			boxes.put(key, new Made(box, version));
+			if (boxes.size() > MOST) {
+				boxes.remove(boxes.keySet().iterator().next());
+			}
+		}
 	}
 
 	/**
@@ -81,14 +139,12 @@ public final class Escape {
 		}
 		double best = 0;
 		if (!air(feet.above())) {
-			// Straight up from here, or sideways first: from here, or from a neighbour (here may be too
-			// tight to swim in).
-			best = Math.min(up(feet), field(feet));
+			// From here, or a block across first (here may be too tight to swim in).
+			best = along(feet, sprintBlocks);
 			for (Direction dir : Direction.Plane.HORIZONTAL) {
-				best = Math.min(best, sideTicks + field(feet.relative(dir)));
-			}
-			if (Double.isInfinite(best)) {
-				best = nearby(feet);
+				BlockPos n = feet.relative(dir);
+				boolean sprint = sprintBlocks >= 1 && LocalPathfinder.isWater(level, feet.above()) && LocalPathfinder.isWater(level, n.above());
+				best = Math.min(best, Air.swimTicks(1, 0, 0, sprint) + along(n, sprintBlocks - 1));
 			}
 		}
 		memo.put(key, best);
@@ -96,116 +152,185 @@ public final class Escape {
 	}
 
 	/**
-	 * With no way by swimming across and up: every cell around that it fits in, a block at a time, up
-	 * and down as well, until the head is out. Layer by layer a stairway dug at a slant shows no way
-	 * out, with the air a block or two behind it: it was told there was none on a full breath, and
-	 * turned back for good. Charged at the slow speed, each block.
+	 * Ticks out from {@code cell} by its field's way, sprinting the first {@code sprint} blocks of it
+	 * (where it may: see {@link #sprints}) and plain after. With the food for the whole way, as most
+	 * often, that's the field's own time (a way is no more blocks than its time at the top speed);
+	 * else the way is gone along, block by block.
 	 */
-	private double nearby(BlockPos feet) {
-		LongOpenHashSet seen = new LongOpenHashSet();
-		LongArrayList inOrder = new LongArrayList();
-		ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-		queue.add(feet);
-		seen.add(feet.asLong());
-		inOrder.add(feet.asLong());
-		for (int steps = 0; !queue.isEmpty() && seen.size() < NEARBY_CELLS; steps++) {
-			for (int n = queue.size(); n > 0; n--) {
-				BlockPos c = queue.poll();
-				for (int dy = -1; dy <= 1; dy++) {
-					for (Direction dir : Direction.Plane.HORIZONTAL) {
-						visit(c.relative(dir).above(dy), seen, inOrder, queue);
-					}
-				}
-				visit(c.above(), seen, inOrder, queue);
-				visit(c.below(), seen, inOrder, queue);
-			}
-			for (BlockPos c : queue) {
-				if (air(c.above())) {
-					return (steps + 1) * UP_TICKS;
-				}
-			}
+	private double along(BlockPos cell, double sprint) {
+		Box b = box(cell);
+		int i = b.index(cell.getX(), cell.getY(), cell.getZ());
+		double t = b.ticks[i];
+		if (Double.isInfinite(t) || sprintBlocks <= 0 || sprint >= t * TOP_SPEED) {
+			return t;
 		}
-		// No way out from any of it: no need to go through it again from each. If it stopped short (a
-		// sheet of water under ice), only for the nearer half: the rest may be close to a way out. Under
-		// wide ice, cell after cell, going through 512 cells each took a search ten times as long.
-		int known = queue.isEmpty() ? inOrder.size() : inOrder.size() / 2;
-		for (int i = 0; i < known; i++) {
-			memo.put(inOrder.getLong(i), Double.POSITIVE_INFINITY);
+		int x = cell.getX(), y = cell.getY(), z = cell.getZ();
+		double total = 0;
+		while (b.next[i] != OUT) {
+			int m = b.next[i];
+			int nx = x + DX[m], ny = y + DY[m], nz = z + DZ[m];
+			int j = b.index(nx, ny, nz);
+			double blocks = Math.sqrt(DX[m] * DX[m] + DY[m] * DY[m] + DZ[m] * DZ[m]);
+			total += Air.swimTicks(Math.abs(DX[m]) + Math.abs(DZ[m]), Math.abs(DY[m]), 0, sprint >= blocks && b.wetHead[i] && b.wetHead[j]);
+			sprint -= blocks;
+			x = nx;
+			y = ny;
+			z = nz;
+			i = j;
 		}
-		return Double.POSITIVE_INFINITY;
+		return b.ticks[i] == 0 ? total : total + up(new BlockPos(x, y, z), Math.max(0, sprint));
 	}
 
-	private void visit(BlockPos c, LongOpenHashSet seen, LongArrayList inOrder, ArrayDeque<BlockPos> queue) {
-		if (open(c) && open(c.above()) && seen.add(c.asLong())) {
-			inOrder.add(c.asLong());
-			queue.add(c);
-		}
+	/** May the move between these two cells be sprinted: the head under water at both ends, and food. */
+	private boolean sprints(Box b, int from, int to) {
+		return sprintBlocks > 0 && b.wetHead[from] && b.wetHead[to];
 	}
 
-	private double field(BlockPos pos) {
-		int tx = Math.floorDiv(pos.getX(), TILE), tz = Math.floorDiv(pos.getZ(), TILE);
-		long key = BlockPos.asLong(tx, pos.getY(), tz);
-		double[] f = fields.get(key);
-		if (f == null) {
-			f = buildField(tx, pos.getY(), tz);
-			fields.put(key, f);
+	/** The field of the box {@code cell} is in (see the class comment), made the first time it's asked for. */
+	private Box box(BlockPos cell) {
+		int tx = Math.floorDiv(cell.getX(), TILE), sy = Math.floorDiv(cell.getY(), TILE), tz = Math.floorDiv(cell.getZ(), TILE);
+		long key = BlockPos.asLong(tx, sy, tz);
+		Box b = boxes.get(key);
+		if (b == null) {
+			int x0 = tx * TILE - MARGIN, y0 = sy * TILE - MARGIN, z0 = tz * TILE - MARGIN;
+			b = kept != null && !fromAbove ? keptBox(key, x0, y0, z0) : build(x0, y0, z0);
+			boxes.put(key, b);
 		}
-		int x0 = tx * TILE - MARGIN, z0 = tz * TILE - MARGIN;
-		return f[(pos.getX() - x0) * SIZE + (pos.getZ() - z0)];
+		return b;
 	}
 
-	/** Dijkstra over the open water of one layer, seeded with each column's way straight up. */
-	private double[] buildField(int tx, int y, int tz) {
-		int x0 = tx * TILE - MARGIN, z0 = tz * TILE - MARGIN;
-		double[] f = new double[SIZE * SIZE];
-		Arrays.fill(f, Double.POSITIVE_INFINITY);
-		boolean[] swim = new boolean[SIZE * SIZE];
-		PriorityQueue<double[]> queue = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
+	/**
+	 * The box from {@link #kept} if it was made from the same blocks (the same count of changes, see
+	 * BlockChanges), on the live world or a copy of it alike, else made and kept. Not judged
+	 * {@link #fromAbove}: what it would dig depends on the tools in hand.
+	 */
+	private Box keptBox(long tile, int x0, int y0, int z0) {
+		// Every cell building it reads: the box, the pocket height over it, and the columns straight up.
+		int x1 = x0 + SIZE - 1, y1 = y0 + SIZE + 2 + Air.POCKET_HEIGHT + MAX_UP, z1 = z0 + SIZE - 1;
+		long version = level instanceof Snapshot copy ? copy.version(x0, y0, z0, x1, y1, z1)
+				: level instanceof net.minecraft.world.level.Level live ? BlockChanges.version(live, x0, y0, z0, x1, y1, z1) : -1;
+		if (version < 0) {
+			return build(x0, y0, z0);
+		}
+		Kept.Key key = new Kept.Key(tile, sprintBlocks > 0);
+		Box b = kept.get(key, version);
+		if (b == null) {
+			b = build(x0, y0, z0);
+			kept.put(key, version, b);
+		}
+		return b;
+	}
+
+	/**
+	 * Dijkstra over the cells the bot fits in, out from where the head is out, and from the top
+	 * layer's columns straight up (and, judged {@link #fromAbove}, from under a lid it would dig).
+	 */
+	private Box build(int x0, int y0, int z0) {
+		int height = SIZE;
+		// What each cell is, read once: up to two layers over the top (fitting in the top layer, a lid
+		// over the one below it) and the pocket height above that (see #airAt).
+		int layers = height + 2 + Air.POCKET_HEIGHT;
+		boolean[] open = new boolean[layers * LAYER], water = new boolean[layers * LAYER], passable = new boolean[layers * LAYER];
 		BlockPos.MutableBlockPos c = new BlockPos.MutableBlockPos();
-		for (int i = 0; i < SIZE; i++) {
-			for (int j = 0; j < SIZE; j++) {
-				c.set(x0 + i, y, z0 + j);
-				if (!open(c) || !open(c.above())) {
-					continue;
+		for (int y = 0; y < layers; y++) {
+			for (int x = 0; x < SIZE; x++) {
+				for (int z = 0; z < SIZE; z++) {
+					int i = (y * SIZE + x) * SIZE + z;
+					c.set(x0 + x, y0 + y, z0 + z);
+					water[i] = LocalPathfinder.isWater(level, c);
+					passable[i] = LocalPathfinder.isPassable(level, c);
+					open[i] = passable[i] || water[i] && LocalPathfinder.isOpenWater(level, c);
 				}
-				int idx = i * SIZE + j;
-				swim[idx] = true;
-				f[idx] = up(c.immutable());
-				if (f[idx] < Double.POSITIVE_INFINITY) {
-					queue.add(new double[]{f[idx], idx});
-				}
+			}
+		}
+		int n = height * LAYER;
+		float[] ticks = new float[n];
+		Arrays.fill(ticks, Float.POSITIVE_INFINITY);
+		byte[] next = new byte[n];
+		boolean[] fits = new boolean[n];
+		boolean[] wetHead = new boolean[n];
+		Box b = new Box(x0, y0, z0, ticks, next, wetHead);
+		LongHeapPriorityQueue queue = new LongHeapPriorityQueue();
+		for (int i = 0; i < n; i++) {
+			if (!open[i] || !open[i + LAYER]) {
+				continue;
+			}
+			fits[i] = true;
+			wetHead[i] = water[i + LAYER];
+			int y = i / LAYER;
+			double t;
+			if (airAt(i + LAYER, water, passable)) {
+				t = 0;
+			} else if (y == height - 1 || (fromAbove && !open[i + 2 * LAYER])) {
+				int x = i / SIZE % SIZE, z = i % SIZE;
+				t = up(new BlockPos(x0 + x, y0 + y, z0 + z), sprintBlocks);
+			} else {
+				continue;
+			}
+			if (t < Double.POSITIVE_INFINITY) {
+				ticks[i] = (float) t;
+				next[i] = OUT;
+				queue.enqueue(entry(ticks[i], i));
 			}
 		}
 		while (!queue.isEmpty()) {
-			double[] e = queue.poll();
-			int idx = (int) e[1];
-			if (e[0] > f[idx]) {
+			long e = queue.dequeueLong();
+			int u = (int) e;
+			float tu = Float.intBitsToFloat((int) (e >>> 32));
+			if (tu > ticks[u]) {
 				continue;
 			}
-			int i = idx / SIZE, j = idx % SIZE;
-			int[][] next = {{i + 1, j}, {i - 1, j}, {i, j + 1}, {i, j - 1}};
-			for (int[] n : next) {
-				if (n[0] < 0 || n[0] >= SIZE || n[1] < 0 || n[1] >= SIZE) {
+			int uy = u / LAYER, ux = u / SIZE % SIZE, uz = u % SIZE;
+			for (int m = 0; m < DX.length; m++) {
+				int vx = ux + DX[m], vy = uy + DY[m], vz = uz + DZ[m];
+				if (vx < 0 || vx >= SIZE || vy < 0 || vy >= height || vz < 0 || vz >= SIZE) {
 					continue;
 				}
-				int nIdx = n[0] * SIZE + n[1];
-				double cost = e[0] + sideTicks;
-				if (swim[nIdx] && cost < f[nIdx]) {
-					f[nIdx] = cost;
-					queue.add(new double[]{cost, nIdx});
+				int v = (vy * SIZE + vx) * SIZE + vz;
+				if (!fits[v]) {
+					continue;
+				}
+				// From v back to u: the opposite move, as long either way.
+				float tv = (float) (tu + Air.swimTicks(Math.abs(DX[m]) + Math.abs(DZ[m]), Math.abs(DY[m]), 0, sprints(b, v, u)));
+				if (tv < ticks[v]) {
+					ticks[v] = tv;
+					next[v] = (byte) (m ^ 1);
+					queue.enqueue(entry(tv, v));
 				}
 			}
 		}
-		return f;
+		return b;
 	}
 
-	/** Straight up from {@code feet}: all open water, but for a lid judged {@link #fromAbove}. */
-	private double up(BlockPos feet) {
-		long key = feet.asLong();
-		double cached = upMemo.get(key);
-		if (!Double.isNaN(cached)) {
-			return cached;
+	/**
+	 * {@link #air} of an open cell from what {@link #build} read: not water, and no water coming down
+	 * on it through open cells (Air#waterComing).
+	 */
+	private static boolean airAt(int i, boolean[] water, boolean[] passable) {
+		if (water[i]) {
+			return false;
 		}
+		for (int k = 1, p = i + LAYER; k <= Air.POCKET_HEIGHT; k++, p += LAYER) {
+			if (water[p]) {
+				return false;
+			}
+			if (!passable[p]) {
+				return true;
+			}
+		}
+		return true;
+	}
+
+	/** A queue entry: the time (non-negative, so its bits sort as it does) over the cell. */
+	private static long entry(float t, int i) {
+		return ((long) Float.floatToIntBits(t) << 32) | i;
+	}
+
+	/**
+	 * Straight up from {@code feet}, sprinting the first {@code sprint} blocks where it may: all open
+	 * water, but for a lid judged {@link #fromAbove}.
+	 */
+	private double up(BlockPos feet, double sprint) {
 		double t = 0;
 		BlockPos head = feet.above();
 		double result = Double.POSITIVE_INFINITY;
@@ -215,20 +340,19 @@ public final class Escape {
 				break;
 			}
 			BlockPos next = head.above();
-			boolean sprint = i < sprintBlocks && LocalPathfinder.isWater(level, head) && LocalPathfinder.isWater(level, next);
+			boolean sprinting = i + 1 <= sprint && LocalPathfinder.isWater(level, head) && LocalPathfinder.isWater(level, next);
 			if (!open(next)) {
 				int dig = fromAbove && LocalPathfinder.isPassable(level, next.above()) ? digTicks(next) : -1;
 				if (dig < 0) {
 					break;
 				}
 				t += dig;
-				sprint = false;
+				sprinting = false;
 			}
 			// Like the swim itself (see Air#submerged): the last block, head coming out, isn't sprinted.
-			t += sprint ? 1 / Vanilla.SPRINT_SWIM_UP_SPEED : UP_TICKS;
+			t += Air.swimTicks(0, 1, 0, sprinting);
 			head = next;
 		}
-		upMemo.put(key, result);
 		return result;
 	}
 

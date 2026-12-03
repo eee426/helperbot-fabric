@@ -36,6 +36,10 @@ public final class Snapshot implements BlockGetter, InDimension {
 	private final int minCX, minCZ, sizeX, sizeZ, minSection, sections;
 	/** Per chunk, per copied section: its states, or null if the chunk isn't loaded. Null section = all air. */
 	private final PalettedContainer<BlockState>[][] states;
+	/** Per chunk, per copied section: the block changes it had had when copied (see BlockChanges, #version). */
+	private final int[] changes;
+	/** The world's own lowest and highest sections: past them it's void, in the world and in the copy alike. */
+	private final int worldMinSection, worldMaxSection;
 	private final boolean[] loadedChunks;
 	/** Per chunk, per column: first free Y above the ground (MOTION_BLOCKING_NO_LEAVES). */
 	private final int[][] surface;
@@ -59,6 +63,9 @@ public final class Snapshot implements BlockGetter, InDimension {
 		minSection = Math.max(lowest, minY >> 4);
 		int top = Math.min(level.getMaxSectionY(), maxY >> 4);
 		sections = Math.max(0, top - minSection + 1);
+		worldMinSection = lowest;
+		worldMaxSection = level.getMaxSectionY();
+		changes = new int[sizeX * sizeZ * sections];
 		states = new PalettedContainer[sizeX * sizeZ][];
 		loadedChunks = new boolean[sizeX * sizeZ];
 		surface = new int[sizeX * sizeZ][];
@@ -79,6 +86,9 @@ public final class Snapshot implements BlockGetter, InDimension {
 					}
 				}
 				states[c] = copied;
+				for (int s = 0; s < sections; s++) {
+					changes[c * sections + s] = BlockChanges.count(level, net.minecraft.core.SectionPos.asLong(minCX + i, minSection + s, minCZ + j));
+				}
 				int[] heights = new int[256];
 				for (int x = 0; x < 16; x++) {
 					for (int z = 0; z < 16; z++) {
@@ -91,14 +101,38 @@ public final class Snapshot implements BlockGetter, InDimension {
 	}
 
 	/**
+	 * {@link BlockChanges#version} of the box of cells as it was when copied, or -1 if some of the box
+	 * isn't in the copy (what's worked out from it then isn't what the world has: see Escape.Kept).
+	 */
+	public long version(int x0, int y0, int z0, int x1, int y1, int z1) {
+		int sy0 = Math.max(y0 >> 4, worldMinSection), sy1 = Math.min(y1 >> 4, worldMaxSection);
+		if (sy0 < minSection || sy1 >= minSection + sections) {
+			return -1;
+		}
+		long sum = 0;
+		for (int cx = x0 >> 4; cx <= x1 >> 4; cx++) {
+			for (int cz = z0 >> 4; cz <= z1 >> 4; cz++) {
+				int c = chunk(cx << 4, cz << 4);
+				if (c < 0 || !loadedChunks[c]) {
+					return -1;
+				}
+				for (int sy = sy0; sy <= sy1; sy++) {
+					sum += changes[c * sections + sy - minSection];
+				}
+			}
+		}
+		return sum;
+	}
+
+	/**
 	 * Copies what a search from {@code start} within {@code limits} may look at: the window, plus
 	 * a margin for looking around a cell (lava nearby, the ground beside a shaft), and under water
-	 * the way to air (sideways to an opening, then up: see {@link Escape}).
+	 * the way to air (across, up and down to an opening: see {@link Escape}).
 	 */
 	public static Snapshot around(ServerLevel level, BlockPos start, LocalPathfinder.Limits limits, boolean underwater) {
 		int side = limits.radiusXZ() + (underwater ? Escape.REACH_SIDEWAYS : 0) + 4;
 		int up = limits.up() + (underwater ? Escape.REACH_UP : 0) + 4;
-		int down = limits.down() + 4;
+		int down = limits.down() + (underwater ? Escape.REACH_DOWN : 0) + 4;
 		return new Snapshot(level, start.getX() - side, start.getY() - down, start.getZ() - side,
 				start.getX() + side, start.getY() + up, start.getZ() + side);
 	}

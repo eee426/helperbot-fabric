@@ -102,16 +102,24 @@ public final class Air {
 
 
 	/**
-	 * Blocks it can sprint-swim before hunger stops it: what's left above {@link Vanilla#SPRINT_FOOD}, in
-	 * saturation and food. How far the current point has gone isn't told, so one point is left out.
+	 * Blocks it can sprint-swim before hunger stops it, as vanilla counts (FoodData#tick): each
+	 * {@link Vanilla#EXHAUSTION_PER_POINT} of exhaustion takes a point of saturation (a whole one, if
+	 * less is left) or, with none left, of food; at {@link Vanilla#SPRINT_FOOD} it stops. The first of
+	 * those points goes once the exhaustion it has already gathered reaches four (read where vanilla
+	 * keeps it: one point was left out for it, up to 400 blocks short). On peaceful food never drops.
 	 */
 	public static double sprintBlocks(Player p) {
 		FoodData food = p.getFoodData();
 		if (food.getFoodLevel() <= Vanilla.SPRINT_FOOD) {
 			return 0;
 		}
-		double points = food.getFoodLevel() - Vanilla.SPRINT_FOOD + food.getSaturationLevel() - 1;
-		return Math.max(0, points) * Vanilla.EXHAUSTION_PER_POINT / Vanilla.SWIM_EXHAUSTION_PER_BLOCK;
+		if (p.level().getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL) {
+			return Double.POSITIVE_INFINITY;
+		}
+		int points = (int) Math.ceil(food.getSaturationLevel()) + food.getFoodLevel() - Vanilla.SPRINT_FOOD;
+		double gathered = ((com.vale.helperbot.mixin.FoodDataAccessor) food).helperbot$exhaustion();
+		double exhaustion = points * Vanilla.EXHAUSTION_PER_POINT - gathered;
+		return Math.max(0, exhaustion) / Vanilla.SWIM_EXHAUSTION_PER_BLOCK;
 	}
 
 	/** Fully under water: feet and head cells both water (where it may sprint-swim). */
@@ -184,7 +192,7 @@ public final class Air {
 	}
 
 	/** Most open cells looked up through for water about to pour in (see {@link #waterComing}). */
-	private static final int POCKET_HEIGHT = 8;
+	static final int POCKET_HEIGHT = 8;
 
 	/**
 	 * Is there water straight above through open cells? Then this air is a pocket about to be filled
