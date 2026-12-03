@@ -56,6 +56,8 @@ public final class MovementController {
 	/** Start planning the next stretch when this few steps of the current path are left. */
 	static final int LOOKAHEAD_STEPS = 5;
 	static final int MAX_EMPTY_PLANS = 2;
+	/** Digs on the way it may find it can't do, on one trip, before the trip is given up (see {@link #refusedDigs}). */
+	static final int MAX_REFUSED_DIGS = 3;
 	/** Search bigger (then give up) when the distance to the target hasn't improved for this long. */
 	private static final int NO_PROGRESS_TICKS = 400;
 	/** Treat the bot as stuck when it hasn't moved at all for this long. */
@@ -83,6 +85,13 @@ public final class MovementController {
 	List<PathStep> path;
 	int index;
 	int emptyPlans;
+	/**
+	 * Digs on the way the hand couldn't do, this trip (water come in that the plan couldn't know of, say):
+	 * each one planned again round it, with no end, wherever it went wrong the same way (ice where every
+	 * patch was misjudged alike). At {@link #MAX_REFUSED_DIGS} the trip fails, and the task gives up on
+	 * what it was going to (see GatherTask: the block alone goes on its list).
+	 */
+	int refusedDigs;
 	private double bestDistance;
 	private int ticksWithoutProgress;
 
@@ -129,6 +138,7 @@ public final class MovementController {
 		this.bestDistance = Double.MAX_VALUE;
 		this.ticksWithoutProgress = 0;
 		this.emptyPlans = 0;
+		this.refusedDigs = 0;
 		this.recoveries = 0;
 		this.frozenTicks = 0;
 		this.goalWork = 0;
@@ -437,14 +447,14 @@ public final class MovementController {
 	 */
 	record TaskState(PathGoal goal, BlockPos target, Mode mode, Status status, boolean horizontalOnly, boolean locked,
 					 boolean tracking, double goalWork, int lockNodes, BlockPos provenFrom, BlockPos shortOfBlocksAt,
-					 double bestDistance, int ticksWithoutProgress, int recoveries, int emptyPlans, int minLevel,
+					 double bestDistance, int ticksWithoutProgress, int recoveries, int emptyPlans, int refusedDigs, int minLevel,
 					 double escalatedAtDistance, RouteSearch.Question question) {
 	}
 
 	/** The task's movement, put by (see {@link TaskState}); a question out on the breath goes with it. */
 	private TaskState capture() {
 		TaskState s = new TaskState(goal, target, mode, status, horizontalOnly, locked, tracking, goalWork, routes.lockNodes,
-				provenFrom, shortOfBlocksAt, bestDistance, ticksWithoutProgress, recoveries, emptyPlans, routes.minLevel,
+				provenFrom, shortOfBlocksAt, bestDistance, ticksWithoutProgress, recoveries, emptyPlans, refusedDigs, routes.minLevel,
 				routes.escalatedAtDistance, routes.putBy());
 		return s;
 	}
@@ -466,6 +476,7 @@ public final class MovementController {
 		ticksWithoutProgress = s.ticksWithoutProgress();
 		recoveries = s.recoveries();
 		emptyPlans = s.emptyPlans();
+		refusedDigs = s.refusedDigs();
 		routes.minLevel = s.minLevel();
 		routes.escalatedAtDistance = s.escalatedAtDistance();
 		routes.cancelQuestion();
@@ -496,6 +507,7 @@ public final class MovementController {
 			bestDistance = Double.MAX_VALUE;
 			ticksWithoutProgress = 0;
 			emptyPlans = 0;
+			refusedDigs = 0;
 			replan(why);
 		} else if (status != Status.MOVING) {
 			goal = chaseGoal;
@@ -1259,6 +1271,10 @@ public final class MovementController {
 
 	private void mine(BlockPos pos, BlockState state) {
 		if (hands.mine(pos, state, Hands.AUTO_TOOL) == Hands.MineResult.FAILED) {
+			if (++refusedDigs >= MAX_REFUSED_DIGS) {
+				fail("路上要挖的格子 " + refusedDigs + " 次都挖不了（最后是 " + pos.toShortString() + "）");
+				return;
+			}
 			replan("挖不动 " + pos.toShortString());
 		}
 	}

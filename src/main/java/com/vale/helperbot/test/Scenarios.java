@@ -2223,6 +2223,37 @@ public final class Scenarios {
 					return r.reachesGoal() ? Scenario.Outcome.fail("内核说能到：" + describe(c, r)) : Scenario.Outcome.pass("判到不了");
 				}),
 
+				new Scenario("RG3", "路上要挖的格子一次次挖不了：平原里埋着一块煤，机器人每挖路上的一格，场景就往它头上倒一格水（像规划没料到的水灌进来，总闸不让挖），下一刻收走：路上挖不了 3 次，这块记下、换下一个，不一直换地方重试（BUGS.md 2026-11-11 那条：换地方重试没有按目标计的上限）", 2 * MINUTE, (a, bot, me) -> {
+					a.set(4, Arena.SURFACE - 4, 0, Blocks.COAL_ORE);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					give(bot, Items.BREAD, 16);
+					RG3_WATER[0] = null;
+					return new AcquireTask(me, Items.COAL, 1, Mode.NORMAL);
+				}, c -> {
+					BotPlayer b = c.bot();
+					var level = c.arena().level;
+					if (RG3_WATER[0] != null) {
+						level.setBlockAndUpdate(RG3_WATER[0], Blocks.AIR.defaultBlockState());
+						RG3_WATER[0] = null;
+					}
+					BlockPos digging = b.movement().hands().breaking();
+					BlockPos coal = c.arena().at(4, Arena.SURFACE - 4, 0);
+					BlockPos head = b.blockPosition().above();
+					if (digging != null && !digging.equals(coal) && level.getBlockState(head).isAir()) {
+						level.setBlockAndUpdate(head, Blocks.WATER.defaultBlockState());
+						RG3_WATER[0] = head;
+					}
+					int refused = c.logCount("挖不动");
+					if (refused > 3) {
+						return Scenario.Outcome.fail("路上挖不了 " + refused + " 次还在换地方重试");
+					}
+					if (c.logHas("换下一个目标")) {
+						return Scenario.Outcome.pass("路上挖不了 " + refused + " 次，记下换下一个");
+					}
+					return c.ended() ? Scenario.Outcome.fail("没换下一个就结束了（" + b.lastTaskStatus() + "）") : null;
+				}),
+
 				new Scenario("TE8", "尺子：TE2 的矿洞，搜一次，再把这条路当“上一条路”（代价打五折）搜第二次：第二次的估计也不超过路的代价（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
 					teleport(bot, a, 0, 0, 0);
@@ -3256,6 +3287,8 @@ public final class Scenarios {
 	/** W70's far squid (see there). */
 	private static final net.minecraft.world.entity.Entity[] W70_FAR = {null};
 	private static final int[] POKED = {-1};
+	/** RG3: the water it put on the bot's head last tick, taken away the next. */
+	private static final BlockPos[] RG3_WATER = {null};
 	/** HU3: scene ticks when the first and second search ran out of time. */
 	private static final int[] HU3_AT = {-1, -1};
 	/** W71: the squid held where the searches once disagreed. */
