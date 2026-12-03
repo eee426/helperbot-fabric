@@ -313,6 +313,13 @@ public final class Hands {
 		}
 		if (stack.getItem() instanceof net.minecraft.world.item.BlockItem item
 				&& !level.isUnobstructed(item.getBlock().defaultBlockState(), pos, net.minecraft.world.phys.shapes.CollisionContext.empty())) {
+			// Who: "someone or something" alone left it a guess (a sheep on the plains? the player?).
+			StringBuilder who = new StringBuilder();
+			for (net.minecraft.world.entity.Entity e : level.getEntities((net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(pos),
+					e -> e.isAlive() && e.blocksBuilding)) {
+				who.append(who.isEmpty() ? "" : "、").append(e == bot ? "自己" : e.getType().getDescription().getString());
+			}
+			bot.log("挡在 " + pos.toShortString() + " 的：" + (who.isEmpty() ? "（没找到）" : who));
 			return Placement.Refusal.IN_THE_WAY;
 		}
 		Direction[] order = {Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.UP};

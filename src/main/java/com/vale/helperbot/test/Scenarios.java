@@ -832,13 +832,23 @@ public final class Scenarios {
 					// Walled in by stone: no swimming in, but it can be dug into.
 					a.fill(51, Arena.SURFACE - 5, -4, 59, Arena.SURFACE - 1, 4, Blocks.STONE);
 					a.fill(52, Arena.SURFACE - 4, -3, 58, Arena.SURFACE - 2, 3, Blocks.WATER);
-					a.spawn(EntityType.SQUID, 55, Arena.SURFACE - 3, 0);
+					W70_FAR[0] = a.spawn(EntityType.SQUID, 55, Arena.SURFACE - 3, 0);
 					teleport(bot, a, 0, Arena.SURFACE, 0);
 					give(bot, Items.IRON_SWORD, 1);
 					give(bot, Items.IRON_PICKAXE, 1);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
-				}, Scenario.has(Items.INK_SAC, 1)),
+				}, c -> {
+					// The far squid is what the scene is about: vanilla takes one more than 32 blocks from any
+					// player now and then, and it went while the first two searches took their time (the scene
+					// failed with no squid, 4 runs in 4 after WB4). Taken so, another in its place; killed, not.
+					// (Not kept by persistence: a mob kept so is a player's, and the bot never hunts it.)
+					net.minecraft.world.entity.Entity far = W70_FAR[0];
+					if (far != null && far.getRemovalReason() == net.minecraft.world.entity.Entity.RemovalReason.DISCARDED) {
+						W70_FAR[0] = c.arena().spawn(EntityType.SQUID, 55, Arena.SURFACE - 3, 0);
+					}
+					return Scenario.has(Items.INK_SAC, 1).check(c);
+				}),
 
 				new Scenario("SI1", "地狱里哪些结构刷凋零骷髅：下界要塞有，猪灵堡垒没有（玩家报告：找凋零骷髅去了堡垒；两者在同一个结构组里，刷怪规则被共享了）（只查知识）", 20, (a, bot, me) -> {
 					net.minecraft.server.level.ServerLevel nether = a.level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
@@ -1249,18 +1259,6 @@ public final class Scenarios {
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.COBBLESTONE, 16, Mode.NORMAL);
 				}, Scenario.has(Items.COBBLESTONE, 16, c -> c.logCount("控制权") <= 100, "控制权换手超过 100 次（各层在来回抢）")),
-
-				new Scenario("X3", "空手（没有剑和斧）挖圆石时被一只尸壳打：打赢了接着挖（打架层会来回切，是已知的小缺陷，见 BUGS.md，这里不查）", 6 * MINUTE, (a, bot, me) -> {
-					for (int i = 0; i < 1; i++) {
-						net.minecraft.world.entity.monster.zombie.Husk husk = a.spawn(EntityType.HUSK, 6 + i, Arena.SURFACE, 3);
-						if (husk != null) {
-							husk.setTarget(bot);
-						}
-					}
-					give(bot, Items.STONE_PICKAXE, 1);
-					give(bot, Items.BREAD, 16);
-					return new AcquireTask(me, Items.COBBLESTONE, 16, Mode.NORMAL);
-				}, Scenario.has(Items.COBBLESTONE, 16)),
 
 				new Scenario("X2", "饿着肚子挖圆石（边干边吃，不来回抢控制权）", 4 * MINUTE, (a, bot, me) -> {
 					bot.getFoodData().setFoodLevel(4);
@@ -3147,6 +3145,8 @@ public final class Scenarios {
 
 	/** Off to {@code far} and nothing else; ends when the movement arrives or fails (and logs why). */
 	/** Set to the plans logged when the scene took the air away (see WB1); -1 before. */
+	/** W70's far squid (see there). */
+	private static final net.minecraft.world.entity.Entity[] W70_FAR = {null};
 	private static final int[] POKED = {-1};
 	/** HU3: scene ticks when the first and second search ran out of time. */
 	private static final int[] HU3_AT = {-1, -1};

@@ -238,11 +238,38 @@ public final class ScenarioRunner {
 				tail.append(lines[i]).append('\n');
 			}
 			details.add(tail.append("```\n").toString());
+			saveFailLog(s, reason, measured);
 		}
 		BotPlayer.logTap = null;
 		unload();
 		step = Step.WAIT;
 		ticks = 0;
+	}
+
+	/**
+	 * A failed scene's whole log, and what was round the bot when it failed, in a file of its own
+	 * (fail-logs/ID-time.log by the report): the report keeps the last 40 lines, and a run again
+	 * overwrote the server's log, so a scene that fails now and then was never seen whole (W70, X1).
+	 */
+	private void saveFailLog(Scenario s, String reason, BotPlayer bot) {
+		StringBuilder out = new StringBuilder("# " + s.id() + " " + s.title() + "\n" + reason + "\n");
+		if (bot != null) {
+			out.append("\n## 失败时机器人周围 8 格内的实体\n");
+			out.append(String.format(java.util.Locale.ROOT, "机器人 %.2f, %.2f, %.2f，血 %.1f，饥饿 %d，气 %d，姿势 %s%n", bot.getX(), bot.getY(), bot.getZ(),
+					bot.getHealth(), bot.getFoodData().getFoodLevel(), bot.getAirSupply(), bot.getPose()));
+			for (net.minecraft.world.entity.Entity e : bot.level().getEntities(bot, bot.getBoundingBox().inflate(8))) {
+				out.append(String.format(java.util.Locale.ROOT, "%s %.2f, %.2f, %.2f%n", e.getType().getDescription().getString(), e.getX(), e.getY(), e.getZ()));
+			}
+		}
+		out.append("\n## 这一场的全部日志\n\n").append(log);
+		try {
+			Path dir = server.getServerDirectory().resolve("fail-logs");
+			Files.createDirectories(dir);
+			String time = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+			Files.writeString(dir.resolve(s.id() + "-" + time + ".log"), out.toString(), StandardCharsets.UTF_8);
+		} catch (IOException e) {
+			HelperBot.LOGGER.warn("Couldn't save the failed scene's log", e);
+		}
 	}
 
 	private void finish() {

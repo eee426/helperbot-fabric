@@ -364,38 +364,13 @@ public final class MovementController {
 		};
 	}
 
-	/** How far off its cell's centre {@link #nudgeToward} may move the bot. */
-	private static final double MAX_NUDGE = 0.45;
-
 	/**
-	 * Shuffle a little towards a point without leaving the current cell, like a player leaning
-	 * over to grab an item that's just out of reach. Only while not following a path; never past
-	 * {@link #MAX_NUDGE} from the cell centre and never off solid ground. Returns false when it
-	 * can't get any closer this way (the caller should walk there instead).
+	 * Off the middle of its cell: a step back towards it, true while it's on its way. For putting
+	 * something down beside it: shuffled off the middle, its own body was in the cell it put it in
+	 * ("someone or something in the way": itself, U2).
 	 */
-	public boolean nudgeToward(Vec3 point) {
-		if (status == Status.MOVING) {
-			return false;
-		}
-		double dx = point.x - bot.getX(), dz = point.z - bot.getZ();
-		double len = Math.sqrt(dx * dx + dz * dz);
-		if (len < 1e-3) {
-			return false;
-		}
-		double step = Math.min(Vanilla.WALK_SPEED, len);
-		double nx = bot.getX() + dx / len * step, nz = bot.getZ() + dz / len * step;
-		BlockPos cell = feet();
-		if (Math.abs(nx - (cell.getX() + 0.5)) > MAX_NUDGE || Math.abs(nz - (cell.getZ() + 0.5)) > MAX_NUDGE) {
-			return false;
-		}
-		AABB moved = bot.getBoundingBox().move(nx - bot.getX(), 0, nz - bot.getZ());
-		boolean grounded = !bot.level().noCollision(bot, moved.move(0, -0.03, 0));
-		if (!bot.level().noCollision(bot, moved) || (!grounded && !body.isInWater())) {
-			return false;
-		}
-		body.face(dx, dz);
-		body.setPosition(nx, bot.getY(), nz);
-		return true;
+	public boolean recentre() {
+		return status != Status.MOVING && body.offCentre(feet()) && body.recentre(feet());
 	}
 
 	/** Standing (or floating) between steps, so it's safe to pause, e.g. to eat. */

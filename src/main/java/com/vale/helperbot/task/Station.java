@@ -34,12 +34,15 @@ import java.util.Map;
  * broken and picked back up, leaving nothing behind. It never uses stations other players placed.
  */
 final class Station {
-	private static final int PICKUP_WAIT = 40;
-
 	private Item item;
 	private Block block;
 	private BlockPos pos;
-	private int pickupTicks;
+	/**
+	 * Going after what it broke, as after any item on the ground (see DropFetch): the way planned to
+	 * it, followed as it rolls. It used to shuffle about its own cell towards it and leave it after
+	 * two seconds: what popped a block and a half off was out of reach of every shuffle (U2, 4 runs in 6).
+	 */
+	private DropFetch fetch;
 	private String failure = "";
 	/** The order's record of what can't be got to (see OutOfReach). */
 	private final OutOfReach unreachable;
@@ -91,6 +94,9 @@ final class Station {
 			land.tick();
 		}
 		if (heading == null) {
+			if (bot.movement().recentre()) {
+				return BotTask.Status.RUNNING; // (see MovementController#recentre)
+			}
 			return place(bot) ? BotTask.Status.DONE : setOff(bot);
 		}
 		MovementController.Status status = bot.movement().status();
@@ -315,15 +321,23 @@ final class Station {
 			}
 			return BotTask.Status.RUNNING;
 		}
-		// Broken: wait for the drop to be picked up, shuffling towards it if needed.
-		List<ItemEntity> drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(3),
-				e -> e.isAlive() && e.getItem().is(item));
-		if (drops.isEmpty() || ++pickupTicks > PICKUP_WAIT) {
-			pos = null;
-			return BotTask.Status.DONE;
+		// Broken: go and pick up what it dropped (see #fetch).
+		if (fetch == null) {
+			List<ItemEntity> drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(3),
+					e -> e.isAlive() && e.getItem().is(item));
+			if (drops.isEmpty()) {
+				pos = null;
+				return BotTask.Status.DONE; // (picked up already)
+			}
+			fetch = new DropFetch();
+			fetch.start(bot, drops.get(0), com.vale.helperbot.path.Mode.DEFAULT);
 		}
-		bot.movement().nudgeToward(drops.get(0).position());
-		return BotTask.Status.RUNNING;
+		if (fetch.tick(bot, com.vale.helperbot.path.Mode.DEFAULT) == DropFetch.Result.RUNNING) {
+			return BotTask.Status.RUNNING;
+		}
+		fetch = null;
+		pos = null;
+		return BotTask.Status.DONE;
 	}
 
 	private static boolean hasCorrectTool(BotPlayer bot, BlockState state) {

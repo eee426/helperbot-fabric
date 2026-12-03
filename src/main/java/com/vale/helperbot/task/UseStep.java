@@ -187,10 +187,6 @@ final class UseStep {
 		return turned ? null : "倒了水也没变成" + CraftPlanner.name(way.result()).getString();
 	}
 
-	/** Ticks spent going after what it broke, once the station gave up waiting for it. */
-	private int fetching;
-	private static final int MAX_FETCH_TICKS = 100;
-
 	private BotTask.Status retrieve(BotPlayer bot) {
 		if (station != null) {
 			BotTask.Status s = station.retrieve(bot, requester);
@@ -198,7 +194,6 @@ final class UseStep {
 				return s;
 			}
 			station = null;
-			fetching = 0;
 		}
 		if (retrieveAfterFailure != null) {
 			stage = Stage.PLACE;
@@ -207,13 +202,7 @@ final class UseStep {
 			return fail(why);
 		}
 		if (bot.getInventory().countItem(way.result()) <= cycleStart) {
-			// Still lying there (it rolled off, the bot stood on the wrong side): go and get it.
-			var drop = bot.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, bot.getBoundingBox().inflate(6),
-					e -> e.isAlive() && e.getItem().is(way.result())).stream().findFirst();
-			if (drop.isPresent() && ++fetching <= MAX_FETCH_TICKS) {
-				bot.movement().nudgeToward(drop.get().position());
-				return BotTask.Status.RUNNING;
-			}
+			// The station went after it as after any item on the ground (see Station#fetch), and it's not here.
 			stage = Stage.PLACE;
 			return fail("没能收回" + CraftPlanner.name(way.result()).getString());
 		}
