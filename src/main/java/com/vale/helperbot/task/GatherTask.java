@@ -395,6 +395,7 @@ public class GatherTask implements BotTask {
 		targets.remove(best);
 		current = best;
 		currentBlock = level.getBlockState(current).getBlock();
+		reachBounces = 0; // (a new block: what the last one did doesn't count against it)
 		goNear(bot, current);
 		phase = Phase.APPROACH;
 		return Status.RUNNING;
@@ -465,6 +466,7 @@ public class GatherTask implements BotTask {
 		targets.remove(reached);
 		current = reached;
 		currentBlock = level.getBlockState(current).getBlock();
+		reachBounces = 0;
 		bot.movement().settle(wayTo.get(reached), reached);
 		phase = Phase.APPROACH;
 		return Status.RUNNING;
