@@ -37,18 +37,6 @@ public final class MineSpot {
 		return player.getDimensions(net.minecraft.world.entity.Pose.STANDING);
 	}
 
-	/**
-	 * Furthest any point of {@code box} is from {@code from}: what a goal's reach (see PathGoal#reach)
-	 * adds for a thing's size, from where it is (an entity's position, the bottom middle of its box) to
-	 * its far corner. Its larger side was taken for that: a squid, 0.8 a side, has a corner 0.98 off.
-	 */
-	public static double farthest(net.minecraft.world.phys.AABB box, Vec3 from) {
-		double dx = Math.max(Math.abs(box.minX - from.x), Math.abs(box.maxX - from.x));
-		double dy = Math.max(Math.abs(box.minY - from.y), Math.abs(box.maxY - from.y));
-		double dz = Math.max(Math.abs(box.minZ - from.z), Math.abs(box.maxZ - from.z));
-		return Math.sqrt(dx * dx + dy * dy + dz * dz);
-	}
-
 	/** How far it may stand from what it mines. */
 	public static double reach(Player player) {
 		return player.blockInteractionRange() - REACH_MARGIN;
@@ -85,9 +73,9 @@ public final class MineSpot {
 	 * again, breath after breath, with a planner that could find nowhere to mine it from.
 	 */
 	public static boolean isSpot(BlockGetter level, BlockPos q, BlockPos p, Vec3 center, double reach, double eyeHeight, boolean mustSee) {
-		Vec3 eye = eyeAt(level, q, eyeHeight);
-		return !q.equals(p) && eye.distanceTo(center) <= reach && !Double.isNaN(LocalPathfinder.floorHeight(level, q))
-				&& !ProtectionZones.isProtected(level, q) && (!mustSee || blockerOf(level, eye, p) == null);
+		InReach in = InReach.eye(eyeHeight, InReach.at(center), center, reach);
+		return !q.equals(p) && in.test(level, q, Double.NaN) && !Double.isNaN(LocalPathfinder.floorHeight(level, q))
+				&& !ProtectionZones.isProtected(level, q) && (!mustSee || blockerOf(level, in.eye(level, q, Double.NaN), p) == null);
 	}
 
 	/** In or under water (as opposed to on dry land, or at the water's edge from the shore). */
@@ -146,8 +134,7 @@ public final class MineSpot {
 
 	/** {@link #eyeAt(BlockGetter, BlockPos, double)} with the feet at {@code floor} in that cell, if known. */
 	public static Vec3 eyeAt(BlockGetter level, BlockPos q, double floor, double eyeHeight) {
-		floor = PathGoal.floorAt(level, q, floor);
-		return new Vec3(q.getX() + 0.5, (Double.isNaN(floor) ? q.getY() : floor) + eyeHeight, q.getZ() + 0.5);
+		return InReach.feetAt(level, q, floor).add(0, eyeHeight, 0);
 	}
 
 	/**
@@ -164,16 +151,17 @@ public final class MineSpot {
 	 */
 	public static PathGoal reachGoal(BlockPos block, double reach, double eyeHeight, boolean mustSee, boolean headOut) {
 		Vec3 center = Vec3.atCenterOf(block);
+		// The eye within reach of the block's middle (see InReach).
+		InReach in = InReach.eye(eyeHeight, InReach.at(center), center, reach);
 		return new PathGoal() {
-			private boolean inReach(BlockGetter w, BlockPos p, Vec3 eye) {
-				return !p.equals(block) && !ProtectionZones.isProtected(w, p) && eye.distanceTo(center) <= reach
+			private boolean inReach(BlockGetter w, BlockPos p, double floor) {
+				return !p.equals(block) && !ProtectionZones.isProtected(w, p) && in.test(w, p, floor)
 						&& (!headOut || Air.breathable(w, p));
 			}
 
 			@Override
 			public boolean test(BlockGetter w, BlockPos p, double floor) {
-				Vec3 eye = eyeAt(w, p, floor, eyeHeight);
-				return inReach(w, p, eye) && blockerOf(w, eye, block) == null;
+				return inReach(w, p, floor) && blockerOf(w, in.eye(w, p, floor), block) == null;
 			}
 
 			@Override
@@ -181,14 +169,17 @@ public final class MineSpot {
 				if (mustSee) {
 					return null;
 				}
-				Vec3 eye = eyeAt(w, p, floor, eyeHeight);
-				return inReach(w, p, eye) ? clearing(w, eye, block) : null;
+				return inReach(w, p, floor) ? clearing(w, in.eye(w, p, floor), block) : null;
 			}
 
 			@Override
 			public double reach() {
-				// The eye within reach of the block's middle: the feet can be the eye's height further off.
-				return reach + eyeHeight;
+				return in.reach();
+			}
+
+			@Override
+			public Vec3 measuredFrom() {
+				return in.point();
 			}
 		};
 	}

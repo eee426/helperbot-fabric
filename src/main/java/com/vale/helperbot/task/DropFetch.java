@@ -263,21 +263,12 @@ final class DropFetch {
 		// item under the ice was out of reach of every cell (W42).
 		var size = com.vale.helperbot.path.MineSpot.standing(bot);
 		double half = size.width() / 2, height = size.height();
-		// The pickup box round the feet (a block wider each side, half a block up and down): its far corner
-		// from the feet, and the item's far corner from where it is (see MineSpot#farthest). The item's
-		// own size was left out: a few tenths short.
+		// The pickup box round the feet (a block wider each side, half a block up and down) touching the
+		// item's box, which is where the item is (see InReach). Only where it can stand (a spot it stands
+		// on only once it's laid a block or dug isn't one now); a ghost in a protected chunk doesn't pick
+		// anything up.
 		AABB pickup = new AABB(-half, 0, -half, half, height, half).inflate(1.0, 0.5, 1.0);
-		double reach = com.vale.helperbot.path.MineSpot.farthest(pickup, net.minecraft.world.phys.Vec3.ZERO)
-				+ com.vale.helperbot.path.MineSpot.farthest(itemBox, e.position());
-		return PathGoal.withReach((w, p, planned) -> {
-			double floor = PathGoal.floorAt(w, p, planned);
-			// A ghost in a protected chunk doesn't pick anything up.
-			if (Double.isNaN(floor) || ProtectionZones.isProtected(w, p)) {
-				return false;
-			}
-			double cx = p.getX() + 0.5, cz = p.getZ() + 0.5;
-			return new AABB(cx - half, floor, cz - half, cx + half, floor + height, cz + half)
-					.inflate(1.0, 0.5, 1.0).intersects(itemBox);
-		}, reach);
+		return com.vale.helperbot.path.InReach.box(pickup, itemBox, e.position(), 0).goal((w, p, planned) ->
+				!Double.isNaN(PathGoal.floorAt(w, p, planned)) && !ProtectionZones.isProtected(w, p));
 	}
 }

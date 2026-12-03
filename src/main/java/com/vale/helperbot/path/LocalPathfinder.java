@@ -978,7 +978,7 @@ public final class LocalPathfinder implements Planner {
 			int x0 = origin.getX() - limits.radiusXZ(), y0 = origin.getY() - limits.down(), z0 = origin.getZ() - limits.radiusXZ();
 			int x1 = origin.getX() + limits.radiusXZ(), y1 = origin.getY() + limits.up(), z1 = origin.getZ() + limits.radiusXZ();
 			double favor = favored == NO_ROUTE ? 1 : FAVOR_PREVIOUS;
-			map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(),
+			map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(), goal.measuredFrom(),
 					favored, favor, maxDrop, canBuild);
 		}
 		Cells.Section s = cells.at(pos);

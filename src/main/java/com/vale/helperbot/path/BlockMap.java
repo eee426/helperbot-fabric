@@ -103,12 +103,13 @@ final class BlockMap {
 	 * @param minX the window, inclusive, in blocks; {@code target} may be anywhere
 	 * @param sprintSwim it may sprint-swim on the food it has (see Planner#sprintSwim)
 	 * @param reach how far from the target the goal may hold (see PathGoal#reach)
+	 * @param measuredFrom where that's measured from, null for the target's cell (see PathGoal#measuredFrom)
 	 * @param favored blocks of the previous route, charged {@code favor} of the cost (see {@link #favored})
 	 * @param maxDrop the highest drop onto something hard it may take now (see Least.Speeds)
 	 * @param canBuild it may lay blocks (see Least.Speeds)
 	 */
 	BlockMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond, BlockPos from,
-			 int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, double reach,
+			 int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, double reach, net.minecraft.world.phys.Vec3 measuredFrom,
 			 LongPredicate favored, double favor, int maxDrop, boolean canBuild) {
 		long t0 = System.nanoTime();
 		this.level = level;
@@ -143,18 +144,20 @@ final class BlockMap {
 		fromZ = from.getZ() + 0.5;
 		perBlock = leastAcross(speeds) * Math.min(1, favor) * (1 - 1e-6);
 
-		// Where the goal may hold: within its reach of the target (cell to cell, see PathGoal#reach), across
-		// only where the height doesn't count. Nothing's left from there. (Not from any point of one cell to
-		// any of the other: that took in a ring of sea bed beside an island as where coal under it could
-		// be mined from, and the whole search went into the sea to its million cells, W66.)
+		// Where the goal may hold: where the feet can be within its reach of where it's measured from (see
+		// PathGoal#reach, #measuredFrom): the cell's middle across, the floor anywhere in it, across only
+		// where the height doesn't count. Nothing's left from there.
 		double r = Math.max(0, reach);
-		int ri = (int) Math.floor(r + 1e-9);
 		int tx = target.getX(), ty = target.getY(), tz = target.getZ();
-		for (int x = Math.max(minX, tx - ri); x <= Math.min(maxX, tx + ri); x++) {
-			for (int z = Math.max(minZ, tz - ri); z <= Math.min(maxZ, tz + ri); z++) {
-				int y0 = horizontalOnly ? minY : Math.max(minY, ty - ri), y1 = horizontalOnly ? maxY : Math.min(maxY, ty + ri);
+		double px = measuredFrom == null ? tx + 0.5 : measuredFrom.x, py = measuredFrom == null ? ty : measuredFrom.y,
+				pz = measuredFrom == null ? tz + 0.5 : measuredFrom.z;
+		for (int x = Math.max(minX, (int) Math.floor(px - r)); x <= Math.min(maxX, (int) Math.floor(px + r)); x++) {
+			for (int z = Math.max(minZ, (int) Math.floor(pz - r)); z <= Math.min(maxZ, (int) Math.floor(pz + r)); z++) {
+				int y0 = horizontalOnly ? minY : Math.max(minY, (int) Math.floor(py - r) - 1), y1 = horizontalOnly ? maxY : Math.min(maxY, (int) Math.floor(py + r));
 				for (int y = y0; y <= y1; y++) {
-					double d2 = sq(x - tx) + sq(z - tz) + (horizontalOnly ? 0 : sq(y - ty));
+					// (The floor in the cell nearest that height: from its bottom to just under the next.)
+					double dy = horizontalOnly ? 0 : Math.min(Math.max(py, y), y + 1 - 1e-6) - py;
+					double d2 = sq(x + 0.5 - px) + sq(z + 0.5 - pz) + dy * dy;
 					if (d2 <= r * r + 1e-9) {
 						int i = index(x - minX, y - minY, z - minZ);
 						dist[i] = 0;

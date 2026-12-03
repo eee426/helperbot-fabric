@@ -62,7 +62,8 @@ public interface PathGoal {
 	}
 
 	/**
-	 * How far from the target (in blocks, from the target's cell to the feet's) it may hold already: the
+	 * How far from the target (in blocks, from where it's measured, see {@link #measuredFrom}, to the
+	 * feet: the middle of their cell across, at the floor) it may hold already: the
 	 * reach of a hand, a sword, a pickup box. The search's estimate counts what's left to there, not to the
 	 * target itself (see BlockMap): to a buried block, from where it can be mined with no more digging,
 	 * the last few blocks were priced as dug, and the search was pushed into digging its way up to it
@@ -87,6 +88,18 @@ public interface PathGoal {
 	 */
 	default double elsewhere(BlockPos feet) {
 		return Double.POSITIVE_INFINITY;
+	}
+
+	/**
+	 * Where {@link #reach} is measured from: where the target really is (an entity's position, a block's
+	 * middle), as the goal reckons it (see InReach); null for the target's cell, the middle of its
+	 * bottom. The cost map takes the cells where it may hold as those whose feet can be that near it (see
+	 * BlockMap): by the cells alone, the rounding made a goal reckoned from where things are short of it
+	 * (W64: 4.12 cells off where a squid was in reach, its reach 3.9); taking every point of the cells, too
+	 * wide (W66: the sea bed by an island as where coal under it could be mined from).
+	 */
+	default net.minecraft.world.phys.Vec3 measuredFrom() {
+		return null;
 	}
 
 	/** Holds wherever {@code test} does, which may be anywhere (see {@link #elsewhere}): only the search's own steps find it. */
@@ -133,6 +146,11 @@ public interface PathGoal {
 			@Override
 			public double elsewhere(BlockPos feet) {
 				return goal.elsewhere(feet);
+			}
+
+			@Override
+			public net.minecraft.world.phys.Vec3 measuredFrom() {
+				return goal.measuredFrom();
 			}
 
 			@Override
@@ -228,6 +246,11 @@ public interface PathGoal {
 			}
 
 			@Override
+			public net.minecraft.world.phys.Vec3 measuredFrom() {
+				return goal.measuredFrom();
+			}
+
+			@Override
 			public boolean done(BlockGetter world, BlockPos feet, double floor) {
 				return goal.done(world, feet, floor) && also.test(world, feet, floor);
 			}
@@ -262,6 +285,11 @@ public interface PathGoal {
 			@Override
 			public double elsewhere(BlockPos feet) {
 				return goal.elsewhere(feet);
+			}
+
+			@Override
+			public net.minecraft.world.phys.Vec3 measuredFrom() {
+				return goal.measuredFrom();
 			}
 
 			@Override
