@@ -247,7 +247,7 @@ final class Body {
 		for (int k = 1; k <= 3; k++) {
 			BlockPos c = f.above(k);
 			if (!swimmable(level, c)) {
-				hands.mineTarget(c, level.getBlockState(c).getBlock(), Hands.AUTO_TOOL, true);
+				hands.mineTarget(c, level.getBlockState(c).getBlock(), Hands.AUTO_TOOL);
 				return false;
 			}
 		}

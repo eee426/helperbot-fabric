@@ -30,8 +30,7 @@ public class BotMenuScreen extends TouchScreen {
 		row(x, y, w, h, new String[]{"召唤机器人", "移除机器人"},
 				new Runnable[]{() -> HelperBotClient.send("bot spawn"), () -> HelperBotClient.send("bot remove")});
 		y += rowH;
-		row(x, y, w, h, new String[]{"路线显示 开/关", "查看规则"},
-				new Runnable[]{() -> HelperBotClient.send("bot debug path"), () -> HelperBotClient.send("bot rules")});
+		big("路线显示 开/关", x, y, w, h, () -> HelperBotClient.send("bot debug path"));
 		y += rowH;
 		big("关闭", x + w / 4, y, w / 2, h, this::onClose);
 	}

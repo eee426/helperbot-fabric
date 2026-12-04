@@ -1,7 +1,6 @@
 package com.vale.helperbot.bot;
 
 import com.mojang.authlib.GameProfile;
-import com.vale.helperbot.guard.Rules;
 import com.vale.helperbot.path.Air;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
@@ -298,9 +297,9 @@ public class BotPlayer extends ServerPlayer {
 	 */
 	private boolean restock() {
 		if (restocking != null) {
-			if (task != restockFor || !Rules.open()) {
+			if (task != restockFor) {
 				endRestock();
-				movement.dropLend(); // another task now, or no building: nothing to go back to
+				movement.dropLend(); // another task now: nothing to go back to
 				return false;
 			}
 			BotTask.Status status = restocking.tick(this);
@@ -325,7 +324,7 @@ public class BotPlayer extends ServerPlayer {
 		}
 		// Asked out on its own bridge, it's run out half way: no restock from there, so say so (it
 		// used to wait there for good).
-		if (!Rules.open() || task == null || restockFinder == null || (asked && movement.onOwnBlocks())) {
+		if (task == null || restockFinder == null || (asked && movement.onOwnBlocks())) {
 			if (asked) {
 				movement.noBlocksAround();
 			}
@@ -780,7 +779,7 @@ public class BotPlayer extends ServerPlayer {
 		if (taskWants(stack)) {
 			return true;
 		}
-		if (!Rules.open() || !com.vale.helperbot.path.BuildingBlocks.isBuildingBlock(stack)) {
+		if (!com.vale.helperbot.path.BuildingBlocks.isBuildingBlock(stack)) {
 			return false;
 		}
 		// Only what it walks over: going for blocks is the restock reflex's (see #restock), from the

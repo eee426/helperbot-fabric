@@ -416,7 +416,7 @@ public class AcquireTask implements BotTask {
 		};
 	}
 
-	/** Items the plan makes or uses: under strict rules only these get picked up. */
+	/** Items the plan makes or uses: picked up as the task's own. */
 	private void rememberPlanItems(List<CraftPlanner.Action> actions) {
 		planItems.add(Items.CRAFTING_TABLE);
 		planItems.add(Items.FURNACE);

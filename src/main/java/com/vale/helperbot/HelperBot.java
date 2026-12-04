@@ -5,7 +5,6 @@ import com.vale.helperbot.bot.BotManager;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.command.BotCommands;
 import com.vale.helperbot.guard.ProtectionZones;
-import com.vale.helperbot.guard.Rules;
 import com.vale.helperbot.knowledge.BiomeHints;
 import com.vale.helperbot.knowledge.DropAnalysis;
 import com.vale.helperbot.knowledge.RecipeIndex;
@@ -75,10 +74,6 @@ public class HelperBot implements ModInitializer {
 			com.vale.helperbot.test.ScenarioRunner.startIfRequested(server);
 			com.vale.helperbot.test.SoakRunner.startIfRequested(server);
 			com.vale.helperbot.test.SceneExport.startIfRequested(server);
-			if (Rules.open()) {
-				LOGGER.warn("HelperBot is running with OPEN (beta test) rules: it may break and place any block. "
-						+ "Do not use on a real server before going through docs/LAUNCH_CHECKLIST.md.");
-			}
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> BotManager.remove(server, "服务器关闭，机器人下线。"));
 		// Nobody logs in under the bot's name (any case): in offline mode the name is the account,

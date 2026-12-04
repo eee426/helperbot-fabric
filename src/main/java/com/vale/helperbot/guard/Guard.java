@@ -9,7 +9,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
-import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Set;
@@ -63,58 +62,14 @@ public final class Guard {
 		return block.defaultBlockState().getFluidState().is(FluidTags.WATER) && block.defaultDestroyTime() == 0;
 	}
 
-	/** Strict-mode whitelist: blocks that look like untouched terrain. */
-	public static boolean isNaturalTerrain(BlockState state) {
-		if (state.hasBlockEntity()) {
-			return false;
-		}
-		if (state.getBlock() instanceof LeavesBlock) {
-			return !state.getValue(LeavesBlock.PERSISTENT);
-		}
-		return state.is(BlockTags.DIRT)
-				|| state.is(BlockTags.BASE_STONE_OVERWORLD)
-				|| state.is(BlockTags.SAND)
-				|| state.is(Blocks.GRAVEL)
-				|| state.is(Blocks.CLAY)
-				|| state.is(Blocks.SNOW_BLOCK)
-				|| state.is(Blocks.SNOW);
-	}
-
-	/** May the bot break this block? */
+	/** May the bot break this block, in the way or what a task collects alike? */
 	public static boolean canBreak(BlockGetter level, BlockPos pos, BlockState state) {
-		if (ProtectionZones.isProtected(level, pos) || Restrictions.isBlocked(state.getBlock()) || state.getDestroySpeed(level, pos) < 0
-				|| state.is(Blocks.TNT) || isNextTo(level, pos, true)) {
-			return false;
-		}
-		if (Rules.open()) {
-			return true;
-		}
-		return isNaturalTerrain(state)
-				&& !(level.getBlockState(pos.above()).getBlock() instanceof FallingBlock)
-				&& !isNextTo(level, pos, false);
+		return !ProtectionZones.isProtected(level, pos) && !Restrictions.isBlocked(state.getBlock()) && state.getDestroySpeed(level, pos) >= 0
+				&& !state.is(Blocks.TNT) && !isNextTo(level, pos, true);
 	}
 
 	/**
-	 * May the bot break this block because it is what the task is collecting? Strict rules keep
-	 * it off anything with a block entity and off player-placed leaves; everything else that a
-	 * task targets is allowed (there is no placement log yet, see LAUNCH_CHECKLIST).
-	 */
-	public static boolean canHarvest(BlockGetter level, BlockPos pos, BlockState state) {
-		if (ProtectionZones.isProtected(level, pos) || Restrictions.isBlocked(state.getBlock()) || state.getDestroySpeed(level, pos) < 0
-				|| state.is(Blocks.TNT) || isNextTo(level, pos, true)) {
-			return false;
-		}
-		if (Rules.open()) {
-			return true;
-		}
-		if (state.getBlock() instanceof LeavesBlock) {
-			return !state.getValue(LeavesBlock.PERSISTENT);
-		}
-		return !state.hasBlockEntity();
-	}
-
-	/**
-	 * Extra planning cost (ticks) for risky breaks that OPEN rules allow: a gravity block
+	 * Extra planning cost (ticks) for risky breaks: a gravity block
 	 * coming down, or water flooding in.
 	 */
 	public static double breakRiskCost(BlockGetter level, BlockPos pos) {

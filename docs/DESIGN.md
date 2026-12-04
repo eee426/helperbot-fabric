@@ -70,7 +70,6 @@
 | `/bot status` | 当前任务、进度、背包概况 |
 | `/bot perf` | 每刻时间花在哪 |
 | `/bot where` | 每个物品从哪来（给遥控模组的选物品界面用） |
-| `/bot rules open\|strict` | 切换开放 / 严格规则 |
 | `/bot come` | 回到玩家身边 |
 | `/bot protect` | 保护你所在的整个区块，告诉你它的 ID；聊天里有 [显示边界] 按钮 |
 | `/bot protect show` | 用粒子标出附近保护区块的边界（15 秒） |

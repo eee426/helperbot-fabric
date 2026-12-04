@@ -9,7 +9,6 @@ import com.vale.helperbot.bot.BotManager;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.guard.Restrictions;
-import com.vale.helperbot.guard.Rules;
 import com.vale.helperbot.guard.ZoneDisplay;
 import net.minecraft.world.level.ChunkPos;
 import com.vale.helperbot.knowledge.Obtainability;
@@ -76,14 +75,6 @@ public final class BotCommands {
 										.then(Commands.argument("mode", StringArgumentType.word())
 												.suggests((c, b) -> suggestModes(b))
 												.executes(ctx -> get(ctx, IntegerArgumentType.getInteger(ctx, "count"), mode(ctx)))))))
-				.then(Commands.literal("rules")
-						.executes(ctx -> {
-							ctx.getSource().sendSuccess(() -> Component.literal("当前规则：" + Rules.current().name().toLowerCase(Locale.ROOT)
-									+ "（open = 测试用，什么都能挖、能搭；strict = 只挖天然地形、不搭方块）"), false);
-							return 1;
-						})
-						.then(Commands.literal("open").executes(ctx -> setRules(ctx, Rules.Level.OPEN)))
-						.then(Commands.literal("strict").executes(ctx -> setRules(ctx, Rules.Level.STRICT))))
 				.then(Commands.literal("debug")
 						.then(Commands.literal("path").executes(ctx -> {
 							BotPlayer bot = requireBot(ctx);
@@ -170,12 +161,6 @@ public final class BotCommands {
 		return bot;
 	}
 
-	private static int setRules(CommandContext<CommandSourceStack> ctx, Rules.Level level) {
-		Rules.set(level);
-		ctx.getSource().sendSuccess(() -> Component.literal("规则已切换为 " + level.name().toLowerCase(Locale.ROOT)), true);
-		return 1;
-	}
-
 	/**
 	 * What the game's data is turned into at start still being built (see StructureOdds): no
 	 * orders yet, so nothing is planned half-informed. Says so, with how far it's got; true then.
@@ -204,8 +189,7 @@ public final class BotCommands {
 			ctx.getSource().sendFailure(Component.literal("召唤失败：已有同名玩家在线。"));
 			return 0;
 		}
-		String warning = Rules.open() ? "（注意：当前是 open 测试规则，它什么都能挖、能搭，只在测试存档里用）" : "";
-		ctx.getSource().sendSuccess(() -> Component.literal("机器人已召唤。右键它可以编辑背包。" + warning), true);
+		ctx.getSource().sendSuccess(() -> Component.literal("机器人已召唤。右键它可以编辑背包。"), true);
 		return 1;
 	}
 

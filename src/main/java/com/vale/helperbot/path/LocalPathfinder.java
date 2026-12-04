@@ -281,7 +281,7 @@ public final class LocalPathfinder implements Planner {
 		this.limits = limits;
 		this.goal = goal;
 		this.walkCost = 1.0 / mode.speed();
-		this.canBuild = !reachOnly && com.vale.helperbot.guard.Rules.open() && BuildingBlocks.count(inventory) > 0;
+		this.canBuild = !reachOnly && BuildingBlocks.count(inventory) > 0;
 		this.partial = !whole && (horizontalOnly
 				? Math.max(Math.abs(target.getX() - start.getX()), Math.abs(target.getZ() - start.getZ())) > limits.radiusXZ()
 				: !inWindow(target));

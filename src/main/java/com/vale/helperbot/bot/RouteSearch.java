@@ -1,7 +1,6 @@
 package com.vale.helperbot.bot;
 
 import com.vale.helperbot.guard.ProtectionZones;
-import com.vale.helperbot.guard.Rules;
 import com.vale.helperbot.guard.ZoneExit;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.BuildingBlocks;

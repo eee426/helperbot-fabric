@@ -13,14 +13,13 @@ import net.minecraft.world.level.BlockGetter;
 public final class Placement {
 	/** What for: the rules aren't the same. */
 	public enum Kind {
-		/** Left in the world (a bridge, a pillar, a plug): open rules only. May replace water. */
+		/** Left in the world (a bridge, a pillar, a plug). May replace water. */
 		BUILD,
-		/** Its own crafting table or furnace, taken back right after: allowed under strict rules too. Not in liquid. */
+		/** Its own crafting table or furnace, taken back right after. Not in liquid. */
 		STATION
 	}
 
 	public enum Refusal {
-		RULES("规则不允许放方块"),
 		PROTECTED("这里是保护区块"),
 		TAKEN("这一格已经有东西了"),
 		LIQUID("这一格有液体"),
@@ -43,9 +42,6 @@ public final class Placement {
 
 	/** Null if a block may go here as far as the world goes, otherwise why not. */
 	public static Refusal check(BlockGetter level, BlockPos pos, Kind kind) {
-		if (kind == Kind.BUILD && !Rules.open()) {
-			return Refusal.RULES;
-		}
 		if (ProtectionZones.isProtected(level, pos)) {
 			return Refusal.PROTECTED;
 		}

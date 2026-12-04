@@ -105,15 +105,7 @@ public final class Hands {
 	 * {@code expected} some other way.
 	 */
 	public MineResult mineTarget(BlockPos pos, net.minecraft.world.level.block.Block expected, int toolSlot) {
-		return mineTarget(pos, expected, toolSlot, false);
-	}
-
-	/**
-	 * @param obstacle the block is in the way (e.g. hiding the target), not the thing being
-	 *                 collected: checked against the stricter {@link Guard#canBreak} rules
-	 */
-	public MineResult mineTarget(BlockPos pos, net.minecraft.world.level.block.Block expected, int toolSlot, boolean obstacle) {
-		return mineTarget(pos, expected, toolSlot, obstacle, null);
+		return mineTarget(pos, expected, toolSlot, null);
 	}
 
 	/**
@@ -121,7 +113,7 @@ public final class Hands {
 	 *               before the first hit (taking a tool out of the bag swaps it with the hand, so
 	 *               checking anywhere else may look at a different item); null: no check
 	 */
-	public MineResult mineTarget(BlockPos pos, net.minecraft.world.level.block.Block expected, int toolSlot, boolean obstacle,
+	public MineResult mineTarget(BlockPos pos, net.minecraft.world.level.block.Block expected, int toolSlot,
 								 Predicate<ItemStack> handOk) {
 		if (!pos.equals(harvestTarget)) {
 			abortBreaking();
@@ -132,16 +124,15 @@ public final class Hands {
 		if (!state.is(expected)) {
 			return finished(pos);
 		}
-		boolean allowed = obstacle ? Guard.canBreak(bot.level(), pos, state) : Guard.canHarvest(bot.level(), pos, state);
-		if (!allowed) {
+		if (!Guard.canBreak(bot.level(), pos, state)) {
 			return MineResult.FAILED;
 		}
 		return mine(pos, state, toolSlot, handOk);
 	}
 
 	/**
-	 * Breaks a block the bot placed itself (its crafting table or furnace) to take it back. Skips
-	 * the terrain rules, which would forbid it under strict rules; protection zones still apply.
+	 * Breaks a block the bot placed itself (its crafting table or furnace) to take it back. Only
+	 * protection zones apply: its own block is never off limits for the restrictions.
 	 */
 	public MineResult mineOwnBlock(BlockPos pos, net.minecraft.world.level.block.Block expected) {
 		if (!pos.equals(harvestTarget)) {

@@ -4,7 +4,6 @@ import com.vale.helperbot.path.Vanilla;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.guard.Placement;
 import com.vale.helperbot.guard.ProtectionZones;
-import com.vale.helperbot.guard.Rules;
 import com.vale.helperbot.guard.ZoneExit;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Escape;
@@ -1142,7 +1141,7 @@ public final class MovementController {
 	/** Waiting for blocks, if building might give a way (see {@link #wantsBlocks}). False if not worth it. */
 	boolean askForBlocks() {
 		// Lent to the restock itself: it's what would answer, and it waits on this (they waited on each other).
-		if (!Rules.open() || engaged || lent || body.isInWater() || BuildingBlocks.count(bot.getInventory()) >= BuildingBlocks.TOP_UP) {
+		if (engaged || lent || body.isInWater() || BuildingBlocks.count(bot.getInventory()) >= BuildingBlocks.TOP_UP) {
 			return false;
 		}
 		wantsBlocks = true;

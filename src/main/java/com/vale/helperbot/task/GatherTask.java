@@ -306,7 +306,7 @@ public class GatherTask implements BotTask {
 		ServerLevel level = bot.level();
 		return BlockScanner.find(level, bot.blockPosition(), chunkRadius,
 				state -> toolFor.containsKey(state.getBlock()) && DropAnalysis.dropsFrom(item, state),
-				pos -> !outOfReach(bot, pos) && Guard.canHarvest(level, pos, level.getBlockState(pos))
+				pos -> !outOfReach(bot, pos) && Guard.canBreak(level, pos, level.getBlockState(pos))
 						&& (onlyFrom == null || !bot.movement().hands().laid(pos)), // not its own bridge
 				64);
 	}
@@ -751,7 +751,7 @@ public class GatherTask implements BotTask {
 		BlockState targetState = level.getBlockState(current);
 		int plannedTool = tool;
 		java.util.function.Predicate<ItemStack> handOk = obstacle ? null : held -> handFits(bot, targetState, held, plannedTool);
-		Hands.MineResult result = bot.movement().hands().mineTarget(aim, aimBlock, tool, obstacle, handOk);
+		Hands.MineResult result = bot.movement().hands().mineTarget(aim, aimBlock, tool, handOk);
 		return afterHit(bot, result, aim, aimBlock, tool, obstacle, targetState);
 	}
 
@@ -770,7 +770,7 @@ public class GatherTask implements BotTask {
 		// (Not counted as getting on: only a block mined is. Reset here, a plan that kept missing a
 		// block went round and round for good: V1.)
 		if (behind == null && toolFor.containsKey(blockerState.getBlock()) && DropAnalysis.dropsFrom(item, blockerState)
-				&& Guard.canHarvest(level, blocker, blockerState)) {
+				&& Guard.canBreak(level, blocker, blockerState)) {
 			// The blocker is something we want too: take it first, and the one behind it next
 			// (back on the list: it was taken off when picked, and used to be forgotten, leaving
 			// part of an ore vein behind).

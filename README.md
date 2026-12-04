@@ -30,7 +30,6 @@
 | `/bot come [模式]` | 过来找你 |
 | `/bot cancel` | 停下当前任务 |
 | `/bot status` · `/bot log` | 现在在做什么 / 最近的行为记录 |
-| `/bot rules [open\|strict]` | 查看或切换规则。`strict`：只挖天然地形，不补方块 |
 | `/bot protect` · `list` · `show` | 保护你所在的区块 / 列出 / 显示保护区块 |
 | `/bot protect remove <ID>` | 取消保护（只能在服务器后台，权限 4） |
 | `/bot restrict block <方块>` · `restrict portals on\|off` | 限制某种方块不挖不放 / 走不走传送门（OP） |

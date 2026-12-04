@@ -70,7 +70,7 @@
 | `bot/FakeConnection` | 假的网络连接（机器人没有客户端） |
 | `bot/NameGuard`, `bot/ZoneReminder` | 每秒看一次：有人冒用机器人的名字；机器人在场但一个保护区块都没有 |
 
-指令：`spawn` `remove` `status` `perf` `log` `cancel` `come` `get <物品> [数量] [模式]` `rules open|strict` `debug path` `restrict block|portals` `where` `protect`（`list` `chunks` `query` `remove` `show`）。
+指令：`spawn` `remove` `status` `perf` `log` `cancel` `come` `get <物品> [数量] [模式]` `debug path` `restrict block|portals` `where` `protect`（`list` `chunks` `query` `remove` `show`）。
 
 ### 客户端遥控器（`client/`，可选）
 
@@ -196,7 +196,6 @@
 |---|---|
 | `Guard` | **能不能挖**（所有挖都要先问它）。`ofTheSea` 是全局总闸的判断：头在水下只能挖这些，见 `UNDERWATER_PLAN.md` 最后一节 |
 | `Placement` | **能不能放**：规划搭桥和真正放下问的是同一个，拒绝都带原因 |
-| `Rules` | 开放 / 严格规则 |
 | `Restrictions` | 服务器可以临时打开的限制：不挖不放某些方块、不过传送门。默认全关 |
 | `ProtectionZones`, `ZoneExit`, `ZoneDisplay` | 保护区块；只靠区块表算出走出保护区的路；用粒子给玩家标出边界 |
 

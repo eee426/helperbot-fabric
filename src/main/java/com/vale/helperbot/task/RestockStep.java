@@ -79,7 +79,7 @@ public final class RestockStep implements Restock {
 		}
 		List<BlockPos> nearest = BlockScanner.find(level, bot.blockPosition(), SCAN_CHUNKS,
 				state -> gives.containsKey(state.getBlock()) && DropAnalysis.dropsFrom(gives.get(state.getBlock()), state),
-				pos -> !unreachable.covers(pos, Air.fullBudget(bot), bot.blockPosition()) && Guard.canHarvest(level, pos, level.getBlockState(pos))
+				pos -> !unreachable.covers(pos, Air.fullBudget(bot), bot.blockPosition()) && Guard.canBreak(level, pos, level.getBlockState(pos))
 						&& !bot.movement().hands().laid(pos), // the ground, not its own bridge
 				1);
 		if (nearest.isEmpty()) {
