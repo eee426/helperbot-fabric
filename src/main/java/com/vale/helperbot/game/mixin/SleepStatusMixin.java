@@ -1,4 +1,4 @@
-package com.vale.helperbot.mixin;
+package com.vale.helperbot.game.mixin;
 
 import com.vale.helperbot.bot.BotPlayer;
 import net.minecraft.server.level.ServerPlayer;

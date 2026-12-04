@@ -103,7 +103,7 @@ public final class Air {
 			return Double.POSITIVE_INFINITY;
 		}
 		int points = (int) Math.ceil(food.getSaturationLevel()) + food.getFoodLevel() - GameFacts.SPRINT_FOOD;
-		double gathered = ((com.vale.helperbot.mixin.FoodDataAccessor) food).helperbot$exhaustion();
+		double gathered = com.vale.helperbot.game.Internals.exhaustion(food);
 		double exhaustion = points * GameFacts.EXHAUSTION_PER_POINT - gathered;
 		return Math.max(0, exhaustion) / GameFacts.SWIM_EXHAUSTION_PER_BLOCK;
 	}

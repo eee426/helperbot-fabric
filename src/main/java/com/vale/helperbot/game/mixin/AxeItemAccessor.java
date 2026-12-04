@@ -1,4 +1,4 @@
-package com.vale.helperbot.mixin;
+package com.vale.helperbot.game.mixin;
 
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.level.block.Block;

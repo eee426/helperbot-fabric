@@ -1,4 +1,4 @@
-package com.vale.helperbot.mixin;
+package com.vale.helperbot.game.mixin;
 
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ConcretePowderBlock;

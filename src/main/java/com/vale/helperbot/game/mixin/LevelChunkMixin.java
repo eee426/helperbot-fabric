@@ -1,4 +1,4 @@
-package com.vale.helperbot.mixin;
+package com.vale.helperbot.game.mixin;
 
 import com.vale.helperbot.path.BlockChanges;
 import net.minecraft.core.BlockPos;

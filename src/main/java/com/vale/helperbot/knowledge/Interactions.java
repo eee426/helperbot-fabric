@@ -1,8 +1,7 @@
 package com.vale.helperbot.knowledge;
 
 import com.vale.helperbot.HelperBot;
-import com.vale.helperbot.mixin.AxeItemAccessor;
-import com.vale.helperbot.mixin.ConcretePowderBlockAccessor;
+import com.vale.helperbot.game.Internals;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
@@ -92,12 +91,12 @@ public final class Interactions {
 		long start = System.nanoTime();
 		Map<Item, List<Way>> built = new HashMap<>();
 		// Stripping: the axe's own table (mods add to it through Fabric, which writes into it).
-		for (Map.Entry<Block, Block> e : AxeItemAccessor.helperbot$strippables().entrySet()) {
+		for (Map.Entry<Block, Block> e : Internals.strippables().entrySet()) {
 			add(built, new Way(Kind.STRIP, e.getValue().asItem(), e.getKey().asItem(), e.getKey(), e.getValue(), Set.of(), Set.of()));
 		}
 		for (Block block : BuiltInRegistries.BLOCK) {
 			if (block instanceof ConcretePowderBlock powder) {
-				Block concrete = ((ConcretePowderBlockAccessor) powder).helperbot$concrete();
+				Block concrete = Internals.concreteOf(powder);
 				add(built, new Way(Kind.SOLIDIFY, concrete.asItem(), block.asItem(), block, concrete, Set.of(), Set.of()));
 			}
 		}

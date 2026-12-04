@@ -1,7 +1,7 @@
 {
 	"required": true,
 	"minVersion": "0.8",
-	"package": "com.vale.helperbot.mixin",
+	"package": "com.vale.helperbot.game.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
 		"AxeItemAccessor",
