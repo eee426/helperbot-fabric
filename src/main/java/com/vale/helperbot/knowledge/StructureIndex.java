@@ -1,5 +1,8 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.GameFacts;
 import com.google.gson.JsonElement;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.JsonOps;
@@ -57,7 +60,7 @@ import java.util.regex.Pattern;
  * {@code woodland_mansion/...}); one that still has nothing borrows from its own kind in its
  * structure set ({@code shipwreck_beached} from {@code shipwreck}). A name that doesn't match is
  * left out: a place it doesn't know beats sending it to the wrong one. The fortress alone is
- * written out (see {@link #FORTRESS_BLOCKS}).
+ * written out (see {@link GameFacts#FORTRESS_BLOCKS}).
  * <li>Mobs also come from each structure's own spawn lists.
  * </ul>
  *
@@ -65,10 +68,6 @@ import java.util.regex.Pattern;
  */
 public final class StructureIndex {
 	private static final Pattern ID = Pattern.compile("[a-z0-9_.\\-]+:[a-z0-9_./\\-]+");
-	/** Most chunks searched around a point for the nearest structure. */
-	private static final int SEARCH_CHUNKS = 200;
-	/** With no regular spacing to go by (strongholds, placed in rings). */
-	private static final int UNKNOWN_DISTANCE = 1500;
 
 	/** What one structure can have. */
 	private static final class Contents {
@@ -136,7 +135,7 @@ public final class StructureIndex {
 				}
 			}
 		}
-		return Double.isInfinite(best) ? UNKNOWN_DISTANCE : (int) best;
+		return Double.isInfinite(best) ? Estimates.Structures.UNKNOWN_DISTANCE : (int) best;
 	}
 
 	/** The share of the grid's cells that get one: the game keeps it to itself, its data says it. */
@@ -161,7 +160,7 @@ public final class StructureIndex {
 		int[][] sides = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}};
 		for (int[] side : sides) {
 			Pair<BlockPos, Holder<Structure>> found = level.getChunkSource().getGenerator().findNearestMapStructure(
-					level, set, from.offset(side[0] * step, 0, side[1] * step), SEARCH_CHUNKS, false);
+					level, set, from.offset(side[0] * step, 0, side[1] * step), Budgets.Structures.SEARCH_CHUNKS, false);
 			if (found != null && seen.stream().noneMatch(p -> horizontal(p, found.getFirst()) < 64 * 64)) {
 				return found.getFirst();
 			}
@@ -322,7 +321,7 @@ public final class StructureIndex {
 
 	/**
 	 * The structures code builds: by name (see the class comment), and the fortress written out (see
-	 * {@link #FORTRESS_BLOCKS}). One with nothing of its own borrows what its kind in the same set
+	 * {@link GameFacts#FORTRESS_BLOCKS}). One with nothing of its own borrows what its kind in the same set
 	 * has (see below); spawn rules are never shared. (The Nether's fortress and bastion share a set,
 	 * one or the other at each spot: the bastion had the fortress's wither skeletons and blazes, and
 	 * it went to a bastion for them.)
@@ -346,7 +345,7 @@ public final class StructureIndex {
 		});
 		built.forEach((holder, c) -> {
 			if (holder.value().type() == StructureType.FORTRESS) {
-				c.blocks.addAll(FORTRESS_BLOCKS);
+				c.blocks.addAll(GameFacts.FORTRESS_BLOCKS);
 			}
 		});
 		// Only what has nothing of its own borrows, and only from its own kind (the same structure
@@ -379,21 +378,11 @@ public final class StructureIndex {
 	 * nether wart comes from, and with nothing known of it the bastion (one layout in four) was all
 	 * there was.
 	 */
-	/**
-	 * The same, piece by piece (the pieces' classes, as read from the code): every piece is nether
-	 * bricks and fences, and these add the rest. For the odds (see StructureOdds): which pieces a
-	 * fortress gets is the game's to draw.
-	 */
-	private static final Map<String, Set<Block>> FORTRESS_PIECES = Map.of(
-			"CastleCorridorStairsPiece", Set.of(net.minecraft.world.level.block.Blocks.NETHER_BRICK_STAIRS),
-			"CastleEntrance", Set.of(net.minecraft.world.level.block.Blocks.LAVA),
-			"CastleStalkRoom", Set.of(net.minecraft.world.level.block.Blocks.NETHER_BRICK_STAIRS,
-					net.minecraft.world.level.block.Blocks.SOUL_SAND, net.minecraft.world.level.block.Blocks.NETHER_WART));
 
 	/**
 	 * The blocks one piece of a generated structure puts down: what its saved form names (its
 	 * template and processor list, for a jigsaw or template piece; or blocks), or for the fortress,
-	 * by its piece (see FORTRESS_PIECES). Empty if it names nothing known (a piece other code
+	 * by its piece (see GameFacts.FORTRESS_PIECES). Empty if it names nothing known (a piece other code
 	 * builds). For StructureOdds, off the server thread: it reads only what doesn't change, and
 	 * {@code cache} is the caller's own.
 	 */
@@ -404,7 +393,7 @@ public final class StructureIndex {
 		if (piece.getClass().getName().contains("NetherFortressPieces")) {
 			out.add(net.minecraft.world.level.block.Blocks.NETHER_BRICKS);
 			out.add(net.minecraft.world.level.block.Blocks.NETHER_BRICK_FENCE);
-			out.addAll(FORTRESS_PIECES.getOrDefault(piece.getClass().getSimpleName(), Set.of()));
+			out.addAll(GameFacts.FORTRESS_PIECES.getOrDefault(piece.getClass().getSimpleName(), Set.of()));
 			return out;
 		}
 		Set<Identifier> named = new HashSet<>();
@@ -426,11 +415,6 @@ public final class StructureIndex {
 		}
 		return out;
 	}
-
-	private static final Set<Block> FORTRESS_BLOCKS = Set.of(
-			net.minecraft.world.level.block.Blocks.NETHER_BRICKS, net.minecraft.world.level.block.Blocks.NETHER_BRICK_FENCE,
-			net.minecraft.world.level.block.Blocks.NETHER_BRICK_STAIRS, net.minecraft.world.level.block.Blocks.SOUL_SAND,
-			net.minecraft.world.level.block.Blocks.NETHER_WART, net.minecraft.world.level.block.Blocks.LAVA);
 
 	private static Set<String> words(String path) {
 		return new HashSet<>(Arrays.asList(path.split("[_/]")));

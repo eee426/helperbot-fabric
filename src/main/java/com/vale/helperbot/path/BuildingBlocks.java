@@ -18,12 +18,6 @@ import java.util.Set;
  * (see knowledge/BuildingSources, set at server start), then planks. And how many it keeps.
  */
 public final class BuildingBlocks {
-	/** Picked up as they come, up to this many; never more. */
-	public static final int MOST = 120;
-	/** Fewer than this: the restock reflex tops up when there's ground to dig around (see BotPlayer#restock). */
-	public static final int LOW = 32;
-	/** What a restock tops up to. */
-	public static final int TOP_UP = 64;
 
 	/** Items the ground gives when dug (see knowledge/BuildingSources), set at server start and on /reload. */
 	private static volatile Set<Item> ground = Set.of();

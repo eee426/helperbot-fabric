@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.knowledge.DropAnalysis;
@@ -99,9 +100,6 @@ final class MineCost {
 		return (Math.sqrt(p.distSqr(bot.blockPosition())) / Mode.DEFAULT.speed() + bestNeed) / perBlock;
 	}
 
-	/** Most cells looked at along a tunnel (beyond that it's too far to dig anyway). */
-	private static final int MAX_TUNNEL = 96;
-
 	/**
 	 * Rough ticks to dig straight from the bot to {@code p}: every solid block on the line, at the
 	 * speed of the best tool in the bag. NaN if something on the way can't be mined (bedrock).
@@ -113,7 +111,7 @@ final class MineCost {
 		double length = from.distanceTo(to);
 		Set<BlockPos> seen = new HashSet<>();
 		double ticks = 0;
-		for (double d = 0; d < length && seen.size() < MAX_TUNNEL; d += 0.5) {
+		for (double d = 0; d < length && seen.size() < Budgets.Mining.MAX_TUNNEL; d += 0.5) {
 			BlockPos c = BlockPos.containing(from.add(to.subtract(from).scale(d / length)));
 			if (c.equals(p) || !seen.add(c) || LocalPathfinder.isPassable(level, c)) {
 				continue;

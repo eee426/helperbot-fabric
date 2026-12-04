@@ -1,5 +1,7 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.Hands;
@@ -49,11 +51,6 @@ import java.util.Set;
  * right biome far away, mines them like a player, picks up the drops and brings them back.
  */
 public class GatherTask implements BotTask {
-	private static final int SCAN_CHUNKS = 6;
-	private static final int TRAVEL_SCAN_CHUNKS = 3;
-	private static final int TRAVEL_SCAN_INTERVAL = 100;
-	/** Looked through when already standing in the right biome (about the usual view distance). */
-	private static final int MAX_TRAVEL_FAILURES = 4;
 
 	private enum Phase {
 		PREPARE, FIND, MAP, LOCATE, TRAVEL, WAY, APPROACH, MINE, FETCH, RETURN
@@ -67,8 +64,6 @@ public class GatherTask implements BotTask {
 	private Phase phase = Phase.PREPARE;
 	/** Items on the ground are sources too (see DropFetch): the one it's fetching, in FETCH. */
 	private final DropFetch drops = new DropFetch();
-	/** Items lying within this are sources: the same range it looks for blocks in. */
-	private static final double DROP_RANGE = SCAN_CHUNKS * 16;
 	private int startCount;
 	/** Hand checks failed in a row for the current target (see {@link #mine}). */
 	private int handFixes;
@@ -81,9 +76,6 @@ public class GatherTask implements BotTask {
 	 * means a bug somewhere or another mod changing drops: reported in detail, not guessed at.
 	 */
 	private int anomalies;
-	private static final int MAX_ANOMALIES = 6;
-	/** Ticks after a break to look at what it dropped (the drop tracker's window, plus a little). */
-	private static final int DROP_CHECK_TICKS = 7;
 	/** Targets it can't get to (no spot within reach, or not on one breath): skipped for this task. */
 	/**
 	 * What's out of reach, for the whole order: a new gathering step starting over would only find
@@ -101,9 +93,7 @@ public class GatherTask implements BotTask {
 		return unreachable.covers(pos, Air.fullBudget(bot), bot.blockPosition());
 	}
 	/** Search nodes left for this place: spent on what turns out out of reach, whole again once it gets somewhere. */
-	private int budget = MovementController.LOCK_NODES;
-	/** How many of the nearest targets are compared each time it picks the next one. */
-	private static final int TARGETS_COMPARED = 12;
+	private int budget = Budgets.Movement.LOCK_NODES;
 
 	/** Blocks that drop the item with a tool we have, and the inventory slot (or HAND) to use. */
 	private final Map<Block, Integer> toolFor = new HashMap<>();
@@ -181,7 +171,7 @@ public class GatherTask implements BotTask {
 		} else {
 			phaseTicks++;
 		}
-		if (lastBreak != null && bot.tickCount - lastBreakTick >= DROP_CHECK_TICKS) {
+		if (lastBreak != null && bot.tickCount - lastBreakTick >= Budgets.Gather.DROP_CHECK_TICKS) {
 			Status s = checkDrop(bot);
 			if (s != null) {
 				return s;
@@ -191,7 +181,7 @@ public class GatherTask implements BotTask {
 			// (Not for a restock: what lies around then is mostly what rolled off the edge it dug at,
 			// down the chasm or into the pit by the lava, and it went down after the last one or two.)
 			if (onlyFrom == null && collected(bot) < wanted && (phase == Phase.APPROACH || phase == Phase.MINE) && bot.tickCount % 10 == 0
-					&& collected(bot) + drops.lying(bot, item, DROP_RANGE) >= wanted && !bot.movement().isMining()) {
+					&& collected(bot) + drops.lying(bot, item, Budgets.Gather.DROP_RANGE) >= wanted && !bot.movement().isMining()) {
 				// Enough lies around: no more mining, just picking up.
 				bot.log("地上的已经够了，去捡（还差 " + (wanted - collected(bot)) + " 个）");
 				bot.movement().stop();
@@ -291,12 +281,12 @@ public class GatherTask implements BotTask {
 			return giveUp(bot, "附近能挖的都试过了");
 		}
 		scanned = true;
-		targets = scan(bot, SCAN_CHUNKS);
+		targets = scan(bot, Budgets.Gather.SCAN_CHUNKS);
 		bot.log("附近扫描到 " + targets.size() + " 处" + itemName().getString() + "（不算记下到不了的 " + unreachable.size() + " 处）");
 		// What lies on the ground is a source too, blocks or none: with no block of it around it went
 		// off looking far away, past the logs of the tree it had just felled. (Not for a restock: that's
 		// the ground around, dug, see RestockStep.)
-		if (!targets.isEmpty() || (onlyFrom == null && drops.lying(bot, item, DROP_RANGE) > 0)) {
+		if (!targets.isEmpty() || (onlyFrom == null && drops.lying(bot, item, Budgets.Gather.DROP_RANGE) > 0)) {
 			return nextTarget(bot);
 		}
 		return lookFurther(bot);
@@ -325,7 +315,7 @@ public class GatherTask implements BotTask {
 		// Items on the ground: sources like the blocks, on the same scale (see DropFetch). If they
 		// make up what's still missing, no more mining.
 		int needed = wanted - collected(bot);
-		DropFetch.Best lyingBest = drops.best(bot, item, DROP_RANGE, needed);
+		DropFetch.Best lyingBest = drops.best(bot, item, Budgets.Gather.DROP_RANGE, needed);
 		net.minecraft.world.entity.item.ItemEntity bestItem = lyingBest.item();
 		double bestItemCost = lyingBest.cost();
 		Escape escape = bot.movement().newEscape();
@@ -357,10 +347,10 @@ public class GatherTask implements BotTask {
 		boolean sawWater = false;
 		int skipped = 0;
 		for (java.util.Iterator<BlockPos> it = targets.iterator(); it.hasNext()
-				&& (checked < TARGETS_COMPARED || (sawWater && dryChecked < TARGETS_COMPARED)); ) {
+				&& (checked < Budgets.Gather.TARGETS_COMPARED || (sawWater && dryChecked < Budgets.Gather.TARGETS_COMPARED)); ) {
 			BlockPos p = it.next();
 			boolean wet = MineSpot.inWater(level, p);
-			if (checked >= TARGETS_COMPARED && wet) {
+			if (checked >= Budgets.Gather.TARGETS_COMPARED && wet) {
 				continue; // past the nearest few: only looking for dry ones now
 			}
 			checked++;
@@ -412,7 +402,7 @@ public class GatherTask implements BotTask {
 		double best = Double.POSITIVE_INFINITY;
 		List<BlockPos> nearest = targets.stream()
 				.filter(p -> toolFor.containsKey(level.getBlockState(p).getBlock()) && DropAnalysis.dropsFrom(item, level.getBlockState(p)))
-				.sorted(Comparator.comparingDouble(p -> p.distSqr(here))).limit(TARGETS_COMPARED).toList();
+				.sorted(Comparator.comparingDouble(p -> p.distSqr(here))).limit(Budgets.Gather.TARGETS_COMPARED).toList();
 		for (BlockPos p : nearest) {
 			double cost = MineCost.cost(bot, p, item, toolFor.getOrDefault(level.getBlockState(p).getBlock(), Hands.HAND), wanted - collected(bot), escape);
 			if (!Double.isNaN(cost)) {
@@ -503,7 +493,7 @@ public class GatherTask implements BotTask {
 				// Back to looking further after going there: nothing (more) to be had from it.
 				doneWith(bot, "那里没有（更多）能采的了");
 			}
-			BlockPos at = structuresDone.size() >= MAX_STRUCTURES ? null
+			BlockPos at = structuresDone.size() >= Budgets.Gather.MAX_STRUCTURES ? null
 					// Not just the nearest: the best by distance over the chance one has it (a bastion has
 					// nether wart one time in four, a fortress nine in ten; see StructureOdds).
 					: com.vale.helperbot.knowledge.StructureOdds.nearestWorthIt(level, built, toolFor.keySet(), bot.blockPosition(), structuresDone);
@@ -518,7 +508,7 @@ public class GatherTask implements BotTask {
 		Explorer explorer = explorers.computeIfAbsent(item, i -> {
 			// How much a chunk of each has, on average, by how the game makes it (see BiomeHints).
 			Map<Holder<Biome>, Double> worth = new HashMap<>(BiomeHints.perChunk(level, toolFor.keySet()));
-			return new Explorer(level, bot.blockPosition(), worth, BiomeHints.layerFor(level, toolFor.keySet()) != com.vale.helperbot.knowledge.Habitat.Layer.SURFACE, !seaOnly(), SCAN_CHUNKS * 16, mode.speed());
+			return new Explorer(level, bot.blockPosition(), worth, BiomeHints.layerFor(level, toolFor.keySet()) != com.vale.helperbot.knowledge.Habitat.Layer.SURFACE, !seaOnly(), Budgets.Gather.SCAN_CHUNKS * 16, mode.speed());
 		});
 		if (!clockRestarted) {
 			clockRestarted = true;
@@ -536,7 +526,7 @@ public class GatherTask implements BotTask {
 			if (!announcedExplore) {
 				announcedExplore = true;
 				bot.log("探索地图算好了，用了 " + explorer.tookMillis() + " 毫秒");
-				bot.say(requester, Component.literal("附近没有，到方圆 " + Explorer.RADIUS + " 格内会生成它的地方找……"));
+				bot.say(requester, Component.literal("附近没有，到方圆 " + Budgets.Explore.RADIUS + " 格内会生成它的地方找……"));
 			}
 			bot.log("去 " + next.getX() + ", " + next.getZ() + " 找");
 			exploring = explorer;
@@ -548,7 +538,7 @@ public class GatherTask implements BotTask {
 			return startLocate(bot);
 		}
 		return giveUp(bot, explorer.timeUp() ? "找了 " + explorer.seconds() / 60 + " 分钟，没找到"
-				: "方圆 " + Explorer.RADIUS + " 格内能去的地方都找过了，没找到");
+				: "方圆 " + Budgets.Explore.RADIUS + " 格内能去的地方都找过了，没找到");
 	}
 
 	/** All it comes from is what the sea alone has (see Guard#ofTheSea): the one thing to go to the sea for. */
@@ -567,8 +557,6 @@ public class GatherTask implements BotTask {
 	private final List<BlockPos> structuresDone;
 	/** The structure it's on its way to or at, until it's done with it (see #doneWith). */
 	private BlockPos structureTrip;
-	/** Most structures tried for one item in an order. */
-	private static final int MAX_STRUCTURES = 3;
 
 	private void doneWith(BotPlayer bot, String why) {
 		bot.log("这一单不再去 " + structureTrip.getX() + ", " + structureTrip.getZ() + " 的结构找" + itemName().getString() + "（" + why + "）");
@@ -605,14 +593,14 @@ public class GatherTask implements BotTask {
 				return giveUp(bot, FarBiome.errorText());
 			}
 			case NONE -> {
-				return giveUp(bot, Explorer.FAR + " 格内没有会生成它的群系");
+				return giveUp(bot, Budgets.Explore.FAR + " 格内没有会生成它的群系");
 			}
 			case FOUND -> {
 			}
 		}
 		if (locating.here()) {
 			// Already in that biome: look through everything that's loaded around us, then stop.
-			targets = scan(bot, FarBiome.WIDE_SCAN_CHUNKS);
+			targets = scan(bot, Budgets.Explore.WIDE_SCAN_CHUNKS);
 			return targets.isEmpty()
 					? giveUp(bot, "就在会生成它的群系里，但已加载的区域里没找到")
 					: nextTarget(bot);
@@ -635,7 +623,7 @@ public class GatherTask implements BotTask {
 	}
 
 	private void startTravel(BotPlayer bot, BlockPos to) {
-		budget = MovementController.LOCK_NODES;
+		budget = Budgets.Movement.LOCK_NODES;
 		travelTarget = to;
 		// At the height its sources are at: on the surface for trees and flowers (see Habitat).
 		ServerLevel level = bot.level();
@@ -649,8 +637,8 @@ public class GatherTask implements BotTask {
 
 	private Status travel(BotPlayer bot) {
 		// (Swimming over the sea bed it's on its way somewhere better: what's under it isn't worth a search.)
-		if (++travelTicks % TRAVEL_SCAN_INTERVAL == 0 && (!bot.movement().isInWater() || seaOnly())) {
-			List<BlockPos> found = scan(bot, TRAVEL_SCAN_CHUNKS);
+		if (++travelTicks % Budgets.Gather.TRAVEL_SCAN_INTERVAL == 0 && (!bot.movement().isInWater() || seaOnly())) {
+			List<BlockPos> found = scan(bot, Budgets.Gather.TRAVEL_SCAN_CHUNKS);
 			if (!found.isEmpty()) {
 				targets = found;
 				bot.movement().stop();
@@ -660,7 +648,7 @@ public class GatherTask implements BotTask {
 		}
 		if (exploring != null) {
 			exploring.tick();
-			if (travelTicks % TRAVEL_SCAN_INTERVAL == 0) {
+			if (travelTicks % Budgets.Gather.TRAVEL_SCAN_INTERVAL == 0) {
 				exploring.look(bot.blockPosition());
 			}
 		}
@@ -680,7 +668,7 @@ public class GatherTask implements BotTask {
 			exploring = null;
 			phase = Phase.FIND;
 		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
-			if (++travelFailures > MAX_TRAVEL_FAILURES) {
+			if (++travelFailures > Budgets.Gather.MAX_TRAVEL_FAILURES) {
 				if (structureTrip != null) {
 					doneWith(bot, "去不了，路上多次受阻");
 				}
@@ -709,7 +697,7 @@ public class GatherTask implements BotTask {
 			return spent(bot);
 		}
 		if (status == MovementController.Status.ARRIVED) {
-			budget = MovementController.LOCK_NODES;
+			budget = Budgets.Movement.LOCK_NODES;
 			phase = Phase.MINE;
 		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
 			bot.log("走不到 " + current.toShortString() + "（" + bot.movement().failReason() + "），换下一个目标");
@@ -721,7 +709,6 @@ public class GatherTask implements BotTask {
 
 	/** Times in a row it was sent back to walk to a block it had just arrived at (see #mine). */
 	private int reachBounces;
-	private static final int MAX_REACH_BOUNCES = 3;
 
 	private Status mine(BotPlayer bot) {
 		ServerLevel level = bot.level();
@@ -808,7 +795,7 @@ public class GatherTask implements BotTask {
 	 * between the two without a word (it stood still for minutes so).
 	 */
 	private Status notAsPlanned(BotPlayer bot, String what) {
-		if (++reachBounces > MAX_REACH_BOUNCES) {
+		if (++reachBounces > Budgets.Gather.MAX_REACH_BOUNCES) {
 			bot.log("异常：规划说站在这里够得着 " + realTarget().toShortString() + "，实际" + what
 					+ "（机器人 " + String.format(java.util.Locale.ROOT, "%.2f, %.2f, %.2f", bot.getX(), bot.getY(), bot.getZ())
 					+ "）。这是 bug，请把这段日志发给开发者；先换下一个");
@@ -885,9 +872,6 @@ public class GatherTask implements BotTask {
 		return Status.RUNNING;
 	}
 
-	/** Blocks that (almost) always drop the item: for these, simulating the drop is a sure answer. */
-	private static final double SURE_DROP_RATE = 0.95;
-
 	/** The hand as far as drops go: plain items act like a bare hand, tools by kind and enchantments. */
 	private record HandKey(BlockState state, Item tool, Object enchantments) {
 		static HandKey of(BlockState state, ItemStack held) {
@@ -907,7 +891,7 @@ public class GatherTask implements BotTask {
 	 * what the plan chose: the plan already worked out that it can drop the item.
 	 */
 	private boolean handFits(BotPlayer bot, BlockState state, ItemStack held, int tool) {
-		if (DropAnalysis.rate(item, state.getBlock()) >= SURE_DROP_RATE) {
+		if (DropAnalysis.rate(item, state.getBlock()) >= Estimates.Gather.SURE_DROP_RATE) {
 			return dropCheck.computeIfAbsent(HandKey.of(state, held),
 					k -> DropAnalysis.wouldDrop(bot.level(), bot, state, held, item));
 		}
@@ -947,7 +931,7 @@ public class GatherTask implements BotTask {
 		bot.log("异常：挖掉 " + pos.toShortString() + " 的" + lastBreakBlock.getName().getString() + "，按掉落表应该掉"
 				+ itemName().getString() + "，实际没掉（手里：" + (bot.getMainHandItem().isEmpty() ? "空手"
 				: bot.getMainHandItem().getHoverName().getString()) + "）");
-		if (anomalies >= MAX_ANOMALIES) {
+		if (anomalies >= Budgets.Gather.MAX_ANOMALIES) {
 			return giveUp(bot, "连续 " + anomalies + " 块该掉" + itemName().getString() + "却没掉，可能是 bug 或者别的模组改了掉落（详情见 /bot log）");
 		}
 		return null;

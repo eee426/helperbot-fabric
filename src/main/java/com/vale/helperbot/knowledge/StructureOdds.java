@@ -1,5 +1,6 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.rules.Budgets;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
@@ -44,7 +45,7 @@ import java.util.TreeSet;
  * How likely a structure is to have a block: what StructureIndex says a structure can have, it may
  * have only in some of the ways the game puts it together (nether wart in one bastion layout of
  * four; a fortress without its stalk room). Worked out by having the game put each structure of each
- * dimension together {@link #SAMPLES} times, in memory, at random places (nothing is placed, no chunk
+ * dimension together {@link Budgets.Structures#SAMPLES} times, in memory, at random places (nothing is placed, no chunk
  * loaded: the same step as when it decides where a structure's pieces go), and counting the pieces'
  * blocks. Like the drops: what the game does, not a guess. Mods' structures count the same way.
  *
@@ -56,13 +57,6 @@ import java.util.TreeSet;
  * planned half-informed.
  */
 public final class StructureOdds {
-	/** Times each structure is put together. Enough to tell one in four from nine in ten. */
-	public static final int SAMPLES = 100;
-	/** A structure that takes longer than this stops at what it has (at least {@link #MIN_SAMPLES}). */
-	private static final long STRUCTURE_BUDGET_NANOS = 5_000_000_000L;
-	private static final int MIN_SAMPLES = 20;
-	/** Where the samples are taken: random chunks this far off the centre, either way. */
-	private static final int SPREAD_CHUNKS = 625;
 	/** Bump when what's written changes. */
 	private static final int FORMAT = 1;
 	private static final String FILE = "helperbot-structure-odds.json";
@@ -224,7 +218,7 @@ public final class StructureOdds {
 		write(path, fingerprint, built);
 	}
 
-	/** Put it together SAMPLES times at random places, and count what its pieces put down. */
+	/** Put it together Budgets.Structures.SAMPLES times at random places, and count what its pieces put down. */
 	private static Counts sample(ServerLevel level, Holder<Structure> structure, StructurePieceSerializationContext context,
 								 Set<Identifier> templateIds, Map<Identifier, Set<Block>> cache) {
 		var generator = level.getChunkSource().getGenerator();
@@ -232,11 +226,11 @@ public final class StructureOdds {
 		Map<Block, Integer> blocks = new HashMap<>();
 		int valid = 0;
 		long started = System.nanoTime();
-		for (int i = 0; i < SAMPLES; i++) {
-			if (valid >= MIN_SAMPLES && System.nanoTime() - started > STRUCTURE_BUDGET_NANOS) {
+		for (int i = 0; i < Budgets.Structures.SAMPLES; i++) {
+			if (valid >= Budgets.Structures.MIN_SAMPLES && System.nanoTime() - started > Budgets.Structures.STRUCTURE_BUDGET_NANOS) {
 				break;
 			}
-			ChunkPos at = new ChunkPos(random.nextInt(2 * SPREAD_CHUNKS) - SPREAD_CHUNKS, random.nextInt(2 * SPREAD_CHUNKS) - SPREAD_CHUNKS);
+			ChunkPos at = new ChunkPos(random.nextInt(2 * Budgets.Structures.SPREAD_CHUNKS) - Budgets.Structures.SPREAD_CHUNKS, random.nextInt(2 * Budgets.Structures.SPREAD_CHUNKS) - Budgets.Structures.SPREAD_CHUNKS);
 			try {
 				StructureStart start = structure.value().generate(structure, level.dimension(), level.registryAccess(), generator,
 						generator.getBiomeSource(), level.getChunkSource().randomState(), level.getServer().getStructureManager(),
@@ -266,7 +260,7 @@ public final class StructureOdds {
 	/** What the table is built from: if any of it changes (a mod, a data pack, another version), it's built again. */
 	private static String fingerprint(MinecraftServer server, Map<ServerLevel, List<Holder<Structure>>> jobs) {
 		StringBuilder text = new StringBuilder();
-		text.append(FORMAT).append('|').append(SAMPLES).append('|').append(SharedConstants.getCurrentVersion().name())
+		text.append(FORMAT).append('|').append(Budgets.Structures.SAMPLES).append('|').append(SharedConstants.getCurrentVersion().name())
 				.append('|').append(server.overworld().getSeed());
 		Set<String> structures = new TreeSet<>();
 		jobs.forEach((level, list) -> list.forEach(h -> structures.add(level.dimension().identifier() + "/" + h.unwrapKey().orElseThrow().identifier())));
@@ -306,7 +300,7 @@ public final class StructureOdds {
 					ResourceKey<Structure> key = h.unwrapKey().orElseThrow();
 					JsonObject one = dim.getAsJsonObject(key.identifier().toString());
 					int valid = one.get("valid").getAsInt();
-					if (valid < 0 || valid > SAMPLES) {
+					if (valid < 0 || valid > Budgets.Structures.SAMPLES) {
 						return broken(path, "样本数不对");
 					}
 					Map<Block, Integer> blocks = new HashMap<>();
@@ -338,7 +332,7 @@ public final class StructureOdds {
 		JsonObject root = new JsonObject();
 		root.addProperty("format", FORMAT);
 		root.addProperty("fingerprint", fingerprint);
-		root.addProperty("samples", SAMPLES);
+		root.addProperty("samples", Budgets.Structures.SAMPLES);
 		root.addProperty("version", SharedConstants.getCurrentVersion().name());
 		JsonObject dims = new JsonObject();
 		built.forEach((dim, structures) -> {

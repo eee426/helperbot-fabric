@@ -1,4 +1,20 @@
-package com.vale.helperbot.path;
+package com.vale.helperbot.rules;
+
+import java.util.List;
+
+import java.util.Map;
+
+import java.util.Set;
+
+import net.minecraft.world.entity.EntityType;
+
+import net.minecraft.world.item.Item;
+
+import net.minecraft.world.item.Items;
+
+import net.minecraft.world.level.block.Block;
+
+import net.minecraft.world.level.block.Blocks;
 
 /**
  * The game's own numbers for how a player moves, falls, swims, breathes and tires, in one place: what
@@ -7,8 +23,8 @@ package com.vale.helperbot.path;
  * chooses for itself (how much it may fall at what health, what a block laid is worth, margins) is
  * not here but with what chooses it (Mode, LocalPathfinder, Air).
  */
-public final class Vanilla {
-	private Vanilla() {
+public final class GameFacts {
+	private GameFacts() {
 	}
 
 	// ---- On land
@@ -105,4 +121,57 @@ public final class Vanilla {
 	public static double fallTicks(double blocks) {
 		return Math.sqrt(2 * blocks / GRAVITY);
 	}
+
+	// ---- Lists and values read off the game
+
+	/** Badlands bands: the terracotta colours the game's banded rule lays down (a rule made in code, not data). */
+	public static final List<Block> BADLANDS_BANDS = List.of(Blocks.TERRACOTTA, Blocks.WHITE_TERRACOTTA, Blocks.ORANGE_TERRACOTTA,
+			Blocks.YELLOW_TERRACOTTA, Blocks.BROWN_TERRACOTTA, Blocks.RED_TERRACOTTA, Blocks.LIGHT_GRAY_TERRACOTTA);
+
+	/** Foods with nasty side effects the bot won't eat. */
+	public static final Set<Item> BAD_FOOD = Set.of(Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO,
+			Items.PUFFERFISH, Items.CHORUS_FRUIT, Items.SUSPICIOUS_STEW, Items.CHICKEN);
+
+	/** Monsters spawn in the open from about this time of day to about the next. */
+	public static final int DARK_FROM = 13_000, DARK_TO = 23_000;
+
+	/** Fuels to make if there's none: burn time is read from the game, these are just the candidates. */
+	public static final List<Item> FUEL_CANDIDATES = List.of(Items.COAL, Items.CHARCOAL, Items.OAK_LOG,
+			Items.SPRUCE_LOG, Items.BIRCH_LOG, Items.OAK_PLANKS);
+
+	/** Water freezes, and snow settles, below this temperature (vanilla). */
+	public static final float FREEZING = 0.15f;
+
+	/**
+	 * Keys whose blocks are conditions, not what's put down. ("blocks" isn't one: as a condition it
+	 * only names blocks, never states, so it adds nothing; and it's where a geode keeps its layers.)
+	 */
+	public static final Set<String> CONDITIONS = Set.of("target", "predicate", "valid_blocks", "can_place_on", "can_be_placed_on",
+			"replaceable", "match", "can_place_below", "cannot_replace", "allowed_blocks", "placed_on", "rule_test",
+			"location_predicate", "input_predicate", "position_predicate", "target_state");
+
+	/** Creative / operator-only items, and blocks that only exist via commands or world-gen-free sources. */
+	public static final Set<Item> CREATIVE_ONLY = Set.of(
+			Items.COMMAND_BLOCK, Items.CHAIN_COMMAND_BLOCK, Items.REPEATING_COMMAND_BLOCK, Items.COMMAND_BLOCK_MINECART,
+			Items.STRUCTURE_BLOCK, Items.STRUCTURE_VOID, Items.JIGSAW, Items.BARRIER, Items.LIGHT,
+			Items.DEBUG_STICK, Items.KNOWLEDGE_BOOK, Items.TEST_BLOCK, Items.TEST_INSTANCE_BLOCK,
+			Items.PETRIFIED_OAK_SLAB, Items.PLAYER_HEAD,
+			Items.BEDROCK, Items.END_PORTAL_FRAME, Items.REINFORCED_DEEPSLATE, Items.BUDDING_AMETHYST,
+			Items.FROGSPAWN, Items.SPAWNER, Items.TRIAL_SPAWNER, Items.VAULT);
+
+	/**
+	 * The same, piece by piece (the pieces' classes, as read from the code): every piece is nether
+	 * bricks and fences, and these add the rest. For the odds (see StructureOdds): which pieces a
+	 * fortress gets is the game's to draw.
+	 */
+	public static final Map<String, Set<Block>> FORTRESS_PIECES = Map.of(
+			"CastleCorridorStairsPiece", Set.of(net.minecraft.world.level.block.Blocks.NETHER_BRICK_STAIRS),
+			"CastleEntrance", Set.of(net.minecraft.world.level.block.Blocks.LAVA),
+			"CastleStalkRoom", Set.of(net.minecraft.world.level.block.Blocks.NETHER_BRICK_STAIRS,
+					net.minecraft.world.level.block.Blocks.SOUL_SAND, net.minecraft.world.level.block.Blocks.NETHER_WART));
+
+	public static final Set<Block> FORTRESS_BLOCKS = Set.of(
+			net.minecraft.world.level.block.Blocks.NETHER_BRICKS, net.minecraft.world.level.block.Blocks.NETHER_BRICK_FENCE,
+			net.minecraft.world.level.block.Blocks.NETHER_BRICK_STAIRS, net.minecraft.world.level.block.Blocks.SOUL_SAND,
+			net.minecraft.world.level.block.Blocks.NETHER_WART, net.minecraft.world.level.block.Blocks.LAVA);
 }

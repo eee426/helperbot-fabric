@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.knowledge.CraftPlanner;
@@ -23,8 +24,6 @@ final class SmeltStep {
 	private static final int INPUT = 0;
 	private static final int FUEL = 1;
 	private static final int RESULT = 2;
-	/** Give up if the furnace makes no progress for this long. */
-	private static final int STALL_TICKS = 600;
 
 	private enum Phase {
 		PLACE, LOAD, WAIT, UNLOAD, PICK_UP
@@ -189,7 +188,7 @@ final class SmeltStep {
 			return BotTask.Status.RUNNING;
 		}
 		if (inputLeft == lastInputCount) {
-			if (++stalled > STALL_TICKS) {
+			if (++stalled > Budgets.Steps.STALL_TICKS) {
 				failure = "熔炉不工作了";
 				phase = Phase.UNLOAD;
 			}

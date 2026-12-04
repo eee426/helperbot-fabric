@@ -1,6 +1,8 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.path.Vanilla;
+import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.GameFacts;
+
 
 /**
  * What the moves are, in one place: how far a drop may go, how fast it walks in water, when it may
@@ -17,13 +19,6 @@ public final class MoveRules {
 	private MoveRules() {
 	}
 
-	/** Extra ticks a jump up takes over walking. */
-	public static final double ASCEND_EXTRA = 4.0;
-	/** Laying a block: the right-click interval (see Vanilla#USE_INTERVAL), plus a small charge for using a block up. */
-	public static final double PLACE_COST = Vanilla.USE_INTERVAL + 2;
-	/** Ticks a block takes to break on top of the game's own: aiming at it, and the swing that starts it. */
-	public static final double BREAK_OVERHEAD = 3.0;
-
 	/** A drop of {@code blocks}: onto something hard no further than {@code maxDrop} (see Mode#maxDropFor), into water any. */
 	public static boolean mayDrop(double blocks, boolean intoWater, int maxDrop) {
 		return intoWater || blocks <= maxDrop + 0.01;
@@ -31,12 +26,12 @@ public final class MoveRules {
 
 	/** What a drop costs on top of the fall itself: the health it takes landing on something hard, 10 a point. */
 	public static double landing(double blocks, boolean intoWater) {
-		return intoWater ? 0 : Math.max(0, blocks - Vanilla.SAFE_FALL) * 10;
+		return intoWater ? 0 : Math.max(0, blocks - GameFacts.SAFE_FALL) * 10;
 	}
 
 	/** A block across on foot: at walking speed, or swimming speed with the feet in water. */
 	public static double acrossOnFoot(boolean inWater, double walk) {
-		return inWater ? 1.0 / Vanilla.SWIM_SPEED : walk;
+		return inWater ? 1.0 / GameFacts.SWIM_SPEED : walk;
 	}
 
 	/** Sprint-swimming: food enough for it and a mode that sprints, and fully under water where it sets off and where it goes. */
@@ -64,8 +59,8 @@ public final class MoveRules {
 	 * known, and then only the one that must be dug counts.
 	 */
 	public static double upThrough(double dig, double walk, boolean canBuild, boolean rockAround) {
-		double stair = walk + ASCEND_EXTRA + (rockAround ? STAIR_NEW_BLOCKS : 1) * dig;
-		return canBuild ? Math.min(stair, ASCEND_EXTRA + PLACE_COST + dig) : stair;
+		double stair = walk + Estimates.Moves.ASCEND_EXTRA + (rockAround ? STAIR_NEW_BLOCKS : 1) * dig;
+		return canBuild ? Math.min(stair, Estimates.Moves.ASCEND_EXTRA + Estimates.Moves.PLACE_COST + dig) : stair;
 	}
 
 	/** Laying a block to go on (a pillar, a bridge): blocks in the bag that it may lay, and not from the water. */

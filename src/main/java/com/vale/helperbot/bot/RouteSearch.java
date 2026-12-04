@@ -1,5 +1,6 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.guard.ZoneExit;
 import com.vale.helperbot.path.Air;
@@ -28,13 +29,6 @@ final class RouteSearch {
 		this.c = c;
 	}
 
-	/**
-	 * How long the server thread waits for a search it just started, so a short one (most of
-	 * them) is taken in the same tick; a longer one is picked up in a later tick.
-	 */
-	private static final long PLAN_WAIT_NANOS = 1_000_000;
-	/** A partial path must get at least this many blocks closer, or a bigger window is tried. */
-	private static final double MIN_USEFUL_PROGRESS = 3.0;
 	/** The search running in the background, if any (see PathJob). */
 	PathJob search;
 	int searchLevel;
@@ -45,10 +39,8 @@ final class RouteSearch {
 	PathJob lookahead;
 	/** The search under way is {@link #startLocked}'s. */
 	boolean lockedSearch;
-	/** Around the bot and the target: the way may lead a little off the straight line. */
-	private static final int LOCK_MARGIN = 32;
 	/** Most nodes for the next whole search, and how many the last one took (see MovementController#limitSearch). */
-	int lockNodes = MovementController.LOCK_NODES, searchedNodes;
+	int lockNodes = Budgets.Movement.LOCK_NODES, searchedNodes;
 	/** Set while it's yet to know if there's a way to these (see MovementController#findWay). */
 	List<BlockPos> wayTargets;
 	BlockPos wayEnd;
@@ -58,10 +50,6 @@ final class RouteSearch {
 	boolean wayOneSide;
 	/** The search that digs has had its say (see endWay). */
 	boolean wayDug;
-	/** Most cells of a search through everything: it's what a window of a hundred blocks of deep sea comes to. */
-	private static final int WAY_NODES = 2_000_000;
-	/** Around the targets: where they're reached from, and the way up from there. */
-	private static final int WAY_MARGIN = 8;
 
 	/** Search windows in use: a small cube first under water (see LocalPathfinder#WATER_LEVELS). */
 	LocalPathfinder.Limits[] levels = LocalPathfinder.LEVELS;
@@ -70,8 +58,6 @@ final class RouteSearch {
 	boolean zoneSearch;
 	/** The path being walked came from one: it's what it should be, not something to second-guess. */
 	boolean zoneRoute;
-	/** Most nodes of a search through a protected area: its window is many times the usual ones. */
-	private static final int ZONE_NODES = 400_000;
 
 	/**
 	 * In a protected area, where nothing can be dug or built, a wall is a wall: the small windows
@@ -110,7 +96,7 @@ final class RouteSearch {
 		if (search != null) {
 			search.cancel();
 		}
-		search = startSearch(from, c.bot.getY(), new LocalPathfinder.Limits(radius, last.up(), last.down(), ZONE_NODES), searchGoal, ahead);
+		search = startSearch(from, c.bot.getY(), new LocalPathfinder.Limits(radius, last.up(), last.down(), Budgets.Route.ZONE_NODES), searchGoal, ahead);
 		zoneSearch = true;
 		plannedAt = c.bot.tickCount;
 		return true;
@@ -140,10 +126,10 @@ final class RouteSearch {
 			below &= t.getY() <= from.getY();
 			above &= t.getY() >= from.getY();
 		}
-		minX -= WAY_MARGIN;
-		maxX += WAY_MARGIN;
-		minZ -= WAY_MARGIN;
-		maxZ += WAY_MARGIN;
+		minX -= Budgets.Route.WAY_MARGIN;
+		maxX += Budgets.Route.WAY_MARGIN;
+		minZ -= Budgets.Route.WAY_MARGIN;
+		maxZ += Budgets.Route.WAY_MARGIN;
 		int top = from.getY();
 		for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
 			for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
@@ -157,10 +143,10 @@ final class RouteSearch {
 		}
 		// (With nothing higher than the bot in the box, down from it is all there is: no second search.)
 		wayOneSide = (below && top > from.getY()) || above;
-		top = below ? from.getY() + WAY_MARGIN : top + WAY_MARGIN;
-		int lowest = above ? from.getY() - WAY_MARGIN : level.getMinY();
+		top = below ? from.getY() + Budgets.Route.WAY_MARGIN : top + Budgets.Route.WAY_MARGIN;
+		int lowest = above ? from.getY() - Budgets.Route.WAY_MARGIN : level.getMinY();
 		int side = 16 + Math.max(Math.max(from.getX() - minX, maxX - from.getX()), Math.max(from.getZ() - minZ, maxZ - from.getZ()));
-		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(side, top - from.getY(), from.getY() - lowest, WAY_NODES);
+		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(side, top - from.getY(), from.getY() - lowest, Budgets.Route.WAY_NODES);
 		search = startSearch(Snapshot.box(level, minX, lowest, minZ, maxX, top, maxZ), from, c.bot.getY(), limits, c.goal, null, true, true);
 		zoneSearch = false;
 		zoneRoute = false;
@@ -217,8 +203,8 @@ final class RouteSearch {
 		zoneRoute = false;
 		BlockPos from = c.feet();
 		int across = Math.max(Math.abs(c.target.getX() - from.getX()), Math.abs(c.target.getZ() - from.getZ()));
-		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(across + LOCK_MARGIN, Math.max(0, c.target.getY() - from.getY()) + LOCK_MARGIN,
-				Math.max(0, from.getY() - c.target.getY()) + LOCK_MARGIN, lockNodes);
+		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(across + Budgets.Route.LOCK_MARGIN, Math.max(0, c.target.getY() - from.getY()) + Budgets.Route.LOCK_MARGIN,
+				Math.max(0, from.getY() - c.target.getY()) + Budgets.Route.LOCK_MARGIN, lockNodes);
 		long started = System.nanoTime();
 		Snapshot world = Snapshot.around(c.bot.level(), from, limits, c.airProfile().limited());
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
@@ -226,7 +212,7 @@ final class RouteSearch {
 		// the sea for rock: 21 blocks down in a pool was 10000 ticks off, and the way was never found (W34).
 		search = startSearch(world, from, c.bot.getY(), limits, c.goal, null, true, false);
 		lockedSearch = true;
-		search.await(PLAN_WAIT_NANOS);
+		search.await(Budgets.Route.PLAN_WAIT_NANOS);
 		plannedAt = c.bot.tickCount;
 	}
 
@@ -296,7 +282,7 @@ final class RouteSearch {
 		// with the air 8 blocks off to the side under a wall, and drowned there.
 		search = startSearch(c.feet(), c.bot.getY(), levels[levelIndex], c.goal, null, c.ignoreAir);
 		long started = System.nanoTime();
-		search.await(PLAN_WAIT_NANOS);
+		search.await(Budgets.Route.PLAN_WAIT_NANOS);
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		plannedAt = c.bot.tickCount;
 	}
@@ -444,7 +430,7 @@ final class RouteSearch {
 		// search back here turned those strokes down; round again.
 		boolean proven = check.provenUnreachable();
 		double progress = check.progressBlocks();
-		if (result.reachesGoal() || (!proven && !result.steps().isEmpty() && progress >= MIN_USEFUL_PROGRESS)) {
+		if (result.reachesGoal() || (!proven && !result.steps().isEmpty() && progress >= Budgets.Route.MIN_USEFUL_PROGRESS)) {
 			c.path = null;
 			if (!c.headUnderwater() || Air.budget(c.bot) >= airCheckBreath) {
 				// It has had the breath meanwhile (the breath layer went up for one while this went on):
@@ -610,7 +596,7 @@ final class RouteSearch {
 		String ended = (search.hitNodeLimit() ? "，节点到上限，没搜完" : proven ? "，搜完了" : "")
 				+ (search.blocksShort() > 0 ? "，方块不够" : "");
 		boolean useful = result.reachesGoal() || (wasZone && !result.steps().isEmpty())
-				|| (!proven && !result.steps().isEmpty() && search.progressBlocks() >= MIN_USEFUL_PROGRESS);
+				|| (!proven && !result.steps().isEmpty() && search.progressBlocks() >= Budgets.Route.MIN_USEFUL_PROGRESS);
 		if (!useful && !wasZone && searchLevel < levels.length - 1) {
 			// The last line before a long think: if it never comes back, this says what it was doing.
 			c.bot.log("±" + search.limits().radiusXZ() + " 格内没有可用的路（用了 " + (c.bot.tickCount - plannedAt) / 20.0 + " 秒" + ended
@@ -632,7 +618,7 @@ final class RouteSearch {
 		if (result.steps().isEmpty()) {
 			c.bot.log("在 ±" + radius + " 格内找不到路：" + finished.diagnose());
 			c.noPathForAir = finished.airRejected() > 0;
-			if (c.emptyPlans + 1 >= MovementController.MAX_EMPTY_PLANS) {
+			if (c.emptyPlans + 1 >= Budgets.Movement.MAX_EMPTY_PLANS) {
 				crossCheck(); // about to give up (see onNoPath)
 			}
 			c.onNoPath();
@@ -670,7 +656,7 @@ final class RouteSearch {
 			finished(lookahead); // only to count its time; it's taken at the end of the c.path
 			return;
 		}
-		if (c.path == null || c.pathReachesGoal || c.replanRequested || zoneRoute || c.path.size() - c.index > MovementController.LOOKAHEAD_STEPS) {
+		if (c.path == null || c.pathReachesGoal || c.replanRequested || zoneRoute || c.path.size() - c.index > Budgets.Movement.LOOKAHEAD_STEPS) {
 			return;
 		}
 		for (int i = c.index; i < c.path.size(); i++) {
@@ -714,7 +700,7 @@ final class RouteSearch {
 		// sprinting ahead of it here, the wait looked many ticks longer than in a real game.)
 		c.bot.perf().testWait(next.paceForTests());
 		long started = System.nanoTime();
-		next.await(PLAN_WAIT_NANOS);
+		next.await(Budgets.Route.PLAN_WAIT_NANOS);
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		if (!finished(next)) {
 			lookahead = next; // almost always done by now; if not, finish it next tick
@@ -722,7 +708,7 @@ final class RouteSearch {
 		}
 		LocalPathfinder.Result result = next.result();
 		boolean useful = result.reachesGoal()
-				|| (!c.tracking && !result.steps().isEmpty() && next.progressBlocks() >= MIN_USEFUL_PROGRESS);
+				|| (!c.tracking && !result.steps().isEmpty() && next.progressBlocks() >= Budgets.Route.MIN_USEFUL_PROGRESS);
 		if (!useful || next.provenUnreachable() || (!result.reachesGoal() && ProtectionZones.isProtected(c.bot.level(), c.feet()))) {
 			return false; // let the normal planner try (and widen the search if needed)
 		}

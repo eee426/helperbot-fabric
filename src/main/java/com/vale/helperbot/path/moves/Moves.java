@@ -1,6 +1,6 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.path.Vanilla;
+import com.vale.helperbot.rules.GameFacts;
 import java.util.List;
 
 /**
@@ -55,7 +55,7 @@ public final class Moves {
 		ground.dig = 0;
 		air.open = true;
 		air.dig = 0;
-		Least.Speeds v = new Least.Speeds(1.0 / mode.speed(), false, Vanilla.fallTicks(1), mode.maxDrop, false, false);
+		Least.Speeds v = new Least.Speeds(1.0 / mode.speed(), false, GameFacts.fallTicks(1), mode.maxDrop, false, false);
 		return least(Least.Way.ACROSS, ground, air, false, v);
 	}
 }

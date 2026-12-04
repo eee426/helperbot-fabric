@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.knowledge.CraftPlanner;
@@ -20,8 +21,6 @@ import net.minecraft.world.level.block.Blocks;
  * 3x3 recipes use the bot's own crafting table, put down for the job and picked up afterwards.
  */
 final class CraftStep {
-	/** Ticks between crafts, so it doesn't look instant. */
-	private static final int CRAFT_INTERVAL = 4;
 	private static final int RESULT_SLOT = 0;
 
 	private enum Phase {
@@ -72,7 +71,7 @@ final class CraftStep {
 		if (cooldown-- > 0) {
 			return BotTask.Status.RUNNING;
 		}
-		cooldown = CRAFT_INTERVAL;
+		cooldown = Budgets.Steps.CRAFT_INTERVAL;
 		Inventory inv = bot.getInventory();
 		if (menu == null) {
 			menu = recipe.needsTable()

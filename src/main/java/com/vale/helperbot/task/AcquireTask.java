@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.MovementController;
@@ -26,9 +27,6 @@ import java.util.Set;
  * inventory, so a short gather or a failed craft just leads to a new plan.
  */
 public class AcquireTask implements BotTask {
-	private static final int MAX_STEPS = 80;
-	/** The same action failing to change anything this many times in a row means we're stuck. */
-	private static final int MAX_REPEATS = 3;
 	private static final int MAX_PROBLEMS_SHOWN = 4;
 
 	private enum Phase {
@@ -66,7 +64,6 @@ public class AcquireTask implements BotTask {
 	/** Plans in a row that ran out of time before finding one, and the last of them (see plan). */
 	private int timeoutRetries;
 	private CraftPlanner timedOutPlanner;
-	private static final int MAX_TIMEOUT_RETRIES = 3;
 	/** The step last planned, and how many times running it has got nothing of what it makes. */
 	private String lastAction;
 	private int repeats;
@@ -154,8 +151,6 @@ public class AcquireTask implements BotTask {
 	private Item gatherItem;
 	/** Failed gathering/hunting steps in a row, per item. */
 	private final java.util.Map<Item, Integer> failures = new java.util.HashMap<>();
-	/** A source of an item is given up on for this task only after this many failures in a row. */
-	private static final int MAX_STEP_FAILURES = 3;
 	/** Why the last source was given up on: the last thing said if the whole order fails. */
 	private String lastFailure;
 
@@ -167,7 +162,7 @@ public class AcquireTask implements BotTask {
 	private void stepFailed(BotPlayer bot, Item what, String how) {
 		failedHere = true;
 		int n = failures.merge(what, 1, Integer::sum);
-		if (n >= MAX_STEP_FAILURES) {
+		if (n >= Budgets.Acquire.MAX_STEP_FAILURES) {
 			(how.equals("打猎") ? noHunt : noGather).add(what);
 			lastFailure = how + CraftPlanner.name(what).getString() + "连续失败 " + n + " 次，这次不再" + how + "它";
 			bot.log(lastFailure);
@@ -214,8 +209,6 @@ public class AcquireTask implements BotTask {
 	/** A step just failed: where it failed may be why (see {@link #tryLeavingZone}). */
 	private boolean failedHere;
 	private int zoneExits;
-	/** Times one order may walk out of a protected area to try again. */
-	private static final int MAX_ZONE_EXITS = 2;
 
 	/**
 	 * The one rule for protected areas, whatever the step: nothing can be gathered, hunted, placed
@@ -224,7 +217,7 @@ public class AcquireTask implements BotTask {
 	 * reason: it walks out and starts over, with what failed in there forgotten. True if it's on its way.
 	 */
 	private boolean tryLeavingZone(BotPlayer bot) {
-		if (zoneExits >= MAX_ZONE_EXITS) {
+		if (zoneExits >= Budgets.Acquire.MAX_ZONE_EXITS) {
 			return false;
 		}
 		ZoneExit exit = ZoneExit.at(bot.level(), bot.movement().feet());
@@ -286,7 +279,7 @@ public class AcquireTask implements BotTask {
 			phase = Phase.RETURN;
 			return Status.RUNNING;
 		}
-		if (++steps > MAX_STEPS) {
+		if (++steps > Budgets.Acquire.MAX_STEPS) {
 			return giveUp(bot, "步骤太多了，可能在原地打转");
 		}
 		// The planner ignores the target item in the bag: what's made counts in "got" above, and it
@@ -307,7 +300,7 @@ public class AcquireTask implements BotTask {
 		} else if (ms >= 100) {
 			bot.log("规划用了 " + ms + " 毫秒：" + planner.stats());
 		}
-		if (!plan.possible() && plan.timedOut() && timeoutRetries < MAX_TIMEOUT_RETRIES) {
+		if (!plan.possible() && plan.timedOut() && timeoutRetries < Budgets.Acquire.MAX_TIMEOUT_RETRIES) {
 			// Out of time isn't "can't": it hadn't finished thinking. Again next tick, with what this
 			// one found around it (in a real world the first look round took most of the time: in all
 			// three worlds it gave up dried kelp at once, the furnace not yet thought of).
@@ -355,7 +348,7 @@ public class AcquireTask implements BotTask {
 		String key = next.toString();
 		repeats = key.equals(lastAction) ? repeats + 1 : 0;
 		lastAction = key;
-		if (repeats >= MAX_REPEATS) {
+		if (repeats >= Budgets.Acquire.MAX_REPEATS) {
 			return giveUp(bot, describePlan(List.of(next)).getString().replace("计划：", "") + " 连续 " + repeats + " 次都没有进展");
 		}
 		stepProduct = product(next);

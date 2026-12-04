@@ -1,5 +1,6 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.HelperBot;
 
 import java.util.concurrent.ExecutorService;
@@ -20,8 +21,6 @@ public final class PathJob {
 		t.setPriority(Thread.NORM_PRIORITY - 1);
 		return t;
 	});
-	/** Slice of search between checks for cancellation. */
-	private static final long SLICE_NANOS = 5_000_000;
 
 	private final LocalPathfinder search;
 	private final AtomicBoolean cancelled = new AtomicBoolean();
@@ -41,7 +40,7 @@ public final class PathJob {
 	private void run() {
 		long started = System.nanoTime();
 		try {
-			while (!cancelled.get() && !search.step(SLICE_NANOS)) {
+			while (!cancelled.get() && !search.step(Budgets.Search.SLICE_NANOS)) {
 				// The node limit ends every search.
 			}
 		} catch (RuntimeException e) {

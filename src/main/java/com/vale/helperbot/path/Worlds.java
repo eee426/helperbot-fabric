@@ -1,5 +1,6 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Budgets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
@@ -91,7 +92,7 @@ public final class Worlds {
 		}
 		int y = generator.getBaseHeight(x, z, type, heights, random);
 		synchronized (known) {
-			if (known.size() > KEEP_COLUMNS) {
+			if (known.size() > Budgets.Worlds.KEEP_COLUMNS) {
 				known.clear(); // a long trip's worth is a few thousand; this is far past that
 			}
 			known.put(key, y);
@@ -99,7 +100,6 @@ public final class Worlds {
 		return y;
 	}
 
-	private static final int KEEP_COLUMNS = 1 << 20;
 	private static final java.util.Map<Object, it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap> GENERATED = new java.util.WeakHashMap<>();
 
 	/**

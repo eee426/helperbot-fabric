@@ -1,5 +1,6 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.rules.GameFacts;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -59,15 +60,6 @@ import java.util.Set;
 public final class BiomeHints {
 	/** A chunk's columns: what covers the whole surface. */
 	private static final double WHOLE_CHUNK = 256;
-	/** Water freezes, and snow settles, below this temperature (vanilla). */
-	private static final float FREEZING = 0.15f;
-	/**
-	 * Keys whose blocks are conditions, not what's put down. ("blocks" isn't one: as a condition it
-	 * only names blocks, never states, so it adds nothing; and it's where a geode keeps its layers.)
-	 */
-	private static final Set<String> CONDITIONS = Set.of("target", "predicate", "valid_blocks", "can_place_on", "can_be_placed_on",
-			"replaceable", "match", "can_place_below", "cannot_replace", "allowed_blocks", "placed_on", "rule_test",
-			"location_predicate", "input_predicate", "position_predicate", "target_state");
 
 	private record Index(Map<Block, Map<Holder<Biome>, Double>> perChunk, Map<Block, Set<GenerationStep.Decoration>> steps,
 						 Set<Block> onSurface) {
@@ -430,12 +422,12 @@ public final class BiomeHints {
 			}
 			int parts = 0;
 			for (Map.Entry<String, JsonElement> e : o.entrySet()) {
-				if (!CONDITIONS.contains(e.getKey()) && (e.getValue().isJsonObject() || e.getValue().isJsonArray())) {
+				if (!GameFacts.CONDITIONS.contains(e.getKey()) && (e.getValue().isJsonObject() || e.getValue().isJsonArray())) {
 					parts++;
 				}
 			}
 			for (Map.Entry<String, JsonElement> e : o.entrySet()) {
-				if (!CONDITIONS.contains(e.getKey()) && (e.getValue().isJsonObject() || e.getValue().isJsonArray())) {
+				if (!GameFacts.CONDITIONS.contains(e.getKey()) && (e.getValue().isJsonObject() || e.getValue().isJsonArray())) {
 					collectStates(e.getValue(), share / Math.max(1, parts), out);
 				}
 			}
@@ -443,7 +435,7 @@ public final class BiomeHints {
 
 		/** Cold biomes: snow over them, and ice over their water if they're seas or rivers. */
 		private void freezing(Holder<Biome> biome) {
-			if (biome.value().getBaseTemperature() >= FREEZING) {
+			if (biome.value().getBaseTemperature() >= GameFacts.FREEZING) {
 				return;
 			}
 			add(Blocks.SNOW, biome, WHOLE_CHUNK);
@@ -489,8 +481,7 @@ public final class BiomeHints {
 				});
 				// Badlands bands: coloured terracotta, in layers (a rule of its own, made in code).
 				case "bandlands" -> {
-					for (Block block : List.of(Blocks.TERRACOTTA, Blocks.WHITE_TERRACOTTA, Blocks.ORANGE_TERRACOTTA,
-							Blocks.YELLOW_TERRACOTTA, Blocks.BROWN_TERRACOTTA, Blocks.RED_TERRACOTTA, Blocks.LIGHT_GRAY_TERRACOTTA)) {
+					for (Block block : GameFacts.BADLANDS_BANDS) {
 						onSurface.add(block);
 						where.forEach(biome -> add(block, biome, WHOLE_CHUNK));
 					}

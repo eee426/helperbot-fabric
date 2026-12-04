@@ -1,5 +1,7 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.Conduct;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
@@ -33,15 +35,8 @@ import java.util.Set;
  * (from each biome's spawn list). Nothing is written per mob.
  */
 public final class MobDrops {
-	private static final int TRIALS = 400;
 	/** The sizes slimes and magma cubes spawn at (vanilla Slime#finalizeSpawn). */
 	private static final int[] SLIME_SIZES = {1, 2, 4};
-
-	/** Never hunted, whatever they drop: villagers and other mobs players care about, bosses. */
-	private static final Set<EntityType<?>> PROTECTED = Set.of(
-			EntityType.VILLAGER, EntityType.WANDERING_TRADER, EntityType.IRON_GOLEM, EntityType.SNOW_GOLEM,
-			EntityType.ALLAY, EntityType.ENDER_DRAGON, EntityType.WITHER, EntityType.WARDEN,
-			EntityType.ELDER_GUARDIAN, EntityType.PLAYER);
 
 	/** item -> mob type -> average number dropped per kill. */
 	private static Map<Item, Map<EntityType<?>, Double>> index;
@@ -88,7 +83,7 @@ public final class MobDrops {
 
 	/** May the bot hunt this particular mob? No pets, named or leashed mobs, babies or protected kinds. */
 	public static boolean mayHunt(Mob mob) {
-		return !PROTECTED.contains(mob.getType())
+		return !Conduct.Mobs.PROTECTED.contains(mob.getType())
 				&& !mob.hasCustomName()
 				&& !mob.isLeashed()
 				&& !mob.isBaby()
@@ -102,7 +97,7 @@ public final class MobDrops {
 		}
 		Map<Item, Map<EntityType<?>, Double>> built = new HashMap<>();
 		for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
-			if (type.getCategory() == MobCategory.MISC || PROTECTED.contains(type) || type.getDefaultLootTable().isEmpty()) {
+			if (type.getCategory() == MobCategory.MISC || Conduct.Mobs.PROTECTED.contains(type) || type.getDefaultLootTable().isEmpty()) {
 				continue;
 			}
 			Entity entity;
@@ -128,7 +123,7 @@ public final class MobDrops {
 				// Slimes and magma cubes drop by their size, and a new one is the tiny kind, which drops
 				// nothing: each size they spawn at, in turn. (Magma cubes didn't drop magma cream.)
 				int[] sizes = entity instanceof net.minecraft.world.entity.monster.Slime ? SLIME_SIZES : new int[]{0};
-				for (int i = 0; i < TRIALS; i++) {
+				for (int i = 0; i < Budgets.Mobs.TRIALS; i++) {
 					if (entity instanceof net.minecraft.world.entity.monster.Slime slime) {
 						slime.setSize(sizes[i % sizes.length], false);
 					}
@@ -144,7 +139,7 @@ public final class MobDrops {
 				entity.discard();
 			}
 			for (Map.Entry<Item, Integer> e : counts.entrySet()) {
-				built.computeIfAbsent(e.getKey(), k -> new HashMap<>()).put(type, (double) e.getValue() / TRIALS);
+				built.computeIfAbsent(e.getKey(), k -> new HashMap<>()).put(type, (double) e.getValue() / Budgets.Mobs.TRIALS);
 			}
 		}
 		index = built;

@@ -1,5 +1,6 @@
 package com.vale.helperbot.guard;
 
+import com.vale.helperbot.rules.Budgets;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -17,10 +18,6 @@ import net.minecraft.world.level.Level;
  * <p>Made on the server thread for one trip, unchanged after that, so a search may read it.
  */
 public final class ZoneExit {
-	/** A gap in the chunks with more than this many chunks of its own is open country. */
-	private static final int MAX_HOLE = 1024;
-	/** Most chunks of one area looked at. */
-	private static final int MAX_AREA = 40_000;
 	private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
 	/** Chunks of this area, and how many chunks each is from outside. */
@@ -49,7 +46,7 @@ public final class ZoneExit {
 		LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
 		steps.put(start, 0);
 		queue.enqueue(start);
-		while (!queue.isEmpty() && steps.size() < MAX_AREA) {
+		while (!queue.isEmpty() && steps.size() < Budgets.Zones.MAX_AREA) {
 			long c = queue.dequeueLong();
 			for (int[] side : SIDES) {
 				long n = ChunkPos.asLong(ChunkPos.getX(c) + side[0], ChunkPos.getZ(c) + side[1]);
@@ -149,7 +146,7 @@ public final class ZoneExit {
 				long at = queue.dequeueLong();
 				for (int[] side : SIDES) {
 					long n = ChunkPos.asLong(ChunkPos.getX(at) + side[0], ChunkPos.getZ(at) + side[1]);
-					if (open.contains(n) || seen.size() > MAX_HOLE) {
+					if (open.contains(n) || seen.size() > Budgets.Zones.MAX_HOLE) {
 						escaped = true;
 						break;
 					}

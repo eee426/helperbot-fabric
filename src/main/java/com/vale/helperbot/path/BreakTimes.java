@@ -1,5 +1,6 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Estimates;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -39,14 +40,6 @@ public final class BreakTimes {
 		return best;
 	}
 
-	/**
-	 * What a tool is worth, in ticks of work to replace it, spread over its uses: each block it
-	 * mines costs this over its durability. Small on purpose (tools aren't dear in survival, and the
-	 * player gave them): about 2 ticks a block with an iron pickaxe, under half one with diamond.
-	 * Enough that a long tunnel isn't free next to walking, not enough to steer short digs.
-	 */
-	private static final double REPLACE_TICKS = 600;
-
 	/** Wear, in ticks, of mining {@code state} once with the tool that would be used for it. */
 	public static double wearCost(Inventory inventory, BlockState state) {
 		int slot = bestToolSlot(inventory, state);
@@ -54,7 +47,7 @@ public final class BreakTimes {
 			return 0;
 		}
 		ItemStack tool = inventory.getItem(slot);
-		return tool.isDamageableItem() && tool.getMaxDamage() > 0 ? REPLACE_TICKS / tool.getMaxDamage() : 0;
+		return tool.isDamageableItem() && tool.getMaxDamage() > 0 ? Estimates.Breaking.REPLACE_TICKS / tool.getMaxDamage() : 0;
 	}
 
 	private static float score(ItemStack stack, BlockState state) {

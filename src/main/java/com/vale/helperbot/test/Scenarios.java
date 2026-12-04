@@ -1,5 +1,8 @@
 package com.vale.helperbot.test;
 
+import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.knowledge.CraftPlanner;
 import com.vale.helperbot.path.Mode;
@@ -2340,7 +2343,7 @@ public final class Scenarios {
 					}
 					boolean there = c.bot().position().distanceTo(c.arena().at(30, Arena.SURFACE, 0).getBottomCenter()) <= 3;
 					// Up to TOP_UP, less the few it lays climbing out of the pits it digs.
-					if (there && topped >= com.vale.helperbot.path.BuildingBlocks.TOP_UP - 8) {
+					if (there && topped >= Conduct.Building.TOP_UP - 8) {
 						return Scenario.Outcome.pass("补到 " + topped + " 个，接着走到了");
 					}
 					return c.ended() ? Scenario.Outcome.fail((there ? "到了" : "没到") + "，补到 " + topped + " 个") : null;
@@ -2668,7 +2671,7 @@ public final class Scenarios {
 					net.minecraft.world.entity.Entity squid = W71_SQUID[0];
 					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.bot.Sight.attackSpot(bot, squid);
 					var base = bot.movement().airProfile();
-					// The breath a fight under water takes, as the hunt asks (HuntTask#FIGHT_UNDERWATER_TICKS).
+					// The breath a fight under water takes, as the hunt asks (Estimates.Hunt#FIGHT_UNDERWATER_TICKS).
 					var air = new com.vale.helperbot.path.Air.Profile(base.now(), base.full(), base.limited(), 80, base.refill(), base.sprintBlocks());
 					BlockPos from = bot.blockPosition();
 					BlockPos at = squid.blockPosition();
@@ -3240,7 +3243,7 @@ public final class Scenarios {
 
 	/**
 	 * TE8: the search again towards the same cell, the first route's cells charged half (as a search
-	 * planning again on the way does, see LocalPathfinder#FAVOR_PREVIOUS): its estimate at the start
+	 * planning again on the way does, see Budgets.Search#FAVOR_PREVIOUS): its estimate at the start
 	 * must still be no more than what the route it finds costs.
 	 */
 	private static Scenario.Outcome favoredRuler(Scenario.Context c) {

@@ -1,5 +1,7 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.world.level.BlockGetter;
 import com.vale.helperbot.guard.Guard;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
@@ -47,7 +49,7 @@ public final class Escape {
 	/** How far from a cell an estimate may look: sideways, up (the box, then straight up) and down. */
 	public static final int REACH_SIDEWAYS = TILE + MARGIN, REACH_UP = TILE + MARGIN + MAX_UP + 2, REACH_DOWN = TILE + MARGIN;
 	/** The fastest it swims any way, blocks a tick: a time is at least so many blocks of way (see {@link #along}). */
-	private static final double TOP_SPEED = Math.max(Vanilla.SPRINT_SWIM_SPEED, Math.max(Vanilla.SPRINT_SWIM_UP_SPEED, Vanilla.SWIM_UP_SPEED));
+	private static final double TOP_SPEED = Math.max(GameFacts.SPRINT_SWIM_SPEED, Math.max(GameFacts.SPRINT_SWIM_UP_SPEED, GameFacts.SWIM_UP_SPEED));
 
 	/**
 	 * The moves through the field, each next to its opposite (m ^ 1): across, up, down, and across
@@ -99,8 +101,6 @@ public final class Escape {
 	 * some 27 ms a tick; across a box takes it seconds. Only the last few are kept.
 	 */
 	public static final class Kept {
-		/** About what the searches round the bot and its own asks use at once. */
-		private static final int MOST = 16;
 		/** A box made at this count of changes (see BlockChanges), sprinting or not (the way out is chosen by the speeds it starts with). */
 		private record Made(Box box, long version) {
 		}
@@ -115,7 +115,7 @@ public final class Escape {
 
 		private synchronized void put(Key key, long version, Box box) {
 			boxes.put(key, new Made(box, version));
-			if (boxes.size() > MOST) {
+			if (boxes.size() > Budgets.Escape.MOST) {
 				boxes.remove(boxes.keySet().iterator().next());
 			}
 		}

@@ -1,5 +1,7 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.MovementController;
@@ -9,21 +11,18 @@ import net.minecraft.server.level.ServerPlayer;
 
 /** Walk back to a player. Also the last leg of every gathering task. */
 public class ComeTask implements BotTask {
-	private static final double ARRIVE_DISTANCE = 3.0;
 
 	/**
-	 * Within {@link #ARRIVE_DISTANCE} of the player, saying so to the search (see PathGoal#reach): what's
+	 * Within {@link Conduct.Come#ARRIVE_DISTANCE} of the player, saying so to the search (see PathGoal#reach): what's
 	 * left is counted to there, not to the player's own block, 3 blocks of running over.
 	 */
 	private static com.vale.helperbot.path.PathGoal near(BlockPos playerPos) {
-		return com.vale.helperbot.path.PathGoal.withReach((w, p, floor) -> p.closerThan(playerPos, ARRIVE_DISTANCE), ARRIVE_DISTANCE);
+		return com.vale.helperbot.path.PathGoal.withReach((w, p, floor) -> p.closerThan(playerPos, Conduct.Come.ARRIVE_DISTANCE), Conduct.Come.ARRIVE_DISTANCE);
 	}
 
 	private final ServerPlayer player;
 	private final Mode mode;
 	private BlockPos lastTarget;
-	/** How often to look again for a way to a player it can't get to. */
-	private static final int RETRY_TICKS = 600;
 	private int waited;
 	private boolean told;
 
@@ -51,7 +50,7 @@ public class ComeTask implements BotTask {
 		}
 		BlockPos playerPos = player.blockPosition();
 		MovementController movement = bot.movement();
-		if (bot.distanceTo(player) <= ARRIVE_DISTANCE && movement.status() != MovementController.Status.MOVING) {
+		if (bot.distanceTo(player) <= Conduct.Come.ARRIVE_DISTANCE && movement.status() != MovementController.Status.MOVING) {
 			return Status.DONE;
 		}
 		// No way to them, a mine under the sea, say. It doesn't dive to find out again: it stays where
@@ -61,7 +60,7 @@ public class ComeTask implements BotTask {
 				state.told = true;
 				bot.say(player, "你那里我过不去。你上来，或者挖一条通路，我就过去。");
 			}
-			if (++state.waited < RETRY_TICKS && state.lastTarget != null && state.lastTarget.distSqr(playerPos) <= 16) {
+			if (++state.waited < Budgets.Steps.RETRY_TICKS && state.lastTarget != null && state.lastTarget.distSqr(playerPos) <= 16) {
 				return Status.RUNNING;
 			}
 			state.waited = 0;

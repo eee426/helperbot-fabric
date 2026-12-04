@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.ProtectionZones;
@@ -36,12 +37,6 @@ import java.util.UUID;
  * and never went back for it.
  */
 final class DropFetch {
-	/** Re-plan once the item has moved this far from where the plan was made for. */
-	private static final double REAIM_DISTANCE = 0.25;
-	/** But not more often than this (a plan needs a tick or two to come back from the background). */
-	private static final int REAIM_TICKS = 5;
-	/** In pickup range this long with nothing picked up: something the plan didn't foresee (logged). */
-	private static final int IN_RANGE_TICKS = 40;
 
 	enum Result {
 		RUNNING,
@@ -120,7 +115,7 @@ final class DropFetch {
 	 */
 	static double cost(BotPlayer bot, ItemEntity e, int needed, Known known) {
 		double way = bot.distanceTo(e) / Mode.DEFAULT.speed();
-		if (known != null && e.position().distanceTo(known.itemAt()) <= REAIM_DISTANCE) {
+		if (known != null && e.position().distanceTo(known.itemAt()) <= Budgets.Steps.REAIM_DISTANCE) {
 			way = Math.max(way, known.ticks()); // the planner's word on the way, the last it gave
 		}
 		return way / Math.max(1, Math.min(e.getItem().getCount(), needed));
@@ -163,8 +158,8 @@ final class DropFetch {
 		}
 		if (inPickupRange(bot, e)) {
 			// Vanilla picks it up (once its pickup delay is over, and there's room in the bag).
-			if (++inRangeTicks == IN_RANGE_TICKS && !e.hasPickUpDelay()) {
-				bot.log("异常：已经在拾取范围里 " + IN_RANGE_TICKS / 20 + " 秒，" + e.getItem().getHoverName().getString()
+			if (++inRangeTicks == Budgets.Steps.IN_RANGE_TICKS && !e.hasPickUpDelay()) {
+				bot.log("异常：已经在拾取范围里 " + Budgets.Steps.IN_RANGE_TICKS / 20 + " 秒，" + e.getItem().getHoverName().getString()
 						+ "还没吸进来（背包空位 " + bot.getInventory().getFreeSlot() + "）。这是 bug，请把这段日志发给开发者");
 			}
 			return Result.RUNNING;
@@ -182,7 +177,7 @@ final class DropFetch {
 			return Result.UNREACHABLE;
 		}
 		// Moved since the plan was made, or the plan is over (its goal was where the item used to be).
-		boolean moved = aimedAt == null || e.position().distanceTo(aimedAt) > REAIM_DISTANCE;
+		boolean moved = aimedAt == null || e.position().distanceTo(aimedAt) > Budgets.Steps.REAIM_DISTANCE;
 		boolean idle = m.status() != MovementController.Status.MOVING;
 		if (idle && !moved && m.status() == MovementController.Status.ARRIVED && ++falseArrivals >= 3) {
 			// The planner's idea of where it stands and what it reaches isn't what happens: a bug to
@@ -194,12 +189,12 @@ final class DropFetch {
 			target = null;
 			return Result.UNREACHABLE;
 		}
-		boolean near = bot.distanceTo(e) <= MovementController.FOLLOW_RANGE;
+		boolean near = bot.distanceTo(e) <= Budgets.Movement.FOLLOW_RANGE;
 		if (idle && !near) {
 			m.goTo(pickupSpot(bot, e), e.blockPosition(), mode);
 			aimedAt = e.position();
 			aimedTick = bot.tickCount;
-		} else if (idle || (near && moved && bot.tickCount - aimedTick >= REAIM_TICKS)) {
+		} else if (idle || (near && moved && bot.tickCount - aimedTick >= Budgets.Steps.REAIM_TICKS)) {
 			aim(bot, mode, !idle);
 		}
 		return Result.RUNNING;

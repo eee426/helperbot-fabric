@@ -1,5 +1,7 @@
 package com.vale.helperbot.guard;
 
+import com.vale.helperbot.rules.Conduct;
+import com.vale.helperbot.rules.Estimates;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -18,26 +20,13 @@ import java.util.Set;
  * happens, independently of how the path was planned.
  */
 public final class Guard {
-	/** Blocks never stepped on or walked into: they trigger machines and traps or are farmland. */
-	private static final Set<Block> NO_STEP = Set.of(
-			Blocks.FARMLAND, Blocks.TRIPWIRE, Blocks.TRIPWIRE_HOOK,
-			Blocks.SCULK_SENSOR, Blocks.CALIBRATED_SCULK_SENSOR, Blocks.SCULK_SHRIEKER,
-			Blocks.REDSTONE_WIRE, Blocks.REPEATER, Blocks.COMPARATOR, Blocks.LEVER, Blocks.OBSERVER,
-			Blocks.TURTLE_EGG, Blocks.SNIFFER_EGG, Blocks.NETHER_PORTAL, Blocks.END_PORTAL, Blocks.END_GATEWAY,
-			Blocks.SCAFFOLDING, Blocks.TNT);
-
-	/** Blocks that hurt or trap whoever stands in or on them. */
-	private static final Set<Block> DANGEROUS = Set.of(
-			Blocks.LAVA, Blocks.FIRE, Blocks.SOUL_FIRE, Blocks.MAGMA_BLOCK, Blocks.CACTUS,
-			Blocks.SWEET_BERRY_BUSH, Blocks.POWDER_SNOW, Blocks.COBWEB, Blocks.WITHER_ROSE,
-			Blocks.CAMPFIRE, Blocks.SOUL_CAMPFIRE, Blocks.POINTED_DRIPSTONE, Blocks.BUBBLE_COLUMN);
 
 	private Guard() {
 	}
 
 	/** Never walk into or onto these, anywhere in the world, under any rules. */
 	public static boolean isNoStep(BlockState state) {
-		return NO_STEP.contains(state.getBlock())
+		return Conduct.Footing.NO_STEP.contains(state.getBlock())
 				|| state.is(BlockTags.PRESSURE_PLATES)
 				|| state.is(BlockTags.DOORS)
 				|| state.is(BlockTags.TRAPDOORS)
@@ -47,7 +36,7 @@ public final class Guard {
 	}
 
 	public static boolean isDangerous(BlockState state) {
-		return DANGEROUS.contains(state.getBlock()) || state.getFluidState().is(FluidTags.LAVA);
+		return Conduct.Footing.DANGEROUS.contains(state.getBlock()) || state.getFluidState().is(FluidTags.LAVA);
 	}
 
 	/**
@@ -75,10 +64,10 @@ public final class Guard {
 	public static double breakRiskCost(BlockGetter level, BlockPos pos) {
 		double cost = 0;
 		if (level.getBlockState(pos.above()).getBlock() instanceof FallingBlock) {
-			cost += 40;
+			cost += Estimates.Breaking.FALLING_RISK;
 		}
 		if (isNextTo(level, pos, false)) {
-			cost += 30;
+			cost += Estimates.Breaking.FLOOD_RISK;
 		}
 		return cost;
 	}

@@ -1,6 +1,6 @@
 package com.vale.helperbot.bot;
 
-import com.vale.helperbot.path.Vanilla;
+import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.Mode;
@@ -48,7 +48,7 @@ final class Body {
 		if (len < 1e-3) {
 			return false;
 		}
-		double s = Math.min(Vanilla.WALK_SPEED, len);
+		double s = Math.min(GameFacts.WALK_SPEED, len);
 		// Blocked (shouldn't happen, the cell's centre is where we planned to stand): go on as is.
 		return tryMove(dx / len * s, 0, dz / len * s) && len > s;
 	}
@@ -178,7 +178,7 @@ final class Body {
 			return;
 		}
 		verticalVelocity = Math.min(verticalVelocity, 0);
-		verticalVelocity = (verticalVelocity - Vanilla.GRAVITY) * Vanilla.DRAG;
+		verticalVelocity = (verticalVelocity - GameFacts.GRAVITY) * GameFacts.DRAG;
 		if (!moveDown(verticalVelocity)) {
 			verticalVelocity = 0;
 		}
@@ -214,7 +214,7 @@ final class Body {
 		BlockPos f = feet();
 		boolean sprint = canSprint && Air.submerged(level, f) && Air.submerged(level, f.above());
 		bot.setSprinting(sprint);
-		if (tryMove(0, sprint ? Vanilla.SPRINT_SWIM_UP_SPEED : Vanilla.SWIM_UP_SPEED, 0)) {
+		if (tryMove(0, sprint ? GameFacts.SPRINT_SWIM_UP_SPEED : GameFacts.SWIM_UP_SPEED, 0)) {
 			return false;
 		}
 		BlockPos best = null;
@@ -236,7 +236,7 @@ final class Body {
 			double dx = best.getX() + 0.5 - bot.getX(), dz = best.getZ() + 0.5 - bot.getZ();
 			double len = Math.sqrt(dx * dx + dz * dz);
 			if (Math.abs(dx) > IN_COLUMN || Math.abs(dz) > IN_COLUMN) {
-				double s = Math.min(Vanilla.SWIM_SPEED, len);
+				double s = Math.min(GameFacts.SWIM_SPEED, len);
 				// Can't get over there (something in between): dig up instead of trying forever.
 				if (tryMove(dx / len * s, 0, dz / len * s) || tryMove(dx / len * s, 0, 0) || tryMove(0, 0, dz / len * s)) {
 					return false;

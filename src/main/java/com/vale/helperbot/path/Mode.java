@@ -1,5 +1,7 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.GameFacts;
+
 /**
  * How much the bot will spend (health, terrain) to get there faster. All path costs are real
  * ticks, so the cheapest path is the fastest one; a mode only adds penalties on top and changes
@@ -33,15 +35,15 @@ public enum Mode {
 
 	/** Ground speed used for planning (the bot drops to walking when it's too hungry to sprint). */
 	public double speed() {
-		return sprint ? Vanilla.SPRINT_SPEED : Vanilla.WALK_SPEED;
+		return sprint ? GameFacts.SPRINT_SPEED : GameFacts.WALK_SPEED;
 	}
 
 	/**
-	 * Drop limit for the current health: falls over {@link Vanilla#SAFE_FALL} blocks deal a point a block
+	 * Drop limit for the current health: falls over {@link GameFacts#SAFE_FALL} blocks deal a point a block
 	 * more, and the bot always keeps at least 6 health (3 hearts) after landing.
 	 */
 	public int maxDropFor(float health) {
 		int safeExtra = Math.max(0, (int) Math.floor(health) - 6);
-		return Math.min(maxDrop, Vanilla.SAFE_FALL + (this == SAFE ? 0 : safeExtra));
+		return Math.min(maxDrop, GameFacts.SAFE_FALL + (this == SAFE ? 0 : safeExtra));
 	}
 }

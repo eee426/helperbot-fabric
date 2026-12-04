@@ -1,5 +1,9 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.Conduct;
+import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.moves.MoveRules;
 import net.minecraft.world.level.BlockGetter;
 import com.vale.helperbot.guard.Guard;
@@ -76,14 +80,6 @@ public final class LocalPathfinder implements Planner {
 	private static final double MOST_AIR_FIRST = 1e6;
 
 	/**
-	 * Weighted A* for partial searches: leans towards the target, expanding far fewer nodes.
-	 * Paths cost at most this factor more than the best one (usually much less).
-	 */
-	private static final double PARTIAL_HEURISTIC_WEIGHT = 1.4;
-	/** Expand at least this many nodes before a partial search may stop at the window edge. */
-	private static final int EARLY_STOP_MIN_NODES = 1_500;
-
-	/**
 	 * @param ticks for each step, the real time it should take (no preferences): the walker gives
 	 *              up on a step that takes far longer than this (see MovementController)
 	 */
@@ -100,13 +96,7 @@ public final class LocalPathfinder implements Planner {
 	}
 
 	/**
-	 * Cost factor for cells the previous path went through, when planning again towards the same
-	 * goal: the new plan sticks to the old one unless something else is clearly better, instead of
-	 * swinging to a different route at every re-plan (borrowed from Baritone).
-	 */
-	private static final double FAVOR_PREVIOUS = 0.5;
-	/**
-	 * No previous route: nothing's charged {@link #FAVOR_PREVIOUS}. Passed as this one, the cost map knows
+	 * No previous route: nothing's charged {@link Budgets.Search#FAVOR_PREVIOUS}. Passed as this one, the cost map knows
 	 * no cell is cheaper than its moves say (see BlockMap#steer); any other test, and it must allow for some.
 	 */
 	public static final LongPredicate NO_ROUTE = k -> false;
@@ -116,18 +106,6 @@ public final class LocalPathfinder implements Planner {
 	 * {@link #checkEstimate}). Off, it costs nothing.
 	 */
 	private static final boolean CHECK_ESTIMATE = System.getenv("HELPERBOT_HCHECK") != null;
-	/**
-	 * A partial path is picked by trading progress against cost at several weights (lowest first),
-	 * taking the first that gets at least {@link #MIN_PARTIAL_BLOCKS} away from the start: not
-	 * just "closest to the target", which could be an expensive dead end (borrowed from Baritone).
-	 */
-	private static final double[] PARTIAL_WEIGHTS = {1.5, 2, 2.5, 3, 4, 5, 10};
-	private static final double MIN_PARTIAL_BLOCKS = 5;
-	/** A partial path gets it at least this much nearer, in blocks of running, or it's none (see #step). */
-	private static final double MIN_PARTIAL_GAIN = 1;
-	/** Long partial paths lose their last tenth: the far end, at the edge of what was searched, is the least sure part. */
-	private static final int CUTOFF_MIN_STEPS = 30;
-	private static final double CUTOFF_KEEP = 0.9;
 
 	/**
 	 * One cell reached with a given air bucket. While it waits in the open set a cheaper way there
@@ -235,9 +213,9 @@ public final class LocalPathfinder implements Planner {
 	private final Node startNode;
 	private Node closest;
 	private double closestH;
-	private final double[] bestPartialValue = new double[PARTIAL_WEIGHTS.length];
-	private final Node[] bestPartial = new Node[PARTIAL_WEIGHTS.length];
-	/** Cells of the previous path towards the same goal (see {@link #FAVOR_PREVIOUS}). */
+	private final double[] bestPartialValue = new double[Budgets.Search.PARTIAL_WEIGHTS.length];
+	private final Node[] bestPartial = new Node[Budgets.Search.PARTIAL_WEIGHTS.length];
+	/** Cells of the previous path towards the same goal (see {@link Budgets.Search#FAVOR_PREVIOUS}). */
 	private final LongPredicate favored;
 	private double progress;
 	private int expanded;
@@ -270,7 +248,7 @@ public final class LocalPathfinder implements Planner {
 		this.favored = favored;
 		this.air = air;
 		this.escape = new Escape(level, inventory, air);
-		this.buckets = air.limited() ? Math.max(1, Math.min(air.full(), Vanilla.MAX_AIR * 4) / AIR_BUCKET + 1) : 1;
+		this.buckets = air.limited() ? Math.max(1, Math.min(air.full(), GameFacts.MAX_AIR * 4) / AIR_BUCKET + 1) : 1;
 		this.level = level;
 		this.inventory = inventory;
 		this.mode = mode;
@@ -285,7 +263,7 @@ public final class LocalPathfinder implements Planner {
 		this.partial = !whole && (horizontalOnly
 				? Math.max(Math.abs(target.getX() - start.getX()), Math.abs(target.getZ() - start.getZ())) > limits.radiusXZ()
 				: !inWindow(target));
-		this.heuristicWeight = partial ? PARTIAL_HEURISTIC_WEIGHT : 1.0;
+		this.heuristicWeight = partial ? Budgets.Search.PARTIAL_HEURISTIC_WEIGHT : 1.0;
 		this.travel = new TravelEstimate(level, inventory, mode, target, horizontalOnly, goal.reach());
 
 		// The breath it really has: where it needs more before going under, the plan says so (see breathe).
@@ -358,8 +336,8 @@ public final class LocalPathfinder implements Planner {
 				closestH = h;
 				closest = node;
 			}
-			for (int i = 0; i < PARTIAL_WEIGHTS.length; i++) {
-				double v = h + node.g / PARTIAL_WEIGHTS[i];
+			for (int i = 0; i < Budgets.Search.PARTIAL_WEIGHTS.length; i++) {
+				double v = h + node.g / Budgets.Search.PARTIAL_WEIGHTS[i];
 				if (v < bestPartialValue[i] - 0.01) {
 					bestPartialValue[i] = v;
 					bestPartial[i] = node;
@@ -367,7 +345,7 @@ public final class LocalPathfinder implements Planner {
 			}
 			// A partial search has done its job once it reaches the edge of the window: going
 			// further can't get closer to the target, only marginally improve the route here.
-			if (partial && expanded >= EARLY_STOP_MIN_NODES && atWindowEdge(closest.pos)) {
+			if (partial && expanded >= Budgets.Search.EARLY_STOP_MIN_NODES && atWindowEdge(closest.pos)) {
 				break;
 			}
 			List<Candidate> steps = neighbours(node);
@@ -394,7 +372,7 @@ public final class LocalPathfinder implements Planner {
 					continue;
 				}
 				long key = c.step().to().asLong();
-				double g = node.g + c.cost() * (favored.test(key) ? FAVOR_PREVIOUS : 1);
+				double g = node.g + c.cost() * (favored.test(key) ? Budgets.Search.FAVOR_PREVIOUS : 1);
 				int b = bucket(airLeft);
 				Node[] nodes = cell(c.step().to());
 				if (reachOnly) {
@@ -466,7 +444,7 @@ public final class LocalPathfinder implements Planner {
 		List<PathStep> walked = result.steps();
 		BlockPos reached = walked.isEmpty() ? origin : walked.get(walked.size() - 1).to();
 		progress = (heuristic(origin) - heuristic(reached)) / walkCost;
-		if (!whole && !walked.isEmpty() && progress < MIN_PARTIAL_GAIN && !provenUnreachable()) {
+		if (!whole && !walked.isEmpty() && progress < Budgets.Search.MIN_PARTIAL_GAIN && !provenUnreachable()) {
 			// Getting it nowhere is no way: by a ravine it can't cross, with too few blocks to bridge it, the
 			// path was cut to a step or two along the edge, a few tenths "nearer" by the cost map's coarse
 			// cells, and at the widest window it took such steps one after another, never asking for blocks
@@ -477,13 +455,13 @@ public final class LocalPathfinder implements Planner {
 		return true;
 	}
 
-	/** Where a path that doesn't reach the goal should end (see {@link #PARTIAL_WEIGHTS}). */
+	/** Where a path that doesn't reach the goal should end (see {@link Budgets.Search#PARTIAL_WEIGHTS}). */
 	private Node partialEnd() {
 		if (whole) {
 			return closest;
 		}
 		for (Node n : bestPartial) {
-			if (n.pos.distSqr(origin) >= MIN_PARTIAL_BLOCKS * MIN_PARTIAL_BLOCKS) {
+			if (n.pos.distSqr(origin) >= Budgets.Search.MIN_PARTIAL_BLOCKS * Budgets.Search.MIN_PARTIAL_BLOCKS) {
 				return n;
 			}
 		}
@@ -796,7 +774,7 @@ public final class LocalPathfinder implements Planner {
 			// comes, that's the way back, which the world it plans on doesn't show as open yet.
 			way = Math.min(way, c.ticks());
 		}
-		if (!Air.enough(left, way, Air.PLAN_SLACK)) {
+		if (!Air.enough(left, way, Conduct.Diving.PLAN_SLACK)) {
 			airRejected++;
 			return -1;
 		}
@@ -825,7 +803,7 @@ public final class LocalPathfinder implements Planner {
 	 */
 	private boolean airForWork(Node node) {
 		return !air.limited() || air.workTicks() <= 0 || breathable(node.pos, node.wet)
-				|| Air.enough(node.air, wayUp(node.pos, node.hole), air.workTicks() + Air.PLAN_SLACK);
+				|| Air.enough(node.air, wayUp(node.pos, node.hole), air.workTicks() + Conduct.Diving.PLAN_SLACK);
 	}
 
 	private int bucket(int airLeft) {
@@ -1049,7 +1027,7 @@ public final class LocalPathfinder implements Planner {
 		if (map == null) {
 			int x0 = origin.getX() - limits.radiusXZ(), y0 = origin.getY() - limits.down(), z0 = origin.getZ() - limits.radiusXZ();
 			int x1 = origin.getX() + limits.radiusXZ(), y1 = origin.getY() + limits.up(), z1 = origin.getZ() + limits.radiusXZ();
-			double favor = favored == NO_ROUTE ? 1 : FAVOR_PREVIOUS;
+			double favor = favored == NO_ROUTE ? 1 : Budgets.Search.FAVOR_PREVIOUS;
 			map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(), goal.measuredFrom(),
 					favored, favor, maxDrop, canBuild);
 		}
@@ -1149,8 +1127,8 @@ public final class LocalPathfinder implements Planner {
 		Collections.reverse(steps);
 		Collections.reverse(ticks);
 		Collections.reverse(air);
-		if (!reachesGoal && steps.size() >= CUTOFF_MIN_STEPS) {
-			int keep = (int) (steps.size() * CUTOFF_KEEP);
+		if (!reachesGoal && steps.size() >= Budgets.Search.CUTOFF_MIN_STEPS) {
+			int keep = (int) (steps.size() * Budgets.Search.CUTOFF_KEEP);
 			steps = new ArrayList<>(steps.subList(0, keep));
 			ticks = new ArrayList<>(ticks.subList(0, keep));
 			air = new ArrayList<>(air.subList(0, keep));
@@ -1428,7 +1406,7 @@ public final class LocalPathfinder implements Planner {
 		// Headroom: air, or water it can be in (feet in an air pocket under water, say: a block just
 		// dug out before the water flows in, where its drop lies). Breath is the air rules' business
 		// (see Air), not whether it fits.
-		int headTop = (int) Math.floor(base + Vanilla.PLAYER_HEIGHT - 1e-4);
+		int headTop = (int) Math.floor(base + GameFacts.PLAYER_HEIGHT - 1e-4);
 		for (int y = c.getY() + 1; y <= headTop; y++) {
 			BlockPos h = new BlockPos(c.getX(), y, c.getZ());
 			if (!isPassable(level, h) && !isOpenWater(level, h)) {
@@ -1610,10 +1588,10 @@ public final class LocalPathfinder implements Planner {
 		BlockPos above = pos.above();
 		for (int i = 0; i < 16 && level.getBlockState(above).getBlock() instanceof FallingBlock; i++) {
 			int t = BreakTimes.estimateTicks(inventory, level, above, level.getBlockState(above));
-			fallers += t == Integer.MAX_VALUE ? 0 : t + MoveRules.BREAK_OVERHEAD;
+			fallers += t == Integer.MAX_VALUE ? 0 : t + Estimates.Moves.BREAK_OVERHEAD;
 			above = above.above();
 		}
-		double real = (ticks + MoveRules.BREAK_OVERHEAD + fallers) * penalty;
+		double real = (ticks + Estimates.Moves.BREAK_OVERHEAD + fallers) * penalty;
 		digTicks += real;
 		return real * mode.digCostFactor + wear(pos) + Guard.breakRiskCost(level, pos);
 	}

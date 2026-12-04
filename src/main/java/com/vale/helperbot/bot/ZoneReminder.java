@@ -1,5 +1,6 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.guard.ProtectionZones;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -11,7 +12,6 @@ import net.minecraft.server.MinecraftServer;
  * protected chunks, so bases need protecting first.
  */
 public final class ZoneReminder {
-	private static final int EVERY_TICKS = 20 * 60 * 5;
 	/** Tick of the last warning; -1 when the bot isn't out (so the next one warns at once). */
 	private static int lastWarned = -1;
 
@@ -27,7 +27,7 @@ public final class ZoneReminder {
 			lastWarned = -1;
 			return;
 		}
-		if (lastWarned >= 0 && server.getTickCount() - lastWarned < EVERY_TICKS) {
+		if (lastWarned >= 0 && server.getTickCount() - lastWarned < Budgets.Zones.EVERY_TICKS) {
 			return;
 		}
 		lastWarned = server.getTickCount();

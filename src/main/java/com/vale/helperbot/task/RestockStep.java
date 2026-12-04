@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.Restock;
@@ -30,8 +31,6 @@ import java.util.WeakHashMap;
  * of reach (see OutOfReach), so it isn't taken for something to dig the next time it looks.
  */
 public final class RestockStep implements Restock {
-	/** Chunks round it looked through for ground: what gathering scans. */
-	private static final int SCAN_CHUNKS = 4;
 	/** Out of an order (coming to a player, say): what's out of reach, per bot. */
 	private static final Map<BotPlayer, OutOfReach> OWN = new WeakHashMap<>();
 
@@ -77,7 +76,7 @@ public final class RestockStep implements Restock {
 		if (gives.isEmpty()) {
 			return false;
 		}
-		List<BlockPos> nearest = BlockScanner.find(level, bot.blockPosition(), SCAN_CHUNKS,
+		List<BlockPos> nearest = BlockScanner.find(level, bot.blockPosition(), Budgets.Restock.SCAN_CHUNKS,
 				state -> gives.containsKey(state.getBlock()) && DropAnalysis.dropsFrom(gives.get(state.getBlock()), state),
 				pos -> !unreachable.covers(pos, Air.fullBudget(bot), bot.blockPosition()) && Guard.canBreak(level, pos, level.getBlockState(pos))
 						&& !bot.movement().hands().laid(pos), // the ground, not its own bridge

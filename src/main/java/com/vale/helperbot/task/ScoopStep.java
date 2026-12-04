@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.MovementController;
@@ -42,9 +43,6 @@ import java.util.Set;
  * snow), with it in sight, and uses the container on it the way a player does.
  */
 final class ScoopStep {
-	private static final int SCAN_CHUNKS = 4;
-	private static final int TRAVEL_SCAN_INTERVAL = 100;
-	private static final int MAX_TRIES = 8;
 
 	private enum Stage {
 		FIND, MAP, LOCATE, TRAVEL, GOTO
@@ -97,8 +95,8 @@ final class ScoopStep {
 		if (bot.getInventory().findSlotMatchingItem(new ItemStack(way.input())) < 0) {
 			return fail("背包里没有" + CraftPlanner.name(way.input()).getString());
 		}
-		if (rejected.size() >= MAX_TRIES) {
-			return fail("试了 " + MAX_TRIES + " 处都装不到" + CraftPlanner.name(way.result()).getString());
+		if (rejected.size() >= Budgets.Scoop.MAX_TRIES) {
+			return fail("试了 " + Budgets.Scoop.MAX_TRIES + " 处都装不到" + CraftPlanner.name(way.result()).getString());
 		}
 		return switch (stage) {
 			case FIND -> find(bot);
@@ -122,7 +120,7 @@ final class ScoopStep {
 	}
 
 	private BotTask.Status find(BotPlayer bot) {
-		target = scan(bot, SCAN_CHUNKS);
+		target = scan(bot, Budgets.Scoop.SCAN_CHUNKS);
 		if (target != null) {
 			startApproach(bot);
 			return BotTask.Status.RUNNING;
@@ -137,7 +135,7 @@ final class ScoopStep {
 		Explorer explorer = explorers.computeIfAbsent(way.result(), i -> {
 			Map<Holder<Biome>, Double> worth = new HashMap<>(BiomeHints.perChunk(level, way.at()));
 			return new Explorer(level, bot.blockPosition(), worth, BiomeHints.layerFor(level, way.at()) != Habitat.Layer.SURFACE,
-					!water(), SCAN_CHUNKS * 16, mode.speed());
+					!water(), Budgets.Scoop.SCAN_CHUNKS * 16, mode.speed());
 		});
 		if (!explorer.ready()) {
 			return BotTask.Status.RUNNING;
@@ -156,7 +154,7 @@ final class ScoopStep {
 				stage = Stage.LOCATE;
 				return BotTask.Status.RUNNING;
 			}
-			return fail("方圆 " + Explorer.RADIUS + " 格内找不到能装" + CraftPlanner.name(way.result()).getString() + "的地方");
+			return fail("方圆 " + Budgets.Explore.RADIUS + " 格内找不到能装" + CraftPlanner.name(way.result()).getString() + "的地方");
 		}
 		bot.log("附近没有能装" + CraftPlanner.name(way.result()).getString() + "的，去 " + next.getX() + ", " + next.getZ() + " 找");
 		exploring = explorer;
@@ -180,14 +178,14 @@ final class ScoopStep {
 				return fail(FarBiome.errorText());
 			}
 			case NONE -> {
-				return fail(Explorer.FAR + " 格内没有能装" + what + "的群系");
+				return fail(Budgets.Explore.FAR + " 格内没有能装" + what + "的群系");
 			}
 			case FOUND -> {
 			}
 		}
 		if (locating.here()) {
 			// Already in such a biome: look through everything that's loaded around here, then stop.
-			target = scan(bot, FarBiome.WIDE_SCAN_CHUNKS);
+			target = scan(bot, Budgets.Explore.WIDE_SCAN_CHUNKS);
 			if (target == null) {
 				return fail("就在有" + what + "的群系里，但已加载的区域里没找到能装的地方");
 			}
@@ -217,8 +215,8 @@ final class ScoopStep {
 		if (exploring != null) {
 			exploring.tick();
 		}
-		if (++travelTicks % TRAVEL_SCAN_INTERVAL == 0) {
-			BlockPos found = scan(bot, SCAN_CHUNKS);
+		if (++travelTicks % Budgets.Scoop.TRAVEL_SCAN_INTERVAL == 0) {
+			BlockPos found = scan(bot, Budgets.Scoop.SCAN_CHUNKS);
 			if (found != null) {
 				target = found;
 				bot.movement().stop();
@@ -228,7 +226,7 @@ final class ScoopStep {
 		}
 		MovementController.Status status = bot.movement().status();
 		if (farTarget != null && (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE)
-				&& ++farTripFailures <= FarBiome.TRIP_RETRIES) {
+				&& ++farTripFailures <= Budgets.Explore.TRIP_RETRIES) {
 			// Blocked on the way, not the place: from where it got to, the next stretch may well go.
 			bot.log("去 " + farTarget.getX() + ", " + farTarget.getZ() + " 的路上受阻（" + bot.movement().failReason() + "），从这里再走（第 "
 					+ farTripFailures + " 次）");

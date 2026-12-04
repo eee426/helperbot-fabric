@@ -1,5 +1,8 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.Conduct;
+import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffectUtil;
@@ -18,27 +21,10 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class Air {
 	/** Effectively unlimited (water breathing, conduit power). */
 	public static final int UNLIMITED = 1_000_000;
-	/**
-	 * Health it may spend drowning to finish a dive (vanilla: 2 damage per second with no air
-	 * left), never going below this. A player does the same: "one more block, then up".
-	 */
-	public static final float KEEP_HEALTH = 12;
-	/**
-	 * Breath kept on top of {@link #reserve} when planning: room for moving a little slower than
-	 * planned, so the bot doesn't reach the breathing layer's limit on a route it was given.
-	 */
-	public static final int PLAN_SLACK = 20;
-
-	/**
-	 * Time to keep for collecting what the work drops, on the same dive: it lands within a block or
-	 * two (in the hole just dug, say). Without it the bot mined the block, found too little air to
-	 * swim the one block down to the drop, went up for air and came back for it.
-	 */
-	public static final int PICKUP_TICKS = 40;
 
 	/** Air a piece of work costs where mining goes {@code penalty} times slower: the work, and picking up its drops. */
 	public static double workUnderWater(double dryTicks, double penalty) {
-		return dryTicks * penalty + PICKUP_TICKS;
+		return dryTicks * penalty + Estimates.Diving.PICKUP_TICKS;
 	}
 
 	/**
@@ -50,7 +36,7 @@ public final class Air {
 	 * trouble of a cave, it's a dozen times, and a little work from 2 deep is hardly any.
 	 */
 	public static double diving(Profile air, int blocks, double work, double up) {
-		double room = air.full() - up - reserve(up) - PLAN_SLACK; // the rule of enough, for a full dive
+		double room = air.full() - up - reserve(up) - Conduct.Diving.PLAN_SLACK; // the rule of enough, for a full dive
 		if (room <= work) {
 			return Double.POSITIVE_INFINITY;
 		}
@@ -66,17 +52,17 @@ public final class Air {
 	 * swimming pose the eyes are low, so at the surface they'd be under and the air would run).
 	 */
 	public static double swimTicks(double dx, double dy, double dz, boolean sprint) {
-		return sprint ? Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz) / Vanilla.SPRINT_SWIM_SPEED, Math.abs(dy) / Vanilla.SPRINT_SWIM_UP_SPEED)
+		return sprint ? Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz) / GameFacts.SPRINT_SWIM_SPEED, Math.abs(dy) / GameFacts.SPRINT_SWIM_UP_SPEED)
 				: swimTicks(dx, dy, dz);
 	}
 
 	/**
-	 * Ticks to swim (dx, dy, dz) blocks, not sprinting: across at {@link Vanilla#SWIM_SPEED} and up or down at
-	 * {@link Vanilla#SWIM_UP_SPEED}, at once, as the forward key and the jump push apart; the slower of the two.
+	 * Ticks to swim (dx, dy, dz) blocks, not sprinting: across at {@link GameFacts#SWIM_SPEED} and up or down at
+	 * {@link GameFacts#SWIM_UP_SPEED}, at once, as the forward key and the jump push apart; the slower of the two.
 	 * (Sprinting it swims where it looks, one speed along the line: see the other swimTicks.)
 	 */
 	public static double swimTicks(double dx, double dy, double dz) {
-		return Math.max(Math.sqrt(dx * dx + dz * dz) / Vanilla.SWIM_SPEED, Math.abs(dy) / Vanilla.SWIM_UP_SPEED);
+		return Math.max(Math.sqrt(dx * dx + dz * dz) / GameFacts.SWIM_SPEED, Math.abs(dy) / GameFacts.SWIM_UP_SPEED);
 	}
 
 	/**
@@ -86,7 +72,7 @@ public final class Air {
 	 * @param full           budget with a full breath (what it has after surfacing)
 	 * @param limited        false: ignore air (e.g. while heading for air: any way up will do)
 	 * @param workTicks      what it will do once there (a fight, say): the goal must leave air for that too
-	 * @param refill         budget won back per tick with the head out of the water (see {@link Vanilla#AIR_REFILL})
+	 * @param refill         budget won back per tick with the head out of the water (see {@link GameFacts#AIR_REFILL})
 	 * @param sprintBlocks   blocks it can sprint-swim on the food it has (see {@link #sprintBlocks}); 0: not at all
 	 */
 	public record Profile(int now, int full, boolean limited, double workTicks, double refill, double sprintBlocks) {
@@ -97,29 +83,29 @@ public final class Air {
 	}
 
 	public static Profile profile(LivingEntity e, boolean limited, double workTicks, double sprintBlocks) {
-		return new Profile(budget(e), fullBudget(e), limited, workTicks, Vanilla.AIR_REFILL * airStretch(e), sprintBlocks);
+		return new Profile(budget(e), fullBudget(e), limited, workTicks, GameFacts.AIR_REFILL * airStretch(e), sprintBlocks);
 	}
 
 
 	/**
 	 * Blocks it can sprint-swim before hunger stops it, as vanilla counts (FoodData#tick): each
-	 * {@link Vanilla#EXHAUSTION_PER_POINT} of exhaustion takes a point of saturation (a whole one, if
-	 * less is left) or, with none left, of food; at {@link Vanilla#SPRINT_FOOD} it stops. The first of
+	 * {@link GameFacts#EXHAUSTION_PER_POINT} of exhaustion takes a point of saturation (a whole one, if
+	 * less is left) or, with none left, of food; at {@link GameFacts#SPRINT_FOOD} it stops. The first of
 	 * those points goes once the exhaustion it has already gathered reaches four (read where vanilla
 	 * keeps it: one point was left out for it, up to 400 blocks short). On peaceful food never drops.
 	 */
 	public static double sprintBlocks(Player p) {
 		FoodData food = p.getFoodData();
-		if (food.getFoodLevel() <= Vanilla.SPRINT_FOOD) {
+		if (food.getFoodLevel() <= GameFacts.SPRINT_FOOD) {
 			return 0;
 		}
 		if (p.level().getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL) {
 			return Double.POSITIVE_INFINITY;
 		}
-		int points = (int) Math.ceil(food.getSaturationLevel()) + food.getFoodLevel() - Vanilla.SPRINT_FOOD;
+		int points = (int) Math.ceil(food.getSaturationLevel()) + food.getFoodLevel() - GameFacts.SPRINT_FOOD;
 		double gathered = ((com.vale.helperbot.mixin.FoodDataAccessor) food).helperbot$exhaustion();
-		double exhaustion = points * Vanilla.EXHAUSTION_PER_POINT - gathered;
-		return Math.max(0, exhaustion) / Vanilla.SWIM_EXHAUSTION_PER_BLOCK;
+		double exhaustion = points * GameFacts.EXHAUSTION_PER_POINT - gathered;
+		return Math.max(0, exhaustion) / GameFacts.SWIM_EXHAUSTION_PER_BLOCK;
 	}
 
 	/** Fully under water: feet and head cells both water (where it may sprint-swim). */
@@ -165,8 +151,8 @@ public final class Air {
 	}
 
 	private static int spareHealthTicks(LivingEntity e) {
-		int hits = (int) Math.floor((e.getHealth() - KEEP_HEALTH) / Vanilla.DROWN_DAMAGE_PER_HIT);
-		return Math.max(0, hits) * Vanilla.DROWN_TICKS_PER_HIT;
+		int hits = (int) Math.floor((e.getHealth() - Conduct.Diving.KEEP_HEALTH) / GameFacts.DROWN_DAMAGE_PER_HIT);
+		return Math.max(0, hits) * GameFacts.DROWN_TICKS_PER_HIT;
 	}
 
 	/**

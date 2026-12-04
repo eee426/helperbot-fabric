@@ -1,5 +1,6 @@
 package com.vale.helperbot.command;
 
+import com.vale.helperbot.rules.Budgets;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -295,15 +296,13 @@ public final class BotCommands {
 
 	/** Start of the reply to /bot protect query: the remote hides lines starting with this. */
 	public static final String ZONES_MARKER = "[helperbot-zones]";
-	/** Most chunks one /bot protect chunks may protect. */
-	private static final int MAX_CHUNKS_AT_ONCE = 64;
 
 	/** "/bot protect chunks x,z x,z ...": protect each (adding only). */
 	private static int protectChunks(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
 		ServerPlayer player = ctx.getSource().getPlayerOrException();
 		int added = 0, already = 0, bad = 0;
 		String[] parts = StringArgumentType.getString(ctx, "list").trim().split("\\s+");
-		for (int i = 0; i < parts.length && i < MAX_CHUNKS_AT_ONCE; i++) {
+		for (int i = 0; i < parts.length && i < Budgets.Zones.MAX_CHUNKS_AT_ONCE; i++) {
 			String[] xz = parts[i].split(",");
 			try {
 				ChunkPos chunk = new ChunkPos(Integer.parseInt(xz[0]), Integer.parseInt(xz[1]));

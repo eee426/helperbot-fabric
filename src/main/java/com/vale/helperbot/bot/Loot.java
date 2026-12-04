@@ -1,5 +1,6 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.rules.Budgets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
@@ -22,14 +23,6 @@ import java.util.Set;
  * bot itself had dropped and giving an item up for good after 10 seconds.
  */
 public final class Loot {
-	/** Forget a break after this long. */
-	private static final int MEMORY_TICKS = 2400;
-	private static final int MAX_EVENTS = 96;
-	/** How far drops end up from where they came out: scattered, rolled, floated up in water. */
-	private static final double SPREAD_XZ = 8, SPREAD_DOWN = 4, SPREAD_UP = 32;
-	/** Items that appear this soon after a break are what it dropped. */
-	private static final int SPAWN_WINDOW = 5;
-	private static final double MAX_DISTANCE = 48;
 
 	private static final class Event {
 		final Vec3 pos;
@@ -42,8 +35,8 @@ public final class Loot {
 		}
 
 		AABB area() {
-			return new AABB(pos.x - SPREAD_XZ, pos.y - SPREAD_DOWN, pos.z - SPREAD_XZ,
-					pos.x + SPREAD_XZ, pos.y + SPREAD_UP, pos.z + SPREAD_XZ);
+			return new AABB(pos.x - Budgets.Loot.SPREAD_XZ, pos.y - Budgets.Loot.SPREAD_DOWN, pos.z - Budgets.Loot.SPREAD_XZ,
+					pos.x + Budgets.Loot.SPREAD_XZ, pos.y + Budgets.Loot.SPREAD_UP, pos.z + Budgets.Loot.SPREAD_XZ);
 		}
 	}
 
@@ -61,7 +54,7 @@ public final class Loot {
 	public void onBreak(BlockPos pos, int tick) {
 		Event e = new Event(Vec3.atCenterOf(pos), tick);
 		events.addLast(e);
-		while (events.size() > MAX_EVENTS) {
+		while (events.size() > Budgets.Loot.MAX_EVENTS) {
 			events.removeFirst();
 		}
 		// Note what came out right away: by the time it's reported, the spawn window may be over.
@@ -72,16 +65,16 @@ public final class Loot {
 	private void noteSpawned(Event e) {
 		int since = bot.tickCount - e.tick;
 		for (ItemEntity item : bot.level().getEntitiesOfClass(ItemEntity.class, e.area(),
-				i -> i.isAlive() && i.getAge() <= since + 2 && i.getAge() >= since - SPAWN_WINDOW - 2)) {
+				i -> i.isAlive() && i.getAge() <= since + 2 && i.getAge() >= since - Budgets.Loot.SPAWN_WINDOW - 2)) {
 			e.spawned.add(item.getItem().getItem());
 		}
 	}
 
 	/** Every tick, whatever else is going on: note what each fresh break dropped. */
 	void observe() {
-		events.removeIf(e -> bot.tickCount - e.tick > MEMORY_TICKS || e.pos.distanceTo(bot.position()) > MAX_DISTANCE);
+		events.removeIf(e -> bot.tickCount - e.tick > Budgets.Loot.MEMORY_TICKS || e.pos.distanceTo(bot.position()) > Budgets.Loot.MAX_DISTANCE);
 		for (Event e : events) {
-			if (bot.tickCount - e.tick <= SPAWN_WINDOW) {
+			if (bot.tickCount - e.tick <= Budgets.Loot.SPAWN_WINDOW) {
 				noteSpawned(e);
 			}
 		}

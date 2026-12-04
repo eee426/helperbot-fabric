@@ -1,5 +1,8 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.moves.MoveRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -84,52 +87,8 @@ public final class CraftPlanner {
 		}
 	}
 
-	// All costs are real game ticks: what walking, mining, cooking and fighting take is worked out
-	// from the game (see #ticks, #breakTicks, #killTicks, #stationUse). What can't be known before
-	// going is said in blocks, and turned into ticks at the bot's real speed.
-	/** With nothing in the loaded chunks: about how far off the next place that has it is. */
-	private static final int TRIP_BLOCKS = 500;
-	/** Loaded chunks around the bot looked through for sources. */
-	private static final int NEARBY_CHUNKS = 4;
-	/** Sources looked at when estimating a trip (the nearest ones). */
-	private static final int MAX_SITES = 64;
-	/** From one source to the next, where they are, when it doesn't know them yet. */
-	private static final int BETWEEN_SOURCES_BLOCKS = 8;
-	/** Filling one container, once there (see ScoopStep). */
-	private static final double FILL_PER_ITEM = 5;
-	/** A drop flying into the bag, from the block or the mob. */
-	private static final double PICKUP_TICKS = 10;
-	/** One craft (see CraftStep: every 5 ticks). */
-	private static final double CRAFT_PER_OP = 5;
-	/** Putting a station down. */
-	private static final double PLACE_TICKS = 5;
-	/** Running after what it hit, per kill. */
-	private static final int CHASE_BLOCKS = 12;
-	/** Sources this close are one vein. */
-	private static final int VEIN_BLOCKS = 4;
-	/** To the next herd, once the animals around are used up. */
-	private static final int NEXT_HERD_BLOCKS = 100;
-	/**
-	 * A monster turning up, once the ones around are used up: not known in advance, the game spawns
-	 * them by chance, a few at a time, in the dark. A rare drop takes many kills, and those go at
-	 * this rate: 3 iron ingots from zombies is ~120 zombies, nights of it, not 120 quick kills.
-	 */
-	private static final double SPAWN_WAIT_PER_KILL = 900;
-	/** Monsters spawn in the open from about this time of day to about the next. */
-	private static final int DARK_FROM = 13_000, DARK_TO = 23_000;
-	/** Deep enough for e.g. diamond pickaxe <- diamond <- iron pickaxe <- iron <- stone pickaxe <- cobblestone <- wooden pickaxe <- planks <- log. */
-	private static final int MAX_DEPTH = 16;
-	/** Cap on explored (item, need) nodes per plan, so planning stays a few milliseconds. */
-	private static final int SEARCH_BUDGET = 40_000;
-	private int budget = SEARCH_BUDGET;
-	/**
-	 * Safety net only: planning runs on the server thread, so it never takes longer than this.
-	 * Normally a plan takes tens of milliseconds (a diamond pickaxe from an empty bag: ~70 ms, the
-	 * very first plan after start a few hundred while caches fill). If this is ever hit, the best
-	 * plan found so far is used and it's logged: that's a bug to look into, not a normal case.
-	 */
-	private static final long TIME_LIMIT_NANOS = 2_000_000_000L;
-	private long timeLimit = TIME_LIMIT_NANOS;
+	private int budget = Budgets.Planner.SEARCH_BUDGET;
+	private long timeLimit = Budgets.Planner.TIME_LIMIT_NANOS;
 	private long deadline;
 	/** Where the time went (nanoseconds), for {@link #stats()}. */
 	private long tScan, tRoute, tDrops, tHunt, tBiome;
@@ -162,7 +121,7 @@ public final class CraftPlanner {
 	public String stats() {
 		String slowest = scanTimes.entrySet().stream().sorted(Map.Entry.<Item, Long>comparingByValue().reversed()).limit(4)
 				.map(e -> e.getKey() + "=" + e.getValue() / 1_000_000).toList().toString();
-		return "节点 " + (SEARCH_BUDGET - budget) + "，扫描资源 " + scanTimes.size() + " 种 " + tScan / 1_000_000 + " ms（其中查掉落表 " + tScanKnowledge / 1_000_000
+		return "节点 " + (Budgets.Planner.SEARCH_BUDGET - budget) + "，扫描资源 " + scanTimes.size() + " 种 " + tScan / 1_000_000 + " ms（其中查掉落表 " + tScanKnowledge / 1_000_000
 				+ " ms，看方块 " + (tScan - tScanKnowledge) / 1_000_000 + " ms） " + slowest + "，估路线 " + tRoute / 1_000_000
 				+ " ms，掉落判断 " + tDrops / 1_000_000 + " ms，猎物 " + tHunt / 1_000_000 + " ms，群系 " + tBiome / 1_000_000 + " ms";
 	}
@@ -173,12 +132,6 @@ public final class CraftPlanner {
 	 * dye finished white carpets blue and then back to white, because both recipes accept them).
 	 */
 	private Item reserved;
-	/** How many different recipes, and ingredient alternatives, to try per item. */
-	private static final int MAX_RECIPES = 4;
-	private static final int MAX_ALTERNATIVES = 3;
-	/** Fuels to make if there's none: burn time is read from the game, these are just the candidates. */
-	private static final List<Item> FUEL_CANDIDATES = List.of(Items.COAL, Items.CHARCOAL, Items.OAK_LOG,
-			Items.SPRUCE_LOG, Items.BIRCH_LOG, Items.OAK_PLANKS);
 
 	private final Mode mode;
 	/** Per block across open ground, the quickest way any move goes (see Moves#acrossOpenGround). */
@@ -326,7 +279,7 @@ public final class CraftPlanner {
 		if (resolving.contains(item) || deadEnd(item, resolving)) {
 			return false; // a loop (e.g. iron ingot <-> iron block), or known not to work
 		}
-		if (depth > MAX_DEPTH || --budget < 0) {
+		if (depth > Budgets.Planner.MAX_DEPTH || --budget < 0) {
 			cutShort++;
 			return false; // too deep, or the search has had its share: keep what we have
 		}
@@ -378,7 +331,7 @@ public final class CraftPlanner {
 		Map<Object, Double> wayCost = new HashMap<>();
 		int tried = 0;
 		for (RecipeIndex.Craft craft : RecipeIndex.craftsFor(level, item)) {
-			if (tried++ >= MAX_RECIPES) {
+			if (tried++ >= Budgets.Planner.MAX_RECIPES) {
 				break;
 			}
 			if (swapsWithin(craft)) {
@@ -466,7 +419,7 @@ public final class CraftPlanner {
 				return false;
 			}
 		}
-		t.cost += CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
+		t.cost += Estimates.Planner.CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
 		t.actions.add(new CraftPlanner.Craft(craft, times));
 		t.add(craft.result(), times * craft.resultCount() - n); // leftovers stay in the bag
 		return true;
@@ -583,7 +536,7 @@ public final class CraftPlanner {
 			}
 		}
 		State best = null;
-		for (Item candidate : FUEL_CANDIDATES) {
+		for (Item candidate : GameFacts.FUEL_CANDIDATES) {
 			int per = fuel.burnDuration(new ItemStack(candidate));
 			if (per <= 0 || resolving.contains(candidate)) {
 				continue;
@@ -702,7 +655,7 @@ public final class CraftPlanner {
 				return Double.NaN;
 			}
 			// To a structure: as far as one that has it, by the chance one does (see StructureOdds).
-			return ticks(nowhere ? StructureOdds.typicalTrip(level, built, sourceBlocks.get(item)) : TRIP_BLOCKS)
+			return ticks(nowhere ? StructureOdds.typicalTrip(level, built, sourceBlocks.get(item)) : Estimates.Planner.TRIP_BLOCKS)
 					+ Math.ceil(n / Math.max(1e-3, gatherRate(item))) * perSource(item);
 		}
 		int all = r.cost.length - 1;
@@ -714,7 +667,7 @@ public final class CraftPlanner {
 		// More than the nearby ones give: the rest at the same cost per item, somewhere else if
 		// that's all there is around here.
 		double rest = (n - r.yield[all]) * (r.cost[all] / Math.max(1e-3, r.yield[all]));
-		return r.cost[all] + rest + (found.size() < MAX_SITES ? ticks(TRIP_BLOCKS) : 0);
+		return r.cost[all] + rest + (found.size() < Budgets.Planner.MAX_SITES ? ticks(Estimates.Planner.TRIP_BLOCKS) : 0);
 	}
 
 	/**
@@ -729,8 +682,8 @@ public final class CraftPlanner {
 			mine = Math.min(mine, breakTicks(item, here, block.defaultBlockState()));
 		}
 		double perChunk = BiomeHints.richest(level, sourceBlocks.get(item));
-		double apart = perChunk > 0 ? Math.max(1, Math.sqrt(256 / perChunk)) : BETWEEN_SOURCES_BLOCKS;
-		return ticks(apart) + (Double.isInfinite(mine) ? 0 : mine) + PICKUP_TICKS;
+		double apart = perChunk > 0 ? Math.max(1, Math.sqrt(256 / perChunk)) : Estimates.Planner.BETWEEN_SOURCES_BLOCKS;
+		return ticks(apart) + (Double.isInfinite(mine) ? 0 : mine) + Estimates.Planner.PICKUP_TICKS;
 	}
 
 	/**
@@ -747,7 +700,7 @@ public final class CraftPlanner {
 			}
 		}
 		int ticks = BreakTimes.estimateTicksWith(tool, level, p, state);
-		return ticks == Integer.MAX_VALUE ? Double.POSITIVE_INFINITY : ticks + MoveRules.BREAK_OVERHEAD;
+		return ticks == Integer.MAX_VALUE ? Double.POSITIVE_INFINITY : ticks + Estimates.Moves.BREAK_OVERHEAD;
 	}
 
 	/**
@@ -759,9 +712,9 @@ public final class CraftPlanner {
 		int slot = BreakTimes.bestToolSlot(realInventory, state);
 		ItemStack tool = slot < 0 ? ItemStack.EMPTY : realInventory.getItem(slot);
 		if (state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) {
-			return PLACE_TICKS;
+			return Estimates.Planner.PLACE_TICKS;
 		}
-		return PLACE_TICKS + BreakTimes.estimateTicksWith(tool, level, breaker.blockPosition(), state) + PICKUP_TICKS;
+		return Estimates.Planner.PLACE_TICKS + BreakTimes.estimateTicksWith(tool, level, breaker.blockPosition(), state) + Estimates.Planner.PICKUP_TICKS;
 	}
 
 	/** Visiting the first k sources, cheapest first: what that costs, and how many of the item it gives. */
@@ -800,8 +753,8 @@ public final class CraftPlanner {
 			for (int k = 0; k < order.size(); k++) {
 				BlockPos p = order.get(k);
 				// A vein is dug down to once: from the block next to it, there's no way down to dig again.
-				double vein = k > 0 && prev.distSqr(p) <= VEIN_BLOCKS * VEIN_BLOCKS ? digDown.getOrDefault(p, 0.0) : 0;
-				cost[k + 1] = cost[k] + ticks(Math.sqrt(prev.distSqr(p))) + work.get(p) - vein + PICKUP_TICKS;
+				double vein = k > 0 && prev.distSqr(p) <= Estimates.Planner.VEIN_BLOCKS * Estimates.Planner.VEIN_BLOCKS ? digDown.getOrDefault(p, 0.0) : 0;
+				cost[k + 1] = cost[k] + ticks(Math.sqrt(prev.distSqr(p))) + work.get(p) - vein + Estimates.Planner.PICKUP_TICKS;
 				yield[k + 1] = yield[k] + DropAnalysis.rate(item, level.getBlockState(p).getBlock());
 				prev = p;
 			}
@@ -845,10 +798,10 @@ public final class CraftPlanner {
 			tScanKnowledge += known - started;
 			sourceBlocks.put(i, blocks);
 			gatherRate.put(i, DropAnalysis.bestRate(i, blocks));
-			List<BlockPos> found = BlockScanner.find(level, breaker.blockPosition(), NEARBY_CHUNKS,
+			List<BlockPos> found = BlockScanner.find(level, breaker.blockPosition(), Budgets.Planner.NEARBY_CHUNKS,
 					state -> blocks.contains(state.getBlock()) && DropAnalysis.dropsFrom(i, state),
 					// The same test the gathering step uses: protected chunks and restrictions count.
-					p -> com.vale.helperbot.guard.Guard.canBreak(level, p, level.getBlockState(p)), MAX_SITES);
+					p -> com.vale.helperbot.guard.Guard.canBreak(level, p, level.getBlockState(p)), Budgets.Planner.MAX_SITES);
 			long took = System.nanoTime() - started;
 			tScan += took;
 			scanTimes.put(i, took);
@@ -931,7 +884,7 @@ public final class CraftPlanner {
 		queue.add(root);
 		queue.add(Items.CRAFTING_TABLE);
 		queue.add(Items.FURNACE);
-		queue.addAll(FUEL_CANDIDATES);
+		queue.addAll(GameFacts.FUEL_CANDIDATES);
 		while (!queue.isEmpty()) {
 			Item item = queue.poll();
 			if (estimates.containsKey(item)) {
@@ -1033,7 +986,7 @@ public final class CraftPlanner {
 	/** The recipes the search would try for this item. */
 	private List<RecipeIndex.Craft> recipes(Item item) {
 		List<RecipeIndex.Craft> all = RecipeIndex.craftsFor(level, item);
-		return all.size() > MAX_RECIPES ? all.subList(0, MAX_RECIPES) : all;
+		return all.size() > Budgets.Planner.MAX_RECIPES ? all.subList(0, Budgets.Planner.MAX_RECIPES) : all;
 	}
 
 	/**
@@ -1098,7 +1051,7 @@ public final class CraftPlanner {
 
 	/** Per item made, from the current estimates of the ingredients. */
 	private Est craftEstimate(RecipeIndex.Craft craft) {
-		double unit = CRAFT_PER_OP, once = craft.needsTable() ? stationEstimate(Items.CRAFTING_TABLE) : 0;
+		double unit = Estimates.Planner.CRAFT_PER_OP, once = craft.needsTable() ? stationEstimate(Items.CRAFTING_TABLE) : 0;
 		for (Map.Entry<Ingredient, Integer> e : group(craft.ingredients()).entrySet()) {
 			Est option = cheapestOption(e.getKey());
 			unit += e.getValue() * option.unit();
@@ -1117,7 +1070,7 @@ public final class CraftPlanner {
 	/** What a tick of burning takes to get, by the cheapest fuel. */
 	private double fuelPerTick() {
 		double best = Double.POSITIVE_INFINITY;
-		for (Item candidate : FUEL_CANDIDATES) {
+		for (Item candidate : GameFacts.FUEL_CANDIDATES) {
 			int burn = fuel.burnDuration(new ItemStack(candidate));
 			if (burn > 0) {
 				best = Math.min(best, estimates.getOrDefault(candidate, Est.NONE).unit() / burn);
@@ -1140,7 +1093,7 @@ public final class CraftPlanner {
 	 */
 	private double craftWay(State s, RecipeIndex.Craft craft, int n) {
 		int times = (n + craft.resultCount() - 1) / craft.resultCount();
-		double cost = CRAFT_PER_OP * times;
+		double cost = Estimates.Planner.CRAFT_PER_OP * times;
 		if (craft.needsTable()) {
 			cost += stationUse(Items.CRAFTING_TABLE) + (s.have(Items.CRAFTING_TABLE) > 0 ? 0 : estimate(Items.CRAFTING_TABLE).total());
 		}
@@ -1181,7 +1134,7 @@ public final class CraftPlanner {
 		if (best == null) {
 			return false;
 		}
-		return tried >= MAX_ALTERNATIVES || floor(next, n) >= best.cost - from.cost;
+		return tried >= Budgets.Planner.MAX_ALTERNATIVES || floor(next, n) >= best.cost - from.cost;
 	}
 
 	// ---- floors -----------------------------------------------------------------------------
@@ -1205,7 +1158,7 @@ public final class CraftPlanner {
 		if (cached != null) {
 			return cached;
 		}
-		if (flooring.size() > MAX_DEPTH || !flooring.add(item)) {
+		if (flooring.size() > Budgets.Planner.MAX_DEPTH || !flooring.add(item)) {
 			return 0;
 		}
 		double best = Double.POSITIVE_INFINITY;
@@ -1224,7 +1177,7 @@ public final class CraftPlanner {
 		}
 		for (RecipeIndex.Craft craft : recipes(item)) {
 			int times = (count + craft.resultCount() - 1) / craft.resultCount();
-			double c = CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
+			double c = Estimates.Planner.CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
 			for (Map.Entry<Ingredient, Integer> e : group(craft.ingredients()).entrySet()) {
 				c += optionFloor(e.getKey(), e.getValue() * times);
 			}
@@ -1255,7 +1208,7 @@ public final class CraftPlanner {
 	private double wayFloor(State s, Object way, int n) {
 		if (way instanceof RecipeIndex.Craft craft) {
 			int times = (n + craft.resultCount() - 1) / craft.resultCount();
-			double c = CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
+			double c = Estimates.Planner.CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
 			for (Map.Entry<Ingredient, Integer> e : group(craft.ingredients()).entrySet()) {
 				c += optionFloor(e.getKey(), missing(s, e.getKey(), e.getValue() * times));
 			}
@@ -1332,7 +1285,7 @@ public final class CraftPlanner {
 	 * around first.
 	 */
 	private double huntCost(Map<EntityType<?>, Double> prey, double n) {
-		return huntCost(prey, n, killTicks(prey) + ticks(CHASE_BLOCKS) + PICKUP_TICKS);
+		return huntCost(prey, n, killTicks(prey) + ticks(Estimates.Planner.CHASE_BLOCKS) + Estimates.Planner.PICKUP_TICKS);
 	}
 
 	/** {@code kill}: what each one takes once there (a fight, or using something on it). */
@@ -1342,7 +1295,7 @@ public final class CraftPlanner {
 		int around = nearbyPrey(prey);
 		boolean animals = prey.keySet().stream().anyMatch(t -> t.getCategory() != MobCategory.MONSTER);
 		double trip = around > 0 ? toNearestPrey(prey) : structureOnly(prey) ? ticks(structureDistance(prey))
-				: animals ? ticks(TRIP_BLOCKS) : ticksToDark();
+				: animals ? ticks(Estimates.Planner.TRIP_BLOCKS) : ticksToDark();
 		double near = Math.min(kills, around);
 		return trip + near * kill + (kills - near) * (kill + waitPerKill(prey));
 	}
@@ -1357,11 +1310,11 @@ public final class CraftPlanner {
 	private double waitPerKill(Map<EntityType<?>, Double> prey) {
 		double best = Double.POSITIVE_INFINITY;
 		for (EntityType<?> type : prey.keySet()) {
-			double base = type.getCategory() == MobCategory.MONSTER ? SPAWN_WAIT_PER_KILL : ticks(NEXT_HERD_BLOCKS);
+			double base = type.getCategory() == MobCategory.MONSTER ? Estimates.Planner.SPAWN_WAIT_PER_KILL : ticks(Estimates.Planner.NEXT_HERD_BLOCKS);
 			double common = MobDrops.spawnBiomes(level, type).isEmpty() ? 1 : MobDrops.commonness(level, type);
 			best = Math.min(best, base / Math.max(1e-3, common));
 		}
-		return Double.isInfinite(best) ? SPAWN_WAIT_PER_KILL : best;
+		return Double.isInfinite(best) ? Estimates.Planner.SPAWN_WAIT_PER_KILL : best;
 	}
 
 	/** None of it spawns out in the world: it's in structures or nowhere. */
@@ -1519,7 +1472,7 @@ public final class CraftPlanner {
 		}
 		int tried = 0;
 		for (Item tool : byEstimate(tools)) {
-			if (tried++ >= MAX_ALTERNATIVES) {
+			if (tried++ >= Budgets.Planner.MAX_ALTERNATIVES) {
 				break;
 			}
 			State u = t.copy();
@@ -1543,15 +1496,15 @@ public final class CraftPlanner {
 	private double useCost(Interactions.Way way, int n) {
 		BlockPos here = breaker.blockPosition();
 		return switch (way.kind()) {
-			case STRIP -> n * (2 * PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + PICKUP_TICKS);
+			case STRIP -> n * (2 * Estimates.Planner.PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + Estimates.Planner.PICKUP_TICKS);
 			// Powder down, water on, water back up, then the concrete.
-			case SOLIDIFY -> n * (3 * PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + PICKUP_TICKS);
-			case SCOOP -> scoopTrip(way) + FILL_PER_ITEM * n + (n - 1) * ticks(VEIN_BLOCKS);
+			case SOLIDIFY -> n * (3 * Estimates.Planner.PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + Estimates.Planner.PICKUP_TICKS);
+			case SCOOP -> scoopTrip(way) + Estimates.Planner.FILL_PER_ITEM * n + (n - 1) * ticks(Estimates.Planner.VEIN_BLOCKS);
 			case MOB -> {
 				Map<EntityType<?>, Double> mobs = mobsFor(way);
-				yield mobs.isEmpty() ? Double.NaN : huntCost(mobs, n, PLACE_TICKS + ticks(CHASE_BLOCKS));
+				yield mobs.isEmpty() ? Double.NaN : huntCost(mobs, n, Estimates.Planner.PLACE_TICKS + ticks(Estimates.Planner.CHASE_BLOCKS));
 			}
-			case USE -> n * PLACE_TICKS;
+			case USE -> n * Estimates.Planner.PLACE_TICKS;
 		};
 	}
 
@@ -1572,7 +1525,7 @@ public final class CraftPlanner {
 		if (known != null) {
 			return known;
 		}
-		List<BlockPos> found = BlockScanner.find(level, breaker.blockPosition(), NEARBY_CHUNKS,
+		List<BlockPos> found = BlockScanner.find(level, breaker.blockPosition(), Budgets.Planner.NEARBY_CHUNKS,
 				state -> way.at().contains(state.getBlock()) && (state.getFluidState().isEmpty() || state.getFluidState().isSource()),
 				p -> !com.vale.helperbot.guard.ProtectionZones.isProtected(level, p), 1);
 		double trip;
@@ -1580,7 +1533,7 @@ public final class CraftPlanner {
 			BlockPos p = found.get(0);
 			trip = ticks(Math.sqrt(breaker.blockPosition().distSqr(p))) + digDownTo(p);
 		} else {
-			trip = BiomeHints.biomesFor(level, way.at()).isEmpty() ? Double.NaN : ticks(TRIP_BLOCKS);
+			trip = BiomeHints.biomesFor(level, way.at()).isEmpty() ? Double.NaN : ticks(Estimates.Planner.TRIP_BLOCKS);
 		}
 		scoopTrips.put(way, trip);
 		return trip;
@@ -1611,7 +1564,7 @@ public final class CraftPlanner {
 			return 0;
 		}
 		long time = level.getDayTime() % 24_000;
-		return time >= DARK_FROM && time < DARK_TO ? 0 : Math.floorMod(DARK_FROM - time, 24_000L);
+		return time >= GameFacts.DARK_FROM && time < GameFacts.DARK_TO ? 0 : Math.floorMod(GameFacts.DARK_FROM - time, 24_000L);
 	}
 
 	/**
@@ -1719,7 +1672,7 @@ public final class CraftPlanner {
 			if (!state.getCollisionShape(level, q).isEmpty()) {
 				solid++;
 				int dig = BreakTimes.estimateTicks(realInventory, level, q, state);
-				ticks += (dig == Integer.MAX_VALUE ? 0 : dig + MoveRules.BREAK_OVERHEAD) + ticks(1);
+				ticks += (dig == Integer.MAX_VALUE ? 0 : dig + Estimates.Moves.BREAK_OVERHEAD) + ticks(1);
 			}
 		}
 		return ticks;

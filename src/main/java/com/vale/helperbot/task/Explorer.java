@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.guard.ProtectionZones;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -19,7 +20,7 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * Where to look next when what it's after isn't around, for whatever is looking: a map of what
- * the world will have within {@link #RADIUS} of where it started, by the biomes there, and of
+ * the world will have within {@link Budgets.Explore#RADIUS} of where it started, by the biomes there, and of
  * those places the one to go to from here (see {@link #next}).
  *
  * <p>The biomes come from the seed alone, as the game does before it makes a chunk: nothing is
@@ -29,12 +30,6 @@ import java.util.concurrent.CompletableFuture;
  * try's own (see {@link #restartClock}).
  */
 final class Explorer {
-	/** How far from where it started it may go looking. */
-	static final int RADIUS = 2000;
-	/** When the biome it wants is nowhere inside {@link #RADIUS}: the one trip to the nearest, up to this far. */
-	static final int FAR = 10_000;
-	private static final int GRID = 48;
-	private static final int MAX_TICKS = 12_000;
 	/** Heights looked at besides sea level, for what lives below: cave biomes are under the ones on the surface. */
 	private static final int[] BELOW = {48, 16, -16, -48};
 
@@ -69,13 +64,13 @@ final class Explorer {
 		this.map = CompletableFuture.supplyAsync(() -> {
 			long started = System.nanoTime();
 			List<Spot> spots = new ArrayList<>();
-			int cells = RADIUS / GRID;
+			int cells = Budgets.Explore.RADIUS / Budgets.Explore.GRID;
 			for (int gx = -cells; gx <= cells; gx++) {
 				for (int gz = -cells; gz <= cells; gz++) {
 					if (gx * gx + gz * gz > cells * cells) {
 						continue;
 					}
-					int x = QuartPos.fromBlock(origin.getX() + gx * GRID), z = QuartPos.fromBlock(origin.getZ() + gz * GRID);
+					int x = QuartPos.fromBlock(origin.getX() + gx * Budgets.Explore.GRID), z = QuartPos.fromBlock(origin.getZ() + gz * Budgets.Explore.GRID);
 					Holder<Biome> best = biomes.getNoiseBiome(x, QuartPos.fromBlock(sea), z, sampler);
 					if (landOnly && water(best)) {
 						continue;
@@ -128,7 +123,7 @@ final class Explorer {
 	}
 
 	boolean timeUp() {
-		return ticks >= MAX_TICKS;
+		return ticks >= Budgets.Explore.MAX_TICKS;
 	}
 
 	/**
@@ -234,7 +229,7 @@ final class Explorer {
 	}
 
 	private BlockPos place(Spot s, BlockPos here) {
-		return new BlockPos(origin.getX() + s.gx * GRID, here.getY(), origin.getZ() + s.gz * GRID);
+		return new BlockPos(origin.getX() + s.gx * Budgets.Explore.GRID, here.getY(), origin.getZ() + s.gz * Budgets.Explore.GRID);
 	}
 
 	/** The biome of the place {@link #next} gave. */
@@ -251,12 +246,12 @@ final class Explorer {
 
 	/** It's here now: what's around here is seen. */
 	void look(BlockPos here) {
-		int r = sight / GRID + 1;
-		int cx = Math.round((float) (here.getX() - origin.getX()) / GRID);
-		int cz = Math.round((float) (here.getZ() - origin.getZ()) / GRID);
+		int r = sight / Budgets.Explore.GRID + 1;
+		int cx = Math.round((float) (here.getX() - origin.getX()) / Budgets.Explore.GRID);
+		int cz = Math.round((float) (here.getZ() - origin.getZ()) / Budgets.Explore.GRID);
 		for (int gx = cx - r; gx <= cx + r; gx++) {
 			for (int gz = cz - r; gz <= cz + r; gz++) {
-				double dx = origin.getX() + gx * GRID - here.getX(), dz = origin.getZ() + gz * GRID - here.getZ();
+				double dx = origin.getX() + gx * Budgets.Explore.GRID - here.getX(), dz = origin.getZ() + gz * Budgets.Explore.GRID - here.getZ();
 				if (dx * dx + dz * dz <= sight * sight) {
 					seen.add(key(gx, gz));
 				}

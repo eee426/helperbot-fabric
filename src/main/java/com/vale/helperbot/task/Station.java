@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.MovementController;
@@ -74,7 +75,6 @@ final class Station {
 	/** Set once it has to go looking for land. */
 	private Explorer land;
 	private int walks;
-	private static final int MAX_WALKS = 3;
 
 	/**
 	 * One tick of putting it down: next to the bot if there's room; if not (in the water, walled in,
@@ -128,11 +128,11 @@ final class Station {
 		BlockPos shore = nearestDryGround(bot);
 		// (In the water the flood finds no way to what's there, three times over, say a roof that
 		// stands in the sea: what's in sight won't do, so on to where there's land.)
-		if (shore == null || (bot.movement().isInWater() && walks >= MAX_WALKS)) {
+		if (shore == null || (bot.movement().isInWater() && walks >= Budgets.Steps.MAX_WALKS)) {
 			return lookForLand(bot);
 		}
 		String name = new ItemStack(item).getHoverName().getString();
-		if (++walks > MAX_WALKS) {
+		if (++walks > Budgets.Steps.MAX_WALKS) {
 			failure = "附近找不到能放" + name + "的干地方";
 			return BotTask.Status.FAILED;
 		}
@@ -169,7 +169,7 @@ final class Station {
 		}
 		BlockPos next = land.timeUp() ? null : land.next(level, bot.blockPosition(), null, 1);
 		if (next == null) {
-			failure = "方圆 " + Explorer.RADIUS + " 格内找不到能放" + new ItemStack(item).getHoverName().getString() + "的陆地";
+			failure = "方圆 " + Budgets.Explore.RADIUS + " 格内找不到能放" + new ItemStack(item).getHoverName().getString() + "的陆地";
 			return BotTask.Status.FAILED;
 		}
 		bot.log("这里全是水，放不下" + new ItemStack(item).getHoverName().getString() + "，先往 " + next.toShortString() + " 找陆地");

@@ -1,5 +1,6 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.rules.Budgets;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.BlockPos;
@@ -40,8 +41,6 @@ import java.util.Set;
  * and with which tools. Nothing is hand-written per item, so it also covers other mods' blocks.
  */
 public final class DropAnalysis {
-	/** Random drops (e.g. flint from gravel) get a few tries before we decide a block doesn't drop it. */
-	private static final int TRIALS = 4;
 
 	/** A tool to try, and how to describe it to the player when they need to provide it. */
 	private record ProbeTool(ItemStack stack, String description) {
@@ -71,10 +70,6 @@ public final class DropAnalysis {
 	 * do, with only {@link #lootProperties} set (see {@link #project}). No entry: any state.
 	 */
 	private static Map<Item, Map<Block, Set<BlockState>>> dropStates;
-	/** Cap on sampled states per block. */
-	private static final int MAX_VARIANTS = 64;
-	/** Rolls per probe tool when looking for a rare drop. */
-	private static final int RARE_TRIALS = 400;
 	private static final Pattern ID = Pattern.compile("\"([a-z0-9_.\\-]+:[a-z0-9_./\\-]+)\"");
 
 	private DropAnalysis() {
@@ -156,12 +151,12 @@ public final class DropAnalysis {
 			Map<Item, Set<BlockState>> droppedBy = new HashMap<>();
 			for (BlockState state : variants(block, checked)) {
 				for (ProbeTool probe : probes) {
-					Map<Item, Integer> counts = rollDrops(level, state, probe.stack(), TRIALS);
+					Map<Item, Integer> counts = rollDrops(level, state, probe.stack(), Budgets.Drops.TRIALS);
 					// A chance drop: a few rolls only say it's there. One hit in four read as 25% for
 					// flint (10%) and for sticks from leaves (2%), and came out differently every start.
-					int rolled = TRIALS;
-					if (counts.values().stream().anyMatch(c -> c % TRIALS != 0)) {
-						rolled = RARE_TRIALS;
+					int rolled = Budgets.Drops.TRIALS;
+					if (counts.values().stream().anyMatch(c -> c % Budgets.Drops.TRIALS != 0)) {
+						rolled = Budgets.Drops.RARE_TRIALS;
 						counts = rollDrops(level, state, probe.stack(), rolled);
 					}
 					for (Map.Entry<Item, Integer> e : counts.entrySet()) {
@@ -241,7 +236,7 @@ public final class DropAnalysis {
 			for (BlockState s : out) {
 				next.addAll(allValues(s, p));
 			}
-			if (next.size() > MAX_VARIANTS) {
+			if (next.size() > Budgets.Drops.MAX_VARIANTS) {
 				break;
 			}
 			out = next;
@@ -319,9 +314,9 @@ public final class DropAnalysis {
 			Set<BlockState> from = new java.util.HashSet<>();
 			for (BlockState state : variants(block, lootProperties.getOrDefault(block, List.of()))) {
 				for (ProbeTool probe : probeTools(level)) {
-					int got = rollDrops(level, state, probe.stack(), RARE_TRIALS).getOrDefault(item, 0);
+					int got = rollDrops(level, state, probe.stack(), Budgets.Drops.RARE_TRIALS).getOrDefault(item, 0);
 					if (got > 0) {
-						record(index, rates, item, block, probe.description(), (double) got / RARE_TRIALS);
+						record(index, rates, item, block, probe.description(), (double) got / Budgets.Drops.RARE_TRIALS);
 						from.add(state);
 					}
 				}
@@ -383,10 +378,10 @@ public final class DropAnalysis {
 	 */
 	public static int toolSlotFor(ServerLevel level, Entity breaker, Inventory inventory, Block block, Item item) {
 		BlockState state = sampleState(item, block);
-		// Rare drops need more rolls before "no" means no: ~3 expected hits, at least TRIALS.
+		// Rare drops need more rolls before "no" means no: ~3 expected hits, at least Budgets.Drops.TRIALS.
 		Map<Block, Double> byBlock = rates == null ? null : rates.get(item);
 		double rate = byBlock == null ? 1.0 : byBlock.getOrDefault(block, 1.0);
-		int trials = (int) Math.max(TRIALS, Math.min(RARE_TRIALS, Math.ceil(3 / rate)));
+		int trials = (int) Math.max(Budgets.Drops.TRIALS, Math.min(Budgets.Drops.RARE_TRIALS, Math.ceil(3 / rate)));
 		// Of everything that gets the drop, the fastest: a shovel for clay, not the bare hand just
 		// because the hand works too (it used to stop at the first that worked, the hand).
 		int best = NONE;
@@ -422,7 +417,7 @@ public final class DropAnalysis {
 	public static List<Item> toolItemsFor(ServerLevel level, Entity breaker, Block block, Item item) {
 		return toolItems.computeIfAbsent(item, k -> new HashMap<>()).computeIfAbsent(block, b -> {
 			BlockState state = sampleState(item, b);
-			int trials = (int) Math.max(TRIALS, Math.min(RARE_TRIALS, Math.ceil(3 / rate(item, b))));
+			int trials = (int) Math.max(Budgets.Drops.TRIALS, Math.min(Budgets.Drops.RARE_TRIALS, Math.ceil(3 / rate(item, b))));
 			List<Item> out = new ArrayList<>();
 			if (drops(level, breaker, state, ItemStack.EMPTY, item, trials)) {
 				return out;
@@ -447,7 +442,7 @@ public final class DropAnalysis {
 	/** Does the bare hand get the drop? */
 	public static boolean handDrops(ServerLevel level, Entity breaker, Block block, Item item) {
 		BlockState state = sampleState(item, block);
-		int trials = (int) Math.max(TRIALS, Math.min(RARE_TRIALS, Math.ceil(3 / rate(item, block))));
+		int trials = (int) Math.max(Budgets.Drops.TRIALS, Math.min(Budgets.Drops.RARE_TRIALS, Math.ceil(3 / rate(item, block))));
 		return drops(level, breaker, state, ItemStack.EMPTY, item, trials);
 	}
 
@@ -462,7 +457,7 @@ public final class DropAnalysis {
 	public static boolean wouldDrop(ServerLevel level, Entity breaker, BlockState state, ItemStack held, Item item) {
 		Map<Block, Double> byBlock = rates == null ? null : rates.get(item);
 		double rate = byBlock == null ? 1.0 : byBlock.getOrDefault(state.getBlock(), 1.0);
-		int trials = (int) Math.max(TRIALS, Math.min(RARE_TRIALS, Math.ceil(3 / rate)));
+		int trials = (int) Math.max(Budgets.Drops.TRIALS, Math.min(Budgets.Drops.RARE_TRIALS, Math.ceil(3 / rate)));
 		// Plain items (blocks, food...) break like a bare hand, and are what the hand often holds.
 		ItemStack tool = !held.isDamageableItem() && !held.isEnchanted() ? ItemStack.EMPTY : held;
 		return drops(level, breaker, dropping(state), tool, item, trials);
@@ -489,12 +484,10 @@ public final class DropAnalysis {
 	/** Rolls needed so that a drop with this chance is missed less than once in a million. */
 	private static int sureTrials(double rate) {
 		if (rate >= 1) {
-			return TRIALS;
+			return Budgets.Drops.TRIALS;
 		}
-		return (int) Math.min(SURE_MAX_TRIALS, Math.max(TRIALS, Math.ceil(Math.log(1e-6) / Math.log(1 - rate))));
+		return (int) Math.min(Budgets.Drops.SURE_MAX_TRIALS, Math.max(Budgets.Drops.TRIALS, Math.ceil(Math.log(1e-6) / Math.log(1 - rate))));
 	}
-
-	private static final int SURE_MAX_TRIALS = 2_000;
 
 	/** Would breaking {@code state} with {@code tool} (as a survival player) drop {@code item}? */
 	private static boolean drops(ServerLevel level, Entity breaker, BlockState state, ItemStack tool, Item item, int trials) {
@@ -511,11 +504,11 @@ public final class DropAnalysis {
 		double rate = rate(item, state.getBlock());
 		int n = Math.max(trials, sureTrials(rate));
 		boolean answer = roll(level, breaker, state, tool, item, n);
-		if (!answer && rate < 1 && n < SURE_MAX_TRIALS) {
+		if (!answer && rate < 1 && n < Budgets.Drops.SURE_MAX_TRIALS) {
 			// A chance drop said no: the rate the trials were sized by is itself sampled, and can
 			// come out high (then too few trials). This answer is kept for good, so make sure: a
 			// wrong "no" once made the iron shovel useless for flint until the server restarted.
-			answer = roll(level, breaker, state, tool, item, SURE_MAX_TRIALS);
+			answer = roll(level, breaker, state, tool, item, Budgets.Drops.SURE_MAX_TRIALS);
 		}
 		dropAnswers.put(key, answer);
 		return answer;

@@ -1,6 +1,7 @@
 package com.vale.helperbot.bot;
 
-import com.vale.helperbot.path.Vanilla;
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathStep;
@@ -32,7 +33,7 @@ final class WalkStep implements StepExecutor {
 		boolean stair = LocalPathfinder.stairStep(bot.level(), to, to.getX() - from.getX(), to.getZ() - from.getZ());
 		if (rise > EPS) {
 			boolean grounded = m.body.isSupported();
-			if (rise <= Vanilla.STEP_HEIGHT + EPS && grounded) {
+			if (rise <= GameFacts.STEP_HEIGHT + EPS && grounded) {
 				m.body.tryMove(0, rise, 0);
 			} else if (stair && rise <= 1 + EPS && (grounded || m.body.verticalVelocity == 0)) {
 				// Up a stair: half a block at a time, like a player walking up it (no jump: under
@@ -40,11 +41,11 @@ final class WalkStep implements StepExecutor {
 				m.body.tryMove(0, Math.min(rise, 0.5), 0);
 			} else if (grounded || m.body.verticalVelocity > 0) {
 				if (grounded) {
-					m.body.verticalVelocity = Vanilla.JUMP_VELOCITY;
+					m.body.verticalVelocity = GameFacts.JUMP_VELOCITY;
 					bot.causeFoodExhaustion(bot.isSprinting() ? 0.2f : 0.05f); // vanilla jump cost
 				}
 				m.body.tryMove(0, Math.min(m.body.verticalVelocity, rise), 0);
-				m.body.verticalVelocity = (m.body.verticalVelocity - Vanilla.GRAVITY) * Vanilla.DRAG;
+				m.body.verticalVelocity = (m.body.verticalVelocity - GameFacts.GRAVITY) * GameFacts.DRAG;
 			} else {
 				// Jump peaked below the ledge: fall back down and jump again.
 				m.fall();
@@ -61,7 +62,7 @@ final class WalkStep implements StepExecutor {
 			boolean eating = bot.isUsingItem();
 			boolean sprint = !swimming && !eating && m.mode.sprint && bot.getFoodData().getFoodLevel() > 6;
 			bot.setSprinting(sprint);
-			double speed = swimming ? Vanilla.SWIM_SPEED : sprint ? Vanilla.SPRINT_SPEED : Vanilla.WALK_SPEED;
+			double speed = swimming ? GameFacts.SWIM_SPEED : sprint ? GameFacts.SPRINT_SPEED : GameFacts.WALK_SPEED;
 			if (eating) {
 				speed *= 0.2;
 			}
@@ -78,7 +79,7 @@ final class WalkStep implements StepExecutor {
 				// Still stuck while off the middle of the cell: the body pokes into the next column.
 				// Step back to the middle, where the plan assumed it would be.
 				m.blockedTicks = 0;
-			} else if (Math.abs(bot.getY() - yAtStart) < EPS && ++m.blockedTicks >= MovementController.BLOCKED_LEARN_TICKS) {
+			} else if (Math.abs(bot.getY() - yAtStart) < EPS && ++m.blockedTicks >= Budgets.Movement.BLOCKED_LEARN_TICKS) {
 				// Can't go sideways and not going up either: something the plan thought was open
 				// is in the way. Remember what, and route around it.
 				m.learnObstacle(bot.getBoundingBox().move(mx, 0, mz));
@@ -92,7 +93,7 @@ final class WalkStep implements StepExecutor {
 		// 3. Down: gravity (or sinking to the surface level in water), landing exactly on the floor.
 		if (bot.getY() > ty + EPS && rise <= EPS) {
 			m.body.verticalVelocity = Math.min(m.body.verticalVelocity, 0);
-			m.body.verticalVelocity = (m.body.verticalVelocity - Vanilla.GRAVITY) * Vanilla.DRAG;
+			m.body.verticalVelocity = (m.body.verticalVelocity - GameFacts.GRAVITY) * GameFacts.DRAG;
 			double dy = Math.max(m.body.verticalVelocity, ty - bot.getY());
 			if (!m.body.moveDown(dy)) {
 				m.body.verticalVelocity = 0;

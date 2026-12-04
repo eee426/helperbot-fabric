@@ -1,6 +1,6 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.path.Vanilla;
+import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Candidate;
 import com.vale.helperbot.path.Escape;
@@ -21,7 +21,7 @@ import java.util.List;
 final class DigDownMove implements Move {
 	/** One block down: swimming in water, falling otherwise. */
 	static double down(Planner pf, BlockPos p) {
-		return pf.water(p) ? Air.swimTicks(0, 1, 0) : Vanilla.fallTicks(1);
+		return pf.water(p) ? Air.swimTicks(0, 1, 0) : GameFacts.fallTicks(1);
 	}
 
 	/**
@@ -37,7 +37,7 @@ final class DigDownMove implements Move {
 			return Least.NONE; // (into water: SwimMove's; further down: walking's drop)
 		}
 		// (A block down and no more: a block's fall, as addSteps charges it, not the least a block of a long one.)
-		return Vanilla.fallTicks(1) + Least.dig(feet, wet || head.water);
+		return GameFacts.fallTicks(1) + Least.dig(feet, wet || head.water);
 	}
 
 	@Override
@@ -50,7 +50,7 @@ final class DigDownMove implements Move {
 			double f = pf.floor(below);
 			if (!Double.isNaN(f) && f < cur - 1e-3) {
 				// In water it goes down at swimming speed, not like a fall (see Air#swimTicks).
-				double ticks = pf.water(p) ? Air.swimTicks(0, cur - f, 0) : Vanilla.fallTicks(cur - f);
+				double ticks = pf.water(p) ? Air.swimTicks(0, cur - f, 0) : GameFacts.fallTicks(cur - f);
 				out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, below, List.of()), f, ticks));
 			}
 			return;

@@ -1,6 +1,6 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.path.Vanilla;
+import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Candidate;
 import com.vale.helperbot.path.LocalPathfinder;
@@ -104,7 +104,7 @@ final class DigMove implements Move {
 		dig = pf.clearCost(p.above(2), breaks, pen) + pf.clearCost(up, breaks, pen) + pf.clearCost(up.above(), breaks, pen);
 		if (dig >= 0 && !breaks.isEmpty() && pf.support(t) && !pf.nearLava(up) && !pf.givenUp(up)) {
 			out.add(new Candidate(new PathStep(PathStep.Type.ASCEND, p, up, breaks), up.getY(),
-					walk + MoveRules.ASCEND_EXTRA + dig, walk + MoveRules.ASCEND_EXTRA + pf.dugTicks()));
+					walk + Estimates.Moves.ASCEND_EXTRA + dig, walk + Estimates.Moves.ASCEND_EXTRA + pf.dugTicks()));
 		}
 
 		// Dig a stair down.

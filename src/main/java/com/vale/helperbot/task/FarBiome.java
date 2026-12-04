@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Budgets;
 import com.mojang.datafixers.util.Pair;
 import com.vale.helperbot.HelperBot;
 import net.minecraft.core.BlockPos;
@@ -11,19 +12,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
 /**
- * The nearest biome of a kind, up to {@link Explorer#FAR} away, when the explorer's map has none in
+ * The nearest biome of a kind, up to {@link Budgets.Explore#FAR} away, when the explorer's map has none in
  * its range: the game's own search, which samples world-generation noise only (no chunk is loaded),
  * so it runs off the server thread. For everything that goes looking further off (gathering,
  * hunting, scooping), so that a search that goes wrong is told apart from one that finds nothing:
  * the hunt used to swallow the error and say there was no such biome.
  */
 final class FarBiome {
-	/** Found closer than this (horizontally): it's the biome it stands in, not a trip. */
-	static final int HERE = 48;
-	/** Already in it: how far round to look through what's loaded, chunks. */
-	static final int WIDE_SCAN_CHUNKS = 10;
-	/** On the trip there, blocked this many times it sets off again from where it got to; once more, it gives the trip up. */
-	static final int TRIP_RETRIES = 3;
 
 	enum Result {
 		SEARCHING, FOUND, NONE, ERROR
@@ -36,7 +31,7 @@ final class FarBiome {
 	/** {@code step}: blocks between the points the game samples (finer finds smaller patches, and takes longer). */
 	FarBiome(ServerLevel level, Predicate<Holder<Biome>> wanted, BlockPos from, int step) {
 		this.from = from;
-		this.search = CompletableFuture.supplyAsync(() -> level.findClosestBiome3d(wanted, from, Explorer.FAR, step, 64));
+		this.search = CompletableFuture.supplyAsync(() -> level.findClosestBiome3d(wanted, from, Budgets.Explore.FAR, step, 64));
 	}
 
 	Result poll() {
@@ -62,9 +57,9 @@ final class FarBiome {
 		return (int) Math.sqrt(dx * dx + dz * dz);
 	}
 
-	/** Already standing in it (see {@link #HERE}). */
+	/** Already standing in it (see {@link Budgets.Explore#HERE}). */
 	boolean here() {
-		return distance() < HERE;
+		return distance() < Budgets.Explore.HERE;
 	}
 
 	String biomeName() {

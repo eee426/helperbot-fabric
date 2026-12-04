@@ -1,6 +1,7 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.path.Vanilla;
+import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Candidate;
 import com.vale.helperbot.path.LocalPathfinder;
@@ -29,7 +30,7 @@ final class WalkMove implements Move {
 			return;
 		}
 		boolean entryClear = pf.passable(col) && pf.passable(col.above());
-		int top = (int) Math.floor(cur + Vanilla.JUMP_HEIGHT);
+		int top = (int) Math.floor(cur + GameFacts.JUMP_HEIGHT);
 		// Scan the whole window down: solid landings are capped by maxDrop below, water isn't.
 		for (int y = top; y >= pf.origin().getY() - pf.limits().down(); y--) {
 			BlockPos c = new BlockPos(col.getX(), y, col.getZ());
@@ -40,35 +41,35 @@ final class WalkMove implements Move {
 			if (!Double.isNaN(f)) {
 				double dy = f - cur;
 				boolean intoWater = pf.water(c);
-				if (dy > Vanilla.JUMP_HEIGHT || (dy < -Vanilla.STEP_HEIGHT && !entryClear)
-						|| (diagonal && Math.abs(dy) > Vanilla.STEP_HEIGHT)
+				if (dy > GameFacts.JUMP_HEIGHT || (dy < -GameFacts.STEP_HEIGHT && !entryClear)
+						|| (diagonal && Math.abs(dy) > GameFacts.STEP_HEIGHT)
 						|| !MoveRules.mayDrop(-dy, intoWater, pf.maxDrop())) {
 					return;
 				}
 				PathStep.Type type;
 				boolean swimming = intoWater || pf.water(p);
 				double cost = MoveRules.acrossOnFoot(swimming, pf.walkCost()) * (diagonal ? Math.sqrt(2) : 1);
-				if (dy > Vanilla.STEP_HEIGHT) {
+				if (dy > GameFacts.STEP_HEIGHT) {
 					// Going up a stair from its low side is two half steps, no jump: headroom for
 					// standing up a block higher is enough. Anything else is jumped, and a jump arcs
 					// higher than the ledge. (Stairs used to count as a jump too, so under a low
 					// ceiling, a cellar staircase say, it could walk down but never back up.)
 					boolean stair = !diagonal && LocalPathfinder.stairStep(pf.world(), c, dx, dz) && dy <= 1 + 1e-3;
-					int headTop = (int) Math.floor(cur + (stair ? dy : Vanilla.JUMP_HEIGHT) + Vanilla.PLAYER_HEIGHT - 1e-4);
+					int headTop = (int) Math.floor(cur + (stair ? dy : GameFacts.JUMP_HEIGHT) + GameFacts.PLAYER_HEIGHT - 1e-4);
 					for (int hy = p.getY() + 1; hy <= headTop; hy++) {
 						if (!pf.passable(new BlockPos(p.getX(), hy, p.getZ()))) {
 							return;
 						}
 					}
 					type = PathStep.Type.ASCEND;
-					cost += stair ? 0 : MoveRules.ASCEND_EXTRA;
-				} else if (dy < -Vanilla.STEP_HEIGHT) {
+					cost += stair ? 0 : Estimates.Moves.ASCEND_EXTRA;
+				} else if (dy < -GameFacts.STEP_HEIGHT) {
 					type = PathStep.Type.DESCEND;
 					double drop = -dy;
 					// Water breaks the fall, so only solid landings pay for damage. Starting in water it goes
 					// down at swimming speed, not like a fall: charged as a fall, every block down under
 					// water was planned 7 ticks short, and deep down the breath ran out before the plan's.
-					cost += (pf.water(p) ? Air.swimTicks(0, drop, 0) : Vanilla.fallTicks(drop))
+					cost += (pf.water(p) ? Air.swimTicks(0, drop, 0) : GameFacts.fallTicks(drop))
 							+ MoveRules.landing(drop, intoWater);
 				} else {
 					type = PathStep.Type.WALK;

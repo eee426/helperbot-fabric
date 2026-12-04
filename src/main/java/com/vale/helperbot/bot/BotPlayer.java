@@ -1,5 +1,8 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.Conduct;
+import com.vale.helperbot.rules.GameFacts;
 import com.mojang.authlib.GameProfile;
 import com.vale.helperbot.path.Air;
 import net.minecraft.core.component.DataComponents;
@@ -32,10 +35,6 @@ public class BotPlayer extends ServerPlayer {
 	public boolean fitsStanding() {
 		return canPlayerFitWithinBlocksAndEntitiesWhen(net.minecraft.world.entity.Pose.STANDING);
 	}
-
-	/** Foods with nasty side effects the bot won't eat. */
-	private static final Set<Item> BAD_FOOD = Set.of(Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO,
-			Items.PUFFERFISH, Items.CHORUS_FRUIT, Items.SUSPICIOUS_STEW, Items.CHICKEN);
 
 	private final MovementController movement = new MovementController(this);
 	private final Loot loot = new Loot(this);
@@ -119,7 +118,7 @@ public class BotPlayer extends ServerPlayer {
 			return;
 		}
 		hand(Layer.TASK);
-		if (tickCount % 40 == 0 && freeSlots() <= LOW_FREE_SLOTS) {
+		if (tickCount % 40 == 0 && freeSlots() <= Conduct.Bot.LOW_FREE_SLOTS) {
 			tidyInventory();
 		}
 		if (task != null) {
@@ -237,7 +236,7 @@ public class BotPlayer extends ServerPlayer {
 	 * collecting drops) each decide for themselves when they're needed and when they're done; this
 	 * only keeps track of who has control, says so in the log whenever it changes hands (so a
 	 * tug-of-war shows up as such), and holds the rules between them: each one, once it has
-	 * control, keeps it until it says it's done (see e.g. {@link Breath}, {@link #CALM_TICKS}),
+	 * control, keeps it until it says it's done (see e.g. {@link Breath}, {@link Budgets.Bot#CALM_TICKS}),
 	 * and a reflex that has just handed control back doesn't grab it again for the same thing
 	 * (see {@link Loot}).
 	 */
@@ -272,8 +271,6 @@ public class BotPlayer extends ServerPlayer {
 
 	/** How a restock is found and done: the task layer's, set at start (see HelperBot). */
 	public static Restock.Finder restockFinder;
-	/** Ticks between looks around for ground to dig, while low and there was none. */
-	private static final int RESTOCK_LOOK_TICKS = 100;
 	private Restock restocking;
 	private MovementController.Lent restockLent;
 	/** The task it was lent from: another one now, and the restock is off. */
@@ -287,9 +284,9 @@ public class BotPlayer extends ServerPlayer {
 	private boolean hadBlocks;
 
 	/**
-	 * The restock reflex. Run low on building blocks (fewer than BuildingBlocks#LOW, see #hadBlocks), or a way that needs
+	 * The restock reflex. Run low on building blocks (fewer than Conduct.Building#LOW, see #hadBlocks), or a way that needs
 	 * building and too few for it (see MovementController#wantsBlocks), it tops up to
-	 * BuildingBlocks#TOP_UP from the ground around, through the gathering task (see task/RestockStep),
+	 * Conduct.Building#TOP_UP from the ground around, through the gathering task (see task/RestockStep),
 	 * the task waiting and its movement given back as it was. Only between steps, on firm ground (see
 	 * MovementController#mayLend). With no ground in reach to dig it carries on and looks again every
 	 * few seconds: no interruption, nothing to remember. Ground the gathering finds out of reach goes
@@ -311,15 +308,15 @@ public class BotPlayer extends ServerPlayer {
 			MovementController.Lent lent = restockLent;
 			endRestock();
 			movement.takeBack(lent, status == BotTask.Status.DONE);
-			restockLookAt = tickCount + RESTOCK_LOOK_TICKS;
+			restockLookAt = tickCount + Budgets.Bot.RESTOCK_LOOK_TICKS;
 			return false;
 		}
 		boolean asked = movement.wantsBlocks();
 		int blocks = com.vale.helperbot.path.BuildingBlocks.count(getInventory());
-		if (blocks >= com.vale.helperbot.path.BuildingBlocks.LOW) {
+		if (blocks >= Conduct.Building.LOW) {
 			hadBlocks = true;
 		}
-		if (!asked && (task == null || !hadBlocks || tickCount < restockLookAt || blocks >= com.vale.helperbot.path.BuildingBlocks.LOW)) {
+		if (!asked && (task == null || !hadBlocks || tickCount < restockLookAt || blocks >= Conduct.Building.LOW)) {
 			return false;
 		}
 		// Asked out on its own bridge, it's run out half way: no restock from there, so say so (it
@@ -333,8 +330,8 @@ public class BotPlayer extends ServerPlayer {
 		if (!movement.mayLend()) {
 			return false;
 		}
-		restockLookAt = tickCount + RESTOCK_LOOK_TICKS;
-		Restock found = restockFinder.find(this, com.vale.helperbot.path.BuildingBlocks.TOP_UP);
+		restockLookAt = tickCount + Budgets.Bot.RESTOCK_LOOK_TICKS;
+		Restock found = restockFinder.find(this, Conduct.Building.TOP_UP);
 		if (found == null) {
 			if (asked) {
 				movement.noBlocksAround();
@@ -343,7 +340,7 @@ public class BotPlayer extends ServerPlayer {
 		}
 		int have = com.vale.helperbot.path.BuildingBlocks.count(getInventory());
 		log((asked ? "要搭路，方块不够（现有 " + have + "）" : "搭路的方块只剩 " + have + " 个") + "，先在附近补到 "
-				+ com.vale.helperbot.path.BuildingBlocks.TOP_UP + " 个");
+				+ Conduct.Building.TOP_UP + " 个");
 		restockLent = movement.lend();
 		restocking = found;
 		restockFor = task;
@@ -372,8 +369,6 @@ public class BotPlayer extends ServerPlayer {
 	private double bestRoute, bestEscape;
 	/** The planner found no way up at all (see Hands#digOut). */
 	private boolean digOut;
-	/** On the planned way up this long without getting any closer to air: just go straight up. */
-	private static final int ROUTE_STALL_TICKS = 60;
 
 	/**
 	 * Top survival priority, independent of what the task or path is doing. The same rule the
@@ -441,7 +436,7 @@ public class BotPlayer extends ServerPlayer {
 					breathTicks = 0;
 				}
 				boolean noWay = movement.status() == MovementController.Status.FAILED;
-				if (breathTicks > ROUTE_STALL_TICKS || noWay) {
+				if (breathTicks > Budgets.Bot.ROUTE_STALL_TICKS || noWay) {
 					log(noWay ? "找不到上去的路，直接往上，需要就挖开" : "找路上不去，直接往上游");
 					breath = Breath.CLIMB;
 					digOut = noWay;
@@ -471,16 +466,6 @@ public class BotPlayer extends ServerPlayer {
 		return false;
 	}
 
-	/** Ranged attackers (skeletons, witches, pillagers...) this close are chased down. */
-	private static final double RANGED_ENGAGE_RANGE = 10;
-	/** Stay on guard this long after the last threat before going back to the task. */
-	private static final int CALM_TICKS = 20;
-	/** Something that hit us this recently counts as a threat even if it isn't "targeting" us. */
-	private static final int RECENT_HIT_TICKS = 60;
-	/** Give up chasing a ranged attacker after this long (it's up a pillar, flying...)... */
-	private static final int CHASE_GIVE_UP = 200;
-	/** ...and leave it alone (unless it comes within reach) for this long. */
-	private static final int IGNORE_TICKS = 300;
 	private boolean inCombat;
 	private int calmTicks;
 	private java.util.UUID chasing;
@@ -492,7 +477,7 @@ public class BotPlayer extends ServerPlayer {
 	 * Fight back, putting its own safety before the task. Threats are mobs (hostile or not, e.g. a
 	 * polar bear guarding a cub) that target it or just hit it, and that it can see:
 	 * <ul>
-	 * <li>ranged attackers within {@link #RANGED_ENGAGE_RANGE} come first, since they keep shooting:
+	 * <li>ranged attackers within {@link Conduct.Bot#RANGED_ENGAGE_RANGE} come first, since they keep shooting:
 	 * it goes after them, to a spot it can hit from;</li>
 	 * <li>melee mobs only once actually within reach (it reaches further than they do, so it still
 	 * strikes first); before that it just keeps working.</li>
@@ -502,7 +487,7 @@ public class BotPlayer extends ServerPlayer {
 	 * back to what it was doing. Tamed pets are never attacked. Returns true while in combat.
 	 */
 	private boolean combat() {
-		if (tickCount % IGNORE_TICKS == 0) {
+		if (tickCount % Budgets.Bot.IGNORE_TICKS == 0) {
 			ignoredUntil.values().removeIf(until -> until < tickCount);
 		}
 		Mob threat = pickThreat();
@@ -523,7 +508,7 @@ public class BotPlayer extends ServerPlayer {
 			movement.pause();
 			holdWeapon();
 		}
-		calmTicks = CALM_TICKS;
+		calmTicks = Budgets.Bot.CALM_TICKS;
 		movement.hands().lookAt(threat.getBoundingBox().getCenter());
 		if (isWithinEntityInteractionRange(threat, 0) && hasLineOfSight(threat)) {
 			movement.pause();
@@ -542,9 +527,9 @@ public class BotPlayer extends ServerPlayer {
 			chaseTicks = 0;
 			chaseAim = null;
 		}
-		if (++chaseTicks > CHASE_GIVE_UP
+		if (++chaseTicks > Budgets.Bot.CHASE_GIVE_UP
 				|| (movement.isEngaged() && movement.status() == MovementController.Status.FAILED)) {
-			ignoredUntil.put(threat.getUUID(), tickCount + IGNORE_TICKS);
+			ignoredUntil.put(threat.getUUID(), tickCount + Budgets.Bot.IGNORE_TICKS);
 			log("够不着 " + name + "，先不管它");
 			chasing = null;
 			movement.pause();
@@ -566,9 +551,9 @@ public class BotPlayer extends ServerPlayer {
 		if (isGhost()) {
 			return null; // nothing targets a ghost, and it hits nothing (a spectator's attack is "look through")
 		}
-		List<Mob> threats = level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(RANGED_ENGAGE_RANGE),
+		List<Mob> threats = level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(Conduct.Bot.RANGED_ENGAGE_RANGE),
 				m -> m.isAlive() && (m.getTarget() == this
-						|| (m == getLastHurtByMob() && tickCount - getLastHurtByMobTimestamp() < RECENT_HIT_TICKS))
+						|| (m == getLastHurtByMob() && tickCount - getLastHurtByMobTimestamp() < Budgets.Bot.RECENT_HIT_TICKS))
 						&& !(m instanceof TamableAnimal pet && pet.isTame())
 						// Like a player, it can't hit what it can't see (e.g. a mob behind the wall).
 						&& hasLineOfSight(m));
@@ -576,7 +561,7 @@ public class BotPlayer extends ServerPlayer {
 		for (Mob m : threats) {
 			boolean inReach = isWithinEntityInteractionRange(m, 0);
 			boolean ignored = ignoredUntil.getOrDefault(m.getUUID(), 0) > tickCount;
-			boolean ranged = isRanged(m) && distanceTo(m) <= RANGED_ENGAGE_RANGE && !ignored;
+			boolean ranged = isRanged(m) && distanceTo(m) <= Conduct.Bot.RANGED_ENGAGE_RANGE && !ignored;
 			if (!(inReach || ranged)) {
 				continue;
 			}
@@ -671,7 +656,7 @@ public class BotPlayer extends ServerPlayer {
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
 			ItemStack stack = inv.getItem(slot);
 			var props = stack.get(DataComponents.FOOD);
-			if (props == null || BAD_FOOD.contains(stack.getItem())
+			if (props == null || GameFacts.BAD_FOOD.contains(stack.getItem())
 					|| (!starving && task != null && task.wantsPickup(stack))) {
 				continue;
 			}
@@ -765,8 +750,6 @@ public class BotPlayer extends ServerPlayer {
 		this.debugPath = debugPath;
 	}
 
-	/** Tidy the bag when this few free slots are left. */
-	private static final int LOW_FREE_SLOTS = 2;
 	/** What the bot picked up itself (only this may be thrown away when tidying). */
 	private final java.util.Map<Item, Integer> pickedUp = new java.util.HashMap<>();
 
@@ -785,8 +768,8 @@ public class BotPlayer extends ServerPlayer {
 		// Only what it walks over: going for blocks is the restock reflex's (see #restock), from the
 		// ground, not from what lies about (it once dug up the block it had just laid to fetch a
 		// dropped one). And only while there's room, or it would pick up again what it just threw away.
-		return com.vale.helperbot.path.BuildingBlocks.count(getInventory()) < com.vale.helperbot.path.BuildingBlocks.MOST
-				&& freeSlots() > LOW_FREE_SLOTS + 1;
+		return com.vale.helperbot.path.BuildingBlocks.count(getInventory()) < Conduct.Building.MOST
+				&& freeSlots() > Conduct.Bot.LOW_FREE_SLOTS + 1;
 	}
 
 	/** Things the current task needs: only these are worth going out of the way for (see task/DropFetch). */
@@ -806,12 +789,12 @@ public class BotPlayer extends ServerPlayer {
 	 */
 	public boolean tidyInventory() {
 		Inventory inv = getInventory();
-		if (inv.getFreeSlot() >= 0 && freeSlots() > LOW_FREE_SLOTS) {
+		if (inv.getFreeSlot() >= 0 && freeSlots() > Conduct.Bot.LOW_FREE_SLOTS) {
 			return true;
 		}
 		int dropped = 0;
-		for (int pass = 0; pass < 2 && freeSlots() <= LOW_FREE_SLOTS; pass++) {
-			for (int slot = Inventory.INVENTORY_SIZE - 1; slot >= 0 && freeSlots() <= LOW_FREE_SLOTS; slot--) {
+		for (int pass = 0; pass < 2 && freeSlots() <= Conduct.Bot.LOW_FREE_SLOTS; pass++) {
+			for (int slot = Inventory.INVENTORY_SIZE - 1; slot >= 0 && freeSlots() <= Conduct.Bot.LOW_FREE_SLOTS; slot--) {
 				ItemStack stack = inv.getItem(slot);
 				int mine = pickedUp.getOrDefault(stack.getItem(), 0);
 				if (stack.isEmpty() || mine <= 0 || slot == inv.getSelectedSlot()) {
@@ -819,7 +802,7 @@ public class BotPlayer extends ServerPlayer {
 				}
 				boolean junk = pass == 0
 						? com.vale.helperbot.path.BuildingBlocks.isBuildingBlock(stack)
-						&& com.vale.helperbot.path.BuildingBlocks.count(inv) - stack.getCount() >= com.vale.helperbot.path.BuildingBlocks.MOST / 2
+						&& com.vale.helperbot.path.BuildingBlocks.count(inv) - stack.getCount() >= Conduct.Building.MOST / 2
 						: task == null || !task.wantsPickup(stack);
 				if (!junk) {
 					continue;

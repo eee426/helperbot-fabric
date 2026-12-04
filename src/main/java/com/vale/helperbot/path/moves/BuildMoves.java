@@ -1,5 +1,6 @@
 package com.vale.helperbot.path.moves;
 
+import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.path.Candidate;
 import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.PathStep;
@@ -36,7 +37,7 @@ final class BuildMoves {
 					continue;
 				}
 				out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, List.of(), under), t.getY(),
-						pf.walkCost() + MoveRules.PLACE_COST));
+						pf.walkCost() + Estimates.Moves.PLACE_COST));
 			}
 		}
 
@@ -44,7 +45,7 @@ final class BuildMoves {
 		@Override
 		public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
 			return way == Least.Way.ACROSS && !wet && MoveRules.mayBuild(v.canBuild(), false) && feet.open && head.clear()
-					? v.walk() + MoveRules.PLACE_COST : Least.NONE;
+					? v.walk() + Estimates.Moves.PLACE_COST : Least.NONE;
 		}
 	}
 
@@ -67,8 +68,8 @@ final class BuildMoves {
 			double dig = pf.clearCost(p.above(2), breaks, from.digPenalty());
 			if (dig >= 0 && !pf.nearLava(up)) {
 				out.add(new Candidate(new PathStep(PathStep.Type.PILLAR, p, up, breaks, p), up.getY(),
-						MoveRules.ASCEND_EXTRA + MoveRules.PLACE_COST + dig,
-						MoveRules.ASCEND_EXTRA + MoveRules.PLACE_COST + pf.dugTicks()));
+						Estimates.Moves.ASCEND_EXTRA + Estimates.Moves.PLACE_COST + dig,
+						Estimates.Moves.ASCEND_EXTRA + Estimates.Moves.PLACE_COST + pf.dugTicks()));
 			}
 		}
 
@@ -76,7 +77,7 @@ final class BuildMoves {
 		@Override
 		public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
 			return way == Least.Way.UP && !wet && MoveRules.mayBuild(v.canBuild(), feet.water) && feet.open
-					? MoveRules.ASCEND_EXTRA + MoveRules.PLACE_COST + Least.dig(head, false) : Least.NONE;
+					? Estimates.Moves.ASCEND_EXTRA + Estimates.Moves.PLACE_COST + Least.dig(head, false) : Least.NONE;
 		}
 	}
 }

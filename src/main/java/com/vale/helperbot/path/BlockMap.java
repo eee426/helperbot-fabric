@@ -1,5 +1,8 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.moves.Least;
 import com.vale.helperbot.path.moves.MoveRules;
 import com.vale.helperbot.path.moves.Moves;
@@ -90,7 +93,7 @@ final class BlockMap {
 	/** Per block across, the least any step goes for (see {@link #leastAcross}), the previous route's share and a hair taken off. */
 	private final double perBlock;
 	private final Least.Speeds speeds;
-	/** Blocks of the previous route, which the search charges a share of (see LocalPathfinder#FAVOR_PREVIOUS): so the map does too. */
+	/** Blocks of the previous route, which the search charges a share of (see Budgets.Search#FAVOR_PREVIOUS): so the map does too. */
 	private final LongPredicate favored;
 	private final double favor;
 	private final IdentityHashMap<BlockState, Double> digs = new IdentityHashMap<>();
@@ -139,7 +142,7 @@ final class BlockMap {
 		this.favored = favored;
 		this.favor = favor;
 		int height = maxY - minY + 1;
-		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, Vanilla.fallTicks(height) / height, maxDrop, canBuild, false);
+		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, GameFacts.fallTicks(height) / height, maxDrop, canBuild, false);
 		fromX = from.getX() + 0.5;
 		fromZ = from.getZ() + 0.5;
 		perBlock = leastAcross(speeds) * Math.min(1, favor) * (1 - 1e-6);
@@ -200,7 +203,7 @@ final class BlockMap {
 	 * its own, so it says no more than the cost map would (see RouteSearch#startZoneSearch).
 	 */
 	static double leastAcross(Mode mode) {
-		return leastAcross(new Least.Speeds(1.0 / mode.speed(), mode.sprint, Vanilla.fallTicks(1), mode.maxDrop, false, false));
+		return leastAcross(new Least.Speeds(1.0 / mode.speed(), mode.sprint, GameFacts.fallTicks(1), mode.maxDrop, false, false));
 	}
 
 	/** Time it took so far (for the TE scenes). */
@@ -543,7 +546,7 @@ final class BlockMap {
 				// The wear as the search charges it for every block it digs (see LocalPathfinder#clearCost):
 				// with it left out, a block of rock was 12% under in the cost map (iron pickaxe, TE2).
 				cost = ticks == Integer.MAX_VALUE ? INF
-						: (ticks + MoveRules.BREAK_OVERHEAD) * mode.digCostFactor + BreakTimes.wearCost(inventory, state);
+						: (ticks + Estimates.Moves.BREAK_OVERHEAD) * mode.digCostFactor + BreakTimes.wearCost(inventory, state);
 			}
 			digs.put(state, cost);
 			known = cost;

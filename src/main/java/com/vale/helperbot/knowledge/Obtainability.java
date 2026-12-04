@@ -1,5 +1,6 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -15,14 +16,6 @@ import java.util.Set;
  * never generated in a survival world).
  */
 public final class Obtainability {
-	/** Creative / operator-only items, and blocks that only exist via commands or world-gen-free sources. */
-	private static final Set<Item> CREATIVE_ONLY = Set.of(
-			Items.COMMAND_BLOCK, Items.CHAIN_COMMAND_BLOCK, Items.REPEATING_COMMAND_BLOCK, Items.COMMAND_BLOCK_MINECART,
-			Items.STRUCTURE_BLOCK, Items.STRUCTURE_VOID, Items.JIGSAW, Items.BARRIER, Items.LIGHT,
-			Items.DEBUG_STICK, Items.KNOWLEDGE_BOOK, Items.TEST_BLOCK, Items.TEST_INSTANCE_BLOCK,
-			Items.PETRIFIED_OAK_SLAB, Items.PLAYER_HEAD,
-			Items.BEDROCK, Items.END_PORTAL_FRAME, Items.REINFORCED_DEEPSLATE, Items.BUDDING_AMETHYST,
-			Items.FROGSPAWN, Items.SPAWNER, Items.TRIAL_SPAWNER, Items.VAULT);
 
 	private Obtainability() {
 	}
@@ -38,7 +31,7 @@ public final class Obtainability {
 		if (item instanceof SpawnEggItem) {
 			return "刷怪蛋生存模式里拿不到。";
 		}
-		if (CREATIVE_ONLY.contains(item)) {
+		if (GameFacts.CREATIVE_ONLY.contains(item)) {
 			return "这个东西生存模式里拿不到（只能用创造模式或指令获得）。";
 		}
 		return com.vale.helperbot.guard.Restrictions.refusal(item);

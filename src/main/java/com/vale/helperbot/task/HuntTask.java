@@ -1,5 +1,7 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.MovementController;
@@ -48,16 +50,6 @@ import java.util.UUID;
  * </ul>
  */
 final class HuntTask {
-	private static final int SCAN_RADIUS = 64;
-	/** Give up on one mob after chasing it this long (it may be unreachable, e.g. flying). */
-	private static final int CHASE_TIMEOUT = 1200;
-	/** Animals in a group, worldgen: a share of continuously spawning kinds (fish, squid, bats...) are about. */
-	private static final double CONTINUOUS_SPAWN_GUESS = 0.3;
-	/** Waiting for spawns: this long while they can actually spawn (dark, for monsters). */
-	private static final int SPAWN_WAIT = 6000;
-	/** ...and at most this long for the night to come. */
-	private static final int NIGHT_WAIT = 12_000;
-	private static final int RESCAN_INTERVAL = 100;
 
 	private enum Phase {
 		FIND, LOCATE, EXPLORE, STRUCTURE, WAIT, WAY, CHASE, FETCH
@@ -75,13 +67,12 @@ final class HuntTask {
 	 * Mobs a whole search proved out of reach, for the whole order (see AcquireTask), with how far
 	 * off each was then: a new hunt doesn't go back to them. (Only this hunt's own list, it locked
 	 * on to the one spider in a cave under the sea, hunt after hunt.) One more look only once it's
-	 * as close as never before: at most half as far, and at least {@link #CLOSER} blocks closer
+	 * as close as never before: at most half as far, and at least {@link Budgets.Hunt#CLOSER} blocks closer
 	 * (dug down under the sea bed, or the blaze came down); each look that fails sets the bar
 	 * there, so a mob gets two or three looks at most however it moves. 0: never again (a pocket
 	 * under water).
 	 */
 	private final Map<UUID, Double> unreachable;
-	private static final double CLOSER = 8;
 	/**
 	 * Mobs a whole search could only get to by building, with no blocks for it: with how many
 	 * blocks it had then. Back on the list once it has more: there is a way, it couldn't lay it.
@@ -90,11 +81,6 @@ final class HuntTask {
 	private Phase phase = Phase.FIND;
 	/** Items on the ground are sources too (a kill's drops, say): the one it's fetching, in FETCH (see DropFetch). */
 	private final DropFetch drops = new DropFetch();
-	/**
-	 * Ticks a kill takes besides getting there (a few hits, the mob running), for weighing a mob
-	 * against an item on the ground on one scale (see DropFetch#cost).
-	 */
-	private static final double KILL_TICKS = 100;
 	private int startCount = -1;
 	private Mob target;
 	private BlockPos aimedAt;
@@ -190,7 +176,7 @@ final class HuntTask {
 		Double then = unreachable.get(m.getUUID());
 		if (then != null) {
 			double now = bot.distanceTo(m);
-			if (!(now <= then / 2 && now <= then - CLOSER)) {
+			if (!(now <= then / 2 && now <= then - Budgets.Hunt.CLOSER)) {
 				return true;
 			}
 		}
@@ -212,9 +198,6 @@ final class HuntTask {
 		return best;
 	}
 
-	/** Ticks of fighting under water, besides getting there: a few hits on a swimming mob. */
-	private static final double FIGHT_UNDERWATER_TICKS = 80;
-
 	/** Spawns naturally somewhere in this dimension (it's in some biome's spawn list). */
 	private boolean natural(ServerLevel level, EntityType<?> type) {
 		return !MobDrops.spawnBiomes(level, type).isEmpty();
@@ -230,19 +213,19 @@ final class HuntTask {
 
 	/** What the nearest prey costs now, on the drops' scale (see find): infinite if there's none. */
 	private double preyCost(BotPlayer bot) {
-		var prey = nearestPrey(bot, SCAN_RADIUS);
+		var prey = nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS);
 		return prey == null ? Double.POSITIVE_INFINITY
-				: (bot.distanceTo(prey) * 5 + KILL_TICKS) / Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0));
+				: (bot.distanceTo(prey) * 5 + Estimates.Hunt.KILL_TICKS) / Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0));
 	}
 
 	private BotTask.Status find(BotPlayer bot) {
-		target = nearestPrey(bot, SCAN_RADIUS);
+		target = nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS);
 		// What lies on the ground (its kills' drops, or anyone's) against the nearest mob, on one scale.
 		int needed = wanted - (count(bot.getInventory()) - startCount);
-		DropFetch.Best lyingBest = drops.best(bot, item, SCAN_RADIUS, needed);
+		DropFetch.Best lyingBest = drops.best(bot, item, Budgets.Hunt.SCAN_RADIUS, needed);
 		if (lyingBest.item() != null) {
 			double preyCost = target == null ? Double.MAX_VALUE
-					: (bot.distanceTo(target) * 5 + KILL_TICKS) / Math.max(0.01, sources.getOrDefault(target.getType(), 1.0));
+					: (bot.distanceTo(target) * 5 + Estimates.Hunt.KILL_TICKS) / Math.max(0.01, sources.getOrDefault(target.getType(), 1.0));
 			if (lyingBest.lying() >= needed || lyingBest.cost() <= preyCost) {
 				target = null;
 				drops.start(bot, lyingBest.item(), mode, needed, () -> preyCost(bot));
@@ -260,7 +243,7 @@ final class HuntTask {
 		if (explorer != null) {
 			explorer.look(bot.blockPosition());
 		}
-		if (!anyAnimals(level) && !anyMonsters(level) && structuresSeen.size() < MAX_STRUCTURES) {
+		if (!anyAnimals(level) && !anyMonsters(level) && structuresSeen.size() < Budgets.Hunt.MAX_STRUCTURES) {
 			Set<Holder<net.minecraft.world.level.levelgen.structure.Structure>> where = new java.util.HashSet<>();
 			sources.keySet().forEach(t -> where.addAll(com.vale.helperbot.knowledge.StructureIndex.spawning(level, t)));
 			BlockPos at = com.vale.helperbot.knowledge.StructureIndex.nearest(level, where, bot.blockPosition(), structuresSeen);
@@ -305,14 +288,14 @@ final class HuntTask {
 	private BotTask.Status findWay(BotPlayer bot) {
 		ServerLevel level = bot.level();
 		wayTo.clear();
-		for (Mob m : level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(SCAN_RADIUS),
+		for (Mob m : level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(Budgets.Hunt.SCAN_RADIUS),
 				m -> sources.containsKey(m.getType()) && m.isAlive() && !rejected.contains(m.getUUID()) && !ruledOut(bot, m)
 						&& MobDrops.mayHunt(m) && !ProtectionZones.isProtected(level, m.blockPosition()) && m.isUnderWater())) {
 			wayTo.put(m, com.vale.helperbot.bot.Sight.attackSpot(bot, m));
 		}
 		bot.movement().findWay(wayTo.keySet().stream().map(Mob::blockPosition).toList(),
 				com.vale.helperbot.path.PathGoal.anyOf(wayTo.values()), mode);
-		bot.movement().workAtGoal(FIGHT_UNDERWATER_TICKS);
+		bot.movement().workAtGoal(Estimates.Hunt.FIGHT_UNDERWATER_TICKS);
 		setPhase(Phase.WAY);
 		return BotTask.Status.RUNNING;
 	}
@@ -384,7 +367,7 @@ final class HuntTask {
 	private BotTask.Status lookFurther(BotPlayer bot) {
 		ServerLevel level = bot.level();
 		if (explorer == null) {
-			explorer = explorers.computeIfAbsent(item, i -> new Explorer(level, bot.blockPosition(), worth(level), layer(level) != Habitat.Layer.SURFACE, false, SCAN_RADIUS, mode.speed()));
+			explorer = explorers.computeIfAbsent(item, i -> new Explorer(level, bot.blockPosition(), worth(level), layer(level) != Habitat.Layer.SURFACE, false, Budgets.Hunt.SCAN_RADIUS, mode.speed()));
 			if (!clockRestarted) {
 				clockRestarted = true;
 				explorer.restartClock(); // this try's own time to look (see Explorer#restartClock)
@@ -408,7 +391,7 @@ final class HuntTask {
 			if (!announcedExplore) {
 				announcedExplore = true;
 				bot.log("探索地图算好了，用了 " + explorer.tookMillis() + " 毫秒");
-				bot.say(requester, Component.literal("附近没有").append(names()).append("，到方圆 " + Explorer.RADIUS + " 格内找。"));
+				bot.say(requester, Component.literal("附近没有").append(names()).append("，到方圆 " + Budgets.Explore.RADIUS + " 格内找。"));
 			}
 			waypoint = next;
 			bot.log("去 " + next.getX() + ", " + next.getZ() + " 找（" + biomeName(explorer.headingBiome()) + "）");
@@ -424,7 +407,7 @@ final class HuntTask {
 			return startWait(bot);
 		}
 		return fail(bot, explorer.timeUp() ? "找了 " + explorer.seconds() / 60 + " 分钟，没找到" + names().getString()
-				: "方圆 " + Explorer.RADIUS + " 格内能去的地方都找过了，没找到" + names().getString());
+				: "方圆 " + Budgets.Explore.RADIUS + " 格内能去的地方都找过了，没找到" + names().getString());
 	}
 
 	/** Nowhere in range: the nearest biome that has them, wherever it is. Then it looks around there. */
@@ -449,13 +432,13 @@ final class HuntTask {
 			return fail(bot, FarBiome.errorText());
 		}
 		if (result == FarBiome.Result.NONE) {
-			return fail(bot, Explorer.FAR + " 格内没有" + names().getString() + "的群系");
+			return fail(bot, Budgets.Explore.FAR + " 格内没有" + names().getString() + "的群系");
 		}
 		if (search.here()) {
 			// It stands in such a biome, a patch the explorer's map stepped over: no trip to where it
 			// already is (it used to set off for it, "arrive" at once and give up all the same). It
 			// looks through what's loaded around here instead, as gathering does.
-			Mob seen = nearestPrey(bot, FarBiome.WIDE_SCAN_CHUNKS * 16);
+			Mob seen = nearestPrey(bot, Budgets.Explore.WIDE_SCAN_CHUNKS * 16);
 			if (seen != null) {
 				target = seen;
 				return lockOn(bot);
@@ -479,12 +462,9 @@ final class HuntTask {
 	private final List<BlockPos> structuresSeen;
 	/** Where it set off for the structure from: a trip that fails without getting anywhere means it's stuck where it is. */
 	private BlockPos tripFrom;
-	/** Moved less than this on a trip that failed: it never got going. */
-	private static final int STUCK_BLOCKS = 4;
-	private static final int MAX_STRUCTURES = 3;
 
 	private BotTask.Status toStructure(BotPlayer bot) {
-		if (phaseTicks % 40 == 0 && nearestPrey(bot, SCAN_RADIUS) != null) {
+		if (phaseTicks % 40 == 0 && nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS) != null) {
 			bot.movement().stop();
 			setPhase(Phase.FIND);
 			return BotTask.Status.RUNNING;
@@ -493,7 +473,7 @@ final class HuntTask {
 		if (status != MovementController.Status.MOVING) {
 			String why = bot.movement().failReason();
 			boolean stuck = status == MovementController.Status.FAILED && tripFrom != null
-					&& bot.blockPosition().distManhattan(tripFrom) < STUCK_BLOCKS;
+					&& bot.blockPosition().distManhattan(tripFrom) < Budgets.Hunt.STUCK_BLOCKS;
 			bot.movement().stop();
 			if (stuck) {
 				// It never got going: that's where it stands, not the structure. Trying the next
@@ -508,7 +488,7 @@ final class HuntTask {
 	private boolean triedFar;
 	/** On the way to a biome past the explorer's range: there, a new one takes over. */
 	private boolean farTrip;
-	/** Times the far trip was blocked on the way (see FarBiome#TRIP_RETRIES). */
+	/** Times the far trip was blocked on the way (see Budgets.Explore#TRIP_RETRIES). */
 	private int farTripFailures;
 	private FarBiome locating;
 
@@ -520,7 +500,7 @@ final class HuntTask {
 		if (phaseTicks % 20 == 0 && (layer(level) != Habitat.Layer.SURFACE || Habitat.onSurface(level, bot.blockPosition()))) {
 			explorer.look(bot.blockPosition()); // passing underneath, through the rock, it hasn't seen what's up there
 		}
-		if (phaseTicks % 40 == 0 && nearestPrey(bot, SCAN_RADIUS) != null) {
+		if (phaseTicks % 40 == 0 && nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS) != null) {
 			bot.movement().stop();
 			setPhase(Phase.FIND);
 			return BotTask.Status.RUNNING;
@@ -538,7 +518,7 @@ final class HuntTask {
 			bot.movement().stop();
 			setPhase(Phase.FIND);
 		} else if (farTrip && (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE)
-				&& ++farTripFailures <= FarBiome.TRIP_RETRIES) {
+				&& ++farTripFailures <= Budgets.Explore.TRIP_RETRIES) {
 			// The one trip far off: the way there was blocked from here, not the place; from where it
 			// got to, the next stretch may well go.
 			bot.log("去 " + waypoint.getX() + ", " + waypoint.getZ() + " 的路上受阻（" + bot.movement().failReason() + "），从这里再走（第 "
@@ -601,7 +581,7 @@ final class HuntTask {
 				if (total <= 0) {
 					continue;
 				}
-				double groupChance = category == MobCategory.CREATURE ? settings.getCreatureProbability() : CONTINUOUS_SPAWN_GUESS;
+				double groupChance = category == MobCategory.CREATURE ? settings.getCreatureProbability() : Estimates.Hunt.CONTINUOUS_SPAWN_GUESS;
 				for (Weighted<MobSpawnSettings.SpawnerData> entry : entries) {
 					Double perKill = sources.get(entry.value().type());
 					if (perKill != null) {
@@ -667,13 +647,13 @@ final class HuntTask {
 		} else if (++nightWaited == 1) {
 			bot.log("现在是白天、在露天，怪物刷不出来，等天黑");
 		}
-		if (waited > SPAWN_WAIT) {
-			return fail(bot, "等了 " + SPAWN_WAIT / 1200 + " 分钟也没刷出" + names().getString());
+		if (waited > Budgets.Hunt.SPAWN_WAIT) {
+			return fail(bot, "等了 " + Budgets.Hunt.SPAWN_WAIT / 1200 + " 分钟也没刷出" + names().getString());
 		}
-		if (nightWaited > NIGHT_WAIT) {
+		if (nightWaited > Budgets.Hunt.NIGHT_WAIT) {
 			return fail(bot, "等天黑等太久了，没刷出" + names().getString());
 		}
-		if (phaseTicks % RESCAN_INTERVAL == 0 && nearestPrey(bot, SCAN_RADIUS) != null) {
+		if (phaseTicks % Budgets.Hunt.RESCAN_INTERVAL == 0 && nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS) != null) {
 			setPhase(Phase.FIND);
 		}
 		return BotTask.Status.RUNNING;
@@ -689,10 +669,10 @@ final class HuntTask {
 			return BotTask.Status.RUNNING;
 		}
 		// Close by: on the way there, however long the way, it isn't chasing yet.
-		if (bot.distanceTo(target) <= MovementController.FOLLOW_RANGE) {
+		if (bot.distanceTo(target) <= Budgets.Movement.FOLLOW_RANGE) {
 			chaseTicks++;
 		}
-		if (chaseTicks > CHASE_TIMEOUT || !MobDrops.mayHunt(target)) {
+		if (chaseTicks > Budgets.Hunt.CHASE_TIMEOUT || !MobDrops.mayHunt(target)) {
 			bot.log("追不上 " + target.getType().getDescription().getString() + "，换一只");
 			rejected.add(target.getUUID());
 			bot.movement().stop();
@@ -751,14 +731,14 @@ final class HuntTask {
 			return BotTask.Status.RUNNING;
 		}
 		// Far off it keeps to the whole way it made sure of; close by it keeps up with the small windows.
-		boolean near = bot.distanceTo(prey) <= MovementController.FOLLOW_RANGE;
+		boolean near = bot.distanceTo(prey) <= Budgets.Movement.FOLLOW_RANGE;
 		if (bot.movement().status() != MovementController.Status.MOVING) {
 			if (aimedAt == null || !near || bot.movement().status() == MovementController.Status.FAILED) {
 				bot.movement().goTo(inReach, at, mode);
 			} else {
 				bot.movement().follow(inReach, at, mode);
 			}
-			bot.movement().workAtGoal(FIGHT_UNDERWATER_TICKS);
+			bot.movement().workAtGoal(Estimates.Hunt.FIGHT_UNDERWATER_TICKS);
 			aimedAt = at;
 		} else if (near && (aimedAt == null || aimedAt.distSqr(at) > 4) && !bot.movement().deciding()) {
 			bot.movement().retarget(inReach, at);

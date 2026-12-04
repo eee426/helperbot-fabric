@@ -1,5 +1,7 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.moves.Least;
 import com.vale.helperbot.path.moves.Moves;
 import net.minecraft.core.BlockPos;
@@ -33,10 +35,6 @@ import java.util.IdentityHashMap;
  * (E2: the search's estimate 59 ticks over a route of 23).
  */
 public final class TravelEstimate {
-	/** Columns this far off count for where the open air is: see {@link #top}. */
-	private static final int AROUND = 2;
-	/** Along the way, a column looked at every this many blocks, and at most so many, for sea or land. */
-	private static final int SAMPLE_EVERY = 16, MAX_SAMPLES = 16;
 
 	private final BlockGetter level;
 	private final Inventory inventory;
@@ -81,7 +79,7 @@ public final class TravelEstimate {
 		this.ceiling = Worlds.hasCeiling(level);
 		this.walk = 1.0 / mode.speed();
 		boolean canBuild = BuildingBlocks.count(inventory) > 0;
-		this.speeds = new Least.Speeds(walk, mode.sprint, Vanilla.fallTicks(1), mode.maxDrop, canBuild, true);
+		this.speeds = new Least.Speeds(walk, mode.sprint, GameFacts.fallTicks(1), mode.maxDrop, canBuild, true);
 		rock.dig = BlockMap.dig(level, target, Blocks.STONE.defaultBlockState(), inventory, mode, digs);
 		this.tunnel = Moves.least(Least.Way.ACROSS, rock, rock, false, speeds);
 	}
@@ -236,7 +234,7 @@ public final class TravelEstimate {
 	 */
 	private int top(int x, int z) {
 		int y = Worlds.surfaceY(level, x, z);
-		for (int[] o : new int[][]{{AROUND, 0}, {-AROUND, 0}, {0, AROUND}, {0, -AROUND}}) {
+		for (int[] o : new int[][]{{Budgets.Travel.AROUND, 0}, {-Budgets.Travel.AROUND, 0}, {0, Budgets.Travel.AROUND}, {0, -Budgets.Travel.AROUND}}) {
 			y = Math.max(y, Worlds.surfaceY(level, x + o[0], z + o[1]));
 		}
 		return y - 1;
@@ -245,12 +243,12 @@ public final class TravelEstimate {
 	/**
 	 * Per block across, from {@code from} to the target: over land or over the sea, as the moves price
 	 * going across into open ground or into water at the top (see Moves#least), by the share of columns
-	 * along the way that are sea (one every {@link #SAMPLE_EVERY} blocks). Where the chunk is there it's
+	 * along the way that are sea (one every {@link Budgets.Travel#SAMPLE_EVERY} blocks). Where the chunk is there it's
 	 * the block on top; elsewhere world generation's sea bed.
 	 */
 	private double across(BlockPos from) {
 		double dx = target.getX() - from.getX(), dz = target.getZ() - from.getZ();
-		int n = (int) Math.max(1, Math.min(MAX_SAMPLES, Math.sqrt(dx * dx + dz * dz) / SAMPLE_EVERY));
+		int n = (int) Math.max(1, Math.min(Budgets.Travel.MAX_SAMPLES, Math.sqrt(dx * dx + dz * dz) / Budgets.Travel.SAMPLE_EVERY));
 		int sea = 0;
 		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
 		for (int i = 0; i < n; i++) {
