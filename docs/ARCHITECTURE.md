@@ -213,6 +213,24 @@
 
 移动模式的表（`path/Mode`：安全 / 普通 / 激进）本来就是单独一个文件，没有搬。
 
+### 清单和寿命 `memory/`
+
+运行时记住的东西（到不了的方块和怪、暂时绕开的格子、各种“失败几次”）都在 `memory/Memory.java` 一个文件里，按寿命从长到短分层（2026-12-03）。每层写着装什么、谁往里加、什么时候重来；上一层结束，下面的跟着没了。用它的代码只管逻辑，清单本身放在这里。
+
+| 层 | 寿命 | 类 | 谁持有 |
+|---|---|---|---|
+| 世界 | 跟着世界，存档里 | （不在这里：`guard/ProtectionZones`、`guard/Restrictions`） | |
+| 机器人 | 召唤到移除 | `Memory.Bot`：自己捡过什么、日志 | `BotPlayer#memory` |
+| 　定时 | 每条到点就丢 | `Memory.Timed`：暂时绕开的格子、同一步连续失败、暂时不理的怪、刚掉的东西 | `Memory.Bot` 里 |
+| 一单 | `/bot get` 下单到结束 | `Memory.Order`：到不了的方块、探索地图、计划要的物品、规划超时、走出保护区几次 | `AcquireTask` |
+| 　这一回 | 一单里从上次重新开始算起（走出保护区就全忘） | `Memory.Attempt`：每样失败几次、不采集/不打猎、到不了和缺方块的怪、去过的结构、同一步重复几次 | `Memory.Order` 里 |
+| 一步 | 一个采集/打猎/装水/补方块/捡东西的步骤 | `Memory.Gathering`、`Hunting`、`Scooping`、`Restocking`、`Fetching` | 各步骤 |
+| 　一个目标 | 采集正要挖的那一块 | `Memory.Target`：到了却够不着几次 | `GatherTask` |
+| 一趟路 | 定目标到走到 | `Memory.Trip`：找不到路几次、路上挖不了几次、救急几次、多久没靠近、搜索从哪级起、节点上限、哪里证明过到不了 | `MovementController`；换气、打架借走时整份复制存起来，还回来时再复制回去 |
+| 一次搜索 | 一次 A* | （不在这里：`LocalPathfinder.Dug`、`Wet`，挂在每个搜索节点上） | |
+
+缓存（知识层的表、`Escape.Kept`、`Worlds#generated`、`path/BlockChanges`）只是把游戏数据算好存起来，不做决定，不在这里。
+
 ### 游戏接口层 `game/`
 
 2026-12-03 起，跟游戏版本绑死的写法都在这里：换版本时要动脑子改的只有这个包。其他地方只用稳定的游戏类型（位置、方块、物品、实体、世界、文字），名单在 `scripts/game-layer-allowed.txt`，`scripts\check-game-layer.ps1` 检查（入口 `HelperBot`、`command/` 和测试不查）。数据类型（`BlockPos`、`BlockState`、`ItemStack`……）不换成自己的，机器人身体（`BotPlayer` 继承 `ServerPlayer`）也不包：用得太广、名字多年不变，包一层只会慢。不做“接口 + 工厂”：任何时候只对一个版本，换版本就原地重写实现。

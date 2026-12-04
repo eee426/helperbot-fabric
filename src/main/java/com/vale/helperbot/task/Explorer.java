@@ -28,7 +28,7 @@ import java.util.concurrent.CompletableFuture;
  * thing wanted: the places seen last across steps of the same order; the time to look is each
  * try's own (see {@link #restartClock}).
  */
-final class Explorer {
+public final class Explorer {
 	/** Heights looked at besides sea level, for what lives below: cave biomes are under the ones on the surface. */
 	private static final int[] BELOW = {48, 16, -16, -48};
 

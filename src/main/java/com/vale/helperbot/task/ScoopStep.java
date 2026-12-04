@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.memory.Memory;
 import com.vale.helperbot.game.Rays;
 import com.vale.helperbot.game.Hand;
 import com.vale.helperbot.rules.Budgets;
@@ -52,16 +53,15 @@ final class ScoopStep {
 	private final int count;
 	private final Mode mode;
 	private final Map<Item, Explorer> explorers;
-	private final Set<BlockPos> rejected = new HashSet<>();
+	/** What this step remembers (see Memory.Scooping). */
+	private final Memory.Scooping memory = new Memory.Scooping();
 	private Stage stage = Stage.FIND;
 	private BlockPos target;
 	private Explorer exploring;
 	/** The one trip past the explorer's range (see FarBiome): tried once a step. */
 	private FarBiome locating;
-	private boolean triedFar;
 	/** Where the trip far off goes (null when not on it), and times it was blocked on the way. */
 	private BlockPos farTarget;
-	private int farTripFailures;
 	private int travelTicks;
 	private int before = -1;
 	private String failure;
@@ -94,7 +94,7 @@ final class ScoopStep {
 		if (bot.getInventory().findSlotMatchingItem(new ItemStack(way.input())) < 0) {
 			return fail("背包里没有" + CraftPlanner.name(way.input()).getString());
 		}
-		if (rejected.size() >= Budgets.Scoop.MAX_TRIES) {
+		if (memory.rejected.size() >= Budgets.Scoop.MAX_TRIES) {
 			return fail("试了 " + Budgets.Scoop.MAX_TRIES + " 处都装不到" + CraftPlanner.name(way.result()).getString());
 		}
 		return switch (stage) {
@@ -108,7 +108,7 @@ final class ScoopStep {
 
 	private boolean usable(ServerLevel level, BlockPos p, BlockState state) {
 		return way.at().contains(state.getBlock()) && (state.getFluidState().isEmpty() || state.getFluidState().isSource())
-				&& !rejected.contains(p) && !ProtectionZones.isProtected(level, p) && MineSpot.exposed(level, p);
+				&& !memory.rejected.contains(p) && !ProtectionZones.isProtected(level, p) && MineSpot.exposed(level, p);
 	}
 
 	private BlockPos scan(BotPlayer bot, int chunks) {
@@ -142,9 +142,9 @@ final class ScoopStep {
 		explorer.look(bot.blockPosition());
 		BlockPos next = explorer.timeUp() ? null : explorer.next(level, bot.blockPosition(), null, count);
 		if (next == null) {
-			if (explorer.nowhereInRange() && !triedFar) {
+			if (explorer.nowhereInRange() && !memory.triedFar) {
 				// None in range: the nearest biome that has it, wherever it is.
-				triedFar = true;
+				memory.triedFar = true;
 				java.util.Set<Holder<Biome>> wanted = new java.util.HashSet<>(BiomeHints.biomesFor(level, way.at()));
 				if (!water()) {
 					wanted.removeIf(Explorer::water);
@@ -225,10 +225,10 @@ final class ScoopStep {
 		}
 		MovementController.Status status = bot.movement().status();
 		if (farTarget != null && (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE)
-				&& ++farTripFailures <= Budgets.Explore.TRIP_RETRIES) {
+				&& ++memory.farTripFailures <= Budgets.Explore.TRIP_RETRIES) {
 			// Blocked on the way, not the place: from where it got to, the next stretch may well go.
 			bot.log("去 " + farTarget.getX() + ", " + farTarget.getZ() + " 的路上受阻（" + bot.movement().failReason() + "），从这里再走（第 "
-					+ farTripFailures + " 次）");
+					+ memory.farTripFailures + " 次）");
 			headFor(bot, farTarget);
 			return BotTask.Status.RUNNING;
 		}
@@ -269,7 +269,7 @@ final class ScoopStep {
 		}
 		if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
 			bot.log("去 " + target.toShortString() + " 的路走不通（" + bot.movement().failReason() + "），换一处");
-			rejected.add(target);
+			memory.rejected.add(target);
 			stage = Stage.FIND;
 		}
 		return BotTask.Status.RUNNING;
@@ -286,7 +286,7 @@ final class ScoopStep {
 		// Any one of them the container would hit will do (the one next to it, say).
 		if (hit == null || !usable(level, hit, level.getBlockState(hit))) {
 			bot.log("对不准 " + target.toShortString() + "（被挡住了），换一处");
-			rejected.add(target);
+			memory.rejected.add(target);
 			stage = Stage.FIND;
 			return BotTask.Status.RUNNING;
 		}
@@ -296,7 +296,7 @@ final class ScoopStep {
 		Hand.use(bot);
 		if (bot.getInventory().countItem(way.result()) <= had) {
 			bot.log("在 " + target.toShortString() + " 没装到，换一处");
-			rejected.add(target);
+			memory.rejected.add(target);
 		}
 		stage = Stage.FIND;
 		return BotTask.Status.RUNNING;

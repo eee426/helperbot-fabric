@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.memory.Memory;
 import com.vale.helperbot.game.Spawning;
 import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.game.Interactions;
@@ -63,7 +64,8 @@ final class HuntTask {
 	private final Map<EntityType<?>, Double> sources;
 	/** What's used on them instead of a weapon; null for a hunt. */
 	private final Item use;
-	private final Set<UUID> rejected = new HashSet<>();
+	/** What this step remembers (see Memory.Hunting). */
+	private final Memory.Hunting memory = new Memory.Hunting();
 	/**
 	 * Mobs a whole search proved out of reach, for the whole order (see AcquireTask), with how far
 	 * off each was then: a new hunt doesn't go back to them. (Only this hunt's own list, it locked
@@ -188,7 +190,7 @@ final class HuntTask {
 	private Mob nearestPrey(BotPlayer bot, int radius) {
 		ServerLevel level = bot.level();
 		List<Mob> mobs = level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(radius),
-				m -> sources.containsKey(m.getType()) && m.isAlive() && !rejected.contains(m.getUUID()) && !ruledOut(bot, m)
+				m -> sources.containsKey(m.getType()) && m.isAlive() && !memory.rejected.contains(m.getUUID()) && !ruledOut(bot, m)
 						&& MobDrops.mayHunt(m) && !ProtectionZones.isProtected(level, m.blockPosition()));
 		Mob best = null;
 		for (Mob m : mobs) {
@@ -290,7 +292,7 @@ final class HuntTask {
 		ServerLevel level = bot.level();
 		wayTo.clear();
 		for (Mob m : level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(Budgets.Hunt.SCAN_RADIUS),
-				m -> sources.containsKey(m.getType()) && m.isAlive() && !rejected.contains(m.getUUID()) && !ruledOut(bot, m)
+				m -> sources.containsKey(m.getType()) && m.isAlive() && !memory.rejected.contains(m.getUUID()) && !ruledOut(bot, m)
 						&& MobDrops.mayHunt(m) && !ProtectionZones.isProtected(level, m.blockPosition()) && m.isUnderWater())) {
 			wayTo.put(m, com.vale.helperbot.bot.Sight.attackSpot(bot, m));
 		}
@@ -400,8 +402,8 @@ final class HuntTask {
 			setPhase(Phase.EXPLORE);
 			return BotTask.Status.RUNNING;
 		}
-		if (explorer.nowhereInRange() && !triedFar) {
-			triedFar = true;
+		if (explorer.nowhereInRange() && !memory.triedFar) {
+			memory.triedFar = true;
 			return startFarSearch(bot);
 		}
 		if (monsters && !waitedAlready) {
@@ -453,7 +455,7 @@ final class HuntTask {
 		bot.say(requester, Component.literal("附近没有").append(names()).append("，去 " + search.distance() + " 格外的 "
 				+ search.biomeName() + " 找。"));
 		waypoint = t;
-		farTrip = true;
+		memory.farTrip = true;
 		headFor(bot, t);
 		setPhase(Phase.EXPLORE);
 		return BotTask.Status.RUNNING;
@@ -486,11 +488,6 @@ final class HuntTask {
 		return BotTask.Status.RUNNING;
 	}
 
-	private boolean triedFar;
-	/** On the way to a biome past the explorer's range: there, a new one takes over. */
-	private boolean farTrip;
-	/** Times the far trip was blocked on the way (see Budgets.Explore#TRIP_RETRIES). */
-	private int farTripFailures;
 	private FarBiome locating;
 
 	// ---- exploring ----------------------------------------------------------------------
@@ -507,10 +504,10 @@ final class HuntTask {
 			return BotTask.Status.RUNNING;
 		}
 		MovementController.Status status = bot.movement().status();
-		boolean over = !farTrip && explorer.timeUp();
+		boolean over = !memory.farTrip && explorer.timeUp();
 		if (status == MovementController.Status.ARRIVED || over) {
-			if (farTrip) {
-				farTrip = false;
+			if (memory.farTrip) {
+				memory.farTrip = false;
 				explorers.remove(item);
 				explorer = null;
 			} else {
@@ -518,17 +515,17 @@ final class HuntTask {
 			}
 			bot.movement().stop();
 			setPhase(Phase.FIND);
-		} else if (farTrip && (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE)
-				&& ++farTripFailures <= Budgets.Explore.TRIP_RETRIES) {
+		} else if (memory.farTrip && (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE)
+				&& ++memory.farTripFailures <= Budgets.Explore.TRIP_RETRIES) {
 			// The one trip far off: the way there was blocked from here, not the place; from where it
 			// got to, the next stretch may well go.
 			bot.log("去 " + waypoint.getX() + ", " + waypoint.getZ() + " 的路上受阻（" + bot.movement().failReason() + "），从这里再走（第 "
-					+ farTripFailures + " 次）");
+					+ memory.farTripFailures + " 次）");
 			headFor(bot, waypoint);
 		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
 			bot.log("去不了那里（" + bot.movement().failReason() + "），换一处");
 			explorer.leavePlace();
-			farTrip = false;
+			memory.farTrip = false;
 			setPhase(Phase.FIND);
 		}
 		return BotTask.Status.RUNNING;
@@ -673,7 +670,7 @@ final class HuntTask {
 		}
 		if (chaseTicks > Budgets.Hunt.CHASE_TIMEOUT || !MobDrops.mayHunt(target)) {
 			bot.log("追不上 " + target.getType().getDescription().getString() + "，换一只");
-			rejected.add(target.getUUID());
+			memory.rejected.add(target.getUUID());
 			bot.movement().stop();
 			setPhase(Phase.FIND);
 			return BotTask.Status.RUNNING;
@@ -689,7 +686,7 @@ final class HuntTask {
 				if (count(bot.getInventory()) <= had) {
 					// (A baby, say: nothing to be had from this one.)
 					bot.log("从 " + target.getType().getDescription().getString() + " 身上什么也没拿到，换一只");
-					rejected.add(target.getUUID());
+					memory.rejected.add(target.getUUID());
 					bot.movement().stop();
 					setPhase(Phase.FIND);
 				}
@@ -722,7 +719,7 @@ final class HuntTask {
 		if (aimedAt != null && bot.movement().provenFrom() != null) {
 			double far = bot.distanceTo(target);
 			bot.log(target.getType().getDescription().getString() + " 到不了（" + (int) far + " 格外），除非离它近一半而且近 8 格以上，这一单不再打它，换一只");
-			rejected.add(target.getUUID());
+			memory.rejected.add(target.getUUID());
 			unreachable.put(target.getUUID(), far);
 			target = null;
 			bot.movement().stop();

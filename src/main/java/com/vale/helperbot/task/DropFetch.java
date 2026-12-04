@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.memory.Memory;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.MovementController;
@@ -48,34 +49,23 @@ final class DropFetch {
 		DEAR
 	}
 
+	/** What this fetching remembers (see Memory.Fetching). */
+	private final Memory.Fetching memory = new Memory.Fetching();
 	private ItemEntity target;
 	private Vec3 aimedAt;
 	private int aimedTick;
 	private int inRangeTicks;
-	/** Times the plan said "there, in reach of it" and it wasn't, the item not having moved. */
-	private int falseArrivals;
-	private final Set<UUID> unreachable = new HashSet<>();
 	/** How many of it are still wanted, and what the task's next best source costs (see {@link #start}). */
 	private int needed = 1;
 	private java.util.function.DoubleSupplier instead = () -> Double.POSITIVE_INFINITY;
 	/** The last route it weighed (see {@link #tooDear}). */
 	private Object weighed;
-	/**
-	 * Items it has had a route to (see {@link #tooDear}): the ticks the planner last gave for the way
-	 * there, with the item where. They're weighed by that, while the item stays put (see {@link #cost}),
-	 * not given up for good: what it just mined by its feet was once a hair dearer than the next block,
-	 * and was left lying. (Taken less what walking from there may have saved, it came out cheapest again
-	 * a few steps on, was gone for, found dear, and so round and round.)
-	 */
-	private record Known(double ticks, Vec3 itemAt) {
-	}
 
-	private final java.util.Map<UUID, Known> known = new java.util.HashMap<>();
 
 	/** Wanted items lying within {@code radius}: not in protected chunks, not ones it found no way to. */
 	List<ItemEntity> nearby(BotPlayer bot, Item item, double radius) {
 		return bot.level().getEntitiesOfClass(ItemEntity.class, bot.getBoundingBox().inflate(radius),
-				e -> e.isAlive() && e.getItem().is(item) && !unreachable.contains(e.getUUID())
+				e -> e.isAlive() && e.getItem().is(item) && !memory.unreachable.contains(e.getUUID())
 						&& !ProtectionZones.isProtected(bot.level(), e.blockPosition()));
 	}
 
@@ -99,7 +89,7 @@ final class DropFetch {
 		int lying = 0;
 		for (ItemEntity e : nearby(bot, item, radius)) {
 			lying += e.getItem().getCount();
-			double c = cost(bot, e, needed, known.get(e.getUUID()));
+			double c = cost(bot, e, needed, memory.known.get(e.getUUID()));
 			if (c < bestCost) {
 				bestCost = c;
 				best = e;
@@ -113,7 +103,7 @@ final class DropFetch {
 	 * Under water, it used to be a whole dive from the surface, with the bot right next to it: a squid
 	 * ten blocks off won over the ink at its feet. Whether the breath lasts is for the planner to say.
 	 */
-	static double cost(BotPlayer bot, ItemEntity e, int needed, Known known) {
+	static double cost(BotPlayer bot, ItemEntity e, int needed, Memory.Fetching.Known known) {
 		double way = bot.distanceTo(e) / Mode.DEFAULT.speed();
 		if (known != null && e.position().distanceTo(known.itemAt()) <= Budgets.Steps.REAIM_DISTANCE) {
 			way = Math.max(way, known.ticks()); // the planner's word on the way, the last it gave
@@ -139,7 +129,7 @@ final class DropFetch {
 		weighed = null;
 		target = e;
 		inRangeTicks = 0;
-		falseArrivals = 0;
+		memory.falseArrivals = 0;
 		bot.log("去捡地上的" + e.getItem().getHoverName().getString() + "（" + e.blockPosition().toShortString() + "）");
 		bot.movement().goTo(pickupSpot(bot, e), e.blockPosition(), mode);
 		aimedAt = e.position();
@@ -172,20 +162,20 @@ final class DropFetch {
 		}
 		if (m.status() == MovementController.Status.FAILED) {
 			bot.log("去" + e.getItem().getHoverName().getString() + "那里的路找不到（" + m.failReason() + "），先不管它");
-			unreachable.add(e.getUUID());
+			memory.unreachable.add(e.getUUID());
 			target = null;
 			return Result.UNREACHABLE;
 		}
 		// Moved since the plan was made, or the plan is over (its goal was where the item used to be).
 		boolean moved = aimedAt == null || e.position().distanceTo(aimedAt) > Budgets.Steps.REAIM_DISTANCE;
 		boolean idle = m.status() != MovementController.Status.MOVING;
-		if (idle && !moved && m.status() == MovementController.Status.ARRIVED && ++falseArrivals >= 3) {
+		if (idle && !moved && m.status() == MovementController.Status.ARRIVED && ++memory.falseArrivals >= 3) {
 			// The planner's idea of where it stands and what it reaches isn't what happens: a bug to
 			// fix there, not something to work around here.
 			bot.log("异常：规划认为到了" + e.getItem().getHoverName().getString() + "的拾取范围，实际差一点（机器人 "
 					+ String.format(java.util.Locale.ROOT, "%.2f, %.2f, %.2f，物品 %.2f, %.2f, %.2f", bot.getX(), bot.getY(), bot.getZ(),
 					e.getX(), e.getY(), e.getZ()) + "）。这是 bug，请把这段日志发给开发者；先不管它");
-			unreachable.add(e.getUUID());
+			memory.unreachable.add(e.getUUID());
 			target = null;
 			return Result.UNREACHABLE;
 		}
@@ -218,7 +208,7 @@ final class DropFetch {
 		if (Double.isNaN(left)) {
 			return false; // (not yet a way to the goal: the next stretch is weighed when there is)
 		}
-		known.put(e.getUUID(), new Known(left, e.position()));
+		memory.known.put(e.getUUID(), new Memory.Fetching.Known(left, e.position()));
 		double each = left / Math.max(1, Math.min(e.getItem().getCount(), needed));
 		double other = instead.getAsDouble();
 		if (each <= other) {

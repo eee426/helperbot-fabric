@@ -1,5 +1,6 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.memory.Memory;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
@@ -69,18 +70,11 @@ public final class MovementController {
 	boolean pathReachesGoal;
 	boolean replanRequested;
 
+	/** This way's counts and memories (see Memory.Trip): a new goal, a new one. */
+	Memory.Trip trip = new Memory.Trip();
+
 	List<PathStep> path;
 	int index;
-	int emptyPlans;
-	/**
-	 * Digs on the way the hand couldn't do, this trip (water come in that the plan couldn't know of, say):
-	 * each one planned again round it, with no end, wherever it went wrong the same way (ice where every
-	 * patch was misjudged alike). At {@link Budgets.Movement#MAX_REFUSED_DIGS} the trip fails, and the task gives up on
-	 * what it was going to (see GatherTask: the block alone goes on its list).
-	 */
-	int refusedDigs;
-	private double bestDistance;
-	private int ticksWithoutProgress;
 
 	private int breakIndex;
 	private boolean stepStarted;
@@ -89,7 +83,6 @@ public final class MovementController {
 
 	private Vec3 lastPosition = Vec3.ZERO;
 	private int frozenTicks;
-	private int recoveries;
 
 	MovementController(BotPlayer bot) {
 		this.bot = bot;
@@ -110,23 +103,15 @@ public final class MovementController {
 	public void goTo(PathGoal goal, BlockPos target, Mode mode, boolean horizontalOnly) {
 		stop();
 		this.leaving = null;
-		this.provenFrom = null;
-		this.shortOfBlocksAt = null;
 		this.goal = goal;
 		this.target = target;
 		this.mode = mode;
 		this.locked = !horizontalOnly && inSight(target);
-		routes.lockNodes = Budgets.Movement.LOCK_NODES;
 		routes.searchedNodes = 0;
 		// Where it can't see yet it goes by the map, not towards a depth that may lie under the sea.
 		this.horizontalOnly = !locked;
-		routes.minLevel = 0;
 		this.status = Status.MOVING;
-		this.bestDistance = Double.MAX_VALUE;
-		this.ticksWithoutProgress = 0;
-		this.emptyPlans = 0;
-		this.refusedDigs = 0;
-		this.recoveries = 0;
+		this.trip = new Memory.Trip();
 		this.frozenTicks = 0;
 		this.goalWork = 0;
 	}
@@ -160,7 +145,7 @@ public final class MovementController {
 	 * however many targets there are.
 	 */
 	public void limitSearch(int nodes) {
-		routes.lockNodes = Math.max(1, nodes);
+		trip.lockNodes = Math.max(1, nodes);
 	}
 
 	/** Nodes the last whole search went through. */
@@ -192,7 +177,7 @@ public final class MovementController {
 	 * from a search: it may run short of breath on a way that's there, and that says nothing.
 	 */
 	public BlockPos provenFrom() {
-		return provenFrom;
+		return trip.provenFrom;
 	}
 
 	/**
@@ -200,10 +185,9 @@ public final class MovementController {
 	 * and none to dig around it; null if not. Not out of reach: with blocks it may well get there.
 	 */
 	public BlockPos shortOfBlocks() {
-		return shortOfBlocksAt;
+		return trip.shortOfBlocksAt;
 	}
 
-	private BlockPos shortOfBlocksAt;
 
 	/**
 	 * Is there a way to any of these, with the way as it is? One search through all of it, from the
@@ -280,7 +264,7 @@ public final class MovementController {
 		this.replanRequested = true;
 		routes.cancelSearches();
 		routes.cancelQuestion();
-		this.bestDistance = Double.MAX_VALUE;
+		trip.bestDistance = Double.MAX_VALUE;
 	}
 
 	/** Same, for somewhere new it hasn't made sure of yet (a player who moved on): see {@link #locked}. */
@@ -426,16 +410,12 @@ public final class MovementController {
 	 * nothing, left out too, and two in a row never came (WB4). A task's state that's new goes here.
 	 */
 	record TaskState(PathGoal goal, BlockPos target, Mode mode, Status status, boolean horizontalOnly, boolean locked,
-					 boolean tracking, double goalWork, int lockNodes, BlockPos provenFrom, BlockPos shortOfBlocksAt,
-					 double bestDistance, int ticksWithoutProgress, int recoveries, int emptyPlans, int refusedDigs, int minLevel,
-					 double escalatedAtDistance, RouteSearch.Question question) {
+					 boolean tracking, double goalWork, Memory.Trip trip, RouteSearch.Question question) {
 	}
 
 	/** The task's movement, put by (see {@link TaskState}); a question out on the breath goes with it. */
 	private TaskState capture() {
-		TaskState s = new TaskState(goal, target, mode, status, horizontalOnly, locked, tracking, goalWork, routes.lockNodes,
-				provenFrom, shortOfBlocksAt, bestDistance, ticksWithoutProgress, recoveries, emptyPlans, refusedDigs, routes.minLevel,
-				routes.escalatedAtDistance, routes.putBy());
+		TaskState s = new TaskState(goal, target, mode, status, horizontalOnly, locked, tracking, goalWork, trip.copy(), routes.putBy());
 		return s;
 	}
 
@@ -449,16 +429,7 @@ public final class MovementController {
 		locked = s.locked();
 		tracking = s.tracking();
 		goalWork = s.goalWork();
-		routes.lockNodes = s.lockNodes();
-		provenFrom = s.provenFrom();
-		shortOfBlocksAt = s.shortOfBlocksAt();
-		bestDistance = s.bestDistance();
-		ticksWithoutProgress = s.ticksWithoutProgress();
-		recoveries = s.recoveries();
-		emptyPlans = s.emptyPlans();
-		refusedDigs = s.refusedDigs();
-		routes.minLevel = s.minLevel();
-		routes.escalatedAtDistance = s.escalatedAtDistance();
+		trip = s.trip().copy(); // a copy again: the same state may be taken back twice
 		routes.cancelQuestion();
 		routes.question = s.question();
 	}
@@ -484,10 +455,7 @@ public final class MovementController {
 			horizontalOnly = false;
 			tracking = true; // (not on the way up for air: see headForAir)
 			status = Status.MOVING;
-			bestDistance = Double.MAX_VALUE;
-			ticksWithoutProgress = 0;
-			emptyPlans = 0;
-			refusedDigs = 0;
+			trip.chaseStart();
 			replan(why);
 		} else if (status != Status.MOVING) {
 			goal = chaseGoal;
@@ -696,7 +664,7 @@ public final class MovementController {
 			if (path == null || index >= path.size() || replanRequested) {
 				if (!routes.switchToLookahead()) {
 					replanRequested = false;
-					routes.startPlanning(routes.minLevel);
+					routes.startPlanning(trip.minLevel);
 					routes.continuePlanning();
 					// Planned within the tick (as most are): on with its first step now, as a player who
 					// changes their mind doesn't stop to think. Stopping that tick, under water it stood up
@@ -724,7 +692,6 @@ public final class MovementController {
 
 	/** Set while getting out of a protected area is the whole point (see leaveZone). */
 	ZoneExit leaving;
-	BlockPos provenFrom;
 
 	public Air.Profile airProfile() {
 		return Air.profile(bot, !ignoreAir, engaged ? 0 : goalWork, mode.sprint && !bot.isUsingItem() ? Air.sprintBlocks(bot) : 0);
@@ -758,7 +725,7 @@ public final class MovementController {
 			routes.exhaustedForBlocks = false;
 			return;
 		}
-		if (++emptyPlans >= Budgets.Movement.MAX_EMPTY_PLANS) {
+		if (++trip.emptyPlans >= Budgets.Movement.MAX_EMPTY_PLANS) {
 			int r = routes.levels[routes.levels.length - 1].radiusXZ();
 			// Under water the usual reason is air: nowhere it could go and still get back up in time.
 			fail(headUnderwater() && !ignoreAir
@@ -774,19 +741,19 @@ public final class MovementController {
 		}
 		BlockPos here = bot.blockPosition();
 		double distance = remaining(here);
-		if (distance < bestDistance - 0.5) {
-			bestDistance = distance;
-			ticksWithoutProgress = 0;
-			recoveries = 0;
-			if (routes.minLevel > 0 && distance < routes.escalatedAtDistance - 16) {
-				routes.minLevel = 0; // well past the obstacle: back to cheap small searches
+		if (distance < trip.bestDistance - 0.5) {
+			trip.bestDistance = distance;
+			trip.ticksWithoutProgress = 0;
+			trip.recoveries = 0;
+			if (trip.minLevel > 0 && distance < trip.escalatedAtDistance - 16) {
+				trip.minLevel = 0; // well past the obstacle: back to cheap small searches
 			}
-		} else if (++ticksWithoutProgress > Budgets.Watchdog.NO_PROGRESS_TICKS) {
-			if (routes.minLevel < routes.levels.length - 1) {
+		} else if (++trip.ticksWithoutProgress > Budgets.Watchdog.NO_PROGRESS_TICKS) {
+			if (trip.minLevel < routes.levels.length - 1) {
 				// Probably circling in a dead end the small window can't see out of: think bigger.
-				routes.minLevel++;
-				routes.escalatedAtDistance = distance;
-				ticksWithoutProgress = 0;
+				trip.minLevel++;
+				trip.escalatedAtDistance = distance;
+				trip.ticksWithoutProgress = 0;
 				replan("太久没靠近目标，扩大搜索范围");
 			} else {
 				fail("用最大搜索范围也没能靠近目标，可能在原地绕圈");
@@ -834,7 +801,7 @@ public final class MovementController {
 			return;
 		}
 		frozenTicks = 0;
-		if (++recoveries > Budgets.Watchdog.MAX_RECOVERIES) {
+		if (++trip.recoveries > Budgets.Watchdog.MAX_RECOVERIES) {
 			fail("在 " + feet().toShortString() + " 卡住，动不了");
 			return;
 		}
@@ -892,20 +859,12 @@ public final class MovementController {
 	// ---- learning from collisions -------------------------------------------------------
 
 	int blockedTicks;
-	/**
-	 * Cells the next plans steer round: pos -> expiry tick. Those that turned out to block movement
-	 * although the plan thought them open (learnObstacle), and those a step was going to that took
-	 * far too long or kept failing (giveUpOn): see com.vale.helperbot.path.Avoided for what each means.
-	 */
-	final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap avoidUntil = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
-	/** Of {@link #avoidUntil}, the cells a step was given up on: no plan digs its way into these either. */
-	final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap givenUpUntil = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
 
 	/** Where this step was going is kept out of for a while, by every kind of move. */
 	private void giveUpOn(PathStep step) {
 		int until = bot.tickCount + Budgets.Movement.AVOID_TICKS;
-		avoidUntil.put(step.to().asLong(), until);
-		givenUpUntil.put(step.to().asLong(), until);
+		bot.memory().timed.avoidUntil.put(step.to().asLong(), until);
+		bot.memory().timed.givenUpUntil.put(step.to().asLong(), until);
 	}
 
 	/**
@@ -930,7 +889,7 @@ public final class MovementController {
 			}
 		}
 		for (BlockPos p : cells) {
-			avoidUntil.put(p.asLong(), until);
+			bot.memory().timed.avoidUntil.put(p.asLong(), until);
 		}
 		bot.log("被挡住，记下 " + cells.size() + " 格暂时绕开：" + cells.stream().map(BlockPos::toShortString).limit(4).toList());
 	}
@@ -1043,10 +1002,6 @@ public final class MovementController {
 		return !s.toBreak().isEmpty() || s.place() != null;
 	}
 
-	/** The step that last ended in a replan, how often in a row, and when. */
-	private PathStep failedStep;
-	private int failedStepCount;
-	private int failedStepTick;
 
 	void replan(String why) {
 		bot.log("重新规划：" + why);
@@ -1056,19 +1011,19 @@ public final class MovementController {
 			// picture of it is wrong: keep out of where it leads for a while, so the next plan
 			// finds another way (or, going for air, the breathing layer swims/digs straight up).
 			PathStep step = path.get(index);
-			if (step.equals(failedStep) && bot.tickCount - failedStepTick <= Budgets.Watchdog.SAME_STEP_WINDOW) {
-				failedStepCount++;
+			if (step.equals(bot.memory().timed.failedStep) && bot.tickCount - bot.memory().timed.failedStepTick <= Budgets.Watchdog.SAME_STEP_WINDOW) {
+				bot.memory().timed.failedStepCount++;
 			} else {
-				failedStep = step;
-				failedStepCount = 1;
+				bot.memory().timed.failedStep = step;
+				bot.memory().timed.failedStepCount = 1;
 			}
-			failedStepTick = bot.tickCount;
-			if (failedStepCount >= Budgets.Watchdog.SAME_STEP_FAILURES) {
+			bot.memory().timed.failedStepTick = bot.tickCount;
+			if (bot.memory().timed.failedStepCount >= Budgets.Watchdog.SAME_STEP_FAILURES) {
 				giveUpOn(step);
 				bot.log("同一步（" + step.from().toShortString() + " → " + step.to().toShortString() + "）连续失败 "
-						+ failedStepCount + " 次，暂时当它走不通");
-				failedStep = null;
-				failedStepCount = 0;
+						+ bot.memory().timed.failedStepCount + " 次，暂时当它走不通");
+				bot.memory().timed.failedStep = null;
+				bot.memory().timed.failedStepCount = 0;
 			}
 		}
 		hands.abortBreaking();
@@ -1095,11 +1050,11 @@ public final class MovementController {
 	/** The reflex found no ground in reach to dig: as good as trying and getting none. */
 	public void noBlocksAround() {
 		wantsBlocks = false;
-		if (++emptyPlans >= Budgets.Movement.MAX_EMPTY_PLANS) {
+		if (++trip.emptyPlans >= Budgets.Movement.MAX_EMPTY_PLANS) {
 			// The whole search went through everything (see RouteSearch#endLocked) and blocks to
 			// build a way were all it wanted: not "no way there", a way it can't lay yet.
 			if (routes.exhaustedForBlocks) {
-				shortOfBlocksAt = feet();
+				trip.shortOfBlocksAt = feet();
 			}
 			fail("没有路可走，附近也挖不到可以用来搭路的方块");
 		}
@@ -1173,7 +1128,7 @@ public final class MovementController {
 		}
 		if (lent.wantedBlocks) {
 			if (gotBlocks) {
-				emptyPlans = 0;
+				trip.emptyPlans = 0;
 			} else {
 				noBlocksAround();
 				if (status != Status.MOVING) {
@@ -1237,8 +1192,8 @@ public final class MovementController {
 
 	private void mine(BlockPos pos, BlockState state) {
 		if (hands.mine(pos, state, Hands.AUTO_TOOL) == Hands.MineResult.FAILED) {
-			if (++refusedDigs >= Budgets.Movement.MAX_REFUSED_DIGS) {
-				fail("路上要挖的格子 " + refusedDigs + " 次都挖不了（最后是 " + pos.toShortString() + "）");
+			if (++trip.refusedDigs >= Budgets.Movement.MAX_REFUSED_DIGS) {
+				fail("路上要挖的格子 " + trip.refusedDigs + " 次都挖不了（最后是 " + pos.toShortString() + "）");
 				return;
 			}
 			replan("挖不动 " + pos.toShortString());

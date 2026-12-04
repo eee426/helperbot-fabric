@@ -33,15 +33,12 @@ final class RouteSearch {
 	/** The search running in the background, if any (see PathJob). */
 	PathJob search;
 	int searchLevel;
-	/** Smallest search level to start from; raised when the bot stops making progress. */
-	int minLevel;
-	double escalatedAtDistance;
 	/** The next stretch, planned while walking the current one. */
 	PathJob lookahead;
 	/** The search under way is {@link #startLocked}'s. */
 	boolean lockedSearch;
-	/** Most nodes for the next whole search, and how many the last one took (see MovementController#limitSearch). */
-	int lockNodes = Budgets.Movement.LOCK_NODES, searchedNodes;
+	/** How many nodes the last whole search took (its most: Memory.Trip#lockNodes). */
+	int searchedNodes;
 	/** Set while it's yet to know if there's a way to these (see MovementController#findWay). */
 	List<BlockPos> wayTargets;
 	BlockPos wayEnd;
@@ -183,7 +180,7 @@ final class RouteSearch {
 				+ (result.reachesGoal() ? result.steps().size() + " 步能到" : job.hitNodeLimit() ? "到上限也没搜到" : "都到不了"));
 		if (!result.reachesGoal()) {
 			c.bot.log(job.diagnose());
-			c.provenFrom = c.feet();
+			c.trip.provenFrom = c.feet();
 			c.fail("一次搜完了，都到不了");
 			return;
 		}
@@ -195,7 +192,7 @@ final class RouteSearch {
 			return;
 		}
 		c.adopt(result);
-		c.emptyPlans = 0;
+		c.trip.emptyPlans = 0;
 	}
 
 	/** The box around the bot and the target, one search, to the end: see {@link #locked}. */
@@ -205,7 +202,7 @@ final class RouteSearch {
 		BlockPos from = c.feet();
 		int across = Math.max(Math.abs(c.target.getX() - from.getX()), Math.abs(c.target.getZ() - from.getZ()));
 		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(across + Budgets.Route.LOCK_MARGIN, Math.max(0, c.target.getY() - from.getY()) + Budgets.Route.LOCK_MARGIN,
-				Math.max(0, from.getY() - c.target.getY()) + Budgets.Route.LOCK_MARGIN, lockNodes);
+				Math.max(0, from.getY() - c.target.getY()) + Budgets.Route.LOCK_MARGIN, c.trip.lockNodes);
 		long started = System.nanoTime();
 		Snapshot world = Snapshot.around(c.bot.level(), from, limits, c.airProfile().limited());
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
@@ -237,7 +234,7 @@ final class RouteSearch {
 			}
 			c.bot.log("规划出 " + result.steps().size() + " 步（全量，能到终点）");
 			c.adopt(result);
-			c.emptyPlans = 0;
+			c.trip.emptyPlans = 0;
 			return;
 		}
 		c.bot.log("全量搜了 " + job.nodes() + " 格，用了 " + (c.bot.tickCount - plannedAt) / 20.0 + " 秒，" + (job.hitNodeLimit() ? "到上限了" : "搜完了")
@@ -250,13 +247,13 @@ final class RouteSearch {
 		if (startZoneSearch()) {
 			return;
 		}
-		if (c.emptyPlans == 0 && c.askForBlocks()) {
+		if (c.trip.emptyPlans == 0 && c.askForBlocks()) {
 			// Maybe a bridge or pillar would work: get some blocks first (see MovementController#wantsBlocks).
 			exhaustedForBlocks = !job.hitNodeLimit();
-			c.emptyPlans++;
+			c.trip.emptyPlans++;
 			return;
 		}
-		c.provenFrom = c.feet();
+		c.trip.provenFrom = c.feet();
 		c.fail("全量搜索到不了 " + c.target.toShortString());
 	}
 
@@ -267,7 +264,7 @@ final class RouteSearch {
 		}
 		zoneSearch = false;
 		zoneRoute = false;
-		if (levelIndex == minLevel) {
+		if (levelIndex == c.trip.minLevel) {
 			levels = LocalPathfinder.levels(c.headUnderwater());
 		}
 		searchLevel = levelIndex;
@@ -479,7 +476,7 @@ final class RouteSearch {
 	 * MovementController#avoidUntil); expired ones are dropped. A copy: the search reads it on its own thread.
 	 */
 	private com.vale.helperbot.path.Avoided avoidedNow() {
-		return new com.vale.helperbot.path.Avoided(current(c.avoidUntil), current(c.givenUpUntil));
+		return new com.vale.helperbot.path.Avoided(current(c.bot.memory().timed.avoidUntil), current(c.bot.memory().timed.givenUpUntil));
 	}
 
 	private it.unimi.dsi.fastutil.longs.LongOpenHashSet current(it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap until) {
@@ -502,7 +499,7 @@ final class RouteSearch {
 	 * otherwise.
 	 */
 	private void crossCheck() {
-		LocalPathfinder.Limits limits = levels[minLevel];
+		LocalPathfinder.Limits limits = levels[c.trip.minLevel];
 		LocalPathfinder live = new LocalPathfinder(c.bot.level(), c.bot.getInventory(), c.mode, c.mode.maxDropFor(c.bot.getHealth()),
 				c.feet(), c.bot.getY(), c.goal, c.target, c.horizontalOnly, limits, avoidedNow(), c.airProfile(),
 				c.lastPath.isEmpty() ? LocalPathfinder.NO_ROUTE : new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath)::contains)
@@ -619,7 +616,7 @@ final class RouteSearch {
 		if (result.steps().isEmpty()) {
 			c.bot.log("在 ±" + radius + " 格内找不到路：" + finished.diagnose());
 			c.noPathForAir = finished.airRejected() > 0;
-			if (c.emptyPlans + 1 >= Budgets.Movement.MAX_EMPTY_PLANS) {
+			if (c.trip.emptyPlans + 1 >= Budgets.Movement.MAX_EMPTY_PLANS) {
 				crossCheck(); // about to give up (see onNoPath)
 			}
 			c.onNoPath();
@@ -627,21 +624,21 @@ final class RouteSearch {
 		}
 		if (proven) {
 			// Steps it could take, none of them to the goal, in the widest search there is.
-			c.provenFrom = c.feet();
+			c.trip.provenFrom = c.feet();
 			c.fail("±" + radius + " 格内搜完了，确定到不了 " + c.target.toShortString());
 			return;
 		}
 		c.bot.log("规划出 " + result.steps().size() + " 步（±" + radius + " 格，"
 				+ (result.reachesGoal() ? "能到终点" : "先走一段") + ended + "）");
 		c.adopt(result);
-		c.emptyPlans = 0;
+		c.trip.emptyPlans = 0;
 		zoneRoute = wasZone;
-		if (!wasZone && result.reachesGoal() && searchLevel > minLevel) {
+		if (!wasZone && result.reachesGoal() && searchLevel > c.trip.minLevel) {
 			// The way there takes a window this wide: plan again from it, not from the small one, which
 			// can't see the goal and heads off the way the target lies. Under water, where it plans
 			// every second, the two took turns: a step along the route, a step back.
-			minLevel = searchLevel;
-			escalatedAtDistance = c.remaining(c.bot.blockPosition());
+			c.trip.minLevel = searchLevel;
+			c.trip.escalatedAtDistance = c.remaining(c.bot.blockPosition());
 		}
 	}
 
@@ -672,7 +669,7 @@ final class RouteSearch {
 			return;
 		}
 		breathAtStart = c.pathAir.isEmpty() ? -1 : c.pathAir.get(c.pathAir.size() - 1);
-		lookahead = startSearch(end, endFloor, levels[minLevel]);
+		lookahead = startSearch(end, endFloor, levels[c.trip.minLevel]);
 		breathAtStart = -1;
 	}
 
@@ -714,7 +711,7 @@ final class RouteSearch {
 			return false; // let the normal planner try (and widen the search if needed)
 		}
 		c.adopt(result);
-		c.emptyPlans = 0;
+		c.trip.emptyPlans = 0;
 		c.resetStep();
 		return true;
 	}

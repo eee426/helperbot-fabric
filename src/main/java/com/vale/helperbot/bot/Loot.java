@@ -24,7 +24,8 @@ import java.util.Set;
  */
 public final class Loot {
 
-	private static final class Event {
+	/** One place things died or broke, and what dropped there (kept in Memory.Timed#lootEvents). */
+	public static final class Event {
 		final Vec3 pos;
 		final int tick;
 		final Set<Item> spawned = new HashSet<>();
@@ -41,7 +42,6 @@ public final class Loot {
 	}
 
 	private final BotPlayer bot;
-	private final ArrayDeque<Event> events = new ArrayDeque<>();
 
 	Loot(BotPlayer bot) {
 		this.bot = bot;
@@ -53,9 +53,9 @@ public final class Loot {
 	 */
 	public void onBreak(BlockPos pos, int tick) {
 		Event e = new Event(Vec3.atCenterOf(pos), tick);
-		events.addLast(e);
-		while (events.size() > Budgets.Loot.MAX_EVENTS) {
-			events.removeFirst();
+		bot.memory().timed.lootEvents.addLast(e);
+		while (bot.memory().timed.lootEvents.size() > Budgets.Loot.MAX_EVENTS) {
+			bot.memory().timed.lootEvents.removeFirst();
 		}
 		// Note what came out right away: by the time it's reported, the spawn window may be over.
 		noteSpawned(e);
@@ -72,8 +72,8 @@ public final class Loot {
 
 	/** Every tick, whatever else is going on: note what each fresh break dropped. */
 	void observe() {
-		events.removeIf(e -> bot.tickCount - e.tick > Budgets.Loot.MEMORY_TICKS || e.pos.distanceTo(bot.position()) > Budgets.Loot.MAX_DISTANCE);
-		for (Event e : events) {
+		bot.memory().timed.lootEvents.removeIf(e -> bot.tickCount - e.tick > Budgets.Loot.MEMORY_TICKS || e.pos.distanceTo(bot.position()) > Budgets.Loot.MAX_DISTANCE);
+		for (Event e : bot.memory().timed.lootEvents) {
 			if (bot.tickCount - e.tick <= Budgets.Loot.SPAWN_WINDOW) {
 				noteSpawned(e);
 			}
@@ -86,19 +86,17 @@ public final class Loot {
 	 */
 	public boolean dropped(BlockPos pos, int tick, Item item) {
 		Vec3 c = Vec3.atCenterOf(pos);
-		for (Event e : events) {
+		for (Event e : bot.memory().timed.lootEvents) {
 			if (e.tick == tick && e.pos.equals(c)) {
 				// Or it was picked up (walking past it) before the break was even reported.
-				return e.spawned.contains(item) || lastPickup.getOrDefault(item, Integer.MIN_VALUE) >= tick;
+				return e.spawned.contains(item) || bot.memory().timed.lastPickup.getOrDefault(item, Integer.MIN_VALUE) >= tick;
 			}
 		}
 		return false;
 	}
 
-	/** When it last picked each item up. */
-	private final Map<Item, Integer> lastPickup = new HashMap<>();
 
 	void onPickup(Item item) {
-		lastPickup.put(item, bot.tickCount);
+		bot.memory().timed.lastPickup.put(item, bot.tickCount);
 	}
 }

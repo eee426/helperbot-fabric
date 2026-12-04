@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.memory.Memory;
 import com.vale.helperbot.game.Vitals;
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
@@ -61,9 +62,10 @@ public class GatherTask implements BotTask {
 	private Phase phase = Phase.PREPARE;
 	/** Items on the ground are sources too (see DropFetch): the one it's fetching, in FETCH. */
 	private final DropFetch drops = new DropFetch();
+	/** What this step remembers (see Memory.Gathering), and about the block it's going for (Memory.Target). */
+	private final Memory.Gathering memory = new Memory.Gathering();
+	private Memory.Target forTarget = new Memory.Target();
 	private int startCount;
-	/** Hand checks failed in a row for the current target (see {@link #mine}). */
-	private int handFixes;
 	/** The last block mined, to see afterwards whether it dropped what it should have. */
 	private BlockPos lastBreak;
 	private Block lastBreakBlock;
@@ -101,11 +103,9 @@ public class GatherTask implements BotTask {
 	private Block currentBlock;
 
 	private Set<Holder<Biome>> biomes;
-	private boolean triedBiome;
 	private FarBiome locating;
 	private BlockPos travelTarget;
 	private int travelTicks;
-	private int travelFailures;
 	/** For /bot status: how long the current phase has been running. */
 	private Phase lastPhase;
 	private int phaseTicks;
@@ -382,7 +382,7 @@ public class GatherTask implements BotTask {
 		targets.remove(best);
 		current = best;
 		currentBlock = level.getBlockState(current).getBlock();
-		reachBounces = 0; // (a new block: what the last one did doesn't count against it)
+		forTarget = new Memory.Target(); // (a new block: what the last one did doesn't count against it)
 		goNear(bot, current);
 		phase = Phase.APPROACH;
 		return Status.RUNNING;
@@ -453,7 +453,7 @@ public class GatherTask implements BotTask {
 		targets.remove(reached);
 		current = reached;
 		currentBlock = level.getBlockState(current).getBlock();
-		reachBounces = 0;
+		forTarget = new Memory.Target();
 		bot.movement().settle(wayTo.get(reached), reached);
 		phase = Phase.APPROACH;
 		return Status.RUNNING;
@@ -530,8 +530,8 @@ public class GatherTask implements BotTask {
 			startTravel(bot, next);
 			return Status.RUNNING;
 		}
-		if (explorer.nowhereInRange() && !triedBiome) {
-			triedBiome = true;
+		if (explorer.nowhereInRange() && !memory.triedBiome) {
+			memory.triedBiome = true;
 			return startLocate(bot);
 		}
 		return giveUp(bot, explorer.timeUp() ? "找了 " + explorer.seconds() / 60 + " 分钟，没找到"
@@ -665,7 +665,7 @@ public class GatherTask implements BotTask {
 			exploring = null;
 			phase = Phase.FIND;
 		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
-			if (++travelFailures > Budgets.Gather.MAX_TRAVEL_FAILURES) {
+			if (++memory.travelFailures > Budgets.Gather.MAX_TRAVEL_FAILURES) {
 				if (structureTrip != null) {
 					doneWith(bot, "去不了，路上多次受阻");
 				}
@@ -704,8 +704,6 @@ public class GatherTask implements BotTask {
 		return Status.RUNNING;
 	}
 
-	/** Times in a row it was sent back to walk to a block it had just arrived at (see #mine). */
-	private int reachBounces;
 
 	private Status mine(BotPlayer bot) {
 		ServerLevel level = bot.level();
@@ -718,7 +716,7 @@ public class GatherTask implements BotTask {
 		if (blocker != null) {
 			return clearTheView(bot, blocker);
 		}
-		reachBounces = 0;
+		forTarget.reachBounces = 0;
 		// Mining what was only in the way: the best tool for it, nothing to check about its drops.
 		boolean obstacle = behind != null;
 		BlockPos aim = current;
@@ -792,11 +790,11 @@ public class GatherTask implements BotTask {
 	 * between the two without a word (it stood still for minutes so).
 	 */
 	private Status notAsPlanned(BotPlayer bot, String what) {
-		if (++reachBounces > Budgets.Gather.MAX_REACH_BOUNCES) {
+		if (++forTarget.reachBounces > Budgets.Gather.MAX_REACH_BOUNCES) {
 			bot.log("异常：规划说站在这里够得着 " + realTarget().toShortString() + "，实际" + what
 					+ "（机器人 " + String.format(java.util.Locale.ROOT, "%.2f, %.2f, %.2f", bot.getX(), bot.getY(), bot.getZ())
 					+ "）。这是 bug，请把这段日志发给开发者；先换下一个");
-			reachBounces = 0;
+			forTarget.reachBounces = 0;
 			dropTarget(bot);
 			return nextTarget(bot);
 		}
@@ -830,16 +828,16 @@ public class GatherTask implements BotTask {
 			bot.log("手里的东西挖不出" + itemName().getString() + "：计划用 " + toolName(bot, tool) + "，手里是 "
 					+ (held.isEmpty() ? "空手" : held.getHoverName().getString()) + "，方块 " + targetState + "；重新选工具");
 			refreshTools(bot, new HashSet<>(toolFor.keySet()));
-			if (!toolFor.containsKey(currentBlock) || ++handFixes > 2) {
+			if (!toolFor.containsKey(currentBlock) || ++memory.handFixes > 2) {
 				bot.log("还是不行，跳过这一块（这是个 bug，请把这段日志发给开发者）");
-				handFixes = 0;
+				memory.handFixes = 0;
 				dropTarget(bot);
 				return nextTarget(bot);
 			}
 			return Status.RUNNING;
 		}
 		if (result == Hands.MineResult.RUNNING) {
-			handFixes = 0;
+			memory.handFixes = 0;
 		}
 		if (result == Hands.MineResult.FAILED) {
 			bot.log("挖不了 " + aim.toShortString() + "（" + aimBlock.getName().getString() + "），换下一个目标");

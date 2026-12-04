@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.memory.Memory;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
@@ -37,7 +38,8 @@ public final class RestockStep implements Restock {
 	private final int wanted;
 	private final int before;
 	private final OutOfReach unreachable;
-	private final Set<Item> tried = new HashSet<>();
+	/** What this step remembers (see Memory.Restocking). */
+	private final Memory.Restocking remembered = new Memory.Restocking();
 	private GatherTask gather;
 	/** The kind being gathered, and the blocks in the bag when it started. */
 	private Item gathering;
@@ -64,7 +66,7 @@ public final class RestockStep implements Restock {
 		Map<Block, Item> gives = new HashMap<>();
 		sources.forEach((item, blocks) -> {
 			// Not what the task is after itself: that's the task's, and counted as its progress.
-			if (tried.contains(item) || bot.taskWants(new ItemStack(item))) {
+			if (remembered.tried.contains(item) || bot.taskWants(new ItemStack(item))) {
 				return;
 			}
 			for (Block block : blocks) {
@@ -104,7 +106,7 @@ public final class RestockStep implements Restock {
 		// Short of what it wanted but more than before (a few laid climbing out of its own pit, say):
 		// the same kind again. Nothing more: that kind's done for here.
 		if (status != BotTask.Status.DONE || BuildingBlocks.count(bot.getInventory()) <= roundStart) {
-			tried.add(gathering);
+			remembered.tried.add(gathering);
 		}
 		if (BuildingBlocks.count(bot.getInventory()) >= wanted || !next(bot)) {
 			return BuildingBlocks.count(bot.getInventory()) > before ? BotTask.Status.DONE : BotTask.Status.FAILED;

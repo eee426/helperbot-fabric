@@ -1,5 +1,6 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.memory.Memory;
 import com.vale.helperbot.game.Vitals;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
@@ -36,6 +37,8 @@ public class BotPlayer extends ServerPlayer {
 	}
 
 	private final MovementController movement = new MovementController(this);
+	/** What it remembers, from summoned to removed (see Memory). */
+	private final Memory.Bot memory = new Memory.Bot();
 	private final Loot loot = new Loot(this);
 	private BotTask task;
 	/** On by default during the beta so the plan is always visible. */
@@ -46,6 +49,11 @@ public class BotPlayer extends ServerPlayer {
 	}
 
 	private final Perf perf = new Perf();
+
+	/** What it remembers (see Memory.Bot). */
+	public Memory.Bot memory() {
+		return memory;
+	}
 
 	/** Where its time goes (see /bot perf). */
 	public Perf perf() {
@@ -465,7 +473,6 @@ public class BotPlayer extends ServerPlayer {
 	private java.util.UUID chasing;
 	private int chaseTicks;
 	private BlockPos chaseAim;
-	private final java.util.Map<java.util.UUID, Integer> ignoredUntil = new java.util.HashMap<>();
 
 	/**
 	 * Fight back, putting its own safety before the task. Threats are mobs (hostile or not, e.g. a
@@ -482,7 +489,7 @@ public class BotPlayer extends ServerPlayer {
 	 */
 	private boolean combat() {
 		if (tickCount % Budgets.Bot.IGNORE_TICKS == 0) {
-			ignoredUntil.values().removeIf(until -> until < tickCount);
+			memory.timed.ignoredUntil.values().removeIf(until -> until < tickCount);
 		}
 		Mob threat = pickThreat();
 		if (threat == null) {
@@ -523,7 +530,7 @@ public class BotPlayer extends ServerPlayer {
 		}
 		if (++chaseTicks > Budgets.Bot.CHASE_GIVE_UP
 				|| (movement.isEngaged() && movement.status() == MovementController.Status.FAILED)) {
-			ignoredUntil.put(threat.getUUID(), tickCount + Budgets.Bot.IGNORE_TICKS);
+			memory.timed.ignoredUntil.put(threat.getUUID(), tickCount + Budgets.Bot.IGNORE_TICKS);
 			log("够不着 " + name + "，先不管它");
 			chasing = null;
 			movement.pause();
@@ -554,7 +561,7 @@ public class BotPlayer extends ServerPlayer {
 		Mob best = null;
 		for (Mob m : threats) {
 			boolean inReach = isWithinEntityInteractionRange(m, 0);
-			boolean ignored = ignoredUntil.getOrDefault(m.getUUID(), 0) > tickCount;
+			boolean ignored = memory.timed.ignoredUntil.getOrDefault(m.getUUID(), 0) > tickCount;
 			boolean ranged = isRanged(m) && distanceTo(m) <= Conduct.Bot.RANGED_ENGAGE_RANGE && !ignored;
 			if (!(inReach || ranged)) {
 				continue;
@@ -743,8 +750,6 @@ public class BotPlayer extends ServerPlayer {
 		this.debugPath = debugPath;
 	}
 
-	/** What the bot picked up itself (only this may be thrown away when tidying). */
-	private final java.util.Map<Item, Integer> pickedUp = new java.util.HashMap<>();
 
 	/**
 	 * What the current task collects, plus (open rules) a stock of building blocks for bridges and
@@ -771,7 +776,7 @@ public class BotPlayer extends ServerPlayer {
 	}
 
 	public void notePickedUp(Item item, int count) {
-		pickedUp.merge(item, count, Integer::sum);
+		memory.pickedUp.merge(item, count, Integer::sum);
 		loot.onPickup(item);
 	}
 
@@ -789,7 +794,7 @@ public class BotPlayer extends ServerPlayer {
 		for (int pass = 0; pass < 2 && freeSlots() <= Conduct.Bot.LOW_FREE_SLOTS; pass++) {
 			for (int slot = Inventory.INVENTORY_SIZE - 1; slot >= 0 && freeSlots() <= Conduct.Bot.LOW_FREE_SLOTS; slot--) {
 				ItemStack stack = inv.getItem(slot);
-				int mine = pickedUp.getOrDefault(stack.getItem(), 0);
+				int mine = memory.pickedUp.getOrDefault(stack.getItem(), 0);
 				if (stack.isEmpty() || mine <= 0 || slot == inv.getSelectedSlot()) {
 					continue;
 				}
@@ -802,7 +807,7 @@ public class BotPlayer extends ServerPlayer {
 				}
 				int n = Math.min(mine, stack.getCount());
 				ItemStack thrown = stack.split(n);
-				pickedUp.merge(thrown.getItem(), -n, Integer::sum);
+				memory.pickedUp.merge(thrown.getItem(), -n, Integer::sum);
 				dropped += n;
 				drop(thrown, false);
 			}
@@ -824,17 +829,16 @@ public class BotPlayer extends ServerPlayer {
 	}
 
 	private static final int LOG_SIZE = 40;
-	private final java.util.ArrayDeque<String> log = new java.util.ArrayDeque<>();
 
 	/**
 	 * Records a decision (re-plan and why, step failures, obstacles learned, attacks...) for
 	 * {@code /bot log}, so "it just stopped" can be traced to a reason.
 	 */
 	public void log(String event) {
-		if (log.size() >= LOG_SIZE) {
-			log.removeFirst();
+		if (memory.log.size() >= LOG_SIZE) {
+			memory.log.removeFirst();
 		}
-		log.addLast(String.format("[%.1fs] ", tickCount / 20.0) + event);
+		memory.log.addLast(String.format("[%.1fs] ", tickCount / 20.0) + event);
 		// Also into the server log (latest.log): the in-memory one is gone once the bot dies or is
 		// removed, which is exactly when a rare bug needs looking into.
 		com.vale.helperbot.HelperBot.LOGGER.info("[{}] {}", Players.name(this), event);
@@ -847,7 +851,7 @@ public class BotPlayer extends ServerPlayer {
 	public static java.util.function.Consumer<String> logTap;
 
 	public java.util.List<String> recentLog(int n) {
-		java.util.List<String> all = new java.util.ArrayList<>(log);
+		java.util.List<String> all = new java.util.ArrayList<>(memory.log);
 		return all.subList(Math.max(0, all.size() - n), all.size());
 	}
 
