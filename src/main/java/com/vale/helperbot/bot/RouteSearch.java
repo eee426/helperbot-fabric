@@ -1,5 +1,6 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.guard.ZoneExit;
@@ -136,7 +137,7 @@ final class RouteSearch {
 				var chunk = level.getChunkSource().getChunkNow(cx, cz);
 				for (int i = 0; chunk != null && i < 16; i++) {
 					for (int j = 0; j < 16; j++) {
-						top = Math.max(top, chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, i, j));
+						top = Math.max(top, Terrain.columnTop(chunk, i, j, Terrain.Height.TOP));
 					}
 				}
 			}
@@ -314,7 +315,7 @@ final class RouteSearch {
 		if (breathAtStart >= 0 && air.limited()) {
 			air = new Air.Profile(breathAtStart, air.full(), true, air.workTicks(), air.refill(), air.sprintBlocks());
 		}
-		Inventory tools = new Inventory(c.bot, new net.minecraft.world.entity.EntityEquipment());
+		Inventory tools = com.vale.helperbot.game.Players.emptyInventory(c.bot);
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
 			tools.setItem(slot, c.bot.getInventory().getItem(slot).copy());
 		}

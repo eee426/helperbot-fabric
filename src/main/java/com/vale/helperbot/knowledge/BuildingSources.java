@@ -1,5 +1,7 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.game.Terrain;
+import com.vale.helperbot.game.DropAnalysis;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
@@ -12,7 +14,6 @@ import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -67,8 +68,9 @@ public final class BuildingSources {
 			}
 		}
 		for (ServerLevel level : server.getAllLevels()) {
-			if (level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator noise) {
-				g.add(noise.generatorSettings().value().defaultBlock().getBlock());
+			Block stone = Terrain.defaultBlock(level);
+			if (stone != null) {
+				g.add(stone);
 			}
 		}
 		ServerLevel overworld = server.overworld();

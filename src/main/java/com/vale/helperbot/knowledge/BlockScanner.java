@@ -1,10 +1,10 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.game.Sections;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.LevelChunkSection;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -93,18 +93,16 @@ public final class BlockScanner {
 		}
 		BlockPos o = nearest.origin;
 		double dx = gap(o.getX(), cx << 4), dz = gap(o.getZ(), cz << 4);
-		LevelChunkSection[] sections = chunk.getSections();
-		for (int i = 0; i < sections.length; i++) {
-			LevelChunkSection section = sections[i];
-			int baseY = chunk.getSectionYFromSectionIndex(i) << 4;
+		for (int i = 0, n = Sections.count(chunk); i < n; i++) {
+			int baseY = Sections.baseY(chunk, i);
 			double dy = gap(o.getY(), baseY);
-			if (!nearest.wants(dx * dx + dy * dy + dz * dz) || section.hasOnlyAir() || !section.maybeHas(match)) {
+			if (!nearest.wants(dx * dx + dy * dy + dz * dz) || !Sections.mayHold(chunk, i, match)) {
 				continue;
 			}
 			for (int y = 0; y < 16; y++) {
 				for (int z = 0; z < 16; z++) {
 					for (int x = 0; x < 16; x++) {
-						if (match.test(section.getBlockState(x, y, z))) {
+						if (match.test(Sections.get(chunk, i, x, y, z))) {
 							BlockPos pos = new BlockPos((cx << 4) + x, baseY + y, (cz << 4) + z);
 							if (nearest.wants(pos.distSqr(o)) && accept.test(pos)) {
 								nearest.offer(pos);

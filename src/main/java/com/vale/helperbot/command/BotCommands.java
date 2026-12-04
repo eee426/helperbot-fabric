@@ -168,10 +168,10 @@ public final class BotCommands {
 	 * Looking at the bot (status, log), removing it and cancelling still work.
 	 */
 	private static boolean notReady(CommandContext<CommandSourceStack> ctx) {
-		if (com.vale.helperbot.knowledge.StructureOdds.ready()) {
+		if (com.vale.helperbot.game.StructureOdds.ready()) {
 			return false;
 		}
-		ctx.getSource().sendFailure(Component.literal("机器人还在准备资料（" + com.vale.helperbot.knowledge.StructureOdds.progress()
+		ctx.getSource().sendFailure(Component.literal("机器人还在准备资料（" + com.vale.helperbot.game.StructureOdds.progress()
 				+ "），第一次打开这个存档时要多等一会儿，好了以后再下指令。"));
 		return true;
 	}

@@ -1,5 +1,8 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.game.Spawning;
+import com.vale.helperbot.game.Terrain;
+import com.vale.helperbot.game.Interactions;
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
@@ -8,14 +11,13 @@ import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.knowledge.CraftPlanner;
 import com.vale.helperbot.knowledge.Habitat;
-import com.vale.helperbot.knowledge.MobDrops;
+import com.vale.helperbot.game.MobDrops;
 import com.vale.helperbot.path.Mode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.random.Weighted;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
@@ -23,7 +25,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.MobSpawnSettings;
 
 import java.util.Comparator;
 import java.util.HashMap;
@@ -245,8 +246,8 @@ final class HuntTask {
 		}
 		if (!anyAnimals(level) && !anyMonsters(level) && structuresSeen.size() < Budgets.Hunt.MAX_STRUCTURES) {
 			Set<Holder<net.minecraft.world.level.levelgen.structure.Structure>> where = new java.util.HashSet<>();
-			sources.keySet().forEach(t -> where.addAll(com.vale.helperbot.knowledge.StructureIndex.spawning(level, t)));
-			BlockPos at = com.vale.helperbot.knowledge.StructureIndex.nearest(level, where, bot.blockPosition(), structuresSeen);
+			sources.keySet().forEach(t -> where.addAll(com.vale.helperbot.game.StructureIndex.spawning(level, t)));
+			BlockPos at = com.vale.helperbot.game.StructureIndex.nearest(level, where, bot.blockPosition(), structuresSeen);
 			if (at != null) {
 				structuresSeen.add(at);
 				tripFrom = bot.blockPosition();
@@ -538,7 +539,7 @@ final class HuntTask {
 		if (biomeWorth == null) {
 			biomeWorth = new HashMap<>();
 			boolean animals = anyAnimals(level);
-			for (Holder<Biome> b : level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes()) {
+			for (Holder<Biome> b : Terrain.possibleBiomes(level)) {
 				biomeWorth.put(b, animals ? dropsPerChunk(b) : monsterShare(b));
 			}
 		}
@@ -549,12 +550,11 @@ final class HuntTask {
 
 	/** Of the monsters that spawn in this biome, the share that's prey, by the drops they give. */
 	private double monsterShare(Holder<Biome> biome) {
-		var entries = biome.value().getMobSettings().getMobs(MobCategory.MONSTER).unwrap();
 		int total = 0;
 		double prey = 0;
-		for (Weighted<MobSpawnSettings.SpawnerData> entry : entries) {
+		for (Spawning.Spawn entry : Spawning.spawns(biome, MobCategory.MONSTER)) {
 			total += entry.weight();
-			prey += entry.weight() * sources.getOrDefault(entry.value().type(), 0.0);
+			prey += entry.weight() * sources.getOrDefault(entry.type(), 0.0);
 		}
 		return total > 0 ? prey / total : 0;
 	}
@@ -567,25 +567,24 @@ final class HuntTask {
 	 */
 	private double dropsPerChunk(Holder<Biome> biome) {
 		return biomeYield.computeIfAbsent(biome, b -> {
-			MobSpawnSettings settings = b.value().getMobSettings();
 			double drops = 0;
 			for (MobCategory category : MobCategory.values()) {
 				if (category == MobCategory.MONSTER) {
 					continue;
 				}
-				var entries = settings.getMobs(category).unwrap();
+				List<Spawning.Spawn> entries = Spawning.spawns(b, category);
 				int total = 0;
-				for (Weighted<MobSpawnSettings.SpawnerData> entry : entries) {
+				for (Spawning.Spawn entry : entries) {
 					total += entry.weight();
 				}
 				if (total <= 0) {
 					continue;
 				}
-				double groupChance = category == MobCategory.CREATURE ? settings.getCreatureProbability() : Estimates.Hunt.CONTINUOUS_SPAWN_GUESS;
-				for (Weighted<MobSpawnSettings.SpawnerData> entry : entries) {
-					Double perKill = sources.get(entry.value().type());
+				double groupChance = category == MobCategory.CREATURE ? Spawning.creatureChance(b) : Estimates.Hunt.CONTINUOUS_SPAWN_GUESS;
+				for (Spawning.Spawn entry : entries) {
+					Double perKill = sources.get(entry.type());
 					if (perKill != null) {
-						double group = (entry.value().minCount() + entry.value().maxCount()) / 2.0;
+						double group = (entry.minCount() + entry.maxCount()) / 2.0;
 						drops += groupChance * entry.weight() / total * group * perKill;
 					}
 				}

@@ -7,7 +7,7 @@ import com.vale.helperbot.bot.Restock;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.knowledge.BuildingSources;
-import com.vale.helperbot.knowledge.DropAnalysis;
+import com.vale.helperbot.game.DropAnalysis;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.BuildingBlocks;
 import net.minecraft.core.BlockPos;

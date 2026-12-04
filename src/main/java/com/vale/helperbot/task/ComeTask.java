@@ -92,6 +92,6 @@ public class ComeTask implements BotTask {
 
 	@Override
 	public String describe() {
-		return "回到 " + player.getGameProfile().name() + " 身边";
+		return "回到 " + com.vale.helperbot.game.Players.name(player) + " 身边";
 	}
 }

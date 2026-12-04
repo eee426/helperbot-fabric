@@ -1,5 +1,6 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.game.Hand;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.guard.Placement;
 import com.vale.helperbot.path.BreakTimes;
@@ -7,14 +8,12 @@ import com.vale.helperbot.path.BuildingBlocks;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.function.Predicate;
@@ -178,8 +177,7 @@ public final class Hands {
 			lookAt(Vec3.atCenterOf(pos));
 			breakingPos = pos;
 			breakProgress = 0;
-			bot.gameMode.handleBlockBreakAction(pos, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
-					faceToward(pos), level.getMaxY(), 0);
+			Hand.startBreaking(bot, pos, faceToward(pos));
 			bot.swing(InteractionHand.MAIN_HAND);
 			// Instant break (kelp, grass...): it's gone already. Not just "is it air": under water
 			// a broken block turns into water.
@@ -194,9 +192,8 @@ public final class Hands {
 		breakProgress += state.getDestroyProgress(bot, level, pos);
 		bot.swing(InteractionHand.MAIN_HAND);
 		if (breakProgress >= 1f) {
-			bot.gameMode.handleBlockBreakAction(pos, ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK,
-					faceToward(pos), level.getMaxY(), 0);
-			level.destroyBlockProgress(bot.getId(), pos, -1);
+			Hand.finishBreaking(bot, pos, faceToward(pos));
+			Hand.showCrack(bot, pos, -1);
 			// If the server didn't accept it, the next attempt starts over (counted by breakAttempts).
 			// If it did, whatever is there next (sand falling in from above) is a fresh block.
 			if (level.getBlockState(pos) != state) {
@@ -207,7 +204,7 @@ public final class Hands {
 			}
 			breakingPos = null;
 		} else {
-			level.destroyBlockProgress(bot.getId(), pos, (int) (breakProgress * 10));
+			Hand.showCrack(bot, pos, (int) (breakProgress * 10));
 		}
 		return MineResult.RUNNING;
 	}
@@ -256,9 +253,8 @@ public final class Hands {
 
 	void abortBreaking() {
 		if (breakingPos != null) {
-			bot.gameMode.handleBlockBreakAction(breakingPos, ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
-					Direction.UP, bot.level().getMaxY(), 0);
-			bot.level().destroyBlockProgress(bot.getId(), breakingPos, -1);
+			Hand.abortBreaking(bot, breakingPos);
+			Hand.showCrack(bot, breakingPos, -1);
 			breakingPos = null;
 		}
 	}
@@ -325,8 +321,7 @@ public final class Hands {
 			lookAt(hit);
 			// Sneak so clicking a chest or door places against it instead of using it.
 			bot.setShiftKeyDown(true);
-			bot.gameMode.useItemOn(bot, level, bot.getMainHandItem(), InteractionHand.MAIN_HAND,
-					new BlockHitResult(hit, face, against, false));
+			Hand.useOn(bot, against, face, hit);
 			bot.setShiftKeyDown(false);
 			bot.swing(InteractionHand.MAIN_HAND);
 			if (level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) {

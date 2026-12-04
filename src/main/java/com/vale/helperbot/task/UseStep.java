@@ -1,10 +1,11 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.game.Hand;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.guard.Placement;
 import com.vale.helperbot.knowledge.CraftPlanner;
-import com.vale.helperbot.knowledge.Interactions;
+import com.vale.helperbot.game.Interactions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -16,7 +17,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -93,7 +93,7 @@ final class UseStep {
 		}
 		int had = bot.getInventory().countItem(way.result());
 		bot.movement().hands().selectSlot(slot);
-		bot.gameMode.useItem(bot, bot.level(), bot.getMainHandItem(), InteractionHand.MAIN_HAND);
+		Hand.use(bot);
 		return bot.getInventory().countItem(way.result()) > had ? BotTask.Status.RUNNING
 				: fail("用了" + CraftPlanner.name(way.input()).getString() + "也没得到" + CraftPlanner.name(way.result()).getString());
 	}
@@ -151,7 +151,7 @@ final class UseStep {
 		Direction face = faceToward(bot, pos);
 		Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
 		bot.movement().hands().lookAt(hit);
-		bot.gameMode.useItemOn(bot, bot.level(), bot.getMainHandItem(), InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+		Hand.useOn(bot, pos, face, hit);
 		bot.swing(InteractionHand.MAIN_HAND);
 		return bot.level().getBlockState(pos).is(way.becomes()) ? null : "斧子没能给它去皮";
 	}
@@ -174,12 +174,12 @@ final class UseStep {
 		}
 		bot.movement().hands().selectSlot(slot);
 		bot.movement().hands().lookAt(new Vec3(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5));
-		bot.gameMode.useItem(bot, level, bot.getMainHandItem(), InteractionHand.MAIN_HAND);
+		Hand.use(bot);
 		boolean turned = level.getBlockState(pos).is(way.becomes());
 		if (level.getFluidState(above).isSource()) {
 			// Back into the bucket before it flows (the bucket in hand is the empty one now).
 			bot.movement().hands().lookAt(Vec3.atCenterOf(above));
-			bot.gameMode.useItem(bot, level, bot.getMainHandItem(), InteractionHand.MAIN_HAND);
+			Hand.use(bot);
 			if (!level.getFluidState(above).isEmpty()) {
 				bot.log("倒在 " + above.toShortString() + " 的水没收回来");
 			}

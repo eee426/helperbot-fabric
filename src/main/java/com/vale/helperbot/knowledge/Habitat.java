@@ -1,12 +1,11 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.game.Spawning;
+import com.vale.helperbot.game.Terrain;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.entity.SpawnPlacementTypes;
-import net.minecraft.world.entity.SpawnPlacements;
-import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.function.Predicate;
 
@@ -40,7 +39,7 @@ public final class Habitat {
 				|| category == MobCategory.AXOLOTLS || category == MobCategory.AMBIENT) {
 			return Layer.ANY;
 		}
-		if (SpawnPlacements.getPlacementType(type) == SpawnPlacementTypes.ON_GROUND
+		if (Spawning.onGround(type)
 				|| category == MobCategory.WATER_CREATURE || category == MobCategory.WATER_AMBIENT) {
 			return Layer.SURFACE; // ground animals; fish and squid live in surface waters too
 		}
@@ -89,6 +88,6 @@ public final class Habitat {
 
 	/** Out in the open: nothing but sky over the head (a tree's leaves don't count as a roof). */
 	public static boolean onSurface(ServerLevel level, BlockPos feet) {
-		return com.vale.helperbot.path.Worlds.hasCeiling(level) || feet.getY() >= level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, feet.getX(), feet.getZ()) - 1;
+		return com.vale.helperbot.path.Worlds.hasCeiling(level) || feet.getY() >= Terrain.surfaceY(level, feet.getX(), feet.getZ()) - 1;
 	}
 }

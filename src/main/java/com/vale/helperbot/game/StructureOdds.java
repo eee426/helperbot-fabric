@@ -1,4 +1,4 @@
-package com.vale.helperbot.knowledge;
+package com.vale.helperbot.game;
 
 import com.vale.helperbot.rules.Budgets;
 import com.google.gson.Gson;

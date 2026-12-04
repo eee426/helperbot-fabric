@@ -1,5 +1,6 @@
-package com.vale.helperbot.knowledge;
+package com.vale.helperbot.game;
 
+import com.vale.helperbot.knowledge.Habitat;
 import com.vale.helperbot.rules.GameFacts;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;

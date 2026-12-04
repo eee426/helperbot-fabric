@@ -1,4 +1,4 @@
-package com.vale.helperbot.bot;
+package com.vale.helperbot.game;
 
 import io.netty.channel.ChannelFutureListener;
 import net.minecraft.network.Connection;

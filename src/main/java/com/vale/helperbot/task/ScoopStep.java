@@ -1,15 +1,17 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.game.Rays;
+import com.vale.helperbot.game.Hand;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.ProtectionZones;
-import com.vale.helperbot.knowledge.BiomeHints;
+import com.vale.helperbot.game.BiomeHints;
 import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.knowledge.CraftPlanner;
 import com.vale.helperbot.knowledge.Habitat;
-import com.vale.helperbot.knowledge.Interactions;
+import com.vale.helperbot.game.Interactions;
 import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
@@ -22,12 +24,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
@@ -283,9 +282,9 @@ final class ScoopStep {
 		bot.movement().hands().lookAt(aim);
 		Vec3 eye = bot.getEyePosition();
 		Vec3 end = eye.add(aim.subtract(eye).normalize().scale(bot.blockInteractionRange()));
-		BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, bot));
+		BlockPos hit = Rays.firstBlockOrSource(level, eye, end, bot);
 		// Any one of them the container would hit will do (the one next to it, say).
-		if (hit.getType() != HitResult.Type.BLOCK || !usable(level, hit.getBlockPos(), level.getBlockState(hit.getBlockPos()))) {
+		if (hit == null || !usable(level, hit, level.getBlockState(hit))) {
 			bot.log("对不准 " + target.toShortString() + "（被挡住了），换一处");
 			rejected.add(target);
 			stage = Stage.FIND;
@@ -294,7 +293,7 @@ final class ScoopStep {
 		int slot = bot.getInventory().findSlotMatchingItem(new ItemStack(way.input()));
 		int had = bot.getInventory().countItem(way.result());
 		bot.movement().hands().selectSlot(slot);
-		bot.gameMode.useItem(bot, level, bot.getMainHandItem(), InteractionHand.MAIN_HAND);
+		Hand.use(bot);
 		if (bot.getInventory().countItem(way.result()) <= had) {
 			bot.log("在 " + target.toShortString() + " 没装到，换一处");
 			rejected.add(target);

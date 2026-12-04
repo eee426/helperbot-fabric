@@ -66,8 +66,8 @@
 | `HelperBot` | 模组启动：注册指令、右键事件；开服和 `/reload` 时预热知识层（配方、生物掉落、群系、结构）和 `path/BlockTable` |
 | `command/BotCommands` | 所有 `/bot ...` 指令，把玩家的话翻译成一个任务（见下表） |
 | `bot/BotManager` | 生成、删除机器人，加载它的存档数据 |
-| `bot/BotInventoryMenu` | 右键打开的背包界面 |
-| `bot/FakeConnection` | 假的网络连接（机器人没有客户端） |
+| `game/BotInventoryMenu` | 右键打开的背包界面 |
+| `game/Players`, `game/FakeConnection` | 造假玩家、读存档、登录登出，假的网络连接（机器人没有客户端） |
 | `bot/NameGuard`, `bot/ZoneReminder` | 每秒看一次：有人冒用机器人的名字；机器人在场但一个保护区块都没有 |
 
 指令：`spawn` `remove` `status` `perf` `log` `cancel` `come` `get <物品> [数量] [模式]` `debug path` `restrict block|portals` `where` `protect`（`list` `chunks` `query` `remove` `show`）。
@@ -106,6 +106,8 @@
 | `RestockStep` | 补方块反射层的活：用采集任务在附近、只从地面挖，补到够数 |
 
 ## ③ 知识层：东西从哪来（不动世界，只读游戏数据）
+
+下表里 `DropAnalysis`、`MobDrops`、`RecipeIndex`、`Interactions`、`BiomeHints`、`StructureIndex`、`StructureOdds` 是直接读游戏内部数据的，2026-12-03 起放在 `game/`（见下面“游戏接口层”），作用不变。
 
 | 文件 | 回答的问题 |
 |---|---|
@@ -211,14 +213,34 @@
 
 移动模式的表（`path/Mode`：安全 / 普通 / 激进）本来就是单独一个文件，没有搬。
 
-### 改原版 `mixin/`
+### 游戏接口层 `game/`
+
+2026-12-03 起，跟游戏版本绑死的写法都在这里：换版本时要动脑子改的只有这个包。其他地方只用稳定的游戏类型（位置、方块、物品、实体、世界、文字），名单在 `scripts/game-layer-allowed.txt`，`scripts\check-game-layer.ps1` 检查（入口 `HelperBot`、`command/` 和测试不查）。数据类型（`BlockPos`、`BlockState`、`ItemStack`……）不换成自己的，机器人身体（`BotPlayer` 继承 `ServerPlayer`）也不包：用得太广、名字多年不变，包一层只会慢。不做“接口 + 工厂”：任何时候只对一个版本，换版本就原地重写实现。
+
+| 文件 | 作用 |
+|---|---|
+| `Players`, `FakeConnection` | 造假玩家、读存档、登录登出、给测试造假人 |
+| `Internals` | 游戏不公开的东西（经 `mixin/` 里的 accessor）：去皮表、混凝土粉末变成什么、饥饿消耗 |
+| `Hand` | 客户端的手会发给服务器的动作：开始 / 完成 / 放弃挖、右键方块、右键空气、裂纹 |
+| `Rays` | 视线：碰撞箱挡不挡、准星先碰到哪块、桶能对准哪格水 |
+| `CraftingGrid`, `Furnace` | 合成格子（背包 2×2、工作台 3×3），熔炉的三个槽、点没点着、燃料值 |
+| `Vitals` | 药水效果、属性（呼吸、攻击、生物默认血量）、物品带的数据（食物、附魔、是不是工具） |
+| `Terrain` | 高度图（`Height`：地面、带树叶、海底）、世界生成的地面高度和群系（`Generation`，可在后台线程用）、可能的群系、地形的默认方块 |
+| `Sections` | 按区块段读方块：复制一片世界（`Snapshot`）、扫区块（`BlockScanner`） |
+| `Spawning` | 群系的刷怪表、刷在地上的生物 |
+| `DropAnalysis`, `MobDrops`, `RecipeIndex`, `Interactions` | 掉落表、生物掉落、配方（配料交出的是“可选物品列表”，不是游戏的 `Ingredient`）、交互（见知识层） |
+| `BiomeHints`, `StructureIndex`, `StructureOdds` | 读世界生成的配置：地物、地表规则、结构（见知识层） |
+| `BotInventoryMenu` | 右键打开的背包界面 |
+
+#### 改原版 `game/mixin/`
 
 | 文件 | 作用 |
 |---|---|
 | `MobMixin` | 苦力怕不把它当目标 |
 | `SleepStatusMixin` | 睡觉不算它 |
 | `ItemEntityMixin` | 捡东西前问它要不要；捡了什么记下来，整理背包只扔它自己捡的 |
-| `AxeItemAccessor`, `ConcretePowderBlockAccessor` | 读去皮表、混凝土粉末变成什么（给 `Interactions`） |
+| `LevelChunkMixin` | 每次方块真的改变都记一笔（给 `path/BlockChanges`） |
+| `AxeItemAccessor`, `ConcretePowderBlockAccessor`, `FoodDataAccessor` | 读去皮表、混凝土粉末变成什么、饥饿消耗（经 `Internals`） |
 
 ## 测试 `test/`
 

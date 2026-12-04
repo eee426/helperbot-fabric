@@ -1,13 +1,13 @@
 package com.vale.helperbot;
 
-import com.vale.helperbot.bot.BotInventoryMenu;
+import com.vale.helperbot.game.BotInventoryMenu;
 import com.vale.helperbot.bot.BotManager;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.command.BotCommands;
 import com.vale.helperbot.guard.ProtectionZones;
-import com.vale.helperbot.knowledge.BiomeHints;
-import com.vale.helperbot.knowledge.DropAnalysis;
-import com.vale.helperbot.knowledge.RecipeIndex;
+import com.vale.helperbot.game.BiomeHints;
+import com.vale.helperbot.game.DropAnalysis;
+import com.vale.helperbot.game.RecipeIndex;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -39,15 +39,15 @@ public class HelperBot implements ModInitializer {
 			DropAnalysis.clearCache();
 			BiomeHints.clearCache();
 			RecipeIndex.clearCache();
-			com.vale.helperbot.knowledge.MobDrops.clearCache();
-			com.vale.helperbot.knowledge.StructureIndex.clearCache();
-			com.vale.helperbot.knowledge.Interactions.clearCache();
+			com.vale.helperbot.game.MobDrops.clearCache();
+			com.vale.helperbot.game.StructureIndex.clearCache();
+			com.vale.helperbot.game.Interactions.clearCache();
 			com.vale.helperbot.knowledge.WhereFrom.clearCache();
 			com.vale.helperbot.knowledge.BuildingSources.clearCache();
 			warmUp(server);
 		});
 
-		ServerLifecycleEvents.SERVER_STOPPING.register(server -> com.vale.helperbot.knowledge.StructureOdds.stop());
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> com.vale.helperbot.game.StructureOdds.stop());
 
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			ProtectionZones.load(server);
@@ -55,17 +55,17 @@ public class HelperBot implements ModInitializer {
 			long start = System.nanoTime();
 			warmUp(server);
 			BiomeHints.biomesFor(server.overworld(), java.util.List.of()); // reads every world-gen feature once
-			com.vale.helperbot.knowledge.StructureIndex.warmUp(server.overworld());
-			com.vale.helperbot.knowledge.Interactions.warmUp(server.overworld());
+			com.vale.helperbot.game.StructureIndex.warmUp(server.overworld());
+			com.vale.helperbot.game.Interactions.warmUp(server.overworld());
 			// How likely each structure is to have what it can have: read from the world's data folder,
 			// or built in the background; no orders until then (see BotCommands).
-			com.vale.helperbot.knowledge.StructureOdds.start(server);
+			com.vale.helperbot.game.StructureOdds.start(server);
 			LOGGER.info("HelperBot drop, recipe, mob and biome indexes built in {} ms", (System.nanoTime() - start) / 1_000_000);
 			if (System.getenv("HELPERBOT_BENCH") != null) {
 				// Once the structure odds are there, as the bot itself waits for them (see StructureOdds).
 				boolean[] ran = {false};
 				net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(s -> {
-					if (!ran[0] && com.vale.helperbot.knowledge.StructureOdds.ready()) {
+					if (!ran[0] && com.vale.helperbot.game.StructureOdds.ready()) {
 						ran[0] = true;
 						com.vale.helperbot.knowledge.PlanBench.run(s);
 					}
@@ -98,7 +98,7 @@ public class HelperBot implements ModInitializer {
 			if (level.isClientSide()) {
 				// Single player / modded client: the client only sees a plain player, so recognise
 				// the bot by name and stop here, before the client goes on to use the held item.
-				return entity instanceof Player p && BotManager.BOT_NAME.equals(p.getGameProfile().name())
+				return entity instanceof Player p && BotManager.BOT_NAME.equals(com.vale.helperbot.game.Players.name(p))
 						? InteractionResult.SUCCESS : InteractionResult.PASS;
 			}
 			if (!(entity instanceof BotPlayer bot)) {
@@ -108,7 +108,7 @@ public class HelperBot implements ModInitializer {
 			if (hand == InteractionHand.MAIN_HAND) {
 				player.openMenu(new SimpleMenuProvider(
 						(id, inventory, p) -> new BotInventoryMenu(id, inventory, bot),
-						Component.literal(bot.getGameProfile().name() + " 的背包")));
+						Component.literal(com.vale.helperbot.game.Players.name(bot) + " 的背包")));
 			}
 			return InteractionResult.SUCCESS;
 		});
@@ -142,8 +142,8 @@ public class HelperBot implements ModInitializer {
 		com.vale.helperbot.path.BuildingBlocks.setGround(ground);
 		LOGGER.info("HelperBot building blocks: {} kinds from the ground", ground.size());
 		RecipeIndex.craftsFor(level, net.minecraft.world.item.Items.STICK);
-		com.vale.helperbot.knowledge.MobDrops.sources(level, net.fabricmc.fabric.api.entity.FakePlayer.get(level),
+		com.vale.helperbot.game.MobDrops.sources(level, net.fabricmc.fabric.api.entity.FakePlayer.get(level),
 				net.minecraft.world.item.Items.BONE);
-		com.vale.helperbot.knowledge.MobDrops.spawnBiomes(level, net.minecraft.world.entity.EntityType.PIG);
+		com.vale.helperbot.game.MobDrops.spawnBiomes(level, net.minecraft.world.entity.EntityType.PIG);
 	}
 }

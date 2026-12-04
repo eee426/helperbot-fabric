@@ -1,10 +1,9 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.game.Rays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import com.vale.helperbot.path.PathGoal;
@@ -30,8 +29,7 @@ public final class Sight {
 		if (box.distanceToSqr(eye) > reach * reach) {
 			return false;
 		}
-		return world.clip(new ClipContext(eye, targetEye, ClipContext.Block.COLLIDER,
-				ClipContext.Fluid.NONE, CollisionContext.empty())).getType() == HitResult.Type.MISS;
+		return Rays.clear(world, eye, targetEye);
 	}
 
 	/** Path goal: standing in this cell, could it hit {@code target}? */

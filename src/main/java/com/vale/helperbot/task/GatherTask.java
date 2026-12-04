@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.game.Vitals;
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
@@ -8,12 +9,11 @@ import com.vale.helperbot.bot.Hands;
 import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.guard.ProtectionZones;
-import com.vale.helperbot.knowledge.BiomeHints;
+import com.vale.helperbot.game.BiomeHints;
 import com.vale.helperbot.knowledge.BlockScanner;
-import net.minecraft.core.component.DataComponents;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Escape;
-import com.vale.helperbot.knowledge.DropAnalysis;
+import com.vale.helperbot.game.DropAnalysis;
 import com.vale.helperbot.knowledge.Obtainability;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
@@ -28,13 +28,10 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -488,7 +485,7 @@ public class GatherTask implements BotTask {
 		}
 		if (biomes.isEmpty()) {
 			// No biome generates it: the structures built with it, nearest first.
-			var built = com.vale.helperbot.knowledge.StructureIndex.holding(level, toolFor.keySet());
+			var built = com.vale.helperbot.game.StructureIndex.holding(level, toolFor.keySet());
 			if (structureTrip != null) {
 				// Back to looking further after going there: nothing (more) to be had from it.
 				doneWith(bot, "那里没有（更多）能采的了");
@@ -496,7 +493,7 @@ public class GatherTask implements BotTask {
 			BlockPos at = structuresDone.size() >= Budgets.Gather.MAX_STRUCTURES ? null
 					// Not just the nearest: the best by distance over the chance one has it (a bastion has
 					// nether wart one time in four, a fortress nine in ten; see StructureOdds).
-					: com.vale.helperbot.knowledge.StructureOdds.nearestWorthIt(level, built, toolFor.keySet(), bot.blockPosition(), structuresDone);
+					: com.vale.helperbot.game.StructureOdds.nearestWorthIt(level, built, toolFor.keySet(), bot.blockPosition(), structuresDone);
 			if (at == null) {
 				return giveUp(bot, built.isEmpty() ? "附近已加载的区域里没有，也不知道该去哪找" : "去过的结构里都没找到");
 			}
@@ -877,7 +874,7 @@ public class GatherTask implements BotTask {
 		static HandKey of(BlockState state, ItemStack held) {
 			boolean plain = !held.isDamageableItem() && !held.isEnchanted();
 			return plain ? new HandKey(state, null, null)
-					: new HandKey(state, held.getItem(), held.get(DataComponents.ENCHANTMENTS));
+					: new HandKey(state, held.getItem(), Vitals.enchantments(held));
 		}
 	}
 

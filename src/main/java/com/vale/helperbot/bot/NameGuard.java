@@ -1,5 +1,6 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.game.Players;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -24,12 +25,12 @@ public final class NameGuard {
 		}
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			if (player instanceof BotPlayer || !player.isAlive()
-					|| !BotManager.BOT_NAME.equalsIgnoreCase(player.getGameProfile().name())) {
+					|| !BotManager.BOT_NAME.equalsIgnoreCase(Players.name(player))) {
 				continue;
 			}
 			player.sendSystemMessage(Component.literal("\"" + BotManager.BOT_NAME + "\" 是机器人专用的名字，请换一个名字。")
 					.withStyle(ChatFormatting.RED));
-			player.hurtServer(player.level(), player.damageSources().genericKill(), player.getMaxHealth());
+			Players.killOutright(player);
 		}
 	}
 }

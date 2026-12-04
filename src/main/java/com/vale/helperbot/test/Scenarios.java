@@ -396,7 +396,7 @@ public final class Scenarios {
 				new Scenario("NE2", "在地狱里要岩浆膏：打岩浆怪，不去找史莱姆（玩家报告：地狱里用的是主世界的刷怪表）（只规划）", 20, (a, bot, me) -> {
 					net.minecraft.server.level.ServerLevel nether = a.level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
 					// The Overworld's lists first, as on a server that asked there before.
-					com.vale.helperbot.knowledge.MobDrops.spawnBiomes(a.level, EntityType.SLIME);
+					com.vale.helperbot.game.MobDrops.spawnBiomes(a.level, EntityType.SLIME);
 					bot.teleportTo(nether, 0.5, 100, 0.5, Set.of(), 0, 0, true);
 					give(bot, Items.IRON_SWORD, 1);
 					CraftPlanner.Plan plan = new CraftPlanner(nether, bot, bot.getInventory(), new HashSet<>(), Mode.NORMAL)
@@ -411,7 +411,7 @@ public final class Scenarios {
 
 				new Scenario("NE3", "在末地要皮革：不打牛（末地没有牛，刷怪表按维度分开）（只规划）", 20, (a, bot, me) -> {
 					net.minecraft.server.level.ServerLevel end = a.level.getServer().getLevel(net.minecraft.world.level.Level.END);
-					com.vale.helperbot.knowledge.MobDrops.spawnBiomes(a.level, EntityType.COW);
+					com.vale.helperbot.game.MobDrops.spawnBiomes(a.level, EntityType.COW);
 					bot.teleportTo(end, 100.5, 50, 0.5, Set.of(), 0, 0, true);
 					give(bot, Items.IRON_SWORD, 1);
 					CraftPlanner.Plan plan = new CraftPlanner(end, bot, bot.getInventory(), new HashSet<>(), Mode.NORMAL)
@@ -895,7 +895,7 @@ public final class Scenarios {
 
 				new Scenario("SI1", "地狱里哪些结构刷凋零骷髅：下界要塞有，猪灵堡垒没有（玩家报告：找凋零骷髅去了堡垒；两者在同一个结构组里，刷怪规则被共享了）（只查知识）", 20, (a, bot, me) -> {
 					net.minecraft.server.level.ServerLevel nether = a.level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
-					var where = com.vale.helperbot.knowledge.StructureIndex.spawning(nether, EntityType.WITHER_SKELETON).stream()
+					var where = com.vale.helperbot.game.StructureIndex.spawning(nether, EntityType.WITHER_SKELETON).stream()
 							.map(h -> h.unwrapKey().map(k -> k.identifier().getPath()).orElse("?")).sorted().toList();
 					PLAN_RESULT[0] = !where.contains("fortress") ? "要塞里没有凋零骷髅：" + where
 							: where.contains("bastion_remnant") ? "堡垒也算刷凋零骷髅：" + where : null;
@@ -906,7 +906,7 @@ public final class Scenarios {
 				new Scenario("SI2", "地狱里哪些结构有地狱疣、镶金黑石：要塞有地狱疣（代码生成，手写），镶金黑石只在堡垒，不再算到要塞头上（玩家报告：找地狱疣去了堡垒；同一结构组的方块被共享了）（只查知识）", 20, (a, bot, me) -> {
 					net.minecraft.server.level.ServerLevel nether = a.level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
 					java.util.function.Function<net.minecraft.world.level.block.Block, List<String>> where = b ->
-							com.vale.helperbot.knowledge.StructureIndex.holding(nether, List.of(b)).stream()
+							com.vale.helperbot.game.StructureIndex.holding(nether, List.of(b)).stream()
 									.map(h -> h.unwrapKey().map(k -> k.identifier().getPath()).orElse("?")).sorted().toList();
 					var wart = where.apply(Blocks.NETHER_WART);
 					var gilded = where.apply(Blocks.GILDED_BLACKSTONE);
@@ -963,7 +963,7 @@ public final class Scenarios {
 				new Scenario("SO1", "结构里有它的机会（开服时让游戏在内存里拼 100 次统计）：地狱疣在要塞里大多有，在堡垒里约四分之一（只查知识）", 20, (a, bot, me) -> {
 					net.minecraft.server.level.ServerLevel nether = a.level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
 					var reg = nether.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
-					java.util.function.Function<String, Double> odds = name -> com.vale.helperbot.knowledge.StructureOdds.share(nether,
+					java.util.function.Function<String, Double> odds = name -> com.vale.helperbot.game.StructureOdds.share(nether,
 							reg.get(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.STRUCTURE,
 									net.minecraft.resources.Identifier.withDefaultNamespace(name))).orElseThrow(), List.of(Blocks.NETHER_WART));
 					double fortress = odds.apply("fortress"), bastion = odds.apply("bastion_remnant");
@@ -974,23 +974,23 @@ public final class Scenarios {
 
 				new Scenario("SO2", "结构表存盘：写下来读得回；文件坏了、被删了都不用（重建），再写一次又好了（只查知识）", 20, (a, bot, me) -> {
 					var server = a.level.getServer();
-					var path = com.vale.helperbot.knowledge.StructureOdds.fileFor(server);
+					var path = com.vale.helperbot.game.StructureOdds.fileFor(server);
 					String why = null;
 					try {
-						if (!com.vale.helperbot.knowledge.StructureOdds.writeNow(server) || !com.vale.helperbot.knowledge.StructureOdds.fileReadable(server)) {
+						if (!com.vale.helperbot.game.StructureOdds.writeNow(server) || !com.vale.helperbot.game.StructureOdds.fileReadable(server)) {
 							why = "写下来读不回";
 						} else if (java.nio.file.Files.exists(path.resolveSibling(path.getFileName() + ".tmp"))) {
 							why = "临时文件没收掉";
 						} else {
 							String whole = java.nio.file.Files.readString(path);
 							java.nio.file.Files.writeString(path, whole.substring(0, whole.length() / 2)); // cut off half way
-							if (com.vale.helperbot.knowledge.StructureOdds.fileReadable(server)) {
+							if (com.vale.helperbot.game.StructureOdds.fileReadable(server)) {
 								why = "写了一半的文件也拿来用了";
 							} else {
 								java.nio.file.Files.delete(path);
-								if (com.vale.helperbot.knowledge.StructureOdds.fileReadable(server)) {
+								if (com.vale.helperbot.game.StructureOdds.fileReadable(server)) {
 									why = "文件删了还说能用";
-								} else if (!com.vale.helperbot.knowledge.StructureOdds.writeNow(server) || !com.vale.helperbot.knowledge.StructureOdds.fileReadable(server)) {
+								} else if (!com.vale.helperbot.game.StructureOdds.writeNow(server) || !com.vale.helperbot.game.StructureOdds.fileReadable(server)) {
 									why = "删了以后再写，读不回";
 								}
 							}
@@ -1005,11 +1005,11 @@ public final class Scenarios {
 
 				new Scenario("SO3", "资料没准备好时不接指令：/bot come 被拒绝、机器人不动；准备好以后同一条指令就接了", 20, (a, bot, me) -> {
 					var commands = a.level.getServer().getCommands();
-					com.vale.helperbot.knowledge.StructureOdds.holdBackForTest(true);
+					com.vale.helperbot.game.StructureOdds.holdBackForTest(true);
 					try {
 						commands.performPrefixedCommand(me.createCommandSourceStack(), "bot come");
 					} finally {
-						com.vale.helperbot.knowledge.StructureOdds.holdBackForTest(false);
+						com.vale.helperbot.game.StructureOdds.holdBackForTest(false);
 					}
 					boolean refused = bot.getTask() == null;
 					commands.performPrefixedCommand(me.createCommandSourceStack(), "bot come");
@@ -1657,11 +1657,7 @@ public final class Scenarios {
 				new Scenario("N1", "叫机器人名字的玩家/假人会被处死；同名的生物（命名牌）不受影响", 8 * 20, (a, bot, me) -> {
 					var server = a.level.getServer();
 					// An impostor in the player list (like a Carpet fake player): "helperbot", another case.
-					var profile = new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "helperbot");
-					var impostor = new net.minecraft.server.level.ServerPlayer(server, a.level, profile,
-							net.minecraft.server.level.ClientInformation.createDefault());
-					server.getPlayerList().placeNewPlayer(new com.vale.helperbot.bot.FakeConnection(), impostor,
-							new net.minecraft.server.network.CommonListenerCookie(profile, 0, impostor.clientInformation(), false));
+					var impostor = com.vale.helperbot.game.Players.fake(server, a.level, "helperbot");
 					impostor.teleportTo(a.level, a.origin.getX() + 5.5, Arena.SURFACE, a.origin.getZ() + 5.5, Set.of(), 0, 0, true);
 					impostor.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
 					impostor.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
@@ -1691,11 +1687,7 @@ public final class Scenarios {
 
 				new Scenario("P2", "回到主人身边，途中主人死了重生到别处：跟到新位置（玩家报告）", MINUTE, (a, bot, me) -> {
 					var server = a.level.getServer();
-					var profile = new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Owner");
-					var owner = new net.minecraft.server.level.ServerPlayer(server, a.level, profile,
-							net.minecraft.server.level.ClientInformation.createDefault());
-					server.getPlayerList().placeNewPlayer(new com.vale.helperbot.bot.FakeConnection(), owner,
-							new net.minecraft.server.network.CommonListenerCookie(profile, 0, owner.clientInformation(), false));
+					var owner = com.vale.helperbot.game.Players.fake(server, a.level, "Owner");
 					owner.setPos(a.origin.getX() + 10.5, Arena.SURFACE, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
 					teleport(bot, a, 0, Arena.SURFACE, 0);
 					NAME_TEST[0] = owner;

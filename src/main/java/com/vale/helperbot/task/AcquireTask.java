@@ -14,7 +14,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.Ingredient;
 
 import java.util.HashSet;
 import java.util.List;
@@ -424,13 +423,11 @@ public class AcquireTask implements BotTask {
 				}
 				case CraftPlanner.Craft c -> {
 					planItems.add(c.recipe().result());
-					for (Ingredient ingredient : c.recipe().ingredients()) {
-						ingredient.items().forEach(h -> planItems.add(h.value()));
-					}
+					c.recipe().ingredients().forEach(planItems::addAll);
 				}
 				case CraftPlanner.Smelt s -> {
 					planItems.add(s.recipe().result());
-					s.recipe().input().items().forEach(h -> planItems.add(h.value()));
+					planItems.addAll(s.recipe().input());
 				}
 			}
 		}

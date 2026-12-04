@@ -85,7 +85,7 @@ public final class ScenarioRunner {
 		if (index >= scenarios.size()) {
 			return;
 		}
-		if (!com.vale.helperbot.knowledge.StructureOdds.ready()) {
+		if (!com.vale.helperbot.game.StructureOdds.ready()) {
 			return; // like the bot, which takes no orders before (see StructureOdds)
 		}
 		ticks++;

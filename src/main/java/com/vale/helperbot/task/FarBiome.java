@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.rules.Budgets;
 import com.mojang.datafixers.util.Pair;
 import com.vale.helperbot.HelperBot;
@@ -31,7 +32,7 @@ final class FarBiome {
 	/** {@code step}: blocks between the points the game samples (finer finds smaller patches, and takes longer). */
 	FarBiome(ServerLevel level, Predicate<Holder<Biome>> wanted, BlockPos from, int step) {
 		this.from = from;
-		this.search = CompletableFuture.supplyAsync(() -> level.findClosestBiome3d(wanted, from, Budgets.Explore.FAR, step, 64));
+		this.search = CompletableFuture.supplyAsync(() -> Terrain.nearestBiome(level, wanted, from, Budgets.Explore.FAR, step, 64));
 	}
 
 	Result poll() {

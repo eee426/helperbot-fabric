@@ -3,7 +3,7 @@ package com.vale.helperbot.task;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.guard.Guard;
-import com.vale.helperbot.knowledge.DropAnalysis;
+import com.vale.helperbot.game.DropAnalysis;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.BreakTimes;
 import com.vale.helperbot.path.Escape;

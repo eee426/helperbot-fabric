@@ -1,5 +1,6 @@
 package com.vale.helperbot.rules;
 
+import com.vale.helperbot.game.MobDrops;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

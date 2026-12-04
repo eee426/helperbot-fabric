@@ -1,5 +1,6 @@
-package com.vale.helperbot.bot;
+package com.vale.helperbot.game;
 
+import com.vale.helperbot.bot.BotPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;

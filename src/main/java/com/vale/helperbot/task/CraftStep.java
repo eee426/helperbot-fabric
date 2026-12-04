@@ -1,16 +1,14 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.game.CraftingGrid;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.knowledge.CraftPlanner;
-import com.vale.helperbot.knowledge.RecipeIndex;
+import com.vale.helperbot.game.RecipeIndex;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.AbstractCraftingMenu;
-import net.minecraft.world.inventory.ContainerLevelAccess;
-import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 
@@ -21,7 +19,6 @@ import net.minecraft.world.level.block.Blocks;
  * 3x3 recipes use the bot's own crafting table, put down for the job and picked up afterwards.
  */
 final class CraftStep {
-	private static final int RESULT_SLOT = 0;
 
 	private enum Phase {
 		PLACE_TABLE, CRAFT, PICK_UP_TABLE
@@ -32,7 +29,7 @@ final class CraftStep {
 	private final int times;
 	private final Station table;
 	private Phase phase;
-	private AbstractCraftingMenu menu;
+	private CraftingGrid menu;
 	private int done;
 	private int cooldown;
 	private String failure;
@@ -74,15 +71,12 @@ final class CraftStep {
 		cooldown = Budgets.Steps.CRAFT_INTERVAL;
 		Inventory inv = bot.getInventory();
 		if (menu == null) {
-			menu = recipe.needsTable()
-					? new CraftingMenu(0, inv, ContainerLevelAccess.create(bot.level(), table.pos()))
-					: bot.inventoryMenu;
+			menu = CraftingGrid.open(bot, recipe.needsTable() ? table.pos() : null);
 		}
 		int before = count(inv);
 		bot.movement().hands().lookAt(table.pos() != null
 				? net.minecraft.world.phys.Vec3.atCenterOf(table.pos()) : bot.getEyePosition().add(bot.getLookAngle()));
-		menu.handlePlacement(false, false, recipe.holder(), bot.level(), inv);
-		menu.quickMoveStack(bot, RESULT_SLOT);
+		menu.craft(recipe.holder());
 		bot.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
 		if (count(inv) <= before) {
 			finish(bot);
@@ -103,7 +97,7 @@ final class CraftStep {
 	/** Puts anything left in the crafting grid back into the inventory. */
 	private void finish(BotPlayer bot) {
 		if (menu != null) {
-			menu.removed(bot);
+			menu.close();
 		}
 	}
 

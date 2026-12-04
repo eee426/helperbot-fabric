@@ -1,5 +1,6 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.game.DropAnalysis;
 import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;

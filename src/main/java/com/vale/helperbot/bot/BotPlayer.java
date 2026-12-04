@@ -1,11 +1,12 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.game.Vitals;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 import com.mojang.authlib.GameProfile;
 import com.vale.helperbot.path.Air;
-import net.minecraft.core.component.DataComponents;
+import com.vale.helperbot.game.Players;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.tags.ItemTags;
@@ -17,9 +18,7 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -43,12 +42,7 @@ public class BotPlayer extends ServerPlayer {
 	private boolean debugPath = true;
 
 	public BotPlayer(MinecraftServer server, ServerLevel level, GameProfile profile) {
-		super(server, level, profile, ClientInformation.createDefault());
-	}
-
-	/** Skip the client "world loaded" handshake that a real client would send. */
-	public void markLoaded() {
-		connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+		super(server, level, profile, Players.clientDefaults());
 	}
 
 	private final Perf perf = new Perf();
@@ -62,7 +56,7 @@ public class BotPlayer extends ServerPlayer {
 	public void tick() {
 		long started = System.nanoTime();
 		if (tickCount % 10 == 0) {
-			connection.resetPosition();
+			Players.resetPosition(this);
 			level().getChunkSource().move(this);
 		}
 		super.tick();
@@ -200,7 +194,7 @@ public class BotPlayer extends ServerPlayer {
 			if (getActiveEffects().isEmpty()) {
 				removeEffectParticles();
 			}
-			setInvisible(hasEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY));
+			setInvisible(Vitals.invisible(this));
 			return;
 		}
 		super.updateInvisibilityStatus();
@@ -655,12 +649,11 @@ public class BotPlayer extends ServerPlayer {
 		int bestSlot = -1, bestValue = -1, smallestSlot = -1, smallestValue = Integer.MAX_VALUE;
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
 			ItemStack stack = inv.getItem(slot);
-			var props = stack.get(DataComponents.FOOD);
-			if (props == null || GameFacts.BAD_FOOD.contains(stack.getItem())
+			int value = Vitals.nutrition(stack);
+			if (value < 0 || GameFacts.BAD_FOOD.contains(stack.getItem())
 					|| (!starving && task != null && task.wantsPickup(stack))) {
 				continue;
 			}
-			int value = props.nutrition();
 			if (value * 3 <= missing * 4 && value > bestValue) {
 				bestSlot = slot;
 				bestValue = value;
@@ -844,7 +837,7 @@ public class BotPlayer extends ServerPlayer {
 		log.addLast(String.format("[%.1fs] ", tickCount / 20.0) + event);
 		// Also into the server log (latest.log): the in-memory one is gone once the bot dies or is
 		// removed, which is exactly when a rare bug needs looking into.
-		com.vale.helperbot.HelperBot.LOGGER.info("[{}] {}", getGameProfile().name(), event);
+		com.vale.helperbot.HelperBot.LOGGER.info("[{}] {}", Players.name(this), event);
 		if (logTap != null) {
 			logTap.accept(event);
 		}
@@ -875,7 +868,7 @@ public class BotPlayer extends ServerPlayer {
 	public void say(ServerPlayer to, Component message) {
 		ServerPlayer player = to == null ? null : current(to);
 		if (player != null) {
-			player.sendSystemMessage(Component.literal("[" + getGameProfile().name() + "] ").append(message));
+			player.sendSystemMessage(Component.literal("[" + Players.name(this) + "] ").append(message));
 		}
 		if (logTap != null) {
 			logTap.accept("说：" + message.getString());

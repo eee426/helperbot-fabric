@@ -1,19 +1,24 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.game.Spawning;
+import com.vale.helperbot.game.StructureIndex;
+import com.vale.helperbot.game.BiomeHints;
+import com.vale.helperbot.game.Terrain;
+import com.vale.helperbot.game.Interactions;
+import com.vale.helperbot.game.DropAnalysis;
+import com.vale.helperbot.game.MobDrops;
+import com.vale.helperbot.game.RecipeIndex;
 import com.vale.helperbot.HelperBot;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.random.Weighted;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.block.Block;
 
 import java.util.ArrayList;
@@ -113,11 +118,10 @@ public final class WhereFrom {
 		// Mobs living there: their biomes' spawn lists (each dimension's own), and its structures.
 		Set<EntityType<?>> mobs = new HashSet<>();
 		for (ServerLevel level : levels) {
-			for (Holder<Biome> biome : level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes()) {
-				MobSpawnSettings settings = biome.value().getMobSettings();
+			for (Holder<Biome> biome : Terrain.possibleBiomes(level)) {
 				for (MobCategory category : MobCategory.values()) {
-					for (Weighted<MobSpawnSettings.SpawnerData> entry : settings.getMobs(category).unwrap()) {
-						mobs.add(entry.value().type());
+					for (Spawning.Spawn entry : Spawning.spawns(biome, category)) {
+						mobs.add(entry.type());
 					}
 				}
 			}
@@ -195,8 +199,8 @@ public final class WhereFrom {
 		return false;
 	}
 
-	private static boolean any(Ingredient ingredient, Set<Item> yes) {
-		return RecipeIndex.options(ingredient).stream().anyMatch(yes::contains);
+	private static boolean any(List<Item> ingredient, Set<Item> yes) {
+		return ingredient.stream().anyMatch(yes::contains);
 	}
 
 	/** One of these dimensions' biomes makes it, or one of its structures is built with it. */

@@ -1,11 +1,11 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.rules.Budgets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelReader;
-import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
  * The few things path code asks of "the world" beyond block and fluid states, answered for the
@@ -43,7 +43,7 @@ public final class Worlds {
 	 * roof) or dug out of it doesn't count. For where open ground is, not for what's there now.
 	 */
 	public static int groundY(BlockGetter world, int x, int z) {
-		return generated(world, x, z, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES);
+		return generated(world, x, z, Terrain.Height.GROUND);
 	}
 
 	/**
@@ -52,7 +52,7 @@ public final class Worlds {
 	 * Below the surface and above this it's water, as far as anyone knows without the chunk.
 	 */
 	public static int seaFloorY(BlockGetter world, int x, int z) {
-		return generated(world, (x & ~15) | 8, (z & ~15) | 8, Heightmap.Types.OCEAN_FLOOR_WG);
+		return generated(world, (x & ~15) | 8, (z & ~15) | 8, Terrain.Height.SEA_FLOOR);
 	}
 
 	/**
@@ -60,24 +60,12 @@ public final class Worlds {
 	 * search and the live world alike (they all ask about the same columns, and each costs some 3 ms).
 	 * Kept per world generation (its RandomState), so another world, or the Nether, has its own.
 	 */
-	static int generated(BlockGetter world, int x, int z, Heightmap.Types type) {
-		net.minecraft.world.level.chunk.ChunkGenerator generator;
-		net.minecraft.world.level.levelgen.RandomState random;
-		net.minecraft.world.level.LevelHeightAccessor heights;
+	static int generated(BlockGetter world, int x, int z, Terrain.Height type) {
 		world = AfterRoute.under(world);
-		if (world instanceof Snapshot s) {
-			generator = s.generator();
-			random = s.randomState();
-			heights = s;
-		} else {
-			ServerLevel level = (ServerLevel) world;
-			generator = level.getChunkSource().getGenerator();
-			random = level.getChunkSource().randomState();
-			heights = level;
-		}
+		Terrain.Generation generation = world instanceof Snapshot s ? s.generation() : Terrain.Generation.of((ServerLevel) world);
 		it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap known;
 		synchronized (GENERATED) {
-			known = GENERATED.computeIfAbsent(random, k -> {
+			known = GENERATED.computeIfAbsent(generation.key(), k -> {
 				var m = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
 				m.defaultReturnValue(Integer.MIN_VALUE);
 				return m;
@@ -90,7 +78,7 @@ public final class Worlds {
 				return y;
 			}
 		}
-		int y = generator.getBaseHeight(x, z, type, heights, random);
+		int y = generation.baseHeight(x, z, type);
 		synchronized (known) {
 			if (known.size() > Budgets.Worlds.KEEP_COLUMNS) {
 				known.clear(); // a long trip's worth is a few thousand; this is far past that
@@ -114,7 +102,7 @@ public final class Worlds {
 		}
 		ServerLevel level = (ServerLevel) world;
 		if (level.hasChunkAt(new BlockPos(x, level.getMinY(), z))) {
-			return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+			return Terrain.surfaceY(level, x, z);
 		}
 		return groundY(world, x, z);
 	}

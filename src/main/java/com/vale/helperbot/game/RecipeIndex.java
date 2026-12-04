@@ -1,4 +1,4 @@
-package com.vale.helperbot.knowledge;
+package com.vale.helperbot.game;
 
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
@@ -25,14 +25,18 @@ import java.util.Map;
  * recipe manager, so data packs and other mods' recipes are included.
  */
 public final class RecipeIndex {
-	/** A crafting recipe: one craft uses each ingredient once and makes {@code resultCount}. */
+	/**
+	 * A crafting recipe: one craft uses each ingredient once and makes {@code resultCount}. Each
+	 * ingredient is the items it accepts (any one of them). {@code holder} is the game's own, for
+	 * putting it in the crafting grid (see CraftStep).
+	 */
 	public record Craft(RecipeHolder<CraftingRecipe> holder, Item result, int resultCount,
-						List<Ingredient> ingredients, boolean needsTable) {
+						List<List<Item>> ingredients, boolean needsTable) {
 	}
 
-	/** A furnace recipe: one input item makes {@code resultCount} after {@code cookingTime} ticks. */
+	/** A furnace recipe: one input item (any of {@code input}) makes {@code resultCount} after {@code cookingTime} ticks. */
 	public record Smelt(RecipeHolder<AbstractCookingRecipe> holder, Item result, int resultCount,
-						Ingredient input, int cookingTime) {
+						List<Item> input, int cookingTime) {
 	}
 
 	private static Map<Item, List<Craft>> crafts;
@@ -73,7 +77,7 @@ public final class RecipeIndex {
 			if (result.isEmpty()) {
 				continue;
 			}
-			List<Ingredient> ingredients = recipe.placementInfo().ingredients();
+			List<List<Item>> ingredients = recipe.placementInfo().ingredients().stream().map(RecipeIndex::options).toList();
 			if (recipe instanceof CraftingRecipe crafting && crafting.getType() == RecipeType.CRAFTING) {
 				boolean needsTable = recipe instanceof ShapedRecipe shaped
 						? shaped.getWidth() > 2 || shaped.getHeight() > 2
@@ -83,7 +87,7 @@ public final class RecipeIndex {
 			} else if (recipe instanceof AbstractCookingRecipe cooking && cooking.getType() == RecipeType.SMELTING) {
 				smelts.computeIfAbsent(result.getItem(), k -> new ArrayList<>()).add(new Smelt(
 						(RecipeHolder<AbstractCookingRecipe>) holder, result.getItem(), result.getCount(),
-						cooking.input(), cooking.cookingTime()));
+						options(cooking.input()), cooking.cookingTime()));
 			}
 		}
 		// Simplest recipes first: they're tried first when planning.
@@ -91,7 +95,7 @@ public final class RecipeIndex {
 	}
 
 	/** The items an ingredient accepts. */
-	public static List<Item> options(Ingredient ingredient) {
+	private static List<Item> options(Ingredient ingredient) {
 		return ingredient.items().map(Holder::value).toList();
 	}
 }

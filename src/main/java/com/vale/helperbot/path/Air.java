@@ -1,11 +1,11 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.game.Vitals;
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodData;
@@ -142,12 +142,11 @@ public final class Air {
 	 * skip using air on a tick with chance 1 - 1/(b+1), so on average air lasts b+1 times as long.
 	 */
 	private static double airStretch(LivingEntity e) {
-		var bonus = e.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.OXYGEN_BONUS);
-		return 1 + Math.max(0, bonus == null ? 0 : bonus.getValue());
+		return 1 + Math.max(0, Vitals.oxygenBonus(e));
 	}
 
 	private static boolean unlimited(LivingEntity e) {
-		return e.canBreatheUnderwater() || MobEffectUtil.hasWaterBreathing(e);
+		return e.canBreatheUnderwater() || Vitals.waterBreathing(e);
 	}
 
 	private static int spareHealthTicks(LivingEntity e) {

@@ -1,5 +1,7 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.game.Sections;
+import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.guard.InDimension;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -9,12 +11,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.chunk.PalettedContainer;
-import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.material.FluidState;
 
 /**
@@ -35,7 +32,7 @@ public final class Snapshot implements BlockGetter, InDimension {
 	/** Copied chunks: x from minCX, z from minCZ, sizeX by sizeZ; sections from minSection up. */
 	private final int minCX, minCZ, sizeX, sizeZ, minSection, sections;
 	/** Per chunk, per copied section: its states, or null if the chunk isn't loaded. Null section = all air. */
-	private final PalettedContainer<BlockState>[][] states;
+	private final Sections.Copy[][] states;
 	/** Per chunk, per copied section: the block changes it had had when copied (see BlockChanges, #version). */
 	private final int[] changes;
 	/** The world's own lowest and highest sections: past them it's void, in the world and in the copy alike. */
@@ -44,8 +41,7 @@ public final class Snapshot implements BlockGetter, InDimension {
 	/** Per chunk, per column: first free Y above the ground (MOTION_BLOCKING_NO_LEAVES). */
 	private final int[][] surface;
 	/** For columns outside the copy: the world generator's idea of the ground (thread safe, worldgen uses it so). */
-	private final ChunkGenerator generator;
-	private final RandomState randomState;
+	private final Terrain.Generation generation;
 
 	@SuppressWarnings("unchecked")
 	private Snapshot(ServerLevel level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
@@ -53,8 +49,7 @@ public final class Snapshot implements BlockGetter, InDimension {
 		this.hasCeiling = level.dimensionType().hasCeiling();
 		this.minY = level.getMinY();
 		this.height = level.getHeight();
-		this.generator = level.getChunkSource().getGenerator();
-		this.randomState = level.getChunkSource().randomState();
+		this.generation = Terrain.Generation.of(level);
 		minCX = minX >> 4;
 		minCZ = minZ >> 4;
 		sizeX = (maxX >> 4) - minCX + 1;
@@ -66,7 +61,7 @@ public final class Snapshot implements BlockGetter, InDimension {
 		worldMinSection = lowest;
 		worldMaxSection = level.getMaxSectionY();
 		changes = new int[sizeX * sizeZ * sections];
-		states = new PalettedContainer[sizeX * sizeZ][];
+		states = new Sections.Copy[sizeX * sizeZ][];
 		loadedChunks = new boolean[sizeX * sizeZ];
 		surface = new int[sizeX * sizeZ][];
 		for (int i = 0; i < sizeX; i++) {
@@ -77,22 +72,14 @@ public final class Snapshot implements BlockGetter, InDimension {
 				}
 				int c = i * sizeZ + j;
 				loadedChunks[c] = true;
-				PalettedContainer<BlockState>[] copied = new PalettedContainer[sections];
-				LevelChunkSection[] all = chunk.getSections();
-				for (int s = 0; s < sections; s++) {
-					LevelChunkSection section = all[minSection + s - lowest];
-					if (!section.hasOnlyAir()) {
-						copied[s] = section.getStates().copy();
-					}
-				}
-				states[c] = copied;
+				states[c] = Sections.copy(chunk, minSection, sections);
 				for (int s = 0; s < sections; s++) {
 					changes[c * sections + s] = BlockChanges.count(level, net.minecraft.core.SectionPos.asLong(minCX + i, minSection + s, minCZ + j));
 				}
 				int[] heights = new int[256];
 				for (int x = 0; x < 16; x++) {
 					for (int z = 0; z < 16; z++) {
-						heights[x * 16 + z] = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 1;
+						heights[x * 16 + z] = Terrain.columnTop(chunk, x, z, Terrain.Height.GROUND) + 1;
 					}
 				}
 				surface[c] = heights;
@@ -177,9 +164,8 @@ public final class Snapshot implements BlockGetter, InDimension {
 		if (c < 0 || !loadedChunks[c] || s < 0 || s >= sections) {
 			return VOID;
 		}
-		PalettedContainer<BlockState> section = states[c][s];
-		return section == null ? Blocks.AIR.defaultBlockState()
-				: section.get(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15);
+		Sections.Copy section = states[c][s];
+		return section == null ? Blocks.AIR.defaultBlockState() : section.get(pos.getX(), pos.getY(), pos.getZ());
 	}
 
 	@Override
@@ -193,12 +179,8 @@ public final class Snapshot implements BlockGetter, InDimension {
 	}
 
 	/** World generation, for columns outside the copy (see Worlds#generated: thread safe, world generation uses it so). */
-	ChunkGenerator generator() {
-		return generator;
-	}
-
-	RandomState randomState() {
-		return randomState;
+	Terrain.Generation generation() {
+		return generation;
 	}
 
 	public int surfaceY(int x, int z) {

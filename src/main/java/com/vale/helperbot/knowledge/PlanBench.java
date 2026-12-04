@@ -1,5 +1,7 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.game.BiomeHints;
+import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.HelperBot;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.core.BlockPos;
@@ -7,7 +9,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.HashSet;
 import java.util.List;
@@ -27,13 +28,13 @@ public final class PlanBench {
 
 	public static void run(MinecraftServer server) {
 		ServerLevel level = server.overworld();
-		BlockPos spawn = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.ZERO);
+		BlockPos spawn = Terrain.surfaceAt(level, BlockPos.ZERO);
 		for (int dx = -5; dx <= 5; dx++) {
 			for (int dz = -5; dz <= 5; dz++) {
 				level.getChunk((spawn.getX() >> 4) + dx, (spawn.getZ() >> 4) + dz);
 			}
 		}
-		spawn = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.ZERO);
+		spawn = Terrain.surfaceAt(level, BlockPos.ZERO);
 		FakePlayer bot = FakePlayer.get(level);
 		bot.setPos(spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5);
 		if ("sweep".equals(System.getenv("HELPERBOT_BENCH"))) {

@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
@@ -23,7 +24,6 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 
 import java.util.HashMap;
@@ -156,7 +156,7 @@ final class Station {
 		ServerLevel level = bot.level();
 		if (land == null) {
 			Map<Holder<Biome>, Double> dry = new HashMap<>();
-			for (Holder<Biome> b : level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes()) {
+			for (Holder<Biome> b : Terrain.possibleBiomes(level)) {
 				if (!b.is(BiomeTags.IS_OCEAN) && !b.is(BiomeTags.IS_RIVER)) {
 					dry.put(b, 1.0);
 				}
@@ -213,7 +213,7 @@ final class Station {
 								}
 								continue;
 							}
-							BlockPos q = new BlockPos(x * 16 + i, chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, i, j) + 1, z * 16 + j);
+							BlockPos q = new BlockPos(x * 16 + i, Terrain.columnTop(chunk, i, j, Terrain.Height.GROUND) + 1, z * 16 + j);
 							double d = q.distSqr(feet);
 							if (d < bestDist && roomBeside(level, q) && !unreachable.covers(q, breath, feet)) {
 								best = q;

@@ -1,29 +1,24 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.game.Furnace;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.knowledge.CraftPlanner;
-import com.vale.helperbot.knowledge.RecipeIndex;
+import com.vale.helperbot.game.RecipeIndex;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
-import net.minecraft.world.level.block.entity.FuelValues;
 
 /**
  * Smelts N items in the bot's own furnace, at vanilla speed: put the furnace down, load inputs and
  * fuel (64 at a time, the slot limit), wait while it cooks, take the results, pick the furnace up.
  */
 final class SmeltStep {
-	private static final int INPUT = 0;
-	private static final int FUEL = 1;
-	private static final int RESULT = 2;
 
 	private enum Phase {
 		PLACE, LOAD, WAIT, UNLOAD, PICK_UP
@@ -70,12 +65,12 @@ final class SmeltStep {
 				return waitForResults(bot);
 			}
 			case UNLOAD -> {
-				AbstractFurnaceBlockEntity entity = entity(bot);
+				Furnace entity = entity(bot);
 				if (entity != null) {
-					for (int slot : new int[]{INPUT, FUEL, RESULT}) {
-						give(bot, entity.removeItemNoUpdate(slot));
+					for (ItemStack s : entity.takeAll()) {
+						give(bot, s);
 					}
-					entity.setChanged();
+					entity.changed();
 				}
 				phase = Phase.PICK_UP;
 			}
@@ -86,45 +81,44 @@ final class SmeltStep {
 		return BotTask.Status.RUNNING;
 	}
 
-	private AbstractFurnaceBlockEntity entity(BotPlayer bot) {
-		return bot.level().getBlockEntity(furnace.pos()) instanceof AbstractFurnaceBlockEntity f ? f : null;
+	private Furnace entity(BotPlayer bot) {
+		return Furnace.at(bot.level(), furnace.pos());
 	}
 
 	/** Next batch of inputs (up to a stack of one kind) plus enough fuel for it. */
 	private BotTask.Status load(BotPlayer bot) {
-		AbstractFurnaceBlockEntity entity = entity(bot);
+		Furnace entity = entity(bot);
 		if (entity == null) {
 			failure = "熔炉不见了";
 			return BotTask.Status.FAILED;
 		}
 		Inventory inv = bot.getInventory();
 		bot.movement().hands().lookAt(net.minecraft.world.phys.Vec3.atCenterOf(furnace.pos()));
-		if (entity.getItem(INPUT).isEmpty()) {
-			ItemStack batch = take(inv, s -> recipe.input().test(s), Math.min(64, total - loaded));
+		if (entity.input().isEmpty()) {
+			ItemStack batch = take(inv, s -> recipe.input().contains(s.getItem()), Math.min(64, total - loaded));
 			if (batch.isEmpty()) {
 				failure = "要熔炼的材料不够了";
 				phase = Phase.UNLOAD;
 				return collected > 0 ? BotTask.Status.RUNNING : BotTask.Status.FAILED;
 			}
 			loaded += batch.getCount();
-			entity.setItem(INPUT, batch);
+			entity.setInput(batch);
 		}
 		if (!topUpFuel(bot, entity)) {
 			failure = "没有燃料了";
 			phase = Phase.UNLOAD;
 			return BotTask.Status.RUNNING;
 		}
-		entity.setChanged();
+		entity.changed();
 		phase = Phase.WAIT;
 		return BotTask.Status.RUNNING;
 	}
 
 	/** Make sure there's fuel for what's in the input slot. False if none can be found. */
-	private boolean topUpFuel(BotPlayer bot, AbstractFurnaceBlockEntity entity) {
-		FuelValues fuel = bot.level().fuelValues();
-		ItemStack current = entity.getItem(FUEL);
-		int needTicks = entity.getItem(INPUT).getCount() * recipe.cookingTime();
-		int haveTicks = current.isEmpty() ? 0 : current.getCount() * fuel.burnDuration(current);
+	private boolean topUpFuel(BotPlayer bot, Furnace entity) {
+		ItemStack current = entity.fuel();
+		int needTicks = entity.input().getCount() * recipe.cookingTime();
+		int haveTicks = current.isEmpty() ? 0 : current.getCount() * Furnace.burnTicks(bot.level(), current);
 		if (haveTicks >= needTicks || isLit(bot) && !current.isEmpty()) {
 			return true;
 		}
@@ -133,16 +127,16 @@ final class SmeltStep {
 		ItemStack best = ItemStack.EMPTY;
 		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
 			ItemStack s = inv.getItem(i);
-			if (!s.isEmpty() && fuel.isFuel(s) && !s.is(Items.LAVA_BUCKET) && !recipe.input().test(s)
+			if (!s.isEmpty() && Furnace.isFuel(bot.level(), s) && !s.is(Items.LAVA_BUCKET) && !recipe.input().contains(s.getItem())
 					&& (current.isEmpty() || ItemStack.isSameItemSameComponents(s, current))
-					&& fuel.burnDuration(s) > (best.isEmpty() ? 0 : fuel.burnDuration(best))) {
+					&& Furnace.burnTicks(bot.level(), s) > (best.isEmpty() ? 0 : Furnace.burnTicks(bot.level(), best))) {
 				best = s;
 			}
 		}
 		if (best.isEmpty()) {
 			return !current.isEmpty();
 		}
-		int per = fuel.burnDuration(best);
+		int per = Furnace.burnTicks(bot.level(), best);
 		int units = Math.max(1, (needTicks - haveTicks + per - 1) / per);
 		Item fuelItem = best.getItem();
 		ItemStack add = take(inv, s -> s.is(fuelItem), Math.min(units, 64 - current.getCount()));
@@ -150,7 +144,7 @@ final class SmeltStep {
 			return !current.isEmpty();
 		}
 		if (current.isEmpty()) {
-			entity.setItem(FUEL, add);
+			entity.setFuel(add);
 		} else {
 			current.grow(add.getCount());
 		}
@@ -158,23 +152,23 @@ final class SmeltStep {
 	}
 
 	private boolean isLit(BotPlayer bot) {
-		var state = bot.level().getBlockState(furnace.pos());
-		return state.hasProperty(AbstractFurnaceBlock.LIT) && state.getValue(AbstractFurnaceBlock.LIT);
+		Furnace f = entity(bot);
+		return f != null && f.lit();
 	}
 
 	private BotTask.Status waitForResults(BotPlayer bot) {
-		AbstractFurnaceBlockEntity entity = entity(bot);
+		Furnace entity = entity(bot);
 		if (entity == null) {
 			failure = "熔炉不见了";
 			return BotTask.Status.FAILED;
 		}
-		ItemStack result = entity.removeItemNoUpdate(RESULT);
+		ItemStack result = entity.takeResult();
 		if (!result.isEmpty()) {
 			collected += result.getCount();
 			give(bot, result);
-			entity.setChanged();
+			entity.changed();
 		}
-		int inputLeft = entity.getItem(INPUT).getCount();
+		int inputLeft = entity.input().getCount();
 		if (inputLeft == 0) {
 			stalled = 0;
 			lastInputCount = -1;
@@ -182,7 +176,7 @@ final class SmeltStep {
 			return BotTask.Status.RUNNING;
 		}
 		// Ran out of fuel mid-batch: add more.
-		if (!isLit(bot) && entity.getItem(FUEL).isEmpty() && !topUpFuel(bot, entity)) {
+		if (!isLit(bot) && entity.fuel().isEmpty() && !topUpFuel(bot, entity)) {
 			failure = "燃料烧完了";
 			phase = Phase.UNLOAD;
 			return BotTask.Status.RUNNING;

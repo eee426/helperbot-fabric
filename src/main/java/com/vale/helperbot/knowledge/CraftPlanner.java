@@ -1,5 +1,15 @@
 package com.vale.helperbot.knowledge;
 
+import com.vale.helperbot.game.Furnace;
+import com.vale.helperbot.game.Vitals;
+import com.vale.helperbot.game.StructureOdds;
+import com.vale.helperbot.game.StructureIndex;
+import com.vale.helperbot.game.BiomeHints;
+import com.vale.helperbot.game.Terrain;
+import com.vale.helperbot.game.Interactions;
+import com.vale.helperbot.game.DropAnalysis;
+import com.vale.helperbot.game.MobDrops;
+import com.vale.helperbot.game.RecipeIndex;
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.GameFacts;
@@ -17,22 +27,16 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.FuelValues;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.Structure;
 
 import java.util.ArrayList;
@@ -143,7 +147,6 @@ public final class CraftPlanner {
 	private final Set<Item> noGather;
 	/** Items whose hunting already failed this task: hunting them is out, gathering isn't. */
 	private final Set<Item> noHunt;
-	private final FuelValues fuel;
 	private final Set<Component> problems = new LinkedHashSet<>();
 	/** Source blocks found nearby, nearest first. */
 	private final Map<Item, List<BlockPos>> sites = new HashMap<>();
@@ -168,7 +171,6 @@ public final class CraftPlanner {
 		this.realInventory = realInventory;
 		this.noGather = noGather;
 		this.noHunt = noHunt;
-		this.fuel = level.fuelValues();
 	}
 
 	/** Getting {@code blocks} across open ground, the quickest way any move goes (walking, as it is). */
@@ -411,7 +413,7 @@ public final class CraftPlanner {
 		if (craft.needsTable() && !keepStation(t, Items.CRAFTING_TABLE, depth, resolving)) {
 			return false;
 		}
-		for (Map.Entry<Ingredient, Integer> e : group(craft.ingredients()).entrySet()) {
+		for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
 			if (t.cost >= limit) {
 				return false;
 			}
@@ -452,8 +454,8 @@ public final class CraftPlanner {
 	}
 
 	/** Any mix of the accepted items; if more are needed, the cheapest way to get one kind. */
-	private boolean acquireIngredient(State t, Ingredient ingredient, int n, int depth, Set<Item> resolving) {
-		List<Item> options = RecipeIndex.options(ingredient);
+	private boolean acquireIngredient(State t, List<Item> ingredient, int n, int depth, Set<Item> resolving) {
+		List<Item> options = ingredient;
 		for (Item option : options) {
 			n -= take(t, option, n);
 			if (n <= 0) {
@@ -507,9 +509,9 @@ public final class CraftPlanner {
 			if (!family.contains(craft.result())) {
 				continue;
 			}
-			for (Ingredient ingredient : craft.ingredients()) {
+			for (List<Item> ingredient : craft.ingredients()) {
 				int shared = 0;
-				for (Item option : RecipeIndex.options(ingredient)) {
+				for (Item option : ingredient) {
 					if (family.contains(option) && ++shared >= 2) {
 						return true;
 					}
@@ -522,9 +524,9 @@ public final class CraftPlanner {
 	/** Enough fuel for {@code burnTicks} of smelting: from the bag first, else the cheapest fuel to get. */
 	private boolean acquireFuel(State t, int burnTicks, int depth, Set<Item> resolving) {
 		List<Item> owned = new ArrayList<>(t.inv.keySet());
-		owned.sort(Comparator.comparingInt((Item i) -> fuel.burnDuration(new ItemStack(i))).reversed());
+		owned.sort(Comparator.comparingInt((Item i) -> Furnace.burnTicks(level, new ItemStack(i))).reversed());
 		for (Item item : owned) {
-			int per = fuel.burnDuration(new ItemStack(item));
+			int per = Furnace.burnTicks(level, new ItemStack(item));
 			if (per <= 0 || item == Items.LAVA_BUCKET) {
 				continue; // a lava bucket would come back as an empty bucket: keep it simple
 			}
@@ -537,7 +539,7 @@ public final class CraftPlanner {
 		}
 		State best = null;
 		for (Item candidate : GameFacts.FUEL_CANDIDATES) {
-			int per = fuel.burnDuration(new ItemStack(candidate));
+			int per = Furnace.burnTicks(level, new ItemStack(candidate));
 			if (per <= 0 || resolving.contains(candidate)) {
 				continue;
 			}
@@ -818,7 +820,7 @@ public final class CraftPlanner {
 			return 0; // no surface to dig down from (see Worlds#hasCeiling): the way there is all it takes
 		}
 		Set<Block> sources = sourceBlocks.get(item);
-		int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getX(), p.getZ());
+		int surface = Terrain.surfaceY(level, p.getX(), p.getZ());
 		int solid = 0;
 		double ticks = 0;
 		BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
@@ -897,12 +899,12 @@ public final class CraftPlanner {
 				queue.addAll(useTools(way));
 			}
 			for (RecipeIndex.Craft craft : recipes(item)) {
-				for (Ingredient ingredient : craft.ingredients()) {
-					queue.addAll(RecipeIndex.options(ingredient));
+				for (List<Item> ingredient : craft.ingredients()) {
+					queue.addAll(ingredient);
 				}
 			}
 			for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(level, item)) {
-				queue.addAll(RecipeIndex.options(smelt.input()));
+				queue.addAll(smelt.input());
 			}
 			if (gatherable(item)) {
 				queue.addAll(gatherTools(item));
@@ -1052,7 +1054,7 @@ public final class CraftPlanner {
 	/** Per item made, from the current estimates of the ingredients. */
 	private Est craftEstimate(RecipeIndex.Craft craft) {
 		double unit = Estimates.Planner.CRAFT_PER_OP, once = craft.needsTable() ? stationEstimate(Items.CRAFTING_TABLE) : 0;
-		for (Map.Entry<Ingredient, Integer> e : group(craft.ingredients()).entrySet()) {
+		for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
 			Est option = cheapestOption(e.getKey());
 			unit += e.getValue() * option.unit();
 			once += option.once();
@@ -1071,7 +1073,7 @@ public final class CraftPlanner {
 	private double fuelPerTick() {
 		double best = Double.POSITIVE_INFINITY;
 		for (Item candidate : GameFacts.FUEL_CANDIDATES) {
-			int burn = fuel.burnDuration(new ItemStack(candidate));
+			int burn = Furnace.burnTicks(level, new ItemStack(candidate));
 			if (burn > 0) {
 				best = Math.min(best, estimates.getOrDefault(candidate, Est.NONE).unit() / burn);
 			}
@@ -1079,9 +1081,9 @@ public final class CraftPlanner {
 		return Double.isInfinite(best) ? 0 : best;
 	}
 
-	private Est cheapestOption(Ingredient ingredient) {
+	private Est cheapestOption(List<Item> ingredient) {
 		Est best = Est.NONE;
-		for (Item option : RecipeIndex.options(ingredient)) {
+		for (Item option : ingredient) {
 			best = cheaper(best, estimate(option));
 		}
 		return best;
@@ -1097,7 +1099,7 @@ public final class CraftPlanner {
 		if (craft.needsTable()) {
 			cost += stationUse(Items.CRAFTING_TABLE) + (s.have(Items.CRAFTING_TABLE) > 0 ? 0 : estimate(Items.CRAFTING_TABLE).total());
 		}
-		for (Map.Entry<Ingredient, Integer> e : group(craft.ingredients()).entrySet()) {
+		for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
 			cost += stillToGet(s, e.getKey(), e.getValue() * times);
 		}
 		return cost;
@@ -1109,8 +1111,8 @@ public final class CraftPlanner {
 				+ inputs * (double) smelt.cookingTime() + stillToGet(s, smelt.input(), inputs);
 	}
 
-	private double stillToGet(State s, Ingredient ingredient, int n) {
-		for (Item option : RecipeIndex.options(ingredient)) {
+	private double stillToGet(State s, List<Item> ingredient, int n) {
+		for (Item option : ingredient) {
 			if (option != reserved) {
 				n -= s.have(option);
 			}
@@ -1178,7 +1180,7 @@ public final class CraftPlanner {
 		for (RecipeIndex.Craft craft : recipes(item)) {
 			int times = (count + craft.resultCount() - 1) / craft.resultCount();
 			double c = Estimates.Planner.CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
-			for (Map.Entry<Ingredient, Integer> e : group(craft.ingredients()).entrySet()) {
+			for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
 				c += optionFloor(e.getKey(), e.getValue() * times);
 			}
 			best = Math.min(best, c);
@@ -1196,9 +1198,9 @@ public final class CraftPlanner {
 	/** Items whose floor is being worked out: one met again is a loop (see #floor). */
 	private final Set<Item> flooring = new HashSet<>();
 
-	private double optionFloor(Ingredient ingredient, double n) {
+	private double optionFloor(List<Item> ingredient, double n) {
 		double best = Double.POSITIVE_INFINITY;
-		for (Item option : RecipeIndex.options(ingredient)) {
+		for (Item option : ingredient) {
 			best = Math.min(best, floor(option, n));
 		}
 		return best;
@@ -1209,7 +1211,7 @@ public final class CraftPlanner {
 		if (way instanceof RecipeIndex.Craft craft) {
 			int times = (n + craft.resultCount() - 1) / craft.resultCount();
 			double c = Estimates.Planner.CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
-			for (Map.Entry<Ingredient, Integer> e : group(craft.ingredients()).entrySet()) {
+			for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
 				c += optionFloor(e.getKey(), missing(s, e.getKey(), e.getValue() * times));
 			}
 			return c;
@@ -1220,8 +1222,8 @@ public final class CraftPlanner {
 	}
 
 	/** How many of these still to get, after what the bag holds. */
-	private int missing(State s, Ingredient ingredient, int n) {
-		for (Item option : RecipeIndex.options(ingredient)) {
+	private int missing(State s, List<Item> ingredient, int n) {
+		for (Item option : ingredient) {
 			if (option != reserved) {
 				n -= s.have(option);
 			}
@@ -1368,8 +1370,8 @@ public final class CraftPlanner {
 			for (java.util.Iterator<Item> it = rest.iterator(); it.hasNext(); ) {
 				Item item = it.next();
 				boolean made = RecipeIndex.craftsFor(level, item).stream().anyMatch(craft -> craft.ingredients().stream()
-								.allMatch(ing -> RecipeIndex.options(ing).stream().anyMatch(yes::contains)))
-						|| RecipeIndex.smeltsFor(level, item).stream().anyMatch(smelt -> RecipeIndex.options(smelt.input()).stream().anyMatch(yes::contains))
+								.allMatch(ing -> ing.stream().anyMatch(yes::contains)))
+						|| RecipeIndex.smeltsFor(level, item).stream().anyMatch(smelt -> smelt.input().stream().anyMatch(yes::contains))
 						|| Interactions.waysTo(level, item).stream().anyMatch(way -> yes.contains(way.input()) && switch (way.kind()) {
 							case SCOOP -> !BiomeHints.biomesFor(level, way.at()).isEmpty();
 							case MOB -> way.mobs().stream().anyMatch(t -> !MobDrops.spawnBiomes(level, t).isEmpty());
@@ -1575,10 +1577,8 @@ public final class CraftPlanner {
 		double[] weapon = weapon();
 		double best = Double.POSITIVE_INFINITY;
 		for (EntityType<?> type : prey.keySet()) {
-			@SuppressWarnings("unchecked")
-			EntityType<? extends LivingEntity> living = (EntityType<? extends LivingEntity>) type;
-			if (DefaultAttributes.hasSupplier(type)) {
-				double health = DefaultAttributes.getSupplier(living).getValue(Attributes.MAX_HEALTH);
+			double health = Vitals.defaultMaxHealth(type);
+			if (health >= 0) {
 				best = Math.min(best, Math.ceil(health / weapon[0]) * weapon[1]);
 			}
 		}
@@ -1589,22 +1589,15 @@ public final class CraftPlanner {
 	private double[] weapon() {
 		if (weapon == null) {
 			LivingEntity who = (LivingEntity) breaker;
-			double baseDamage = who.getAttributeBaseValue(Attributes.ATTACK_DAMAGE);
-			double baseSpeed = who.getAttributeBaseValue(Attributes.ATTACK_SPEED);
+			double[] base = Vitals.baseAttack(who);
+			double baseDamage = base[0], baseSpeed = base[1];
 			weapon = new double[]{baseDamage, 20 / baseSpeed};
 			for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
 				ItemStack stack = realInventory.getItem(slot);
 				if (!stack.is(ItemTags.SWORDS) && !stack.is(ItemTags.AXES)) {
 					continue;
 				}
-				double[] add = new double[2];
-				stack.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
-					if (attribute.equals(Attributes.ATTACK_DAMAGE)) {
-						add[0] += modifier.amount();
-					} else if (attribute.equals(Attributes.ATTACK_SPEED)) {
-						add[1] += modifier.amount();
-					}
-				});
+				double[] add = Vitals.attackBonus(stack);
 				double damage = baseDamage + add[0], delay = 20 / Math.max(0.1, baseSpeed + add[1]);
 				if (damage / delay > weapon[0] / weapon[1]) {
 					weapon = new double[]{damage, delay};
@@ -1662,7 +1655,7 @@ public final class CraftPlanner {
 		if (com.vale.helperbot.path.Worlds.hasCeiling(level)) {
 			return 0; // as for #buried
 		}
-		int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getX(), p.getZ());
+		int surface = Terrain.surfaceY(level, p.getX(), p.getZ());
 		double ticks = 0;
 		int solid = 0;
 		BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
@@ -1678,9 +1671,9 @@ public final class CraftPlanner {
 		return ticks;
 	}
 
-	private static Map<Ingredient, Integer> group(List<Ingredient> ingredients) {
-		Map<Ingredient, Integer> grouped = new LinkedHashMap<>();
-		for (Ingredient ingredient : ingredients) {
+	private static Map<List<Item>, Integer> group(List<List<Item>> ingredients) {
+		Map<List<Item>, Integer> grouped = new LinkedHashMap<>();
+		for (List<Item> ingredient : ingredients) {
 			grouped.merge(ingredient, 1, Integer::sum);
 		}
 		return grouped;

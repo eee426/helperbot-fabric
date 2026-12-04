@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.guard.ProtectionZones;
 import net.minecraft.core.BlockPos;
@@ -8,8 +9,6 @@ import net.minecraft.core.QuartPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeSource;
-import net.minecraft.world.level.biome.Climate;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -58,8 +57,7 @@ final class Explorer {
 		this.origin = origin;
 		this.sight = sight;
 		this.speed = speed;
-		BiomeSource biomes = level.getChunkSource().getGenerator().getBiomeSource();
-		Climate.Sampler sampler = level.getChunkSource().randomState().sampler();
+		Terrain.Generation generation = Terrain.Generation.of(level);
 		int sea = level.getSeaLevel(), lowest = level.getMinY();
 		this.map = CompletableFuture.supplyAsync(() -> {
 			long started = System.nanoTime();
@@ -71,14 +69,14 @@ final class Explorer {
 						continue;
 					}
 					int x = QuartPos.fromBlock(origin.getX() + gx * Budgets.Explore.GRID), z = QuartPos.fromBlock(origin.getZ() + gz * Budgets.Explore.GRID);
-					Holder<Biome> best = biomes.getNoiseBiome(x, QuartPos.fromBlock(sea), z, sampler);
+					Holder<Biome> best = generation.biomeAt(x, QuartPos.fromBlock(sea), z);
 					if (landOnly && water(best)) {
 						continue;
 					}
 					double top = worth.getOrDefault(best, 0.0);
 					if (below) {
 						for (int y : BELOW) {
-							Holder<Biome> b = biomes.getNoiseBiome(x, QuartPos.fromBlock(Math.max(lowest, y)), z, sampler);
+							Holder<Biome> b = generation.biomeAt(x, QuartPos.fromBlock(Math.max(lowest, y)), z);
 							double w = worth.getOrDefault(b, 0.0);
 							if (w > top) {
 								top = w;

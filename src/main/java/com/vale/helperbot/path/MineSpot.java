@@ -1,14 +1,12 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.game.Rays;
 import com.vale.helperbot.guard.ProtectionZones;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -238,9 +236,8 @@ public final class MineSpot {
 	 * the real eye), and it chose a spot to stand that the mining then found blocked.
 	 */
 	public static BlockPos blockerOf(net.minecraft.world.level.BlockGetter world, Vec3 eye, BlockPos block) {
-		BlockHitResult hit = world.clip(new ClipContext(eye, Vec3.atCenterOf(block), ClipContext.Block.OUTLINE,
-				ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
-		return hit.getType() == HitResult.Type.BLOCK && !hit.getBlockPos().equals(block) ? hit.getBlockPos() : null;
+		BlockPos hit = Rays.firstBlock(world, eye, Vec3.atCenterOf(block));
+		return hit != null && !hit.equals(block) ? hit : null;
 	}
 
 }
