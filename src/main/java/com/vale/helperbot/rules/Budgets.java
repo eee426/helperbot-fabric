@@ -288,6 +288,12 @@ public final class Budgets {
 		/** Expand at least this many nodes before a partial search may stop at the window edge. */
 		public static final int EARLY_STOP_MIN_NODES = 1_500;
 
+		/** Cost maps kept for the next search of the same (see path/KeptMaps), per bot. */
+		public static final int KEPT_MAPS = 2;
+
+		/** And their blocks together at most (each block a few dozen bytes): past it, only the newest. */
+		public static final long KEPT_MAP_CELLS = 6_000_000;
+
 		/**
 		 * Cost factor for cells the previous path went through, when planning again towards the same
 		 * goal: the new plan sticks to the old one unless something else is clearly better, instead of

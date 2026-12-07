@@ -88,6 +88,17 @@ public final class Snapshot implements BlockGetter, InDimension {
 	}
 
 	/**
+	 * Is the other copy the same blocks as this one: the same chunks and sections, loaded alike, none
+	 * changed between the two (each section's count of changes, see BlockChanges, the same)? Then what's
+	 * worked out from one holds for the other (see KeptMaps).
+	 */
+	boolean sameBlocks(Snapshot o) {
+		return o.dimension == dimension && o.minCX == minCX && o.minCZ == minCZ && o.sizeX == sizeX && o.sizeZ == sizeZ
+				&& o.minSection == minSection && o.sections == sections
+				&& java.util.Arrays.equals(o.loadedChunks, loadedChunks) && java.util.Arrays.equals(o.changes, changes);
+	}
+
+	/**
 	 * {@link BlockChanges#version} of the box of cells as it was when copied, or -1 if some of the box
 	 * isn't in the copy (what's worked out from it then isn't what the world has: see Escape.Kept).
 	 */

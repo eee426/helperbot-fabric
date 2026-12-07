@@ -80,6 +80,7 @@ public final class PathJob {
 			while (!cancelled.get() && !search.step(Budgets.Search.SLICE_NANOS)) {
 				// The node limit ends every search.
 			}
+			search.keepMap(); // (for the next search of the same: see KeptMaps. Not after an error, below)
 		} catch (RuntimeException e) {
 			HelperBot.LOGGER.error("Path search failed", e);
 			error = e.toString();

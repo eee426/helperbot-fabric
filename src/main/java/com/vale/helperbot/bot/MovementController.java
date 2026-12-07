@@ -523,6 +523,13 @@ public final class MovementController {
 		return keptEscape;
 	}
 
+	/** Cost maps kept from one search to the next of the same (see path/KeptMaps). */
+	private final com.vale.helperbot.path.KeptMaps keptMaps = new com.vale.helperbot.path.KeptMaps();
+
+	com.vale.helperbot.path.KeptMaps keptMaps() {
+		return keptMaps;
+	}
+
 	public Escape newEscape() {
 		Escape escape = new Escape(bot.level(), bot.getInventory(), airProfile(), keptEscape);
 		return headUnderwater() ? escape : escape.fromAbove();

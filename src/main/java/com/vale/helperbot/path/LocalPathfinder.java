@@ -511,8 +511,9 @@ public final class LocalPathfinder implements Planner {
 			m.put("cells", traceCells.size());
 			m.put("wetNodes", expandedWet);
 			m.put("dugNodes", expandedDug);
-			m.put("mapMs", map == null ? 0 : map.nanos() / 1_000_000);
-			m.put("mapSettled", map == null ? 0 : map.settled);
+			m.put("mapMs", map == null ? 0 : (map.nanos() - mapNanosBefore) / 1_000_000);
+			m.put("mapSettled", map == null ? 0 : map.settled - mapSettledBefore);
+			m.put("mapReused", mapReused);
 		}
 		if (result != null) {
 			m.put("reaches", result.reachesGoal());
@@ -765,6 +766,33 @@ public final class LocalPathfinder implements Planner {
 	public LocalPathfinder keeping(Escape.Kept kept) {
 		escape = new Escape(level, inventory, air, kept);
 		return this;
+	}
+
+	/**
+	 * The cost map from {@code kept} if the last search of the same left one there, and back there when
+	 * this one's done (see KeptMaps, #keepMap). {@code favoredSet}: what {@link #favored} tests, to tell
+	 * whether two searches favour the same route.
+	 */
+	public LocalPathfinder reusing(KeptMaps kept, it.unimi.dsi.fastutil.longs.LongOpenHashSet favoredSet) {
+		this.keptMaps = kept;
+		this.favoredSet = favoredSet;
+		return this;
+	}
+
+	private KeptMaps keptMaps;
+	private it.unimi.dsi.fastutil.longs.LongOpenHashSet favoredSet;
+	private KeptMaps.Key mapKey;
+	/** The map came from the last search of the same (see KeptMaps); what it had settled and spent by then. */
+	private boolean mapReused;
+	private int mapSettledBefore;
+	private long mapNanosBefore;
+
+	/** Done with the map: kept for the next search of the same (see #reusing). Not after a search that failed. */
+	public void keepMap() {
+		if (keptMaps != null && mapKey != null && map != null && level instanceof Snapshot world) {
+			long cells = (long) (mapKey.x1() - mapKey.x0() + 1) * (mapKey.y1() - mapKey.y0() + 1) * (mapKey.z1() - mapKey.z0() + 1);
+			keptMaps.give(mapKey, world, inventory, favoredSet, map, cells);
+		}
 	}
 
 	/** {@link Escape#floodsWhenDug}, with what the route flooded itself as the water it is by then. */
@@ -1090,8 +1118,19 @@ public final class LocalPathfinder implements Planner {
 			int x0 = origin.getX() - limits.radiusXZ(), y0 = origin.getY() - limits.down(), z0 = origin.getZ() - limits.radiusXZ();
 			int x1 = origin.getX() + limits.radiusXZ(), y1 = origin.getY() + limits.up(), z1 = origin.getZ() + limits.radiusXZ();
 			double favor = favored == NO_ROUTE ? 1 : Budgets.Search.FAVOR_PREVIOUS;
-			map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(), goal.measuredFrom(),
-					favored, favor, maxDrop, canBuild);
+			if (keptMaps != null && level instanceof Snapshot world) {
+				mapKey = new KeptMaps.Key(origin, x0, y0, z0, x1, y1, z1, target, horizontalOnly, goal.reach(), goal.measuredFrom(), mode,
+						sprintSwim(), maxDrop, canBuild, favor);
+				map = keptMaps.take(mapKey, world, inventory, favoredSet);
+			}
+			if (map != null) {
+				mapReused = true;
+				mapSettledBefore = map.settled;
+				mapNanosBefore = map.nanos();
+			} else {
+				map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(), goal.measuredFrom(),
+						favored, favor, maxDrop, canBuild);
+			}
 		}
 		Cells.Section s = cells.at(pos);
 		if (s.estimate == null) {
@@ -1154,7 +1193,7 @@ public final class LocalPathfinder implements Planner {
 
 	/** Time the cost map took, in ms (for the TE scenes); 0 if there's none. */
 	public double mapMillis() {
-		return map == null ? 0 : map.nanos() / 1e6;
+		return map == null ? 0 : (map.nanos() - mapNanosBefore) / 1e6;
 	}
 
 	/**
