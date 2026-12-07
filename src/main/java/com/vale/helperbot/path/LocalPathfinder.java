@@ -511,6 +511,8 @@ public final class LocalPathfinder implements Planner {
 			m.put("cells", traceCells.size());
 			m.put("wetNodes", expandedWet);
 			m.put("dugNodes", expandedDug);
+			m.put("mapMs", map == null ? 0 : map.nanos() / 1_000_000);
+			m.put("mapSettled", map == null ? 0 : map.settled);
 		}
 		if (result != null) {
 			m.put("reaches", result.reachesGoal());

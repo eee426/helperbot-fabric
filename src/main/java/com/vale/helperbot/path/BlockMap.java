@@ -206,6 +206,9 @@ final class BlockMap {
 		return leastAcross(new Least.Speeds(1.0 / mode.speed(), mode.sprint, GameFacts.fallTicks(1), mode.maxDrop, false, false));
 	}
 
+	/** Blocks whose figure it has settled so far (for the record, see Trace). */
+	int settled;
+
 	/** Time it took so far (for the TE scenes). */
 	long nanos() {
 		return nanos;
@@ -253,6 +256,7 @@ final class BlockMap {
 				continue; // (a way here since found cheaper)
 			}
 			state[n] = SETTLED;
+			settled++;
 			expand(n);
 		}
 	}
