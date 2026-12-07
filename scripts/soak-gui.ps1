@@ -307,10 +307,38 @@ $opts.Text = "选项"
 $opts.Location = New-Object System.Drawing.Point(940, 30)
 $opts.Size = New-Object System.Drawing.Size(210, 330)
 $tabNew.Controls.Add($opts)
-$opts.Controls.Add((New-Label "这次的名字" 12 24 180))
+$opts.Controls.Add((New-Label "这次的名字（自动起，可以改）" 12 24 195))
 $runName = New-Object System.Windows.Forms.TextBox
 $runName.Location = New-Object System.Drawing.Point(12, 48); $runName.Size = New-Object System.Drawing.Size(185, 24)
 $opts.Controls.Add($runName)
+
+# The name follows the list (its items and the time) until it's typed over; emptied, it follows again.
+$script:nameAuto = $true
+$script:settingName = $false
+function Get-AutoName {
+	$ids = @()
+	foreach ($r in $tasks.Rows) { $id = [string]$r.Cells[1].Value; if ($ids -notcontains $id) { $ids += $id } }
+	$head = if ($ids.Count -eq 0) { "soak" } elseif ($ids.Count -le 2) { $ids -join "-" } else { ($ids[0..1] -join "-") + "-and-$($ids.Count - 2)-more" }
+	$name = "{0}-{1}" -f $head, (Get-Date -Format "MMdd-HHmm")
+	$k = 2
+	$base = $name
+	while (Test-Path (Join-Path $soakDir $name)) { $name = "$base-$k"; $k++ }
+	return $name
+}
+function Update-AutoName {
+	if (-not $script:nameAuto) { return }
+	$script:settingName = $true
+	$runName.Text = Get-AutoName
+	$script:settingName = $false
+}
+$runName.Add_TextChanged({
+	if ($script:settingName) { return }
+	# Emptied: automatic again, filled in at the next change to the list or at the start (not at once, or
+	# typing a new name after clearing the box would land behind the automatic one).
+	$script:nameAuto = -not $runName.Text.Trim()
+})
+$tasks.Add_RowsAdded({ Update-AutoName })
+$tasks.Add_RowsRemoved({ Update-AutoName })
 $opts.Controls.Add((New-Label "每个物品跑几个世界" 12 82 180))
 $perItem = New-Object System.Windows.Forms.NumericUpDown
 $perItem.Location = New-Object System.Drawing.Point(12, 106); $perItem.Minimum = 1; $perItem.Maximum = 20; $perItem.Value = 1
@@ -346,8 +374,8 @@ function Start-Soak {
 	if ($script:launch) { return }
 	try { $lines = Get-TaskLines } catch { [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message); return }
 	if ($lines.Count -eq 0) { [void][System.Windows.Forms.MessageBox]::Show("清单是空的"); return }
+	Update-AutoName   # (the time now, not when the list was made)
 	$name = $runName.Text.Trim()
-	if (-not $name) { $name = Get-Date -Format "yyyyMMdd-HHmm" }
 	if ($name -notmatch '^[\w\-]+$') { [void][System.Windows.Forms.MessageBox]::Show("名字只能用字母、数字、下划线、减号"); return }
 	if (Test-Path (Join-Path $soakDir $name)) { [void][System.Windows.Forms.MessageBox]::Show("soak\$name 已经有了，换个名字，或者先在结果页删掉它"); return }
 	$seedList = @()
@@ -621,6 +649,7 @@ $tabs.Add_SelectedIndexChanged({
 })
 
 Update-Matches
+Update-AutoName
 Update-RunPick ""
 $timer.Start()
 [void]$form.ShowDialog()
