@@ -1,4 +1,4 @@
-# Long runs in real worlds (see docs/SOAK.md, docs/SOAK_FOR_AI.md): every order in the list is a
+﻿# Long runs in real worlds (see docs/SOAK.md, docs/SOAK_FOR_AI.md): every order in the list is a
 # job of its own, in a new world, from nothing; at most -Parallel servers run at once, and as one
 # ends the next job starts (soak-queue.ps1 does that, hidden, and guards memory). Fast, but never
 # ahead of chunk loading (see SoakRunner).

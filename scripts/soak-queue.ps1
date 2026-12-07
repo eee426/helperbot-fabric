@@ -1,4 +1,4 @@
-# The queue of a soak run (started by run-soak.ps1, hidden; not meant to be run by hand): one
+﻿# The queue of a soak run (started by run-soak.ps1, hidden; not meant to be run by hand): one
 # server per job in jobs.txt, each in a new world of its own, at most -Parallel at once; when one
 # ends the next starts. It also guards memory: no new server unless there's room for one, and if
 # free memory falls under 1.2 GB the newest server is stopped. Everything it does goes to queue.log;

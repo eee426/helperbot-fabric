@@ -1,4 +1,4 @@
-# First look at a soak run (see docs/SOAK_FOR_AI.md): for each server, its report as written, its
+﻿# First look at a soak run (see docs/SOAK_FOR_AI.md): for each server, its report as written, its
 # events as written (all but the once-a-minute status lines, unless -Status), how often each line in
 # scripts\soak-patterns.txt appears in its console.log, its error lines, and its captures.
 # Nothing is merged, guessed or summed up: what's printed is what's in the files.
@@ -20,9 +20,8 @@ if (-not $Name) {
 $run = Join-Path $soak $Name
 if (-not (Test-Path $run)) { Write-Output "no run called $Name under $soak"; exit 1 }
 
-# (No Chinese in this file: Windows PowerShell 5.1 reads a script without a BOM as the local code
-# page. The status lines are the ones with this word (zhuangtai and a full-width colon), spelled out:)
-$statusWord = -join ([char[]](0x72B6, 0x6001, 0xFF1A))
+# The once-a-minute status lines start with this word.
+$statusWord = "状态："
 $patterns = Get-Content (Join-Path $PSScriptRoot "soak-patterns.txt") -Encoding UTF8 |
 	Where-Object { $_.Trim() -and -not $_.StartsWith("#") }
 

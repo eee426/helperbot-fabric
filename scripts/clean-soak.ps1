@@ -1,4 +1,4 @@
-# Deletes the long runs' folders (see run-soak.ps1): worlds, logs, reports, captures.
+﻿# Deletes the long runs' folders (see run-soak.ps1): worlds, logs, reports, captures.
 #   scripts\clean-soak.ps1              list them, with sizes, and delete nothing
 #   scripts\clean-soak.ps1 -All         delete every run
 #   scripts\clean-soak.ps1 -Name <run>  delete that run (a folder name under soak\)

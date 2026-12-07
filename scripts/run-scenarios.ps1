@@ -1,4 +1,4 @@
-# Runs the bot's test scenes on a fresh superflat dev world and prints the report.
+﻿# Runs the bot's test scenes on a fresh superflat dev world and prints the report.
 #   scripts\run-scenarios.ps1                 all scenes
 #   scripts\run-scenarios.ps1 W2,H1           only scenes whose id starts with W2 or H1
 #   scripts\run-scenarios.ps1 W -Repeat 5     the W scenes 5 times over, each on a fresh world,

@@ -58,7 +58,8 @@
 - **REGRESSION_TESTS.md**：每个场景的来历。玩家报的 bug，修的时候加一个场景。
 - **LAUNCH_CHECKLIST.md**：现在是测试阶段，很多限制是放开的。加任何在正式服上不安全的行为，同一个改动里记进这份清单。
 - **性能优化可以改变行为**，只要更聪明、全部场景通过。不用做“路线指纹”那种逐字比对。
-- **真实世界实测**：见 `SOAK.md`、`SOAK_FOR_AI.md`。
+- **真实世界实测**：见 `SOAK.md`、`SOAK_FOR_AI.md`。玩家可以用 `实测.bat` 的窗口跑，结果和命令行跑的一样在 `soak\<名字>\`。
+- **脚本编码**：`scripts\*.ps1` 存成 UTF-8 带 BOM（Windows PowerShell 5.1 认 BOM 才按 UTF-8 读，里面才能写中文）。脚本写给 Java 读的文件（`server.properties`、任务清单）要不带 BOM。中文的弯引号在 PowerShell 里也算引号，别写进双引号字符串。
 
 ## 7. 少加、多减
 

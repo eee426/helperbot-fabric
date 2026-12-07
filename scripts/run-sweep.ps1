@@ -1,4 +1,4 @@
-# Plans every item from an empty bag at the spawn of a generated world, and lists what it can't.
+﻿# Plans every item from an empty bag at the spawn of a generated world, and lists what it can't.
 #   scripts\run-sweep.ps1             seed 12345
 #   scripts\run-sweep.ps1 -Seed 42
 # The list is written to run\plan-sweep.txt: OK / NO / REFUSED, item, kinds of step, problems.

@@ -1,4 +1,4 @@
-# Stops a soak run: its queue first (so nothing new starts), then every server still going.
+﻿# Stops a soak run: its queue first (so nothing new starts), then every server still going.
 #   scripts\stop-soak.ps1 -Name <run>
 #   scripts\stop-soak.ps1 -All          every run under soak\
 param([string]$Name = "", [switch]$All)

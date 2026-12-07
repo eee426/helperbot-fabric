@@ -1,4 +1,4 @@
-# Checks that game types outside the game layer stay within the stable vocabulary.
+﻿# Checks that game types outside the game layer stay within the stable vocabulary.
 #   scripts\check-game-layer.ps1
 # Looks at every net.minecraft type named in the code (imports and full names) outside
 # com.vale.helperbot.game, the entry points (HelperBot.java, command/) and the test scenes, and
