@@ -445,6 +445,7 @@ final class RouteSearch {
 		}
 		String why = result.steps().isEmpty() ? "也走不出去" : proven ? "搜完了，确定到不了" : "只近了 " + String.format("%.1f", progress) + " 格，没用";
 		c.bot.log("按换完气回来时的气（" + airCheckBreath + " 刻）再搜一次" + why + "：不是气的问题，不去换气");
+		deadEnd(asked.from(), "a full breath back here still finds no way on");
 		c.noPathForAir = false;
 		c.onNoPath();
 	}
@@ -468,8 +469,34 @@ final class RouteSearch {
 				&& startAirCheck(asked.from(), asked.floor(), asked.limits(), asked.breathThen(), up, "那时")) {
 			return;
 		}
+		deadEnd(asked.from(), "the widest search from here found no way, and not for want of air");
 		c.noPathForAir = false;
 		c.onNoPath();
+	}
+
+	/**
+	 * There's no way on from {@code from}, it's been told (see Memory.Trip#deadEnds): for the rest of
+	 * this trip a bit of the way that ends there isn't taken.
+	 */
+	private void deadEnd(BlockPos from, String why) {
+		c.trip.deadEnds.add(from);
+		c.bot.log("记下 " + from.toShortString() + "：从那里走不下去，这一趟不再去那里");
+		com.vale.helperbot.trace.Trace.remember(c.bot, "trip.deadEnds", c.target, from, why);
+	}
+
+	/** Does this bit of the way end where this trip was told there's no way on (see #deadEnd)? Null if not. */
+	private BlockPos endsAtDeadEnd(LocalPathfinder.Result result) {
+		if (result.reachesGoal() || result.steps().isEmpty()) {
+			return null;
+		}
+		BlockPos end = result.steps().get(result.steps().size() - 1).to();
+		int r = Budgets.Route.DEAD_END_BLOCKS;
+		for (BlockPos d : c.trip.deadEnds) {
+			if (Math.abs(end.getX() - d.getX()) <= r && Math.abs(end.getY() - d.getY()) <= r && Math.abs(end.getZ() - d.getZ()) <= r) {
+				return d;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -594,12 +621,14 @@ final class RouteSearch {
 		boolean proven = !wasZone && search.provenUnreachable();
 		String ended = (search.hitNodeLimit() ? "，节点到上限，没搜完" : proven ? "，搜完了" : "")
 				+ (search.blocksShort() > 0 ? "，方块不够" : "");
+		BlockPos deadEnd = wasZone ? null : endsAtDeadEnd(result);
 		boolean useful = result.reachesGoal() || (wasZone && !result.steps().isEmpty())
-				|| (!proven && !result.steps().isEmpty() && search.progressBlocks() >= Budgets.Route.MIN_USEFUL_PROGRESS);
+				|| (!proven && !result.steps().isEmpty() && search.progressBlocks() >= Budgets.Route.MIN_USEFUL_PROGRESS && deadEnd == null);
 		if (!useful && !wasZone && searchLevel < levels.length - 1) {
 			// The last line before a long think: if it never comes back, this says what it was doing.
 			c.bot.log("±" + search.limits().radiusXZ() + " 格内没有可用的路（用了 " + (c.bot.tickCount - plannedAt) / 20.0 + " 秒" + ended
-					+ (result.steps().isEmpty() ? "，一步也没有" : "，" + result.steps().size() + " 步只近了 " + String.format("%.1f", search.progressBlocks()) + " 格") + "），扩大到 ±"
+					+ (result.steps().isEmpty() ? "，一步也没有" : deadEnd != null ? "，" + result.steps().size() + " 步回到 " + deadEnd.toShortString() + "，那里走不下去"
+					: "，" + result.steps().size() + " 步只近了 " + String.format("%.1f", search.progressBlocks()) + " 格") + "），扩大到 ±"
 					+ levels[searchLevel + 1].radiusXZ() + " 格，目标 " + (c.target == null ? "（无）" : c.target.toShortString()));
 			startPlanning(searchLevel + 1);
 			return;
@@ -620,6 +649,13 @@ final class RouteSearch {
 			if (c.trip.emptyPlans + 1 >= Budgets.Movement.MAX_EMPTY_PLANS) {
 				crossCheck(); // about to give up (see onNoPath)
 			}
+			c.onNoPath();
+			return;
+		}
+		if (deadEnd != null) {
+			// Even the widest window has only the way back to where there's no way on (see #deadEnd).
+			c.bot.log("±" + radius + " 格内只有回到 " + deadEnd.toShortString() + " 的路，那里走不下去，不走");
+			c.noPathForAir = false;
 			c.onNoPath();
 			return;
 		}
@@ -707,7 +743,7 @@ final class RouteSearch {
 		}
 		LocalPathfinder.Result result = next.result();
 		boolean useful = result.reachesGoal()
-				|| (!c.tracking && !result.steps().isEmpty() && next.progressBlocks() >= Budgets.Route.MIN_USEFUL_PROGRESS);
+				|| (!c.tracking && !result.steps().isEmpty() && next.progressBlocks() >= Budgets.Route.MIN_USEFUL_PROGRESS && endsAtDeadEnd(result) == null);
 		if (!useful || next.provenUnreachable() || (!result.reachesGoal() && ProtectionZones.isProtected(c.bot.level(), c.feet()))) {
 			return false; // let the normal planner try (and widen the search if needed)
 		}

@@ -248,6 +248,14 @@ public final class Memory {
 		public BlockPos provenFrom;
 		/** Where it was when it found the way needed blocks it hadn't got. */
 		public BlockPos shortOfBlocksAt;
+		/**
+		 * Places it was told there's no way on from, under water, on a full breath, in the widest window
+		 * (bot/RouteSearch: the answer to "would a breath help?" was no, or the widest search from there,
+		 * put by for a breath, found nothing and not for air). A bit of the way that ends at one leads
+		 * nowhere and isn't taken (see Budgets.Route DEAD_END_BLOCKS): after a breath, the partial search
+		 * from the air hole sent it straight back there, round and round (WB9).
+		 */
+		public final List<BlockPos> deadEnds = new ArrayList<>();
 
 		/** A fight starts from here: how near it has got, and the strikes, start over; the rest goes on. */
 		public void chaseStart() {
@@ -270,6 +278,7 @@ public final class Memory {
 			t.lockNodes = lockNodes;
 			t.provenFrom = provenFrom;
 			t.shortOfBlocksAt = shortOfBlocksAt;
+			t.deadEnds.addAll(deadEnds);
 			return t;
 		}
 	}

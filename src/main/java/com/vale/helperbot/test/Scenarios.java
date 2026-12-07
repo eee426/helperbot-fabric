@@ -670,6 +670,24 @@ public final class Scenarios {
 							: Scenario.Outcome.fail("没到（" + c.bot().lastTaskStatus() + "，气不够排除 " + c.logCount("因为气不够排除") + " 次）");
 				}),
 
+				new Scenario("WB9", "封闭的水下隧道（三格深，往北 80 格，四面基岩，只有南头一个气孔），机器人在气孔下面、满气，要去北边 110 格外：一口气只够游到二十几格外再回来，到那里就走不下去；换满气回到那里也走不下去，就不再从气孔游回那里，判去不了（实测 profile-glow24，种子 18049787748125：换完气，“先走一段”的路又指回那个走不下去的地方，在水洞里来回转了 6 分钟）", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(-4, 20, -4, 6, 30, 84, Blocks.BEDROCK);
+					a.fill(0, 23, 0, 2, 25, 80, Blocks.WATER);
+					a.fill(1, 26, 0, 1, 28, 0, Blocks.AIR); // the air hole, capped
+					teleport(bot, a, 1, 23, 1);
+					give(bot, Items.BREAD, 8);
+					return farTrip(a.at(1, 25, 110), Mode.NORMAL);
+				}, c -> {
+					// One breath's way in ends some 15 blocks along (the air, not the window, says where); after
+					// the breath, back there is the loop: how many times round it went in the soak run was down
+					// to how much air it had each time it got there, the going back is the same every time.
+					int breaths = c.logCount("换好气了");
+					if (breaths > 0 && c.bot().getBlockZ() - c.arena().origin.getZ() >= 12) {
+						return Scenario.Outcome.fail("换完气又游回走不下去的地方（z+" + (c.bot().getBlockZ() - c.arena().origin.getZ()) + "）");
+					}
+					return c.ended() ? Scenario.Outcome.pass("换了 " + breaths + " 次气，没再游回去，判去不了（" + c.bot().lastTaskStatus() + "）") : null;
+				}),
+
 				new Scenario("WB6", "封死的水下隧道（两格高，30 格长，四面基岩），第 18 格头顶有个空气小格；机器人在一头（头在外面），饿得不能冲刺，一口气游不到 26 格外的另一头：在小格里停下等气满（要两三秒），看门狗不把这当成卡住（实测发现：“原地 2 秒没动……第 9/33 步 WAIT”）", MINUTE, (a, bot, me) -> {
 					// Bedrock: no digging up and walking over the top (with stone it set about the roof
 					// with its bare hands, floating, for the whole minute).

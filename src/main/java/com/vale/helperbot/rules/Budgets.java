@@ -261,6 +261,13 @@ public final class Budgets {
 		/** A partial path must get at least this many blocks closer, or a bigger window is tried. */
 		public static final double MIN_USEFUL_PROGRESS = 3.0;
 
+		/**
+		 * A partial path that ends this near (each way) a place this trip was told there's no way on from
+		 * (memory/Memory.Trip#deadEnds) leads nowhere, like one that gets too little closer. As far as
+		 * a pocket's ends from where it was asked (see OutOfReach.POCKET's reasoning): 4 each way.
+		 */
+		public static final int DEAD_END_BLOCKS = 4;
+
 		/** Around the bot and the target: the way may lead a little off the straight line. */
 		public static final int LOCK_MARGIN = 32;
 
