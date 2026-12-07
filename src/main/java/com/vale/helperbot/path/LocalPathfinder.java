@@ -331,6 +331,15 @@ public final class LocalPathfinder implements Planner {
 				return true;
 			}
 			expanded++;
+			if (traceCells != null) {
+				traceCells.add(node.pos.asLong());
+				if (wet(node.pos.above(), node.wet)) {
+					expandedWet++;
+				}
+				if (node.step != null && !node.step.toBreak().isEmpty()) {
+					expandedDug++;
+				}
+			}
 			double h = heuristic(node.pos);
 			if (h < closestH) {
 				closestH = h;
@@ -472,6 +481,14 @@ public final class LocalPathfinder implements Planner {
 		return result;
 	}
 
+	/**
+	 * For the record only (see Trace), null when none is kept: the cells it went through, and of the
+	 * nodes, how many with the head under water and how many got to by digging. The rest of the nodes
+	 * are the same cell again on another breath (see #buckets).
+	 */
+	private final it.unimi.dsi.fastutil.longs.LongOpenHashSet traceCells = com.vale.helperbot.trace.Trace.on() ? new it.unimi.dsi.fastutil.longs.LongOpenHashSet() : null;
+	private int expandedWet, expandedDug;
+
 	/** For the record (see Trace): what this search was asked. */
 	public java.util.Map<String, Object> traceStart() {
 		return com.vale.helperbot.trace.Trace.fields("from", origin, "floor", startNode.floor, "target", target,
@@ -490,6 +507,11 @@ public final class LocalPathfinder implements Planner {
 				"proven", provenUnreachable(), "openLeft", open.size(), "closest", closest.pos,
 				"closestLeft", closestH, "closestBlocks", Math.sqrt(closest.pos.distSqr(target)),
 				"airRejected", airRejected, "blocksShort", blocksShort, "progress", progress);
+		if (traceCells != null) {
+			m.put("cells", traceCells.size());
+			m.put("wetNodes", expandedWet);
+			m.put("dugNodes", expandedDug);
+		}
 		if (result != null) {
 			m.put("reaches", result.reachesGoal());
 			m.put("steps", result.steps().size());
