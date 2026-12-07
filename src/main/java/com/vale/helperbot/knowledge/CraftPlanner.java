@@ -685,7 +685,7 @@ public final class CraftPlanner {
 		}
 		double perChunk = BiomeHints.richest(level, sourceBlocks.get(item));
 		double apart = perChunk > 0 ? Math.max(1, Math.sqrt(256 / perChunk)) : Estimates.Planner.BETWEEN_SOURCES_BLOCKS;
-		return ticks(apart) + (Double.isInfinite(mine) ? 0 : mine) + Estimates.Planner.PICKUP_TICKS;
+		return ticks(apart) + (Double.isInfinite(mine) ? 0 : mine) + GameFacts.PICKUP_DELAY;
 	}
 
 	/**
@@ -716,7 +716,7 @@ public final class CraftPlanner {
 		if (state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) {
 			return Estimates.Planner.PLACE_TICKS;
 		}
-		return Estimates.Planner.PLACE_TICKS + BreakTimes.estimateTicksWith(tool, level, breaker.blockPosition(), state) + Estimates.Planner.PICKUP_TICKS;
+		return Estimates.Planner.PLACE_TICKS + BreakTimes.estimateTicksWith(tool, level, breaker.blockPosition(), state) + GameFacts.PICKUP_DELAY;
 	}
 
 	/** Visiting the first k sources, cheapest first: what that costs, and how many of the item it gives. */
@@ -756,7 +756,7 @@ public final class CraftPlanner {
 				BlockPos p = order.get(k);
 				// A vein is dug down to once: from the block next to it, there's no way down to dig again.
 				double vein = k > 0 && prev.distSqr(p) <= Estimates.Planner.VEIN_BLOCKS * Estimates.Planner.VEIN_BLOCKS ? digDown.getOrDefault(p, 0.0) : 0;
-				cost[k + 1] = cost[k] + ticks(Math.sqrt(prev.distSqr(p))) + work.get(p) - vein + Estimates.Planner.PICKUP_TICKS;
+				cost[k + 1] = cost[k] + ticks(Math.sqrt(prev.distSqr(p))) + work.get(p) - vein + GameFacts.PICKUP_DELAY;
 				yield[k + 1] = yield[k] + DropAnalysis.rate(item, level.getBlockState(p).getBlock());
 				prev = p;
 			}
@@ -1287,7 +1287,7 @@ public final class CraftPlanner {
 	 * around first.
 	 */
 	private double huntCost(Map<EntityType<?>, Double> prey, double n) {
-		return huntCost(prey, n, killTicks(prey) + ticks(Estimates.Planner.CHASE_BLOCKS) + Estimates.Planner.PICKUP_TICKS);
+		return huntCost(prey, n, killTicks(prey) + ticks(Estimates.Planner.CHASE_BLOCKS) + GameFacts.PICKUP_DELAY);
 	}
 
 	/** {@code kill}: what each one takes once there (a fight, or using something on it). */
@@ -1498,9 +1498,9 @@ public final class CraftPlanner {
 	private double useCost(Interactions.Way way, int n) {
 		BlockPos here = breaker.blockPosition();
 		return switch (way.kind()) {
-			case STRIP -> n * (2 * Estimates.Planner.PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + Estimates.Planner.PICKUP_TICKS);
+			case STRIP -> n * (2 * Estimates.Planner.PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + GameFacts.PICKUP_DELAY);
 			// Powder down, water on, water back up, then the concrete.
-			case SOLIDIFY -> n * (3 * Estimates.Planner.PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + Estimates.Planner.PICKUP_TICKS);
+			case SOLIDIFY -> n * (3 * Estimates.Planner.PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + GameFacts.PICKUP_DELAY);
 			case SCOOP -> scoopTrip(way) + Estimates.Planner.FILL_PER_ITEM * n + (n - 1) * ticks(Estimates.Planner.VEIN_BLOCKS);
 			case MOB -> {
 				Map<EntityType<?>, Double> mobs = mobsFor(way);

@@ -114,8 +114,14 @@ public final class GameFacts {
 	/** Falls up to this many blocks onto something hard do no damage; each block more takes a point of health. */
 	public static final int SAFE_FALL = 3;
 
-	/** Right-clicking (laying a block, using an item) can be repeated every this many ticks. */
+	/**
+	 * Right-clicking (laying a block, using an item) can be repeated every this many ticks: the
+	 * client's limit for a real player; the server doesn't hold the bot to it.
+	 */
 	public static final int USE_INTERVAL = 4;
+
+	/** Ticks a dropped item lies before it can be picked up, from a block or a mob (ItemEntity#setDefaultPickUpDelay). */
+	public static final int PICKUP_DELAY = 10;
 
 	/** Ticks to fall {@code blocks} under {@link #GRAVITY} (air drag left out: it only makes a fall slower). */
 	public static double fallTicks(double blocks) {

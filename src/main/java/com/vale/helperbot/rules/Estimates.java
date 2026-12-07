@@ -35,14 +35,14 @@ public final class Estimates {
 		/** Filling one container, once there (see ScoopStep). */
 		public static final double FILL_PER_ITEM = 5;
 
-		/** A drop flying into the bag, from the block or the mob. */
-		public static final double PICKUP_TICKS = 10;
+		/** One craft: CraftStep waits out its interval, then crafts on the tick after. */
+		public static final double CRAFT_PER_OP = Budgets.Steps.CRAFT_INTERVAL + 1;
 
-		/** One craft (see CraftStep: every 5 ticks). */
-		public static final double CRAFT_PER_OP = 5;
-
-		/** Putting a station down. */
-		public static final double PLACE_TICKS = 5;
+		/**
+		 * Putting a station down, or using something on a block (stripping, pouring): the bot does it
+		 * in the tick it decides to, nothing waits (see Station, UseStep). Not a guess.
+		 */
+		public static final double PLACE_TICKS = 1;
 
 		/** Running after what it hit, per kill. */
 		public static final int CHASE_BLOCKS = 12;
@@ -112,8 +112,11 @@ public final class Estimates {
 		/** Laying a block: the right-click interval (see GameFacts#USE_INTERVAL), plus a small charge for using a block up. */
 		public static final double PLACE_COST = GameFacts.USE_INTERVAL + 2;
 
-		/** Ticks a block takes to break on top of the game's own: aiming at it, and the swing that starts it. */
-		public static final double BREAK_OVERHEAD = 3.0;
+		/**
+		 * Ticks a block takes to break on top of the game's own: the tick that starts it, which makes no
+		 * progress (see Hands#mine; the aim is in that same tick). Not a guess.
+		 */
+		public static final double BREAK_OVERHEAD = 1.0;
 	}
 
 	/** From path/BreakTimes.java, guard/Guard.java. */
