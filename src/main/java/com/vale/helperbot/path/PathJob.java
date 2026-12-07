@@ -37,6 +37,43 @@ public final class PathJob {
 		POOL.execute(this::run);
 	}
 
+	private static final java.util.concurrent.atomic.AtomicInteger IDS = new java.util.concurrent.atomic.AtomicInteger();
+	/** Who asked and what for, once {@link #trace} is called: then its end goes into the record too. */
+	private volatile net.minecraft.world.entity.Entity traceWho;
+	private volatile String traceKind;
+	private int traceId;
+	private final AtomicBoolean endTraced = new AtomicBoolean();
+
+	/** Into the record (see Trace): this search's question now, its answer once it's done. */
+	public PathJob trace(net.minecraft.world.entity.Entity who, String kind) {
+		if (!com.vale.helperbot.trace.Trace.on()) {
+			return this;
+		}
+		traceId = IDS.incrementAndGet();
+		java.util.Map<String, Object> m = com.vale.helperbot.trace.Trace.fields("id", traceId, "kind", kind);
+		m.putAll(search.traceStart());
+		com.vale.helperbot.trace.Trace.event(who, "search.start", m);
+		traceKind = kind;
+		traceWho = who;
+		if (done) {
+			traceEnd(); // (done before it was asked: a short search)
+		}
+		return this;
+	}
+
+	private void traceEnd() {
+		net.minecraft.world.entity.Entity who = traceWho;
+		if (who == null || !endTraced.compareAndSet(false, true)) {
+			return;
+		}
+		java.util.Map<String, Object> m = com.vale.helperbot.trace.Trace.fields("id", traceId, "kind", traceKind,
+				"ms", nanos / 1_000_000, "cancelled", cancelled.get(), "error", error);
+		if (!failed) {
+			m.putAll(search.traceEnd());
+		}
+		com.vale.helperbot.trace.Trace.event(who, "search.end", m);
+	}
+
 	private void run() {
 		long started = System.nanoTime();
 		try {
@@ -50,6 +87,7 @@ public final class PathJob {
 		} finally {
 			nanos = System.nanoTime() - started;
 			done = true;
+			traceEnd();
 		}
 	}
 

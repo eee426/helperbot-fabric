@@ -269,6 +269,21 @@
 | `Scenarios` | 全部场景（155 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 
+### 详细记录 `trace/`
+
+测试时（场景、实测）每个决定连同它的依据写进一个文件，一行一条 JSON：场景是 `run\scenario-trace.jsonl`（每行带场景编号 `ctx`），实测是每份工作的 `soak	race.jsonl`。别处不开，`Trace.on()` 为假时什么都不做。它只记录，没有任何地方读它来做决定。
+
+| 记在哪 | 类型 | 内容 |
+|---|---|---|
+| `BotPlayer` | `log`、`body`（每秒）、`bag`（每 5 秒）、`layer`、`fight.*`、`breath.*`、`pickup` | 说明日志的每一句；位置、血、气、谁在控制、任务和移动在干什么 |
+| `PathJob` / `LocalPathfinder#traceStart`、`#traceEnd` | `search.start`、`search.end` | 每次搜路：从哪、到哪、窗口、气、方块；搜了多少格、到上限还是搜完、离目标最近到过哪、还差多少、路线 |
+| `MovementController` | `move.*` | 去哪、找到的路线、每一步用了多少刻（和计划的比）、到了、失败（连同这一趟的计数）、重新规划 |
+| `AcquireTask` / `CraftPlanner#traceOptions` | `plan` | 计划；每个物品考虑过的每种做法和估价，没选的为什么（`skipped` 是下限已经比最好的贵） |
+| `HuntTask`、`GatherTask` | `hunt.*`、`gather.*` | 挑目标时看到的每个候选、估价或被排除的原因、选了谁；一次找所有目标的路，结果 |
+| `Trace.remember`（各处） | `memory` | 往 `memory/` 的清单里放了什么、在哪、为什么 |
+
+筛选：`scripts	race.ps1`（按类型、场景、时间、字段值，原样打印）。新加一个“做决定的地方”，就在那里记一条，依据写全。
+
 ## 出 bug 时去哪找
 
 | 现象 | 多半在 |
@@ -286,4 +301,4 @@
 | 说"找不到 / 做不了" | 知识层 |
 | 卡服 | `/bot perf`，再看 `PERF_BACKLOG.md` |
 
-先看 `/bot log`，里面每条都能对应到上面某一层。
+先看 `/bot log`，里面每条都能对应到上面某一层。测试里出的问题先看详细记录（`scripts	race.ps1`）：依据都在里面，往往不用补日志重跑。

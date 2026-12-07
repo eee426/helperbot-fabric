@@ -204,6 +204,7 @@ public final class CraftPlanner {
 			nextPlanLimitNanos = -1;
 		}
 		deadline = System.nanoTime() + limit;
+		traceOptions = com.vale.helperbot.trace.Trace.on() ? new ArrayList<>() : null;
 		State state = new State(inv);
 		if (!acquire(state, item, count, 0, new HashSet<>())) {
 			if (timedOut) {
@@ -212,6 +213,29 @@ public final class CraftPlanner {
 			return new Plan(null, problems, timedOut, Double.NaN);
 		}
 		return new Plan(state.actions, problems, timedOut, state.cost);
+	}
+
+	/**
+	 * For the record (see Trace), only while one is kept: each way it weighed for the item asked and
+	 * for what that takes directly (depth 0 and 1), with what it came to, so the record says why
+	 * the plan is what it is. Null when no record is kept.
+	 */
+	private List<Map<String, Object>> traceOptions;
+
+	/** See {@link #traceOptions}; null if none were kept. */
+	public List<Map<String, Object>> traceOptions() {
+		return traceOptions;
+	}
+
+	private void option(Item item, int n, int depth, Object way, Object came) {
+		if (traceOptions != null && depth <= 1 && traceOptions.size() < 400) {
+			traceOptions.add(com.vale.helperbot.trace.Trace.fields("item", item, "n", n, "depth", depth, "way", way, "result", came));
+		}
+	}
+
+	/** A way's cost over what was spent before it, or why it came to nothing. */
+	private static Object came(State before, State after, boolean ok) {
+		return ok ? (Object) (after.cost - before.cost) : "failed";
 	}
 
 	/** Take from the virtual bag, except the item being planned for (see {@link #reserved}). */
@@ -304,14 +328,20 @@ public final class CraftPlanner {
 					t.actions.add(new Gather(item, n));
 					best = t;
 				}
+				option(item, n, depth, "gather", Double.isNaN(trip) ? "no source known" : t.cost - s.cost);
+			} else {
+				option(item, n, depth, "gather", "no tool");
 			}
 		}
 		for (Interactions.Way way : usable(item)) {
 			if (best != null && useFloor(way, n) >= best.cost - s.cost) {
+				option(item, n, depth, "use " + way.kind() + " " + way.input(), "skipped: at least " + useFloor(way, n));
 				continue;
 			}
 			State t = s.copy();
-			if (useInto(t, way, n, depth, resolving, limit(s, best)) && t.beats(best)) {
+			boolean ok = useInto(t, way, n, depth, resolving, limit(s, best));
+			option(item, n, depth, "use " + way.kind() + " " + way.input(), came(s, t, ok));
+			if (ok && t.beats(best)) {
 				best = t;
 			}
 		}
@@ -323,6 +353,7 @@ public final class CraftPlanner {
 			State t = s.copy();
 			t.cost += huntCost(prey, n);
 			t.actions.add(new Hunt(item, n, prey));
+			option(item, n, depth, "hunt " + prey.keySet(), t.cost - s.cost);
 			if (t.beats(best)) {
 				best = t;
 			}
@@ -351,17 +382,20 @@ public final class CraftPlanner {
 			// Never ruled out by what it only looks like: the estimate is an average, and an average
 			// above twice the best once skipped smelting gold, the way that worked.
 			if (best != null && wayFloor(s, way, n) >= best.cost - s.cost) {
+				option(item, n, depth, traceWay(way), "skipped: at least " + wayFloor(s, way, n));
 				continue;
 			}
 			State t = s.copy();
 			boolean ok = way instanceof RecipeIndex.Craft craft
 					? craftInto(t, craft, n, depth, resolving, limit(s, best))
 					: smeltInto(t, (RecipeIndex.Smelt) way, n, depth, resolving, limit(s, best));
+			option(item, n, depth, traceWay(way), came(s, t, ok));
 			if (ok && t.beats(best)) {
 				best = t;
 			}
 		}
 		resolving.remove(item);
+		option(item, n, depth, "chosen", best == null ? "none" : best.cost - s.cost);
 		if (best == null) {
 			if (ways.isEmpty() && prey.isEmpty() && !huntProblem.containsKey(item) && !gatherable(item) && usable(item).isEmpty()
 					&& Obtainability.refusal(level, item) == null) {
@@ -375,6 +409,21 @@ public final class CraftPlanner {
 		}
 		s.become(best);
 		return true;
+	}
+
+	/** A recipe as the record names it: craft or smelt, and what goes in. */
+	private static String traceWay(Object way) {
+		if (way instanceof RecipeIndex.Craft c) {
+			java.util.Set<Item> in = new java.util.LinkedHashSet<>();
+			for (List<Item> ing : c.ingredients()) {
+				if (!ing.isEmpty()) {
+					in.add(ing.get(0));
+				}
+			}
+			return "craft " + in.stream().map(i -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(i).getPath()).toList();
+		}
+		RecipeIndex.Smelt sm = (RecipeIndex.Smelt) way;
+		return "smelt " + sm.input().stream().limit(3).map(i -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(i).getPath()).toList();
 	}
 
 	/**

@@ -105,6 +105,7 @@ final class Station {
 		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
 			BlockPos from = bot.movement().provenFrom();
 			if (from != null) {
+				com.vale.helperbot.trace.Trace.remember(bot, "order.outOfReach", item, heading, "a whole search proved the place for the station out of reach, from " + from);
 				unreachable.proven(heading, Air.fullBudget(bot), from);
 			} else if (!seeking) {
 				failure = "去能放" + new ItemStack(item).getHoverName().getString() + "的地方，路走不通（" + bot.movement().failReason() + "）";

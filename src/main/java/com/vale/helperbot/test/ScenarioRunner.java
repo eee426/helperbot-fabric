@@ -78,6 +78,14 @@ public final class ScenarioRunner {
 		level.setWeatherParameters(1_000_000, 0, false, false);
 		server.tickRateManager().requestGameToSprint(Integer.MAX_VALUE / 2);
 		ScenarioRunner runner = new ScenarioRunner(server, chosen);
+		// The full record of this run, each line with the scene it's from (see Trace): a fresh one each run.
+		java.nio.file.Path trace = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().toAbsolutePath().resolve("scenario-trace.jsonl");
+		try {
+			java.nio.file.Files.deleteIfExists(trace);
+		} catch (java.io.IOException ignored) {
+			// appended to then
+		}
+		com.vale.helperbot.trace.Trace.open(server, trace);
 		ServerTickEvents.END_SERVER_TICK.register(s -> runner.tick());
 	}
 
@@ -141,6 +149,8 @@ public final class ScenarioRunner {
 		log = new StringBuilder();
 		BotPlayer.logTap = e -> log.append(e).append('\n');
 		HelperBot.LOGGER.info("SCENARIO {} start: {}", s.id(), s.title());
+		com.vale.helperbot.trace.Trace.context(s.id());
+		com.vale.helperbot.trace.Trace.event(null, "scene.start", "id", s.id(), "title", s.title());
 		pending = s.setup().start(arena, bot, requester);
 		step = Step.SETTLE;
 		ticks = 0;
@@ -231,6 +241,7 @@ public final class ScenarioRunner {
 			perfRows.add("| " + s.id() + " | " + seconds + " 秒 | " + measured.perf().compact() + " |");
 		}
 		HelperBot.LOGGER.info("SCENARIO {} {} after {} s: {}", s.id(), pass ? "PASS" : "FAIL", seconds, reason);
+		com.vale.helperbot.trace.Trace.event(null, "scene.end", "id", s.id(), "pass", pass, "seconds", seconds, "reason", reason);
 		if (!pass && log != null) {
 			String[] lines = log.toString().split("\n");
 			StringBuilder tail = new StringBuilder("### " + s.id() + " " + s.title() + "\n\n" + reason + "\n\n最后的日志：\n\n```\n");

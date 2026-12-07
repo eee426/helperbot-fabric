@@ -269,6 +269,7 @@ final class ScoopStep {
 		}
 		if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
 			bot.log("去 " + target.toShortString() + " 的路走不通（" + bot.movement().failReason() + "），换一处");
+			com.vale.helperbot.trace.Trace.remember(bot, "scooping.rejected", way.input(), target, "no way: " + bot.movement().failReason());
 			memory.rejected.add(target);
 			stage = Stage.FIND;
 		}
@@ -286,6 +287,7 @@ final class ScoopStep {
 		// Any one of them the container would hit will do (the one next to it, say).
 		if (hit == null || !usable(level, hit, level.getBlockState(hit))) {
 			bot.log("对不准 " + target.toShortString() + "（被挡住了），换一处");
+			com.vale.helperbot.trace.Trace.remember(bot, "scooping.rejected", way.input(), target, "can't aim at it, hit " + hit);
 			memory.rejected.add(target);
 			stage = Stage.FIND;
 			return BotTask.Status.RUNNING;
@@ -296,6 +298,7 @@ final class ScoopStep {
 		Hand.use(bot);
 		if (bot.getInventory().countItem(way.result()) <= had) {
 			bot.log("在 " + target.toShortString() + " 没装到，换一处");
+			com.vale.helperbot.trace.Trace.remember(bot, "scooping.rejected", way.input(), target, "filled nothing");
 			memory.rejected.add(target);
 		}
 		stage = Stage.FIND;

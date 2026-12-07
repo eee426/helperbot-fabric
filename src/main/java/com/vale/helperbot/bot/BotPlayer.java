@@ -74,12 +74,36 @@ public class BotPlayer extends ServerPlayer {
 		zo = getZ();
 		doTick();
 		perf.add(Perf.Part.VANILLA, System.nanoTime() - started);
+		if (com.vale.helperbot.trace.Trace.on() && tickCount % 20 == 0) {
+			traceBody();
+		}
 		try {
 			if (isAlive()) {
 				behave();
 			}
 		} finally {
 			perf.endTick();
+		}
+	}
+
+	/**
+	 * Once a second into the record (see Trace): where it is and how, who has control, what the task
+	 * and the movement are at; every 5 seconds the bag too.
+	 */
+	private void traceBody() {
+		com.vale.helperbot.trace.Trace.event(this, "body", "pos", position(), "health", getHealth(), "food", getFoodData().getFoodLevel(),
+				"air", getAirSupply(), "water", isInWater(), "headUnder", movement.headUnderwater(), "ground", onGround(),
+				"layer", owner, "task", task == null ? null : task.describe(),
+				"move", movement.status, "target", movement.target, "mode", movement.mode);
+		if (tickCount % 100 == 0) {
+			java.util.Map<String, Integer> bag = new java.util.TreeMap<>();
+			for (int i = 0; i < getInventory().getContainerSize(); i++) {
+				var st = getInventory().getItem(i);
+				if (!st.isEmpty()) {
+					bag.merge(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(st.getItem()).getPath(), st.getCount(), Integer::sum);
+				}
+			}
+			com.vale.helperbot.trace.Trace.event(this, "bag", "items", bag, "held", getMainHandItem().getItem());
 		}
 	}
 
@@ -261,6 +285,7 @@ public class BotPlayer extends ServerPlayer {
 			return;
 		}
 		log("控制权：" + owner.label + " → " + to.label);
+		com.vale.helperbot.trace.Trace.event(this, "layer", "from", owner, "to", to);
 		owner = to;
 		handovers++;
 	}
@@ -406,6 +431,7 @@ public class BotPlayer extends ServerPlayer {
 			log("该换气了（还能撑 " + budget / 20 + " 秒，上去要 "
 					+ (Double.isInfinite(escape) ? "?" : String.valueOf((int) Math.ceil(escape / 20))) + " 秒；实际 " + budget + " 刻"
 					+ (plan != null ? "；路线" + plan : "") + "）");
+			com.vale.helperbot.trace.Trace.event(this, "breath.start", "budget", budget, "escape", escape, "air", getAirSupply(), "at", position(), "routePlan", plan);
 			movement.headForAir();
 		}
 		breathTicks++;
@@ -460,6 +486,7 @@ public class BotPlayer extends ServerPlayer {
 			return true;
 		}
 		log("换好气了，继续");
+		com.vale.helperbot.trace.Trace.event(this, "breath.end", "ticks", breathTicks, "air", getAirSupply(), "at", position());
 		breath = Breath.NONE;
 		digOut = false;
 		movement.hands().digOut(false);
@@ -497,6 +524,7 @@ public class BotPlayer extends ServerPlayer {
 				inCombat = false;
 				chasing = null;
 				log("周围安全了，继续任务");
+				com.vale.helperbot.trace.Trace.event(this, "fight.end", "health", getHealth());
 				movement.disengage();
 				movement.resume();
 			}
@@ -506,6 +534,7 @@ public class BotPlayer extends ServerPlayer {
 		if (!inCombat) {
 			inCombat = true;
 			log((isRanged(threat) ? "被远程怪 " : "遭到 ") + name + " 攻击，暂停任务先打它");
+			com.vale.helperbot.trace.Trace.event(this, "fight.start", "threat", threat, "dist", distanceTo(threat), "ranged", isRanged(threat), "health", getHealth());
 			movement.pause();
 			holdWeapon();
 		}
@@ -530,6 +559,7 @@ public class BotPlayer extends ServerPlayer {
 		}
 		if (++chaseTicks > Budgets.Bot.CHASE_GIVE_UP
 				|| (movement.isEngaged() && movement.status() == MovementController.Status.FAILED)) {
+			com.vale.helperbot.trace.Trace.remember(this, "timed.ignoredUntil", threat, threat.blockPosition(), "chased too long or the way failed");
 			memory.timed.ignoredUntil.put(threat.getUUID(), tickCount + Budgets.Bot.IGNORE_TICKS);
 			log("够不着 " + name + "，先不管它");
 			chasing = null;
@@ -776,6 +806,7 @@ public class BotPlayer extends ServerPlayer {
 	}
 
 	public void notePickedUp(Item item, int count) {
+		com.vale.helperbot.trace.Trace.event(this, "pickup", "item", item, "count", count, "at", position());
 		memory.pickedUp.merge(item, count, Integer::sum);
 		loot.onPickup(item);
 	}
@@ -842,6 +873,7 @@ public class BotPlayer extends ServerPlayer {
 		// Also into the server log (latest.log): the in-memory one is gone once the bot dies or is
 		// removed, which is exactly when a rare bug needs looking into.
 		com.vale.helperbot.HelperBot.LOGGER.info("[{}] {}", Players.name(this), event);
+		com.vale.helperbot.trace.Trace.event(this, "log", "text", event);
 		if (logTap != null) {
 			logTap.accept(event);
 		}

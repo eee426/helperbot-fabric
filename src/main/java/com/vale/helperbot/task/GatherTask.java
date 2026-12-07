@@ -343,6 +343,7 @@ public class GatherTask implements BotTask {
 		int dryChecked = 0;
 		boolean sawWater = false;
 		int skipped = 0;
+		List<Object> compared = com.vale.helperbot.trace.Trace.on() ? new java.util.ArrayList<>() : null;
 		for (java.util.Iterator<BlockPos> it = targets.iterator(); it.hasNext()
 				&& (checked < Budgets.Gather.TARGETS_COMPARED || (sawWater && dryChecked < Budgets.Gather.TARGETS_COMPARED)); ) {
 			BlockPos p = it.next();
@@ -356,6 +357,9 @@ public class GatherTask implements BotTask {
 				dryChecked++;
 			}
 			double cost = MineCost.cost(bot, p, item, toolFor.getOrDefault(level.getBlockState(p).getBlock(), Hands.HAND), wanted - collected(bot), escape);
+			if (compared != null) {
+				compared.add(com.vale.helperbot.trace.Trace.fields("pos", p, "cost", cost, "wet", wet, "dist", Math.sqrt(p.distSqr(here))));
+			}
 			if (Double.isNaN(cost)) {
 				it.remove();
 				unreachable.judged(p, Air.fullBudget(bot));
@@ -367,6 +371,8 @@ public class GatherTask implements BotTask {
 				best = p;
 			}
 		}
+		com.vale.helperbot.trace.Trace.event(bot, "gather.pick", "item", item, "compared", compared, "chosen", best, "cost", bestCost, "drop", bestItem,
+				"dropCost", bestItemCost, "lying", lyingBest.lying(), "needed", needed, "targetsLeft", targets.size());
 		if (skipped > 0) {
 			bot.log(skipped + " 处判断为不去（附近没有能站着伸手够到的位置，或者挖的时候头在水下，或者一口气不够），跳过");
 		}
@@ -424,6 +430,7 @@ public class GatherTask implements BotTask {
 				wayTo.put(p, MineSpot.reachGoal(p, MineSpot.reach(bot), MineSpot.standing(bot).eyeHeight(), MineSpot.exposed(level, p), false));
 			}
 		}
+		com.vale.helperbot.trace.Trace.event(bot, "gather.way", "item", item, "targets", List.copyOf(wayTo.keySet()));
 		bot.movement().findWay(List.copyOf(wayTo.keySet()), PathGoal.anyOf(wayTo.values()), mode);
 		bot.movement().limitSearch(budget);
 		phase = Phase.WAY;
@@ -442,9 +449,11 @@ public class GatherTask implements BotTask {
 				reached = e.getKey();
 			}
 		}
+		com.vale.helperbot.trace.Trace.event(bot, "gather.way.end", "end", end, "chosen", reached);
 		if (reached == null) {
 			bot.log("这 " + wayTo.size() + " 处" + itemName().getString() + "都到不了，记下，去别处找");
 			BlockPos from = bot.movement().feet();
+			wayTo.keySet().forEach(p -> com.vale.helperbot.trace.Trace.remember(bot, "order.outOfReach", item, p, "the way to all of them found none, from " + from));
 			wayTo.keySet().forEach(p -> unreachable.proven(p, Air.fullBudget(bot), from));
 			targets.removeAll(wayTo.keySet());
 			bot.movement().stop();
@@ -688,6 +697,7 @@ public class GatherTask implements BotTask {
 		if (from != null) {
 			// Known, not a mishap on the way: nothing to count, and no going back for the same again.
 			bot.log(current.toShortString() + " 确定到不了（" + from.toShortString() + " 发现的），记下，换下一个目标");
+			com.vale.helperbot.trace.Trace.remember(bot, "order.outOfReach", item, realTarget(), "a whole search proved it, from " + from);
 			unreachable.proven(realTarget(), Air.fullBudget(bot), from);
 			bot.movement().stop();
 			behind = null;
@@ -948,6 +958,7 @@ public class GatherTask implements BotTask {
 
 	private void reject(BotPlayer bot, BlockPos pos) {
 		if (pos != null) {
+			com.vale.helperbot.trace.Trace.remember(bot, "order.outOfReach", item, pos, "failed there: " + bot.movement().failReason());
 			unreachable.failed(pos, Air.fullBudget(bot), bot.movement().feet());
 		}
 	}

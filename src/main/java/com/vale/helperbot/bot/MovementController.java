@@ -114,6 +114,7 @@ public final class MovementController {
 		this.trip = new Memory.Trip();
 		this.frozenTicks = 0;
 		this.goalWork = 0;
+		com.vale.helperbot.trace.Trace.event(bot, "move.goto", "target", target, "mode", mode, "locked", locked, "horizontalOnly", this.horizontalOnly, "from", feet());
 	}
 
 	/** What it will do on arrival, in ticks: set right after going there (see Air.Profile#workTicks). */
@@ -209,6 +210,7 @@ public final class MovementController {
 		routes.wayTargets = targets;
 		routes.wayOneSide = true;
 		routes.wayDug = false;
+		com.vale.helperbot.trace.Trace.event(bot, "move.findway", "targets", targets);
 	}
 
 	/**
@@ -252,6 +254,7 @@ public final class MovementController {
 		locked = false;
 		horizontalOnly = false;
 		leaving = exit;
+		com.vale.helperbot.trace.Trace.event(bot, "move.leavezone", "target", target);
 	}
 
 	/** Changes the destination; the current step finishes, then a new plan is made. */
@@ -330,6 +333,11 @@ public final class MovementController {
 
 	/** See {@link #work()}: the plan's, kept till another plan or destination. */
 	List<BlockPos> work;
+
+	/** Where it's going, or went last (null if nowhere yet): for the soak runs' captures. */
+	public BlockPos target() {
+		return target;
+	}
 
 	public String failReason() {
 		return failReason;
@@ -446,6 +454,7 @@ public final class MovementController {
 	public void engage(PathGoal chaseGoal, BlockPos chaseTarget, String why) {
 		paused = false;
 		if (!engaged) {
+			com.vale.helperbot.trace.Trace.event(bot, "move.engage", "why", why, "target", chaseTarget);
 			engaged = true;
 			saved = capture();
 			locked = false;
@@ -631,6 +640,7 @@ public final class MovementController {
 				}
 				status = Status.ARRIVED;
 				path = null;
+				com.vale.helperbot.trace.Trace.event(bot, "move.arrived", "at", feet(), "target", target);
 				return;
 			}
 			// Dug out the floor of a step straight down, and gravity took it down before the step
@@ -836,6 +846,9 @@ public final class MovementController {
 
 	void fail(String reason) {
 		bot.log("移动失败：" + reason);
+		com.vale.helperbot.trace.Trace.event(bot, "move.fail", "reason", reason, "at", feet(), "target", target, "recoveries", trip.recoveries,
+				"emptyPlans", trip.emptyPlans, "refusedDigs", trip.refusedDigs, "provenFrom", trip.provenFrom, "minLevel", trip.minLevel,
+				"bestDistance", trip.bestDistance);
 		hands.abortBreaking();
 		failReason = reason;
 		status = Status.FAILED;
@@ -863,6 +876,7 @@ public final class MovementController {
 	/** Where this step was going is kept out of for a while, by every kind of move. */
 	private void giveUpOn(PathStep step) {
 		int until = bot.tickCount + Budgets.Movement.AVOID_TICKS;
+		com.vale.helperbot.trace.Trace.remember(bot, "timed.givenUpUntil", step.type(), step.to(), "the same step failed again and again, until tick " + until);
 		bot.memory().timed.avoidUntil.put(step.to().asLong(), until);
 		bot.memory().timed.givenUpUntil.put(step.to().asLong(), until);
 	}
@@ -889,12 +903,19 @@ public final class MovementController {
 			}
 		}
 		for (BlockPos p : cells) {
+			com.vale.helperbot.trace.Trace.remember(bot, "timed.avoidUntil", "obstacle", p, "blocked the body, until tick " + until);
 			bot.memory().timed.avoidUntil.put(p.asLong(), until);
 		}
 		bot.log("被挡住，记下 " + cells.size() + " 格暂时绕开：" + cells.stream().map(BlockPos::toShortString).limit(4).toList());
 	}
 
 	void nextStep() {
+		if (com.vale.helperbot.trace.Trace.on() && path != null && index < path.size()) {
+			PathStep st = path.get(index);
+			com.vale.helperbot.trace.Trace.event(bot, "move.step", "i", index, "step", st.type(), "to", st.to(), "took", bot.tickCount - stepBegan,
+					"planned", pathTicks != null && index < pathTicks.size() ? pathTicks.get(index) : null,
+					"broke", st.toBreak().size(), "placed", st.place());
+		}
 		stepBegan = bot.tickCount;
 		index++;
 		resetStep();
@@ -931,6 +952,14 @@ public final class MovementController {
 	private int stepTicks;
 
 	void adopt(LocalPathfinder.Result result) {
+		if (com.vale.helperbot.trace.Trace.on()) {
+			double total = 0;
+			for (double t : result.ticks()) {
+				total += t;
+			}
+			com.vale.helperbot.trace.Trace.event(bot, "move.route", "steps", result.steps().size(), "reaches", result.reachesGoal(), "ticks", total,
+					"end", result.steps().isEmpty() ? null : result.steps().get(result.steps().size() - 1).to(), "work", result.work());
+		}
 		path = result.steps();
 		work = result.work();
 		pathTicks = result.ticks();
@@ -1005,6 +1034,7 @@ public final class MovementController {
 
 	void replan(String why) {
 		bot.log("重新规划：" + why);
+		com.vale.helperbot.trace.Trace.event(bot, "move.replan", "why", why, "at", feet(), "step", path == null ? null : index, "of", path == null ? null : path.size());
 		if (path != null && index < path.size()) {
 			// Whatever the reason, the same step from the same place going wrong again and again
 			// (e.g. in a waterfall: plan one step up, it fails, plan the same step...) means the plan's

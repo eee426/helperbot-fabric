@@ -94,7 +94,7 @@ final class RouteSearch {
 		if (search != null) {
 			search.cancel();
 		}
-		search = startSearch(from, c.bot.getY(), new LocalPathfinder.Limits(radius, last.up(), last.down(), Budgets.Route.ZONE_NODES), searchGoal, ahead);
+		search = startSearch(from, c.bot.getY(), new LocalPathfinder.Limits(radius, last.up(), last.down(), Budgets.Route.ZONE_NODES), searchGoal, ahead).trace(c.bot, "zone");
 		zoneSearch = true;
 		plannedAt = c.bot.tickCount;
 		return true;
@@ -145,7 +145,8 @@ final class RouteSearch {
 		int lowest = above ? from.getY() - Budgets.Route.WAY_MARGIN : level.getMinY();
 		int side = 16 + Math.max(Math.max(from.getX() - minX, maxX - from.getX()), Math.max(from.getZ() - minZ, maxZ - from.getZ()));
 		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(side, top - from.getY(), from.getY() - lowest, Budgets.Route.WAY_NODES);
-		search = startSearch(Snapshot.box(level, minX, lowest, minZ, maxX, top, maxZ), from, c.bot.getY(), limits, c.goal, null, true, true);
+		search = startSearch(Snapshot.box(level, minX, lowest, minZ, maxX, top, maxZ), from, c.bot.getY(), limits, c.goal, null, true, true)
+				.trace(c.bot, wayDug ? "way-dig" : "way");
 		zoneSearch = false;
 		zoneRoute = false;
 		plannedAt = c.bot.tickCount;
@@ -208,7 +209,7 @@ final class RouteSearch {
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		// The kernel's own estimate, from the blocks (see BlockMap). It was the trip estimate, which took
 		// the sea for rock: 21 blocks down in a pool was 10000 ticks off, and the way was never found (W34).
-		search = startSearch(world, from, c.bot.getY(), limits, c.goal, null, true, false);
+		search = startSearch(world, from, c.bot.getY(), limits, c.goal, null, true, false).trace(c.bot, "locked");
 		lockedSearch = true;
 		search.await(Budgets.Route.PLAN_WAIT_NANOS);
 		plannedAt = c.bot.tickCount;
@@ -278,7 +279,7 @@ final class RouteSearch {
 		// LocalPathfinder#whole): the goal is anywhere to breathe, and the place it heads for is only
 		// straight up. Leaning that way it stopped at the window's edge, under a lid of rock 18 up,
 		// with the air 8 blocks off to the side under a wall, and drowned there.
-		search = startSearch(c.feet(), c.bot.getY(), levels[levelIndex], c.goal, null, c.ignoreAir);
+		search = startSearch(c.feet(), c.bot.getY(), levels[levelIndex], c.goal, null, c.ignoreAir).trace(c.bot, "level-" + levelIndex);
 		long started = System.nanoTime();
 		search.await(Budgets.Route.PLAN_WAIT_NANOS);
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
@@ -397,7 +398,7 @@ final class RouteSearch {
 		}
 		breathAtStart = breath;
 		cancelQuestion();
-		question = new Question(startSearch(from, floor, limits, c.goal, null, c.ignoreAir), c.goal, from, floor, limits, breathThen, breath);
+		question = new Question(startSearch(from, floor, limits, c.goal, null, c.ignoreAir).trace(c.bot, breath >= 0 ? "air-check" : "own-question"), c.goal, from, floor, limits, breathThen, breath);
 		breathAtStart = -1;
 		plannedAt = c.bot.tickCount;
 		return true;
@@ -669,7 +670,7 @@ final class RouteSearch {
 			return;
 		}
 		breathAtStart = c.pathAir.isEmpty() ? -1 : c.pathAir.get(c.pathAir.size() - 1);
-		lookahead = startSearch(end, endFloor, levels[c.trip.minLevel]);
+		lookahead = startSearch(end, endFloor, levels[c.trip.minLevel]).trace(c.bot, "lookahead");
 		breathAtStart = -1;
 	}
 

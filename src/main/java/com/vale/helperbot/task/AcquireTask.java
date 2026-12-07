@@ -272,6 +272,13 @@ public class AcquireTask implements BotTask {
 		} else if (ms >= 100) {
 			bot.log("规划用了 " + ms + " 毫秒：" + planner.stats());
 		}
+		if (com.vale.helperbot.trace.Trace.on()) {
+			com.vale.helperbot.trace.Trace.event(bot, "plan", "item", item, "wanted", wanted, "got", got, "ms", ms,
+					"timedOut", plan.timedOut(), "possible", plan.possible(), "ticks", plan.ticks(),
+					"actions", plan.actions() == null ? null : plan.actions().stream().map(a -> describePlan(List.of(a)).getString().replace("计划：", "")).toList(),
+					"problems", plan.problems(), "noGather", memory.attempt.noGather, "noHunt", memory.attempt.noHunt,
+					"stats", planner.stats(), "options", planner.traceOptions());
+		}
 		if (!plan.possible() && plan.timedOut() && memory.timeoutRetries < Budgets.Acquire.MAX_TIMEOUT_RETRIES) {
 			// Out of time isn't "can't": it hadn't finished thinking. Again next tick, with what this
 			// one found around it (in a real world the first look round took most of the time: in all

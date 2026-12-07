@@ -143,6 +143,7 @@ public final class SoakRunner {
 			return;
 		}
 		SoakRunner runner = new SoakRunner(server, orders, out);
+		com.vale.helperbot.trace.Trace.open(server, out.resolve("trace.jsonl"));
 		BotPlayer.logTap = runner::onLog;
 		server.overworld().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, server);
 		net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.ALLOW_DEATH.register(runner::allowDeath);
@@ -416,6 +417,7 @@ public final class SoakRunner {
 		String line = String.format("[%s 游戏第 %d 刻] %s", java.time.LocalTime.now().withNano(0), ticks, text);
 		events.add(line);
 		HelperBot.LOGGER.info("SOAK {}", line);
+		com.vale.helperbot.trace.Trace.event(null, "soak", "text", text);
 		try {
 			Files.writeString(out.resolve("events.log"), line + "\n", StandardCharsets.UTF_8,
 					java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
@@ -454,6 +456,23 @@ public final class SoakRunner {
 		meta.append("位置：").append(at.toShortString()).append('\n');
 		meta.append("地形范围：x ").append(x0).append("..").append(x0 + sx - 1).append("，y ").append(y0).append("..").append(y1)
 				.append("，z ").append(z0).append("..").append(z0 + sz - 1).append('\n');
+		// Where it was going too, when that's off the box: what went wrong is often there (a target in a
+		// sealed cave), not where it stood.
+		BlockPos target = bot != null ? bot.movement().target() : null;
+		if (target != null && Math.max(Math.abs(target.getX() - at.getX()), Math.abs(target.getZ() - at.getZ())) > CAPTURE_XZ) {
+			int tx0 = target.getX() - CAPTURE_XZ, tz0 = target.getZ() - CAPTURE_XZ;
+			int ty0 = Math.clamp(target.getY() - CAPTURE_DOWN, level.getMinY(), level.getMaxY());
+			int ty1 = Math.clamp(target.getY() + CAPTURE_UP, ty0, level.getMaxY());
+			try {
+				SceneExport.write(level, tx0, ty0, tz0, sx, ty1 - ty0 + 1, sz, dir.resolve(name + "-target.bin"));
+				meta.append("目标：").append(target.toShortString()).append("（地形另存在 ").append(name).append("-target.bin：x ").append(tx0).append("..")
+						.append(tx0 + sx - 1).append("，y ").append(ty0).append("..").append(ty1).append("，z ").append(tz0).append("..").append(tz0 + sz - 1).append("）\n");
+			} catch (IOException e) {
+				meta.append("目标：").append(target.toShortString()).append("（地形没存下：").append(e).append("）\n");
+			}
+		} else if (target != null) {
+			meta.append("目标：").append(target.toShortString()).append("（在上面的范围里）\n");
+		}
 		meta.append("现在：").append(bot != null ? state(bot) : "（已经不在了）").append('\n');
 		meta.append("半秒前：").append(state).append('\n');
 		// World generation's ground of each column (what the search reads, see Worlds#groundY): the

@@ -472,6 +472,40 @@ public final class LocalPathfinder implements Planner {
 		return result;
 	}
 
+	/** For the record (see Trace): what this search was asked. */
+	public java.util.Map<String, Object> traceStart() {
+		return com.vale.helperbot.trace.Trace.fields("from", origin, "floor", startNode.floor, "target", target,
+				"radius", limits.radiusXZ(), "up", limits.up(), "down", limits.down(), "maxNodes", limits.maxNodes(),
+				"mode", mode, "whole", whole, "partial", partial, "reachOnly", reachOnly, "horizontalOnly", horizontalOnly,
+				"air", air.now(), "airFull", air.full(), "airLimited", air.limited(), "blocks", startNode.blocks, "canBuild", canBuild);
+	}
+
+	/**
+	 * For the record (see Trace): how it ended. Besides the answer, how far it got: the cell nearest
+	 * the goal by its own estimate, and what it reckoned was left from there (ticks), so a search that
+	 * found nothing still says where it stopped short.
+	 */
+	public java.util.Map<String, Object> traceEnd() {
+		java.util.Map<String, Object> m = com.vale.helperbot.trace.Trace.fields("nodes", expanded, "hitLimit", hitNodeLimit(),
+				"proven", provenUnreachable(), "openLeft", open.size(), "closest", closest.pos,
+				"closestLeft", closestH, "closestBlocks", Math.sqrt(closest.pos.distSqr(target)),
+				"airRejected", airRejected, "blocksShort", blocksShort, "progress", progress);
+		if (result != null) {
+			m.put("reaches", result.reachesGoal());
+			m.put("steps", result.steps().size());
+			if (!result.steps().isEmpty()) {
+				m.put("end", result.steps().get(result.steps().size() - 1).to());
+				m.put("cost", resultCost);
+				List<Object> path = new ArrayList<>();
+				for (PathStep st : result.steps().subList(0, Math.min(result.steps().size(), 300))) {
+					path.add(List.of(st.type(), st.to()));
+				}
+				m.put("path", path);
+			}
+		}
+		return m;
+	}
+
 	/**
 	 * The answer is no: the target was in the window, and it went through every cell it could get
 	 * to, breaths included, without coming to the goal. A partial path out of such a search leads
@@ -939,6 +973,10 @@ public final class LocalPathfinder implements Planner {
 
 		boolean isEmpty() {
 			return size == 0;
+		}
+
+		int size() {
+			return size;
 		}
 
 		void add(Node n) {

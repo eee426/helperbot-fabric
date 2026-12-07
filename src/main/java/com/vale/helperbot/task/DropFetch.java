@@ -162,6 +162,7 @@ final class DropFetch {
 		}
 		if (m.status() == MovementController.Status.FAILED) {
 			bot.log("去" + e.getItem().getHoverName().getString() + "那里的路找不到（" + m.failReason() + "），先不管它");
+			com.vale.helperbot.trace.Trace.remember(bot, "fetching.unreachable", e, e.blockPosition(), "no way: " + m.failReason());
 			memory.unreachable.add(e.getUUID());
 			target = null;
 			return Result.UNREACHABLE;
@@ -175,6 +176,7 @@ final class DropFetch {
 			bot.log("异常：规划认为到了" + e.getItem().getHoverName().getString() + "的拾取范围，实际差一点（机器人 "
 					+ String.format(java.util.Locale.ROOT, "%.2f, %.2f, %.2f，物品 %.2f, %.2f, %.2f", bot.getX(), bot.getY(), bot.getZ(),
 					e.getX(), e.getY(), e.getZ()) + "）。这是 bug，请把这段日志发给开发者；先不管它");
+			com.vale.helperbot.trace.Trace.remember(bot, "fetching.unreachable", e, e.blockPosition(), "arrived 3 times without picking it up, at " + bot.position());
 			memory.unreachable.add(e.getUUID());
 			target = null;
 			return Result.UNREACHABLE;

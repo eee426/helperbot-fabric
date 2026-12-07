@@ -223,9 +223,14 @@ final class HuntTask {
 
 	private BotTask.Status find(BotPlayer bot) {
 		target = nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS);
+		if (com.vale.helperbot.trace.Trace.on()) {
+			traceFind(bot);
+		}
 		// What lies on the ground (its kills' drops, or anyone's) against the nearest mob, on one scale.
 		int needed = wanted - (count(bot.getInventory()) - startCount);
 		DropFetch.Best lyingBest = drops.best(bot, item, Budgets.Hunt.SCAN_RADIUS, needed);
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.weigh", "drop", lyingBest.item(), "dropCost", lyingBest.cost(), "lying", lyingBest.lying(),
+				"needed", needed, "prey", target);
 		if (lyingBest.item() != null) {
 			double preyCost = target == null ? Double.MAX_VALUE
 					: (bot.distanceTo(target) * 5 + Estimates.Hunt.KILL_TICKS) / Math.max(0.01, sources.getOrDefault(target.getType(), 1.0));
@@ -270,6 +275,21 @@ final class HuntTask {
 		return lookFurther(bot);
 	}
 
+	/**
+	 * For the record (see Trace): every mob of the kinds wanted in reach of the scan, and what it is
+	 * to the hunt (taken, or why not), with the one chosen.
+	 */
+	private void traceFind(BotPlayer bot) {
+		ServerLevel level = bot.level();
+		List<Object> seen = new java.util.ArrayList<>();
+		for (Mob m : level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(Budgets.Hunt.SCAN_RADIUS), m -> sources.containsKey(m.getType()))) {
+			String why = !m.isAlive() ? "dead" : memory.rejected.contains(m.getUUID()) ? "rejected" : ruledOut(bot, m) ? "ruled out"
+					: !MobDrops.mayHunt(m) ? "may not hunt" : ProtectionZones.isProtected(level, m.blockPosition()) ? "protected" : "candidate";
+			seen.add(com.vale.helperbot.trace.Trace.fields("mob", m, "dist", bot.distanceTo(m), "underWater", m.isUnderWater(), "is", why));
+		}
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.find", "chosen", target, "mobs", seen, "radius", Budgets.Hunt.SCAN_RADIUS);
+	}
+
 	private BotTask.Status lockOn(BotPlayer bot) {
 		bot.log("盯上了 " + target.getType().getDescription().getString() + " @" + target.blockPosition().toShortString());
 		aimedAt = null;
@@ -296,6 +316,7 @@ final class HuntTask {
 						&& MobDrops.mayHunt(m) && !ProtectionZones.isProtected(level, m.blockPosition()) && m.isUnderWater())) {
 			wayTo.put(m, com.vale.helperbot.bot.Sight.attackSpot(bot, m));
 		}
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.way", "mobs", new java.util.ArrayList<>(wayTo.keySet()));
 		bot.movement().findWay(wayTo.keySet().stream().map(Mob::blockPosition).toList(),
 				com.vale.helperbot.path.PathGoal.anyOf(wayTo.values()), mode);
 		bot.movement().workAtGoal(Estimates.Hunt.FIGHT_UNDERWATER_TICKS);
@@ -316,6 +337,7 @@ final class HuntTask {
 				target = e.getKey();
 			}
 		}
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.way.end", "end", end, "chosen", target);
 		if (target != null) {
 			return lockOn(bot);
 		}
@@ -349,6 +371,7 @@ final class HuntTask {
 			if (nearest != null && m.getType() == nearest.getType()
 					&& Math.abs(m.getBlockX() - nearest.getBlockX()) <= OutOfReach.POCKET && Math.abs(m.getBlockY() - nearest.getBlockY()) <= OutOfReach.POCKET
 					&& Math.abs(m.getBlockZ() - nearest.getBlockZ()) <= OutOfReach.POCKET) {
+				com.vale.helperbot.trace.Trace.remember(bot, "attempt.unreachableMobs", m, m.blockPosition(), "under water, in the pocket of the nearest the way found no way to");
 				unreachable.put(m.getUUID(), 0.0); // under water: not again this order
 				out++;
 			} else {
@@ -670,6 +693,7 @@ final class HuntTask {
 		}
 		if (chaseTicks > Budgets.Hunt.CHASE_TIMEOUT || !MobDrops.mayHunt(target)) {
 			bot.log("追不上 " + target.getType().getDescription().getString() + "，换一只");
+			com.vale.helperbot.trace.Trace.remember(bot, "hunting.rejected", target, target.blockPosition(), "chase timed out or may not hunt");
 			memory.rejected.add(target.getUUID());
 			bot.movement().stop();
 			setPhase(Phase.FIND);
@@ -686,6 +710,7 @@ final class HuntTask {
 				if (count(bot.getInventory()) <= had) {
 					// (A baby, say: nothing to be had from this one.)
 					bot.log("从 " + target.getType().getDescription().getString() + " 身上什么也没拿到，换一只");
+					com.vale.helperbot.trace.Trace.remember(bot, "hunting.rejected", target, target.blockPosition(), "nothing to be had from it");
 					memory.rejected.add(target.getUUID());
 					bot.movement().stop();
 					setPhase(Phase.FIND);
@@ -710,6 +735,7 @@ final class HuntTask {
 		if (aimedAt != null && bot.movement().shortOfBlocks() != null) {
 			int blocks = com.vale.helperbot.path.BuildingBlocks.count(bot.getInventory());
 			bot.log(target.getType().getDescription().getString() + " 要垫方块才过得去，身上的不够（" + blocks + " 个），有了更多方块再打它，先换一只");
+			com.vale.helperbot.trace.Trace.remember(bot, "attempt.shortOfBlocksMobs", target, target.blockPosition(), "needs more blocks than " + blocks);
 			shortOfBlocks.put(target.getUUID(), blocks);
 			target = null;
 			bot.movement().stop();
@@ -719,6 +745,7 @@ final class HuntTask {
 		if (aimedAt != null && bot.movement().provenFrom() != null) {
 			double far = bot.distanceTo(target);
 			bot.log(target.getType().getDescription().getString() + " 到不了（" + (int) far + " 格外），除非离它近一半而且近 8 格以上，这一单不再打它，换一只");
+			com.vale.helperbot.trace.Trace.remember(bot, "attempt.unreachableMobs", target, target.blockPosition(), "whole search proved it out of reach from " + bot.movement().provenFrom() + ", " + (int) far + " blocks off");
 			memory.rejected.add(target.getUUID());
 			unreachable.put(target.getUUID(), far);
 			target = null;
