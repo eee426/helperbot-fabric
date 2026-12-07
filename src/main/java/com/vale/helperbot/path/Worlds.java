@@ -31,6 +31,9 @@ public final class Worlds {
 
 	/** Is the chunk there (loaded live, or copied into the snapshot)? */
 	public static boolean loaded(BlockGetter world, BlockPos pos) {
+		if (world instanceof Snapshot s) {
+			return s.loaded(pos); // (what the searches ask, by far the most: first)
+		}
 		world = AfterRoute.under(world);
 		if (world instanceof Snapshot s) {
 			return s.loaded(pos);

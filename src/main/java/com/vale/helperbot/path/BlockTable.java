@@ -15,6 +15,11 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * collision shape empty, how tall is it, and is it "clean" (no liquid, no hazard, nothing the
  * bot must not step on). Built at server start and after a data pack reload (tags may change).
  * <p>
+ * Also whether it holds water, and whether it's of the sea (see Guard#ofTheSea): asked of every block
+ * the searches look at, and asking the game (a fluid tag) was a seventh of their time. Each state
+ * keeps its place in the table itself (see game/StateSlot): finding it by Block#getId, a hash
+ * lookup, was another fifteenth.
+ * <p>
  * Only states whose shape doesn't depend on where they stand are in the table: the game itself
  * caches their shape the same way. The rest (bamboo, scaffolding...) are looked at in place.
  * Rules that depend on position (protected chunks, loaded chunks, what may be dug) stay outside.
@@ -24,6 +29,8 @@ public final class BlockTable {
 	private static final byte EMPTY = 2;
 	private static final byte CLEAN = 4;
 	private static final byte DANGEROUS = 8;
+	private static final byte WATER = 16;
+	private static final byte SEA = 32;
 
 	private record Table(byte[] flags, double[] top) {
 	}
@@ -39,7 +46,14 @@ public final class BlockTable {
 		double[] top = new double[n];
 		for (BlockState state : Block.BLOCK_STATE_REGISTRY) {
 			int id = Block.getId(state);
+			com.vale.helperbot.game.Internals.slot(state, id);
 			byte f = 0;
+			if (state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
+				f |= WATER;
+			}
+			if (Guard.ofTheSeaAsAsked(state)) {
+				f |= SEA;
+			}
 			if (Guard.isDangerous(state)) {
 				f |= DANGEROUS;
 			} else if (state.getFluidState().isEmpty() && !Guard.isNoStep(state)) {
@@ -66,7 +80,7 @@ public final class BlockTable {
 	public static boolean empty(BlockState state, BlockGetter level, BlockPos pos) {
 		Table t = table;
 		if (t != null) {
-			byte f = t.flags[Block.getId(state)];
+			byte f = t.flags[slot(state)];
 			if ((f & KNOWN) != 0) {
 				return (f & EMPTY) != 0;
 			}
@@ -78,7 +92,7 @@ public final class BlockTable {
 	public static double top(BlockState state, BlockGetter level, BlockPos pos) {
 		Table t = table;
 		if (t != null) {
-			int id = Block.getId(state);
+			int id = slot(state);
 			if ((t.flags[id] & KNOWN) != 0) {
 				return t.top[id];
 			}
@@ -91,15 +105,39 @@ public final class BlockTable {
 	public static boolean clean(BlockState state) {
 		Table t = table;
 		if (t != null) {
-			return (t.flags[Block.getId(state)] & CLEAN) != 0;
+			return (t.flags[slot(state)] & CLEAN) != 0;
 		}
 		return state.getFluidState().isEmpty() && !Guard.isDangerous(state) && !Guard.isNoStep(state);
+	}
+
+	/** Holds water (its fluid is of the water tag), as LocalPathfinder#isWater asks. */
+	public static boolean water(BlockState state) {
+		Table t = table;
+		if (t != null) {
+			return (t.flags[slot(state)] & WATER) != 0;
+		}
+		return state.getFluidState().is(net.minecraft.tags.FluidTags.WATER);
+	}
+
+	/** See Guard#ofTheSea. */
+	public static boolean ofTheSea(BlockState state) {
+		Table t = table;
+		if (t != null) {
+			return (t.flags[slot(state)] & SEA) != 0;
+		}
+		return Guard.ofTheSeaAsAsked(state);
+	}
+
+	/** The state's place in the table (see game/StateSlot); Block#getId if it has none yet. */
+	private static int slot(BlockState state) {
+		int i = com.vale.helperbot.game.Internals.slot(state);
+		return i >= 0 ? i : Block.getId(state);
 	}
 
 	public static boolean dangerous(BlockState state) {
 		Table t = table;
 		if (t != null) {
-			return (t.flags[Block.getId(state)] & DANGEROUS) != 0;
+			return (t.flags[slot(state)] & DANGEROUS) != 0;
 		}
 		return Guard.isDangerous(state);
 	}
@@ -118,7 +156,10 @@ public final class BlockTable {
 			if (empty(state, EmptyBlockGetter.INSTANCE, far) != shape.isEmpty()
 					|| Math.abs(top(state, EmptyBlockGetter.INSTANCE, far) - realTop) > 1e-6
 					|| clean(state) != realClean
-					|| dangerous(state) != Guard.isDangerous(state)) {
+					|| dangerous(state) != Guard.isDangerous(state)
+					|| water(state) != state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)
+					|| ofTheSea(state) != Guard.ofTheSeaAsAsked(state)
+					|| com.vale.helperbot.game.Internals.slot(state) != Block.getId(state)) {
 				wrong++;
 				HelperBot.LOGGER.warn("BlockTable disagrees with the block itself: {}", state);
 			}

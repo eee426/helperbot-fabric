@@ -47,6 +47,11 @@ public final class Guard {
 	 * gone changes the water around it: anything else it gets with its head out.
 	 */
 	public static boolean ofTheSea(BlockState state) {
+		return com.vale.helperbot.path.BlockTable.ofTheSea(state); // (worked out once per state, see there)
+	}
+
+	/** {@link #ofTheSea}, asked of the block itself: for the table that keeps the answer (path/BlockTable). */
+	public static boolean ofTheSeaAsAsked(BlockState state) {
 		Block block = state.getBlock();
 		return block.defaultBlockState().getFluidState().is(FluidTags.WATER) && block.defaultDestroyTime() == 0;
 	}

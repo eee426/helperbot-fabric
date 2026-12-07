@@ -453,12 +453,17 @@ final class BlockMap {
 	 * it (not counting itself), and what's under those (see Least.Cell#drop). Worked out once a column;
 	 * under the window's bottom isn't known, and a fall into there may end anywhere.
 	 */
-	private final Long2ObjectOpenHashMap<int[]> falls = new Long2ObjectOpenHashMap<>();
+	private int[][] falls;
 	private static final Least.Landing[] LANDINGS = Least.Landing.values();
 
 	private void fallUnder(int x, int y, int z, Least.Cell c) {
-		long key = BlockPos.asLong(x, 0, z);
-		int[] column = falls.get(key);
+		// By column, x and z in the window and the layer round it (a block's head may be out of it, see #cell).
+		if (falls == null) {
+			falls = new int[(nx + 2) * (nz + 2)][];
+		}
+		int lx = x - minX + 1, lz = z - minZ + 1;
+		boolean inTable = lx >= 0 && lz >= 0 && lx < nx + 2 && lz < nz + 2;
+		int[] column = inTable ? falls[lx * (nz + 2) + lz] : null;
 		if (column == null) {
 			int top = maxY + 2;
 			column = new int[(top - minY + 1) * 2];
@@ -482,7 +487,9 @@ final class BlockMap {
 					under = Least.Landing.HARD;
 				}
 			}
-			falls.put(key, column);
+			if (inTable) {
+				falls[lx * (nz + 2) + lz] = column;
+			}
 		}
 		int i = (y - minY) * 2;
 		if (i < 0 || i + 1 >= column.length) {

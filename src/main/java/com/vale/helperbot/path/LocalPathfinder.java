@@ -1411,7 +1411,8 @@ public final class LocalPathfinder implements Planner {
 	}
 
 	public static boolean isWater(BlockGetter level, BlockPos pos) {
-		return level.getFluidState(pos).is(FluidTags.WATER);
+		// The block's own fluid: what every world here gives for getFluidState too (see BlockTable#water).
+		return BlockTable.water(level.getBlockState(pos));
 	}
 
 	@Override
@@ -1521,7 +1522,7 @@ public final class LocalPathfinder implements Planner {
 		if (BlockTable.clean(state)) {
 			return true;
 		}
-		return state.getFluidState().is(FluidTags.WATER) && !BlockTable.dangerous(state) && !Guard.isNoStep(state);
+		return BlockTable.water(state) && !BlockTable.dangerous(state) && !Guard.isNoStep(state);
 	}
 
 	/** Water the bot can swim through: no collision, no bubble column or other hazard. */

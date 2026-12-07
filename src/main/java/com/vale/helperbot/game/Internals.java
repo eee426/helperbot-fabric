@@ -28,6 +28,16 @@ public final class Internals {
 		return ((ConcretePowderBlockAccessor) powder).helperbot$concrete();
 	}
 
+	/** A block state's place in the pathfinder's table, -1 till it's built (see StateSlot). */
+	public static int slot(net.minecraft.world.level.block.state.BlockState state) {
+		return ((StateSlot) state).helperbot$slot();
+	}
+
+	/** Sets it (path/BlockTable, as it builds the table). */
+	public static void slot(net.minecraft.world.level.block.state.BlockState state, int slot) {
+		((StateSlot) state).helperbot$setSlot(slot);
+	}
+
 	/** How far into the next point of saturation or food it has gone (see Air#sprintBlocks). */
 	public static float exhaustion(FoodData food) {
 		return ((FoodDataAccessor) food).helperbot$exhaustion();

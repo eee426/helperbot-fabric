@@ -5,6 +5,7 @@
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
 		"AxeItemAccessor",
+		"BlockStateSlotMixin",
 		"ConcretePowderBlockAccessor",
 		"FoodDataAccessor",
 		"ItemEntityMixin",
