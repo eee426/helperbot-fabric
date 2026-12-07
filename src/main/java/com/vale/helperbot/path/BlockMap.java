@@ -7,7 +7,6 @@ import com.vale.helperbot.path.moves.Least;
 import com.vale.helperbot.path.moves.MoveRules;
 import com.vale.helperbot.path.moves.Moves;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.BlockGetter;
@@ -72,8 +71,8 @@ final class BlockMap {
 	private final double[] dist;
 	private final byte[] state;
 	/**
-	 * Per block: 0 till it's read, then its kind's place in {@link #kinds} plus one, times two, plus one
-	 * if it's on the previous route (see {@link #favored}).
+	 * Per block: 0 till it's read, then its kind's place in {@link #kinds} plus one, times four, plus two
+	 * if the head's under water there, plus one if it's on the previous route (see {@link #favored}).
 	 */
 	private final int[] kind;
 	/** Per block: a face of the window, in the queue at the least the trip estimate can say, not yet asked. */
@@ -87,7 +86,19 @@ final class BlockMap {
 	private final int cy;
 	private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap cellIds = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
 	private final ArrayList<Least.Cell> cellKinds = new ArrayList<>();
-	private final LongHeapPriorityQueue queue = new LongHeapPriorityQueue();
+	/**
+	 * The open blocks, a binary heap of their entries (see {@link #enqueue}), one per block: a cheaper way
+	 * found moves it up where it is (with an entry for each way found, the heap was several times the
+	 * blocks it held and putting them in a tenth of the map's time).
+	 */
+	private long[] heap = new long[1024];
+	private int heapSize;
+	/** Per block: where its entry is in {@link #heap}, plus one; 0 if it has none. */
+	private final int[] slot;
+	/** Blocks a slice of the window (y and z) has, for an index's x. */
+	private final int nyz;
+	/** Per column (x, z) of the window: what {@link #steer} says there, worked out once. */
+	private final double[] steerByColumn;
 	/** Where the search sets off from, the middle of the bot's block (x and z): what the map is steered to. */
 	private final double fromX, fromZ;
 	/** Per block across, the least any step goes for (see {@link #leastAcross}), the previous route's share and a hair taken off. */
@@ -137,6 +148,8 @@ final class BlockMap {
 		state = new byte[(int) n];
 		kind = new int[(int) n];
 		face = new boolean[(int) n];
+		slot = new int[(int) n];
+		nyz = ny * nz;
 		cy = ny + 1;
 		cell = new int[nx * cy * nz];
 		this.favored = favored;
@@ -146,6 +159,13 @@ final class BlockMap {
 		fromX = from.getX() + 0.5;
 		fromZ = from.getZ() + 0.5;
 		perBlock = leastAcross(speeds) * Math.min(1, favor) * (1 - 1e-6);
+		steerByColumn = new double[nx * nz];
+		for (int lx = 0; lx < nx; lx++) {
+			for (int lz = 0; lz < nz; lz++) {
+				double dx = minX + lx + 0.5 - fromX, dz = minZ + lz + 0.5 - fromZ;
+				steerByColumn[lx * nz + lz] = perBlock * Math.sqrt(dx * dx + dz * dz);
+			}
+		}
 
 		// Where the goal may hold: where the feet can be within its reach of where it's measured from (see
 		// PathGoal#reach, #measuredFrom): the cell's middle across, the floor anywhere in it, across only
@@ -232,16 +252,12 @@ final class BlockMap {
 
 	/** Goes on with the cheapest ways out from where the goal may hold till block {@code goal}'s is known. */
 	private void settle(int goal) {
-		while (state[goal] != SETTLED && !queue.isEmpty()) {
-			long top = queue.dequeueLong();
-			int n = (int) (top & INDEX);
-			if (state[n] == SETTLED) {
-				continue;
-			}
+		while (state[goal] != SETTLED && heapSize > 0) {
+			int n = (int) (pop() & INDEX);
 			if (face[n]) {
 				// A face of the window come up at the least it could be: now what the trip estimate says.
 				face[n] = false;
-				at.set(minX + n / (ny * nz), minY + (n / nz) % ny, minZ + n % nz);
+				at.set(minX + n / nyz, minY + (n / nz) % ny, minZ + n % nz);
 				double d = beyond.ticks(at);
 				if (d < dist[n]) {
 					dist[n] = d;
@@ -252,20 +268,30 @@ final class BlockMap {
 				}
 				continue;
 			}
-			if (top >>> 24 != key(n) >>> 24) {
-				continue; // (a way here since found cheaper)
-			}
 			state[n] = SETTLED;
 			settled++;
 			expand(n);
 		}
 	}
 
+	/**
+	 * Per step into a block, what it costs (see {@link #step}): by the layer it sets off in, how many
+	 * ways across it goes (none, one, both) and up, level or down; worked out once a block expanded.
+	 */
+	private final double[] steps = new double[2 * 3 * 3];
+
 	/** Every block a step goes into {@code n} from, at what the step costs (going into n). */
 	private void expand(int n) {
 		double[] e = entries(n);
 		double f = (kind[n] & 1) != 0 ? favor : 1;
-		int x = n / (ny * nz), y = (n / nz) % ny, z = n % nz;
+		for (int layer = DRY; layer <= WET; layer++) {
+			for (int h = 0; h <= 2; h++) {
+				for (int v = 0; v <= 2; v++) {
+					steps[(layer * 3 + h) * 3 + v] = step(e, f, layer, h, v - 1, 0);
+				}
+			}
+		}
+		int x = n / nyz, y = (n / nz) % ny, z = n % nz;
 		double here = dist[n];
 		for (int dx = -1; dx <= 1; dx++) {
 			int bx = x - dx;
@@ -282,14 +308,15 @@ final class BlockMap {
 					if ((dx | dy | dz) == 0 || bz < 0 || bz >= nz) {
 						continue;
 					}
-					int b = index(bx, by, bz);
+					int b = (bx * ny + by) * nz + bz;
 					if (state[b] == SETTLED) {
 						continue;
 					}
-					int layer = entries(b)[HEAD_WATER] != 0 ? WET : DRY;
+					int layer = wet(b) ? WET : DRY;
+					int h = (dx & 1) + (dz & 1);
 					// Straight down, the head goes into the block it sets off from: it's in it, so it's clear
 					// (see #downInto).
-					double c = step(dy < 0 && dx == 0 && dz == 0 ? downInto(n) : e, f, layer, dx, dy, dz);
+					double c = dy < 0 && h == 0 ? step(downInto(n), f, layer, 0, dy, 0) : steps[(layer * 3 + h) * 3 + dy + 1];
 					if (c == INF) {
 						continue;
 					}
@@ -302,6 +329,16 @@ final class BlockMap {
 				}
 			}
 		}
+	}
+
+	/** Whether the head's under water in block {@code i} (see {@link #entries(int)}): read on first ask. */
+	private boolean wet(int i) {
+		int k = kind[i];
+		if (k == 0) {
+			entries(i);
+			k = kind[i];
+		}
+		return (k & 2) != 0;
 	}
 
 	/**
@@ -369,14 +406,14 @@ final class BlockMap {
 	private double[] entries(int i) {
 		int k = kind[i];
 		if (k == 0) {
-			int x = minX + i / (ny * nz), y = minY + (i / nz) % ny, z = minZ + i % nz;
-			int lx = i / (ny * nz), ly = (i / nz) % ny, lz = i % nz;
+			int lx = i / nyz, ly = (i / nz) % ny, lz = i % nz;
 			double[] e = entries(cellKind((lx * cy + ly) * nz + lz), cellKind((lx * cy + ly + 1) * nz + lz));
-			k = (((int) e[KIND] + 1) << 1) | (favored.test(BlockPos.asLong(x, y, z)) ? 1 : 0);
+			k = (((int) e[KIND] + 1) << 2) | (e[HEAD_WATER] != 0 ? 2 : 0)
+					| (favored.test(BlockPos.asLong(minX + lx, minY + ly, minZ + lz)) ? 1 : 0);
 			kind[i] = k;
 			return e;
 		}
-		return kinds.get((k >> 1) - 1);
+		return kinds.get((k >> 2) - 1);
 	}
 
 	/**
@@ -454,44 +491,19 @@ final class BlockMap {
 	 * under the window's bottom isn't known, and a fall into there may end anywhere.
 	 */
 	private int[][] falls;
+	/** Per column, as {@link #falls}: each height's block state, read once for the fall and for what the block is (see {@link #describe}). */
+	private BlockState[][] states;
 	private static final Least.Landing[] LANDINGS = Least.Landing.values();
+	/**
+	 * In a column of {@link #falls}, after each height's fall: what the block is, as {@link #read} would
+	 * find it: not there (not loaded, or the void), water (open or not), open, or a block.
+	 */
+	private static final int NOTHING = 0, WATER = 1, OPEN_WATER = 2, PASSABLE = 3, BLOCK = 4;
+	private final BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos();
 
 	private void fallUnder(int x, int y, int z, Least.Cell c) {
-		// By column, x and z in the window and the layer round it (a block's head may be out of it, see #cell).
-		if (falls == null) {
-			falls = new int[(nx + 2) * (nz + 2)][];
-		}
-		int lx = x - minX + 1, lz = z - minZ + 1;
-		boolean inTable = lx >= 0 && lz >= 0 && lx < nx + 2 && lz < nz + 2;
-		int[] column = inTable ? falls[lx * (nz + 2) + lz] : null;
-		if (column == null) {
-			int top = maxY + 2;
-			column = new int[(top - minY + 1) * 2];
-			int depth = 0;
-			Least.Landing under = Least.Landing.UNKNOWN;
-			for (int yy = minY; yy <= top; yy++) {
-				int i = (yy - minY) * 2;
-				column[i] = depth;
-				column[i + 1] = under.ordinal();
-				at.set(x, yy, z);
-				if (!Worlds.loaded(level, at) || level.getBlockState(at).is(Blocks.VOID_AIR)) {
-					depth = 0;
-					under = Least.Landing.UNKNOWN;
-				} else if (LocalPathfinder.isWater(level, at)) {
-					depth = 0;
-					under = Least.Landing.WATER;
-				} else if (LocalPathfinder.isPassable(level, at)) {
-					depth++;
-				} else {
-					depth = 0;
-					under = Least.Landing.HARD;
-				}
-			}
-			if (inTable) {
-				falls[lx * (nz + 2) + lz] = column;
-			}
-		}
-		int i = (y - minY) * 2;
+		int[] column = column(x, z);
+		int i = (y - minY) * 3;
 		if (i < 0 || i + 1 >= column.length) {
 			c.drop = 0;
 			c.landing = Least.Landing.UNKNOWN;
@@ -501,6 +513,75 @@ final class BlockMap {
 		c.landing = LANDINGS[column[i + 1]];
 	}
 
+	/**
+	 * Column (x, z), x and z in the window or the layer round it, read once from the window's bottom to two
+	 * over its top: each height's fall (see {@link #falls}) and what's there. Once, as what's under a block
+	 * and what it is were each asked of the world two or three times (a sixth of the map's time).
+	 */
+	private int[] column(int x, int z) {
+		if (falls == null) {
+			falls = new int[(nx + 2) * (nz + 2)][];
+			states = new BlockState[(nx + 2) * (nz + 2)][];
+		}
+		int lx = x - minX + 1, lz = z - minZ + 1;
+		boolean inTable = lx >= 0 && lz >= 0 && lx < nx + 2 && lz < nz + 2;
+		int[] column = inTable ? falls[lx * (nz + 2) + lz] : null;
+		if (column != null) {
+			return column;
+		}
+		int top = maxY + 2;
+		column = new int[(top - minY + 1) * 3];
+		BlockState[] seen = new BlockState[top - minY + 1];
+		int depth = 0;
+		Least.Landing under = Least.Landing.UNKNOWN;
+		BlockState last = null;
+		for (int yy = minY; yy <= top; yy++) {
+			int i = (yy - minY) * 3;
+			column[i] = depth;
+			column[i + 1] = under.ordinal();
+			at.set(x, yy, z);
+			int what;
+			BlockState s = null;
+			if (!Worlds.loaded(level, at) || (s = level.getBlockState(at)).is(Blocks.VOID_AIR)) {
+				what = NOTHING;
+				depth = 0;
+				under = Least.Landing.UNKNOWN;
+			} else if (BlockTable.water(s)) {
+				what = BlockTable.empty(s, level, at) && !BlockTable.dangerous(s) ? OPEN_WATER : WATER;
+				depth = 0;
+				under = Least.Landing.WATER;
+			} else if (passable(s, last)) {
+				what = PASSABLE;
+				depth++;
+			} else {
+				what = BLOCK;
+				depth = 0;
+				under = Least.Landing.HARD;
+			}
+			column[i + 2] = what;
+			seen[yy - minY] = s;
+			last = what == NOTHING ? null : s;
+		}
+		if (inTable) {
+			falls[lx * (nz + 2) + lz] = column;
+			states[lx * (nz + 2) + lz] = seen;
+		}
+		return column;
+	}
+
+	/**
+	 * LocalPathfinder#isPassable of the block {@link #at}, its state {@code s}, loaded, with the block
+	 * under it {@code under} if that's known (loaded, read just before), else read.
+	 */
+	private boolean passable(BlockState s, BlockState under) {
+		if (!BlockTable.empty(s, level, at) || !BlockTable.clean(s)) {
+			return false;
+		}
+		// Fences and walls are 1.5 blocks tall: the one below sticks half a block up into this cell.
+		below.set(at.getX(), at.getY() - 1, at.getZ());
+		return BlockTable.top(under != null ? under : level.getBlockState(below), level, below) <= 1.0 + 1e-6;
+	}
+
 	/** The block there, as the moves see it (see Least.Cell): open, water to swim, or a block and what digging it costs. */
 	private void describe(int x, int y, int z, Least.Cell c) {
 		c.open = false;
@@ -508,15 +589,38 @@ final class BlockMap {
 		c.dig = INF;
 		c.sea = false;
 		fallUnder(x, y, z, c);
+		int lx = x - minX + 1, lz = z - minZ + 1, h = y - minY;
+		if (lx < 0 || lz < 0 || lx >= nx + 2 || lz >= nz + 2 || h < 0 || h > maxY + 2 - minY) {
+			at.set(x, y, z);
+			if (!Worlds.loaded(level, at)) {
+				return;
+			}
+			BlockState state = level.getBlockState(at);
+			if (state.is(Blocks.VOID_AIR)) {
+				return;
+			}
+			read(level, at, state, inventory, mode, digs, c);
+			return;
+		}
+		// What read says, from what the column found (see #column).
+		int what = falls[lx * (nz + 2) + lz][h * 3 + 2];
+		if (what == NOTHING) {
+			return;
+		}
+		if (what == OPEN_WATER) {
+			c.water = true;
+			c.dig = 0;
+			return;
+		}
+		if (what == PASSABLE) {
+			c.open = true;
+			c.dig = 0;
+			return;
+		}
+		BlockState state = states[lx * (nz + 2) + lz][h];
 		at.set(x, y, z);
-		if (!Worlds.loaded(level, at)) {
-			return;
-		}
-		BlockState state = level.getBlockState(at);
-		if (state.is(Blocks.VOID_AIR)) {
-			return;
-		}
-		read(level, at, state, inventory, mode, digs, c);
+		c.sea = com.vale.helperbot.guard.Guard.ofTheSea(state);
+		c.dig = dig(level, at, state, inventory, mode, digs);
 	}
 
 	/**
@@ -588,19 +692,77 @@ final class BlockMap {
 		enqueue(i, dist[i]);
 	}
 
-	/** In the queue at {@code d} and the least left from the bot to there (see the class's doc); the index in the low bits. */
+	/**
+	 * In the queue at {@code d} and the least left from the bot to there (see the class's doc); the index in
+	 * the low bits. A block already in it moves up if this is less, and stays as it is if not: what it's in
+	 * at then is a face's least (see {@link #settle}), which comes up first, and the way found is still there.
+	 */
 	private void enqueue(int i, double d) {
-		queue.enqueue((Double.doubleToLongBits(d + steer(i)) >>> 24 << 24) | i);
+		long entry = (Double.doubleToLongBits(d + steer(i)) >>> 24 << 24) | i;
+		int s = slot[i] - 1;
+		if (s < 0) {
+			if (heapSize == heap.length) {
+				heap = Arrays.copyOf(heap, heapSize * 2);
+			}
+			s = heapSize++;
+		} else if (entry >= heap[s]) {
+			return;
+		}
+		up(s, entry);
 	}
 
-	private long key(int i) {
-		return Double.doubleToLongBits(dist[i] + steer(i));
+	/** Takes the least entry off the queue. */
+	private long pop() {
+		long top = heap[0];
+		slot[(int) (top & INDEX)] = 0;
+		long last = heap[--heapSize];
+		if (heapSize > 0) {
+			down(0, last);
+		}
+		return top;
+	}
+
+	/** Puts {@code entry} at {@code s} or above it, what's above and more moving down. */
+	private void up(int s, long entry) {
+		while (s > 0) {
+			int parent = (s - 1) >>> 1;
+			long p = heap[parent];
+			if (p <= entry) {
+				break;
+			}
+			heap[s] = p;
+			slot[(int) (p & INDEX)] = s + 1;
+			s = parent;
+		}
+		heap[s] = entry;
+		slot[(int) (entry & INDEX)] = s + 1;
+	}
+
+	/** Puts {@code entry} at {@code s} or under it, what's under and less moving up. */
+	private void down(int s, long entry) {
+		int half = heapSize >>> 1;
+		while (s < half) {
+			int child = 2 * s + 1;
+			long c = heap[child];
+			int right = child + 1;
+			if (right < heapSize && heap[right] < c) {
+				child = right;
+				c = heap[right];
+			}
+			if (entry <= c) {
+				break;
+			}
+			heap[s] = c;
+			slot[(int) (c & INDEX)] = s + 1;
+			s = child;
+		}
+		heap[s] = entry;
+		slot[(int) (entry & INDEX)] = s + 1;
 	}
 
 	/** The least from where the search sets off to block {@code i}: the straight line across at {@link #perBlock}. */
 	private double steer(int i) {
-		double dx = minX + i / (ny * nz) + 0.5 - fromX, dz = minZ + i % nz + 0.5 - fromZ;
-		return perBlock * Math.sqrt(dx * dx + dz * dz);
+		return steerByColumn[i / nyz * nz + i % nz];
 	}
 
 	private int index(int lx, int ly, int lz) {
