@@ -11,7 +11,9 @@ $run = Join-Path $root "run"
 New-Item -ItemType Directory -Force $run | Out-Null
 Set-Content -Encoding ascii (Join-Path $run "eula.txt") "eula=true"
 $properties = Join-Path $run "server.properties"
-$kept = if (Test-Path $properties) { Get-Content -Raw $properties } else { $null }
+# Read and written without a byte order mark: with one, Java reads the first line as a key it doesn't know.
+$noBom = [System.Text.UTF8Encoding]::new($false)
+$kept = if (Test-Path $properties) { [System.IO.File]::ReadAllText($properties, $noBom) } else { $null }
 @"
 online-mode=false
 # No player joins: without this the server stops ticking after a minute (since 1.21).
@@ -22,7 +24,7 @@ spawn-protection=0
 max-tick-time=-1
 view-distance=8
 simulation-distance=6
-"@ | Set-Content -Encoding utf8 $properties
+"@ | ForEach-Object { [System.IO.File]::WriteAllText($properties, $_, $noBom) }
 $world = Join-Path $run "sweep"
 if (Test-Path $world) { Remove-Item -Recurse -Force $world }
 $env:HELPERBOT_BENCH = "sweep"
@@ -30,4 +32,4 @@ $env:HELPERBOT_BENCH = "sweep"
 	Select-String -Pattern "BENCH|structure index|chest tables with|indexes built|Exception|BUILD FAILED" | ForEach-Object { $_.Line }
 Remove-Item Env:\HELPERBOT_BENCH
 if (Test-Path $world) { Remove-Item -Recurse -Force $world }
-if ($null -ne $kept) { Set-Content -NoNewline -Encoding utf8 $properties $kept }
+if ($null -ne $kept) { [System.IO.File]::WriteAllText($properties, $kept, $noBom) }

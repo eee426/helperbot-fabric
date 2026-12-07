@@ -9,6 +9,15 @@ param([string]$Name = "", [switch]$Status)
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
+# The process a pid file names, if it's still the one written there: days later the number may
+# belong to another program, so it counts only if it started before the file was written.
+function Get-OurProcess([string]$pidFile) {
+	$id = 0
+	if (-not (Test-Path $pidFile) -or -not [int]::TryParse((Get-Content $pidFile -Raw).Trim(), [ref]$id)) { return $null }
+	$p = Get-Process -Id $id -ErrorAction SilentlyContinue
+	if ($p -and $p.StartTime -and $p.StartTime -le (Get-Item $pidFile).LastWriteTime.AddSeconds(10)) { return $p }
+	return $null
+}
 $root = Split-Path -Parent $PSScriptRoot
 $soak = Join-Path $root "soak"
 if (-not (Test-Path $soak)) { Write-Output "no soak folder: nothing has been run"; exit 1 }
@@ -32,8 +41,8 @@ foreach ($dir in Get-ChildItem $run -Directory | Sort-Object Name) {
 	Write-Output "server: $($dir.Name)"
 	$pidFile = Join-Path $dir.FullName "pid.txt"
 	if (Test-Path $pidFile) {
-		$id = [int](Get-Content $pidFile -Raw)
-		$state = if (Get-Process -Id $id -ErrorAction SilentlyContinue) { "STILL RUNNING (pid $id)" } else { "stopped" }
+		$p = Get-OurProcess $pidFile
+		$state = if ($p) { "STILL RUNNING (pid $($p.Id))" } else { "stopped" }
 		Write-Output "process: $state"
 	}
 
@@ -99,7 +108,7 @@ if (Test-Path $queueLog) {
 	Write-Output ""
 	Write-Output ("=" * 70)
 	$qpid = Join-Path $run "queue-pid.txt"
-	if ((Test-Path $qpid) -and (Get-Process -Id ([int](Get-Content $qpid -Raw)) -ErrorAction SilentlyContinue)) {
+	if (Get-OurProcess $qpid) {
 		Write-Output "queue: STILL RUNNING"
 	}
 	Write-Output "--- queue.log"

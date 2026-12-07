@@ -32,7 +32,7 @@ spawn-protection=0
 max-tick-time=-1
 view-distance=6
 simulation-distance=6
-"@ | Set-Content -Encoding utf8 (Join-Path $run "server.properties")
+"@ | ForEach-Object { [System.IO.File]::WriteAllText((Join-Path $run "server.properties"), $_, [System.Text.UTF8Encoding]::new($false)) }
 
 $world = Join-Path $run "scenarios"
 $report = Join-Path $run "scenario-report.md"
