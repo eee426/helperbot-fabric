@@ -101,8 +101,7 @@ public final class LocalPathfinder implements Planner {
 	 */
 	public static final LongPredicate NO_ROUTE = k -> false;
 	/**
-	 * Set HELPERBOT_HCHECK (scripts
-un-scenarios.ps1 -Hcheck) and every search that finds the way checks its
+	 * Set HELPERBOT_HCHECK (scripts\run-scenarios.ps1 -Hcheck) and every search that finds the way checks its
 	 * estimate along it: at no cell of the route may it say more is left than the route has left (see
 	 * {@link #checkEstimate}). Off, it costs nothing.
 	 */
@@ -1144,7 +1143,7 @@ un-scenarios.ps1 -Hcheck) and every search that finds the way checks its
 			// The most it may be under water on a breath, as this search has it (see BlockMap#swimOk).
 			double breath = air.limited() ? air.full() : Double.POSITIVE_INFINITY;
 			if (keptMaps != null && level instanceof Snapshot world) {
-				mapKey = new KeptMaps.Key(origin, x0, y0, z0, x1, y1, z1, target, horizontalOnly, goal.reach(), goal.measuredFrom(), mode,
+				mapKey = new KeptMaps.Key(origin, x0, y0, z0, x1, y1, z1, target, horizontalOnly, goal.places(), mode,
 						sprintSwim(), maxDrop, canBuild, favor, breath);
 				map = keptMaps.take(mapKey, world, inventory, favoredSet);
 			}
@@ -1153,7 +1152,7 @@ un-scenarios.ps1 -Hcheck) and every search that finds the way checks its
 				mapSettledBefore = map.settled;
 				mapNanosBefore = map.nanos();
 			} else {
-				map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.reach(), goal.measuredFrom(),
+				map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.places(),
 						favored, favor, maxDrop, canBuild, breath);
 			}
 		}

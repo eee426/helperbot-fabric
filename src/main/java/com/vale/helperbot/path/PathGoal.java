@@ -102,6 +102,24 @@ public interface PathGoal {
 		return null;
 	}
 
+	/**
+	 * One place it holds round: within {@code reach} of {@code from} (see {@link #reach}, {@link #measuredFrom};
+	 * null for the target's cell).
+	 */
+	record Place(net.minecraft.world.phys.Vec3 from, double reach) {
+	}
+
+	/**
+	 * Every place it holds round (see {@link Place}): the cost map starts from each (see BlockMap). One
+	 * for a goal of one target; for one search to many targets (see {@link #anyOf}) each of theirs. With
+	 * only the target's, the map priced the way to that one (the nearest as the crow flies) wherever the
+	 * way to another was what held: W64, a route ended by another squid of the cave, the estimate 10.53
+	 * ticks there, the route none.
+	 */
+	default List<Place> places() {
+		return List.of(new Place(measuredFrom(), reach()));
+	}
+
 	/** Holds wherever {@code test} does, which may be anywhere (see {@link #elsewhere}): only the search's own steps find it. */
 	static PathGoal anywhere(PathGoal test) {
 		return anywhereFrom(test, feet -> 0);
@@ -204,6 +222,11 @@ public interface PathGoal {
 			}
 
 			@Override
+			public List<Place> places() {
+				return all.stream().flatMap(g -> g.places().stream()).toList();
+			}
+
+			@Override
 			public boolean done(BlockGetter world, BlockPos feet, double floor) {
 				for (PathGoal g : all) {
 					if (g.done(world, feet, floor)) {
@@ -251,6 +274,11 @@ public interface PathGoal {
 			}
 
 			@Override
+			public List<Place> places() {
+				return goal.places();
+			}
+
+			@Override
 			public boolean done(BlockGetter world, BlockPos feet, double floor) {
 				return goal.done(world, feet, floor) && also.test(world, feet, floor);
 			}
@@ -290,6 +318,11 @@ public interface PathGoal {
 			@Override
 			public net.minecraft.world.phys.Vec3 measuredFrom() {
 				return goal.measuredFrom();
+			}
+
+			@Override
+			public List<Place> places() {
+				return goal.places();
 			}
 
 			@Override

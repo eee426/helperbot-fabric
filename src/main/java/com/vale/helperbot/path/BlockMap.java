@@ -117,8 +117,8 @@ final class BlockMap {
 	 * @param from where the search sets off (the map is worked out towards it, see {@link #steer})
 	 * @param minX the window, inclusive, in blocks; {@code target} may be anywhere
 	 * @param sprintSwim it may sprint-swim on the food it has (see Planner#sprintSwim)
-	 * @param reach how far from the target the goal may hold (see PathGoal#reach)
-	 * @param measuredFrom where that's measured from, null for the target's cell (see PathGoal#measuredFrom)
+	 * @param places where the goal holds round (see PathGoal#places): within each one's reach of where it's
+	 *               measured from, the target's cell where that's null
 	 * @param favored blocks of the previous route, charged {@code favor} of the cost (see {@link #favored})
 	 * @param maxDrop the highest drop onto something hard it may take now (see Least.Speeds)
 	 * @param canBuild it may lay blocks (see Least.Speeds)
@@ -126,7 +126,7 @@ final class BlockMap {
 	 *               infinite if its breath isn't limited (see {@link #swimOk})
 	 */
 	BlockMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond, BlockPos from,
-			 int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, double reach, net.minecraft.world.phys.Vec3 measuredFrom,
+			 int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, java.util.List<PathGoal.Place> places,
 			 LongPredicate favored, double favor, int maxDrop, boolean canBuild, double breath) {
 		long t0 = System.nanoTime();
 		this.level = level;
@@ -171,30 +171,47 @@ final class BlockMap {
 		}
 
 		// Where the goal may hold: where the feet can be within its reach of where it's measured from (see
-		// PathGoal#reach, #measuredFrom): the cell's middle across, the floor anywhere in it, across only
-		// where the height doesn't count. Nothing's left from there.
-		double r = Math.max(0, reach);
+		// PathGoal#reach, #measuredFrom), round each place it holds (see PathGoal#places): the cell's middle
+		// across, the floor anywhere in it, across only where the height doesn't count. Nothing's left from
+		// there.
 		it.unimi.dsi.fastutil.ints.IntArrayList seeds = new it.unimi.dsi.fastutil.ints.IntArrayList();
+		java.util.BitSet seeded = new java.util.BitSet();
 		int tx = target.getX(), ty = target.getY(), tz = target.getZ();
-		double px = measuredFrom == null ? tx + 0.5 : measuredFrom.x, py = measuredFrom == null ? ty : measuredFrom.y,
-				pz = measuredFrom == null ? tz + 0.5 : measuredFrom.z;
-		for (int x = Math.max(minX, (int) Math.floor(px - r)); x <= Math.min(maxX, (int) Math.floor(px + r)); x++) {
-			for (int z = Math.max(minZ, (int) Math.floor(pz - r)); z <= Math.min(maxZ, (int) Math.floor(pz + r)); z++) {
-				int y0 = horizontalOnly ? minY : Math.max(minY, (int) Math.floor(py - r) - 1), y1 = horizontalOnly ? maxY : Math.min(maxY, (int) Math.floor(py + r));
-				for (int y = y0; y <= y1; y++) {
-					// (The floor in the cell nearest that height: from its bottom to just under the next.)
-					double dy = horizontalOnly ? 0 : Math.min(Math.max(py, y), y + 1 - 1e-6) - py;
-					double d2 = sq(x + 0.5 - px) + sq(z + 0.5 - pz) + dy * dy;
-					if (d2 <= r * r + 1e-9) {
-						seeds.add(index(x - minX, y - minY, z - minZ));
+		boolean anyInside = false;
+		java.util.List<double[]> others = new ArrayList<>();
+		for (PathGoal.Place place : places) {
+			double r = Math.max(0, place.reach());
+			net.minecraft.world.phys.Vec3 measuredFrom = place.from();
+			double px = measuredFrom == null ? tx + 0.5 : measuredFrom.x, py = measuredFrom == null ? ty : measuredFrom.y,
+					pz = measuredFrom == null ? tz + 0.5 : measuredFrom.z;
+			for (int x = Math.max(minX, (int) Math.floor(px - r)); x <= Math.min(maxX, (int) Math.floor(px + r)); x++) {
+				for (int z = Math.max(minZ, (int) Math.floor(pz - r)); z <= Math.min(maxZ, (int) Math.floor(pz + r)); z++) {
+					int y0 = horizontalOnly ? minY : Math.max(minY, (int) Math.floor(py - r) - 1), y1 = horizontalOnly ? maxY : Math.min(maxY, (int) Math.floor(py + r));
+					for (int y = y0; y <= y1; y++) {
+						// (The floor in the cell nearest that height: from its bottom to just under the next.)
+						double dy = horizontalOnly ? 0 : Math.min(Math.max(py, y), y + 1 - 1e-6) - py;
+						double d2 = sq(x + 0.5 - px) + sq(z + 0.5 - pz) + dy * dy;
+						int i = index(x - minX, y - minY, z - minZ);
+						if (d2 <= r * r + 1e-9 && !seeded.get(i)) {
+							seeded.set(i);
+							seeds.add(i);
+						}
 					}
 				}
 			}
+			int bx = (int) Math.floor(px), by = (int) Math.floor(py), bz = (int) Math.floor(pz);
+			boolean in = bx >= minX && bx <= maxX && bz >= minZ && bz <= maxZ && (horizontalOnly || (by >= minY && by <= maxY));
+			anyInside |= in;
+			if (!in && !(bx == tx && by == ty && bz == tz)) {
+				others.add(new double[]{px, pz, r}); // beyond the window, and not the target the trip estimate is for
+			}
 		}
+		beyondOthers = others.toArray(new double[0][]);
 		boolean inside = tx >= minX && tx <= maxX && tz >= minZ && tz <= maxZ && (horizontalOnly || (ty >= minY && ty <= maxY));
+		targetBeyond = !inside;
 		// With the goal in the window and the breath limited: which water it can be swum to from (see #swimOk).
 		this.breath = breath;
-		swimOk = inside && breath < INF ? swimFromGoal(seeds, breath) : null;
+		swimOk = anyInside && breath < INF ? swimFromGoal(seeds, breath) : null;
 		if (swimOk != null) {
 			distA = new double[(int) n];
 			Arrays.fill(distA, INF);
@@ -215,10 +232,11 @@ final class BlockMap {
 				push(i);
 			}
 		}
-		if (!inside) {
+		if (!inside || beyondOthers.length > 0) {
 			// The target beyond the window: in from its faces, each at what's left from there. Asking the
 			// trip estimate of every block of them is more than most searches need: each goes in at the least
-			// it can say (see TravelEstimate#leastTicks), and is asked when it comes up.
+			// it can say (see TravelEstimate#leastTicks), and is asked when it comes up. Other places it holds
+			// beyond the window (see PathGoal#places) are only the way across to them (see #beyondOthers).
 			for (int lx = 0; lx < nx; lx++) {
 				for (int ly = 0; ly < ny; ly++) {
 					for (int lz = 0; lz < nz; lz++) {
@@ -227,7 +245,7 @@ final class BlockMap {
 							if (state[i] == NEW) {
 								face[i] = true;
 								at.set(minX + lx, minY + ly, minZ + lz);
-								enqueue(i, beyond.leastTicks(at));
+								enqueue(i, Math.min(targetBeyond ? beyond.leastTicks(at) : INF, toOthers(at)));
 							}
 						}
 					}
@@ -445,6 +463,26 @@ final class BlockMap {
 		return ((long) Float.floatToIntBits((float) d) << 25) | (flag ? TYPE_A : 0) | i;
 	}
 
+	/** The target is beyond the window: its faces start at what the trip estimate says (see {@link #beyond}). */
+	private boolean targetBeyond;
+
+	/**
+	 * Places the goal holds round beyond the window other than the target (see PathGoal#places): where
+	 * each is measured from (x, z) and its reach. The trip estimate is for the target alone; to these,
+	 * the way across at the least a block across goes for (see {@link #perBlock}), short by the reach.
+	 */
+	private double[][] beyondOthers;
+
+	/** What's left from {@code at} to the nearest of {@link #beyondOthers} at the least; infinite if none. */
+	private double toOthers(BlockPos at) {
+		double least = INF;
+		for (double[] o : beyondOthers) {
+			double across = Math.sqrt(sq(at.getX() + 0.5 - o[0]) + sq(at.getZ() + 0.5 - o[1]));
+			least = Math.min(least, perBlock * Math.max(0, across - o[2]));
+		}
+		return least;
+	}
+
 	/** Per block across, the least any step goes for (see {@link #perBlock}): for what's priced by the block (see PathGoal#elsewhere). */
 	double perBlock() {
 		return perBlock;
@@ -551,7 +589,7 @@ final class BlockMap {
 				// A face of the window come up at the least it could be: now what the trip estimate says.
 				face[n] = false;
 				at.set(minX + n / nyz, minY + (n / nz) % ny, minZ + n % nz);
-				double d = beyond.ticks(at);
+				double d = Math.min(targetBeyond ? beyond.ticks(at) : INF, toOthers(at));
 				if (d < dist[n]) {
 					dist[n] = d;
 				}
