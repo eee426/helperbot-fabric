@@ -885,6 +885,33 @@ public final class Scenarios {
 					return Scenario.has(Items.INK_SAC, 1).check(c);
 				}),
 
+				new Scenario("HU5", "一片 30 格深的海（63×63，一半在地面上围起来），海底下 20 格的竖井通到一个小水洞，鱿鱼在洞里：从海面潜下去再回来一口气不够（洪水搜索也说游不到），能从岸上挖下去、从海底下面横着挖过去；全量搜索不再把整片海、每一档气都试一遍，撞到 100 万上限什么也没找到（实测 now-glow24，种子 18049787748125：九成寻路时间在这种搜索上）", 6 * MINUTE, (a, bot, me) -> {
+					// The sea: walled in over the ground, its bottom 15 into it; the surface at y=55.
+					a.fill(8, Arena.SURFACE, -32, 72, 56, 32, Blocks.STONE);
+					a.fill(9, 26, -31, 71, 55, 31, Blocks.WATER);
+					a.fill(9, 56, -31, 71, 56, 31, Blocks.AIR);
+					// Down from the sea bed to a cave of water (the squid's), too far down for a breath there and back.
+					a.fill(40, 6, 0, 40, 25, 0, Blocks.WATER);
+					a.fill(38, 2, -2, 42, 5, 2, Blocks.WATER);
+					HU5_SQUID[0] = a.spawn(EntityType.GLOW_SQUID, 40, 3, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.GLOW_INK_SAC, 1, Mode.NORMAL);
+				}, c -> {
+					// Vanilla takes a squid far from every player now and then (see W70): taken so, another in its
+					// place; killed, not.
+					net.minecraft.world.entity.Entity squid = HU5_SQUID[0];
+					if (squid != null && squid.getRemovalReason() == net.minecraft.world.entity.Entity.RemovalReason.DISCARDED) {
+						HU5_SQUID[0] = c.arena().spawn(EntityType.GLOW_SQUID, 40, 3, 0);
+					}
+					if (c.log().contains("到上限也没搜到")) {
+						return Scenario.Outcome.fail("搜到上限也没找到：" + c.log().lines().filter(l -> l.contains("到上限也没搜到")).findFirst().orElse(""));
+					}
+					return Scenario.has(Items.GLOW_INK_SAC, 1).check(c);
+				}),
+
 				new Scenario("W70", "两只鱿鱼关在附近基岩封死的水洞里（最近），另一边 55 格外、石头围住的水洞里有一只（游不进去，能挖进去，在第一次挖掘搜索的范围外）：最近的到不了，不把别处的一起放弃，挖进去打", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(-14, Arena.SURFACE - 8, -3, -8, Arena.SURFACE - 1, 3, Blocks.BEDROCK);
 					a.fill(-13, Arena.SURFACE - 7, -2, -9, Arena.SURFACE - 2, 2, Blocks.WATER);
@@ -3292,6 +3319,8 @@ public final class Scenarios {
 		return estimate > again.cost() * 1.05 + 1 ? Scenario.Outcome.fail("第二次的起点估计比路的代价还大：" + said) : Scenario.Outcome.pass(said);
 	}
 
+	/** HU5's squid, put back if vanilla takes it (see W70_FAR). */
+	private static final net.minecraft.world.entity.Entity[] HU5_SQUID = {null};
 	/** The seed of the player's world 新的世界 (2), whose Nether NE5 walks (2026-11-09 log). */
 	private static final long PLAYER_SEED = -8287987321081270424L;
 

@@ -49,7 +49,7 @@ public final class Escape {
 	/** How far from a cell an estimate may look: sideways, up (the box, then straight up) and down. */
 	public static final int REACH_SIDEWAYS = TILE + MARGIN, REACH_UP = TILE + MARGIN + MAX_UP + 2, REACH_DOWN = TILE + MARGIN;
 	/** The fastest it swims any way, blocks a tick: a time is at least so many blocks of way (see {@link #along}). */
-	private static final double TOP_SPEED = Math.max(GameFacts.SPRINT_SWIM_SPEED, Math.max(GameFacts.SPRINT_SWIM_UP_SPEED, GameFacts.SWIM_UP_SPEED));
+	private static final double TOP_SPEED = GameFacts.UNDER_WATER_TOP_SPEED;
 
 	/**
 	 * The moves through the field, each next to its opposite (m ^ 1): across, up, down, and across

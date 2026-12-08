@@ -89,6 +89,14 @@ public final class GameFacts {
 	 */
 	public static final double SPRINT_SWIM_UP_SPEED = 0.19;
 
+	/**
+	 * The fastest anything goes under water, blocks a tick, any way: sprint-swimming across is the fastest
+	 * of the swims (walking on the bottom and sinking go at the swimming speeds, see MoveRules, WalkMove,
+	 * DigDownMove). A time under water is at least so many blocks of way: what the way up to air (Escape)
+	 * and the breath to the goal (BlockMap#swimOk) count by, so they can't say more than a route takes.
+	 */
+	public static final double UNDER_WATER_TOP_SPEED = Math.max(SPRINT_SWIM_SPEED, Math.max(SPRINT_SWIM_UP_SPEED, SWIM_UP_SPEED));
+
 	// ---- Breath
 
 	/** Vanilla air supply. */
