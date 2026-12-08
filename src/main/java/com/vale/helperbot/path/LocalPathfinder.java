@@ -1144,7 +1144,7 @@ public final class LocalPathfinder implements Planner {
 			double breath = air.limited() ? air.full() : Double.POSITIVE_INFINITY;
 			if (keptMaps != null && level instanceof Snapshot world) {
 				mapKey = new KeptMaps.Key(origin, x0, y0, z0, x1, y1, z1, target, horizontalOnly, goal.places(), mode,
-						sprintSwim(), maxDrop, canBuild, favor, breath);
+						sprintSwim(), maxDrop, canBuild, favor, breath, Math.max(0, air.workTicks()));
 				map = keptMaps.take(mapKey, world, inventory, favoredSet);
 			}
 			if (map != null) {
@@ -1153,7 +1153,7 @@ public final class LocalPathfinder implements Planner {
 				mapNanosBefore = map.nanos();
 			} else {
 				map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.places(),
-						favored, favor, maxDrop, canBuild, breath);
+						favored, favor, maxDrop, canBuild, breath, Math.max(0, air.workTicks()));
 			}
 		}
 		Cells.Section s = cells.at(pos);

@@ -2,6 +2,7 @@ package com.vale.helperbot.path;
 
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
+import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.moves.Least;
 import com.vale.helperbot.path.moves.MoveRules;
@@ -124,10 +125,11 @@ final class BlockMap {
 	 * @param canBuild it may lay blocks (see Least.Speeds)
 	 * @param breath the most ticks it may be under water on a breath as the search has it (Air.Profile#full),
 	 *               infinite if its breath isn't limited (see {@link #swimOk})
+	 * @param work   what it will do at the goal, ticks under water (see Air.Profile#workTicks)
 	 */
 	BlockMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond, BlockPos from,
 			 int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, java.util.List<PathGoal.Place> places,
-			 LongPredicate favored, double favor, int maxDrop, boolean canBuild, double breath) {
+			 LongPredicate favored, double favor, int maxDrop, boolean canBuild, double breath, double work) {
 		long t0 = System.nanoTime();
 		this.level = level;
 		this.inventory = inventory;
@@ -211,6 +213,7 @@ final class BlockMap {
 		targetBeyond = !inside;
 		// With the goal in the window and the breath limited: which water it can be swum to from (see #swimOk).
 		this.breath = breath;
+		this.work = work;
 		swimOk = anyInside && breath < INF ? swimFromGoal(seeds, breath) : null;
 		if (swimOk != null) {
 			distA = new double[(int) n];
@@ -283,6 +286,8 @@ final class BlockMap {
 	 */
 	private it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap swimBefore, swimLast;
 	private double swimBack, breath;
+	/** What it will do at the goal, ticks under water (see Air.Profile#workTicks): left for it on arrival. */
+	private double work;
 	/** The second figure of each block (see {@link #expand}), with {@link #swimOk}: what a way only in the water says. */
 	private double[] distA;
 	private byte[] stateA;
@@ -422,7 +427,7 @@ final class BlockMap {
 					continue; // out of the water to out of it: not a way only in the water
 				}
 				double nd = d + Math.sqrt(dx * dx + dy * dy + dz * dz) / UNDER_WATER_SPEED;
-				if (isBefore ? nd > breath : nd + Math.min(back, nd) > breath) {
+				if (isBefore ? !fitsBefore(nd) : !fitsLast(nd, breath, back)) {
 					continue;
 				}
 				if (bWater ? headOut(b) : standIn(b)) {
@@ -552,16 +557,39 @@ final class BlockMap {
 
 	/** See {@link #withAir}. */
 	private boolean canSwim(int i, int air) {
-		if (swimBefore.get(i) <= air) {
+		double before = swimBefore.get(i);
+		if (before < INF && air - (before - LAST_STEP) - Conduct.Diving.PLAN_SLACK >= Air.reserve(0)) {
 			return true;
 		}
 		double last = swimLast.get(i);
 		if (last == INF) {
 			return false;
 		}
-		double back = Math.min(swimBack, Math.max(0, last - (breath - air)));
-		return last + back <= air;
+		return fitsLast(last, air, Math.min(swimBack, Math.max(0, last - (breath - air))));
 	}
+
+	/**
+	 * The search's rule of enough (see Air#enough, LocalPathfinder#airAfter, #airForWork), on a stretch
+	 * with no breath to the goal {@code last} ticks off at the least, with {@code air} on setting off
+	 * and the way back up from the goal {@code back} at the least: there with no less than that gone,
+	 * what's left less the work there and the slack must be more than the reserve for the way back.
+	 * With the least, it says no where the search would, and maybe yes where it wouldn't.
+	 */
+	private boolean fitsLast(double last, double air, double back) {
+		return air - last - work - Conduct.Diving.PLAN_SLACK >= Air.reserve(back);
+	}
+
+	/**
+	 * The same on a stretch to a breath {@code before} ticks off, setting off with a full breath: all of
+	 * it gone with no breath on the way, and every step but the last into the breath kept to the rule
+	 * with the way up at least nothing (another breath may be nearer than either end).
+	 */
+	private boolean fitsBefore(double before) {
+		return breath - (before - LAST_STEP) - Conduct.Diving.PLAN_SLACK >= Air.reserve(0);
+	}
+
+	/** The longest one step under water takes at the fastest (across and up and down at once). */
+	private static final double LAST_STEP = Math.sqrt(3) / GameFacts.UNDER_WATER_TOP_SPEED;
 
 	/** Goes on with the cheapest ways out from where the goal may hold till block {@code goal}'s is known. */
 	private void settle(int goal) {

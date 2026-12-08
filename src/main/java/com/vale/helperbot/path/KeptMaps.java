@@ -26,7 +26,7 @@ import java.util.Objects;
 public final class KeptMaps {
 	/** All a map's figures follow from, besides the blocks, the bag and the favoured route (see #matches). */
 	record Key(BlockPos origin, int x0, int y0, int z0, int x1, int y1, int z1, BlockPos target, boolean horizontalOnly,
-			   java.util.List<PathGoal.Place> places, Mode mode, boolean sprintSwim, int maxDrop, boolean canBuild, double favor, double breath) {
+			   java.util.List<PathGoal.Place> places, Mode mode, boolean sprintSwim, int maxDrop, boolean canBuild, double favor, double breath, double work) {
 	}
 
 	private record Kept(Key key, Snapshot world, Inventory bag, LongOpenHashSet favored, BlockMap map, long cells) {
