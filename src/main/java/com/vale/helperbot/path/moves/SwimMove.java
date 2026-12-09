@@ -80,6 +80,14 @@ final class SwimMove implements Move {
 		};
 	}
 
+	/** On the diagonal, past a corner: the column it cuts, room to swim through (see {@link #open}). */
+	@Override
+	public boolean pastCorner(Least.Cell feet, Least.Cell head) {
+		// Least.Cell#clear: open (LocalPathfinder#isPassable) or open water (#isOpenWater), as
+		// Planner#swimmable asks it but for the blocks the search keeps away from for now (see Avoided).
+		return feet.clear() && head.clear();
+	}
+
 	/** Room to swim through: this cell and the one over it. */
 	private static boolean open(Planner pf, BlockPos q) {
 		return pf.swimmable(q) && pf.swimmable(q.above());

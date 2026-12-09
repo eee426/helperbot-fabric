@@ -16,6 +16,13 @@ public final class Moves {
 			new BuildMoves.Pillar(),
 			new DigDownMove());
 
+	static {
+		// A bit each in what the estimate keeps of them (see diagonalInto): no more than an int has.
+		if (ALL.size() > Integer.SIZE) {
+			throw new IllegalStateException("more moves than bits in Moves#diagonalInto: " + ALL.size());
+		}
+	}
+
 	private Moves() {
 	}
 
@@ -33,16 +40,35 @@ public final class Moves {
 	}
 
 	/**
-	 * Some move that goes on the diagonal (see Move#diagonal) can go into this block across: if none can,
-	 * a way through a stretch of such blocks is a zigzag (see BlockMap).
+	 * The moves that go on the diagonal (see Move#diagonal) into this block {@code way} ({@code ACROSS},
+	 * level, or {@code DIAGONAL_UP}, {@code DIAGONAL_DOWN}): a bit each, by its place in {@link #ALL}. A step
+	 * on the diagonal holds where one move does this and goes past both corners ({@link #pastCorner}): the
+	 * bits of the three together. Where none does, a way through is a zigzag (see BlockMap).
 	 */
-	public static boolean diagonalInto(Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
-		for (Move m : ALL) {
-			if (m.diagonal() && m.least(Least.Way.ACROSS, feet, head, wet, v) < Least.NONE) {
-				return true;
+	public static int diagonalInto(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+		int moves = 0;
+		for (int i = 0; i < ALL.size(); i++) {
+			Move m = ALL.get(i);
+			if (m.diagonal() && m.least(way, feet, head, wet, v) < Least.NONE) {
+				moves |= 1 << i;
 			}
 		}
-		return false;
+		return moves;
+	}
+
+	/**
+	 * The moves that go on the diagonal past a corner with these feet and head cells (see Move#pastCorner):
+	 * a bit each, as {@link #diagonalInto} has them.
+	 */
+	public static int pastCorner(Least.Cell feet, Least.Cell head) {
+		int moves = 0;
+		for (int i = 0; i < ALL.size(); i++) {
+			Move m = ALL.get(i);
+			if (m.diagonal() && m.pastCorner(feet, head)) {
+				moves |= 1 << i;
+			}
+		}
+		return moves;
 	}
 
 	/**

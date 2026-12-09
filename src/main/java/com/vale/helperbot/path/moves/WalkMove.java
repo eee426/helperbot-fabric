@@ -133,6 +133,15 @@ final class WalkMove implements Move {
 		return jumped ? Estimates.Moves.ASCEND_EXTRA : 0;
 	}
 
+	/** On the diagonal, past a corner: the column it cuts, open two high (see {@link #columnOpen}). */
+	@Override
+	public boolean pastCorner(Least.Cell feet, Least.Cell head) {
+		// Least.Cell#open is LocalPathfinder#isPassable, as Planner#passable asks it but for the blocks
+		// the search keeps away from for now (see Avoided), which the estimate doesn't know: less, then.
+		return feet.open && head.open;
+	}
+
+	/** Room to walk past on the diagonal: this cell and the one over it, open (water isn't: see {@link #pastCorner}). */
 	private static boolean columnOpen(Planner pf, BlockPos pos) {
 		return pf.passable(pos) && pf.passable(pos.above());
 	}

@@ -12,9 +12,9 @@ import java.util.List;
  * {@link com.vale.helperbot.path.PathStep.Type} in the movement controller.
  * <p>
  * To add a move, one class here and one entry in {@link Moves#ALL}: its steps ({@link #addSteps}) and
- * the least they can cost ({@link #least}), which is all the search's estimate knows of it (see
- * BlockMap). If no existing step type moves the bot the right way, a new step type with its executor
- * (see bot/StepExecutor): a step type with none stops the server as it starts, so it can't be missed.
+ * the least they can cost ({@link #least}), and if they go on the diagonal, the corners they get past
+ * ({@link #pastCorner}): all the search's estimate knows of it (see BlockMap). If no existing step type
+ * moves the bot the right way, a new step type with its executor (see bot/StepExecutor): a step type with none stops the server as it starts, so it can't be missed.
  */
 public interface Move {
 	/**
@@ -45,6 +45,19 @@ public interface Move {
 	 * in x + z steps, a zigzag, and the estimate counts it so where no other move can go (see BlockMap).
 	 */
 	default boolean diagonal() {
+		return false;
+	}
+
+	/**
+	 * On the diagonal, past a column it cuts the corner of (one of the two beside the step, at the height
+	 * it sets off from) with these feet and head cells: whether its steps go by, as {@link #addSteps}
+	 * checks them. Asked of a move that goes on the diagonal (see {@link #diagonal}). For the estimate,
+	 * which prices a step by the block it goes into and doesn't see the corners otherwise: a step on the
+	 * diagonal holds where one move goes into the block and past both corners (see BlockMap). It didn't
+	 * ask, and went past corners of rock no move gets by: from the foot of a column of water on the
+	 * diagonal into a dry cave, a sea all but next to its target (docs/SWIM_LIMIT_2026-12-09.md).
+	 */
+	default boolean pastCorner(Least.Cell feet, Least.Cell head) {
 		return false;
 	}
 

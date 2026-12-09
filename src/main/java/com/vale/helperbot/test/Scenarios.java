@@ -2205,7 +2205,7 @@ public final class Scenarios {
 						return dx * dx + dz * dz <= 16 * 16;
 					};
 					// Only reported: from the pocket no one search gets there (it's out only after a breath).
-					return ruler(c, far, true, near, false, new com.vale.helperbot.path.LocalPathfinder.Limits(80, 70, 30, 2_000_000),
+					return ruler(c, far, true, near, false, 0, new com.vale.helperbot.path.LocalPathfinder.Limits(80, 70, 30, 2_000_000),
 							com.vale.helperbot.path.LocalPathfinder.WATER_LEVELS[0]);
 				}),
 
@@ -2228,6 +2228,34 @@ public final class Scenarios {
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
 				}, c -> ruler(c, c.arena().at(16, 34, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 24, 16, 1_000_000))),
+
+				// The cost map went on the diagonal past corners no move gets by (docs/SWIM_LIMIT_2026-12-09.md, ①):
+				// at a corner where the way round is long, its estimate at the start was a step's.
+				new Scenario("TE12", "尺子：基岩里两格斜对着，中间两个墙角是基岩（谁也过不去），只有一条 36 格的走廊绕过去：起点估计不能只算斜着一步（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-12, 19, -12, 12, 23, 12, Blocks.BEDROCK);
+					a.fill(-8, 20, 0, 0, 21, 0, Blocks.AIR); // from where it stands (0, 20, 0) west,
+					a.fill(-8, 20, 0, -8, 21, 10, Blocks.AIR); // south,
+					a.fill(-8, 20, 10, 1, 21, 10, Blocks.AIR); // east,
+					a.fill(1, 20, 1, 1, 21, 10, Blocks.AIR); // and north to (1, 20, 1): (1, 20, 0) and (0, 20, 1) stay rock
+					teleport(bot, a, 0, 20, 0);
+					return null;
+				}, c -> ruler(c, c.arena().at(1, 20, 1), false, 0.5, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 8, 1_000_000))),
+
+				new Scenario("TE13", "尺子：实测的那个墙角（种子 18049787748125，海底 48, 31, -7）：基岩里一根水柱，柱底斜下一格是干洞，中间两个墙角是基岩；从柱底到洞里要游上去、走过一段、下台阶、穿过隧道：起点估计不能只算斜着一步（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-14, 8, -4, 4, 32, 14, Blocks.BEDROCK);
+					a.fill(-1, 24, -1, 1, 27, 1, Blocks.WATER); // a pool,
+					a.fill(-1, 28, -1, 1, 30, 1, Blocks.AIR); // air over it, to breathe (three high: room to jump out),
+					a.fill(0, 16, 0, 0, 23, 0, Blocks.WATER); // and a column down from it to (0, 16, 0)
+					a.fill(1, 15, 1, 1, 16, 8, Blocks.AIR); // the dry cave: (1, 15, 1), a block down on the diagonal; (1, 16, 0) and (0, 16, 1) stay rock
+					// Stairs up from the cave's far end, a block a column, each column open four high (room to jump up).
+					for (int k = 0; k <= 13; k++) {
+						a.fill(1 - k, 15 + k, 8, 1 - k, 18 + k, 8, Blocks.AIR);
+					}
+					a.fill(-12, 28, 0, -12, 29, 8, Blocks.AIR); // and from the top of them back to the air over the pool
+					a.fill(-12, 28, 0, -2, 29, 0, Blocks.AIR);
+					teleport(bot, a, 0, 16, 0);
+					return null;
+				}, c -> ruler(c, c.arena().at(1, 15, 1), false, 0.5, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000))),
 
 				new Scenario("RG1", "问寻路内核：湖边岸里的煤（离水一格，在土里），机器人在湖里：路线挖下去站在煤旁边挖它，不把煤当路上的方块挖穿（实测：判断站位看的是现在的世界，路线自己刚挖开的井还当是土、挡着视线，煤上面那格不算站位，路线把煤挖穿，站到它原来的位置下面去）", 20, (a, bot, me) -> {
 					a.fill(-7, 36, -3, -1, 40, 3, Blocks.WATER); // a lake in the plain, open to the sky
@@ -3182,7 +3210,12 @@ public final class Scenarios {
 
 	/** A ruler scene (TE) to one cell: see the other {@code ruler}. */
 	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, com.vale.helperbot.path.LocalPathfinder.Limits... windows) {
-		return ruler(c, target, horizontalOnly, (w, p, floor) -> p.equals(target), true, windows);
+		return ruler(c, target, horizontalOnly, 0, windows);
+	}
+
+	/** A ruler scene (TE) to one cell, its estimate at the start also no less than {@code atLeast} of the way's cost: see the other {@code ruler}. */
+	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, double atLeast, com.vale.helperbot.path.LocalPathfinder.Limits... windows) {
+		return ruler(c, target, horizontalOnly, (w, p, floor) -> p.equals(target), true, atLeast, windows);
 	}
 
 	/**
@@ -3190,11 +3223,12 @@ public final class Scenarios {
 	 * kernel's own estimate (see BlockMap), then with plain
 	 * running distance and with the trip estimate in its place.
 	 * With {@code judge}, the first window is judged: the kernel's search there must find the way, its
-	 * estimate at the start no more than the way costs. Later windows (the target beyond them) are only
-	 * reported: how far on the stretch it found gets.
+	 * estimate at the start no more than the way costs, and no less than {@code atLeast} of it (0: not
+	 * asked; a scene asks it where the estimate is known to have gone by a way no move has, far under).
+	 * Later windows (the target beyond them) are only reported: how far on the stretch it found gets.
 	 */
 	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, com.vale.helperbot.path.PathGoal goal, boolean judge,
-										  com.vale.helperbot.path.LocalPathfinder.Limits... windows) {
+										  double atLeast, com.vale.helperbot.path.LocalPathfinder.Limits... windows) {
 		BotPlayer bot = c.bot();
 		BlockPos from = bot.blockPosition();
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
@@ -3237,6 +3271,7 @@ public final class Scenarios {
 				if (judge && w == 0 && i == 0) {
 					verdict = !r.reachesGoal() ? "内核的搜索没找到"
 							: estimate > search.cost() * 1.05 + 1 ? String.format(java.util.Locale.ROOT, "内核的起点估计 %.0f 比路的代价 %.0f 还大", estimate, search.cost())
+							: estimate < search.cost() * atLeast ? String.format(java.util.Locale.ROOT, "内核的起点估计 %.0f 不到路的代价 %.0f 的 %.0f%%", estimate, search.cost(), atLeast * 100)
 							: null;
 				}
 			}

@@ -33,7 +33,8 @@ import java.util.function.LongPredicate;
  *
  * <p>A step goes from a block into one of the 26 round it. Across (x or z) it costs what going into the
  * block across costs; on the diagonal, that times the root of 2 (as a walk on the diagonal is charged),
- * and only where a move that goes on the diagonal can go into it (see Move#diagonal); up or down, what
+ * and only where a move that goes on the diagonal can go into it and past the two corners it cuts (see
+ * Move#diagonal, Move#pastCorner: it went past corners of rock no move gets by); up or down, what
  * going into it up or down costs; up or down and across at once (a stair, a jump onto a ledge, off one),
  * what the move that makes such a step says it costs (see Least.Way): no rule of the map's own, so it
  * can't say less than the moves do by more than what it can't see. A fall goes through the blocks under it one at
@@ -62,7 +63,7 @@ final class BlockMap {
 	/** The low bits of a queue entry: the block's index. */
 	private static final long INDEX = (1L << 24) - 1;
 	/** In a block's kind: what's said of going into it (see {@link #entries}), where. */
-	private static final int DIAGONAL = 2 * WAYS, HEAD_WATER = DIAGONAL + 2, KIND = HEAD_WATER + 1, FEET_SWIMS = KIND + 1;
+	private static final int INTO = 2 * WAYS, PAST = INTO + 2 * 3, HEAD_WATER = PAST + 1, KIND = HEAD_WATER + 1, FEET_SWIMS = KIND + 1;
 
 	private final BlockGetter level;
 	private final Inventory inventory;
@@ -695,6 +696,11 @@ final class BlockMap {
 					if (c == INF) {
 						continue;
 					}
+					// On the diagonal, past the two corners it cuts, at the height it sets off from (b's): by a
+					// move that goes into n so too (see Move#pastCorner).
+					if (h == 2 && (into(e, layer, dy) & past((x * ny + by) * nz + bz) & past((bx * ny + by) * nz + z)) == 0) {
+						continue;
+					}
 					double nd = here + c;
 					if (toA) {
 						if (nd < distA[b] && !(nd >= dist[b])) {
@@ -781,14 +787,24 @@ final class BlockMap {
 	 */
 	private static double step(double[] e, double f, int layer, int dx, int dy, int dz) {
 		int h = Math.abs(dx) + Math.abs(dz);
-		if (h == 2 && e[DIAGONAL + layer] == 0) {
-			return INF;
+		if (h == 2 && into(e, layer, dy) == 0) {
+			return INF; // and where some move goes in, past the corners too: see #expand
 		}
 		if (dy == 0) {
 			double a = e[layer * WAYS + ACROSS] * f;
 			return h == 1 ? a : a * ROOT2;
 		}
 		return e[layer * WAYS + Least.Way.of(h, dy).ordinal()] * f;
+	}
+
+	/** The moves that go into a block of kind {@code e} on the diagonal, setting off wet or dry ({@code layer}), {@code dy} up: see Moves#diagonalInto. */
+	private static int into(double[] e, int layer, int dy) {
+		return (int) e[INTO + layer * 3 + dy + 1];
+	}
+
+	/** The moves that go past block {@code i} on the diagonal, as a corner (with the block over it): see Moves#pastCorner. */
+	private int past(int i) {
+		return (int) entries(i)[PAST];
 	}
 
 	/** What's said of going into block {@code i} (see {@link #entries(int, int)}): read on first ask. */
@@ -808,8 +824,9 @@ final class BlockMap {
 	/**
 	 * What the moves said for each kind of feet and head, asked once a kind (a window has few: asking
 	 * every move about every block was most of the time): going in each way, dry
-	 * and wet; dry and wet, whether a move that goes on the diagonal can go in (1 or 0); the head in
-	 * water (1 or 0); and the kind's place in {@link #kinds}.
+	 * and wet; dry and wet, which moves go in on the diagonal, down, level and up (see {@link #into});
+	 * which go past it on the diagonal, as a corner (see {@link #past}); the head in water (1 or 0); and
+	 * the kind's place in {@link #kinds}.
 	 */
 	private final Long2ObjectOpenHashMap<double[]> asked = new Long2ObjectOpenHashMap<>();
 
@@ -823,8 +840,11 @@ final class BlockMap {
 				for (Least.Way way : Least.Way.values()) {
 					e[layer * WAYS + way.ordinal()] = Moves.least(way, feet, head, layer == WET, speeds);
 				}
-				e[DIAGONAL + layer] = Moves.diagonalInto(feet, head, layer == WET, speeds) ? 1 : 0;
+				for (int dy = -1; dy <= 1; dy++) {
+					e[INTO + layer * 3 + dy + 1] = Moves.diagonalInto(Least.Way.of(2, dy), feet, head, layer == WET, speeds);
+				}
 			}
+			e[PAST] = Moves.pastCorner(feet, head);
 			e[HEAD_WATER] = head.water ? 1 : 0;
 			e[FEET_SWIMS] = feet.water || (feet.sea && feet.dig < INF) ? 1 : 0;
 			e[KIND] = kinds.size();
