@@ -313,6 +313,7 @@ public final class LocalPathfinder implements Planner {
 					if (CHECK_ESTIMATE) {
 						checkEstimate(node);
 					}
+					if (GAP_MIN >= 0 && (gapReplay || expanded >= GAP_MIN)) gapReport(node); // DEBUG
 					progress = (heuristic(origin) - heuristic(node.pos)) / walkCost;
 					return true;
 				}
@@ -321,12 +322,14 @@ public final class LocalPathfinder implements Planner {
 			if (reachOnly && cell(node.pos)[cheapest(bucket(node.air))] != node) {
 				continue; // a route with more air came along while this one waited
 			}
+			if (GAP_MIN >= 0 && goal.test(afterRoute(node), node.pos, node.floor) && !airForWork(node)) dbgWork(node); // DEBUG
 			if (goal.test(afterRoute(node), node.pos, node.floor) && airForWork(node)) {
 				result = reconstruct(node, true, afterRoute(node));
 				resultCost = node.g;
 				if (CHECK_ESTIMATE) {
 					checkEstimate(node);
 				}
+				if (GAP_MIN >= 0 && (gapReplay || expanded >= GAP_MIN)) gapReport(node); // DEBUG
 				progress = (heuristic(origin) - heuristic(node.pos)) / walkCost;
 				return true;
 			}
@@ -443,6 +446,7 @@ public final class LocalPathfinder implements Planner {
 				}
 			}
 		}
+		if (GAP_MIN >= 0 && !reachOnly && ahead == null && expanded >= limits.maxNodes()) dbgLimit(); // DEBUG
 		Node end = partialEnd();
 		result = end == startNode ? Result.EMPTY : beforeBuilding(reconstruct(end, false, null), end.blocks);
 		resultCost = end.g;
@@ -863,6 +867,7 @@ public final class LocalPathfinder implements Planner {
 		}
 		if (!Air.enough(left, way, Conduct.Diving.PLAN_SLACK)) {
 			airRejected++;
+			if (GAP_MIN >= 0 && map != null) { String k = map.dbgWhich(from.pos, from.air) + (c.step().toBreak().isEmpty() ? "" : " dig") + " " + c.step().type(); dbgRej.merge(k, 1, Integer::sum); } // DEBUG
 			return -1;
 		}
 		return left;
@@ -1120,6 +1125,105 @@ public final class LocalPathfinder implements Planner {
 		tooLittleAir++;
 		return Math.min(other, goal.elsewhere(pos) * map.perBlock());
 	}
+
+	// ---- DEBUG (not to commit): where the estimate falls short of the route, step by step ----
+	/** HELPERBOT_GAP=n: a search of n nodes or more that finds the way says, for each step of it, what the step cost less what the estimate dropped by; one that hits its node limit is run again with none first. */
+	private static final int GAP_MIN = gapMin(); // DEBUG
+	private static int gapMin() { String v = System.getenv("HELPERBOT_GAP"); if (v == null) return -1; try { return Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return 0; } } // DEBUG
+	private boolean gapReplay; // DEBUG
+	private void gapReplay() { // DEBUG
+		long t0 = System.nanoTime(); // DEBUG
+		LocalPathfinder again = new LocalPathfinder(level, inventory, mode, maxDrop, origin, startNode.floor, goal, target, horizontalOnly, // DEBUG
+				new Limits(limits.radiusXZ(), limits.up(), limits.down(), 4_000_000), avoid, air, favored, whole, ahead, reachOnly); // DEBUG
+		again.gapReplay = true; // DEBUG
+		again.step(Long.MAX_VALUE / 4); // DEBUG
+		com.vale.helperbot.HelperBot.LOGGER.info("GAPREPLAY {} from {} limit {}: again with none, {} nodes, {} s, found={} cost={} (start h {})", target.toShortString(), origin.toShortString(), limits.maxNodes(), // DEBUG
+				again.expanded, String.format(java.util.Locale.ROOT, "%.1f", (System.nanoTime() - t0) / 1e9), again.result != null && again.result.reachesGoal(), // DEBUG
+				String.format(java.util.Locale.ROOT, "%.1f", again.resultCost), String.format(java.util.Locale.ROOT, "%.1f", again.heuristic(origin, air.now()))); // DEBUG
+	} // DEBUG
+	private final java.util.Map<String, Integer> dbgRej = new java.util.TreeMap<>(); // DEBUG
+	private int dbgWorkN; private Node dbgWorkBest; // DEBUG
+	private void dbgWork(Node n) { dbgWorkN++; if (dbgWorkBest == null || n.air > dbgWorkBest.air) dbgWorkBest = n; } // DEBUG
+	private String dbgWorkSay() { // DEBUG
+		if (dbgWorkBest == null) return "none"; Node n = dbgWorkBest; // DEBUG
+		double way = wayUp(n.pos, n.hole); // DEBUG
+		return String.format(java.util.Locale.ROOT, "%d at the goal turned down for the work's air; most air %s air %d work %.0f slack %.0f wayUp %.1f (escape %.1f, hole %s) needs > %.1f; map h there %.1f %s", // DEBUG
+				dbgWorkN, n.pos.toShortString(), n.air, (double) air.workTicks(), (double) Conduct.Diving.PLAN_SLACK, way, escape.ticks(n.pos), n.hole == null ? "-" : n.hole.toShortString(), air.workTicks() + Conduct.Diving.PLAN_SLACK + Air.reserve(way), heuristic(n.pos, n.air), map.dbgWhich(n.pos, n.air)); // DEBUG
+	} // DEBUG
+	private void dbgLimit() { // DEBUG
+		if (map == null) return; // DEBUG
+		StringBuilder sb = new StringBuilder(); // DEBUG
+		sb.append(String.format(java.util.Locale.ROOT, "LIMIT %s from %s: %d nodes, airRejected %d, tooLittleAir %d, closest %s air %d h %.1f; start h %.1f", target.toShortString(), origin.toShortString(), expanded, airRejected, tooLittleAir, // DEBUG
+				closest.pos.toShortString(), closest.air, heuristic(closest.pos, closest.air), heuristic(origin, startNode.air))); // DEBUG
+		sb.append("\n  refused for air, by the figure at the step's start: ").append(dbgRej).append("\n  at the goal: ").append(dbgWorkSay()); // DEBUG
+		for (var e : java.util.List.of(java.util.Map.entry("closest", closest), java.util.Map.entry("start", startNode))) { // DEBUG
+			Node n = e.getValue(); // DEBUG
+			sb.append("\n  ").append(e.getKey()).append(' ').append(n.pos.toShortString()).append(": ").append(map.dbgExplain(n.pos, n.air)); // DEBUG
+			java.util.List<BlockPos> mr = map.dbgRoute(n.pos); // DEBUG
+			sb.append("\n    map route (").append(mr.size()).append(" blocks):"); // DEBUG
+			sb.append("\n    the search on it (breathable/waterComing over the head/escape ticks):"); // DEBUG
+			for (int j = 0; j < Math.min(40, mr.size()); j++) { BlockPos q = mr.get(j); sb.append(String.format(java.util.Locale.ROOT, " %s=%s%s/%.0f", q.toShortString(), Air.breathable(level, q) ? "B" : "-", Air.waterComing(level, q.above()) ? "C" : "", escape.ticks(q))); } // DEBUG
+			sb.append("\n    map route:"); // DEBUG
+			for (int j = 0; j < mr.size(); j++) { if (j < 80 || j == mr.size() - 1) sb.append(String.format(java.util.Locale.ROOT, " %s=%s/%.0f", mr.get(j).toShortString(), map.dbgKind(mr.get(j)), map.ticks(mr.get(j)))); else if (j == 80) sb.append(" ..."); } // DEBUG
+		} // DEBUG
+		com.vale.helperbot.HelperBot.LOGGER.info(sb.toString()); // DEBUG
+	} // DEBUG
+	private void gapReport(Node end) { // DEBUG
+		if (map == null || ahead != null || reachOnly) return; // DEBUG
+		java.util.List<Node> route = new ArrayList<>(); // DEBUG
+		for (Node n = end; n != null; n = n.parent) route.add(n); // DEBUG
+		Collections.reverse(route); // DEBUG
+		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos, end.air); // DEBUG
+		double hStart = heuristic(origin, startNode.air); // DEBUG
+		java.util.Map<String, double[]> byShape = new java.util.TreeMap<>(), byFigure = new java.util.TreeMap<>(); // DEBUG
+		java.util.List<String[]> worst = new ArrayList<>(); // DEBUG
+		double sumGap = 0; // DEBUG
+		for (int k = 1; k < route.size(); k++) { // DEBUG
+			Node p = route.get(k - 1), n = route.get(k); // DEBUG
+			PathStep st = n.step; // DEBUG
+			double c = n.g - p.g, hp = heuristic(p.pos, p.air), hn = heuristic(n.pos, n.air), gap = c - (hp - hn); // DEBUG
+			sumGap += gap; // DEBUG
+			int dx = n.pos.getX() - p.pos.getX(), dy = n.pos.getY() - p.pos.getY(), dz = n.pos.getZ() - p.pos.getZ(); // DEBUG
+			boolean feetW = wet(n.pos, n.wet), headW = wet(n.pos.above(), n.wet), fromHeadW = wet(p.pos.above(), p.wet); // DEBUG
+			String shape = st.type() + (dx != 0 && dz != 0 ? " diag" : dx != 0 || dz != 0 ? " straight" : " vertical") // DEBUG
+					+ (Math.abs(dx) + Math.abs(dz) > 2 || Math.max(Math.abs(dx), Math.abs(dz)) > 1 ? "-far" : "") // DEBUG
+					+ (dy > 0 ? " up" + dy : dy < 0 ? " down" + (-dy) : "") + (st.toBreak().isEmpty() ? "" : " dig") + (st.place() != null ? " build" : "") // DEBUG
+					+ (headW || fromHeadW ? " underwater" : feetW ? " wading" : ""); // DEBUG
+			String fig = map.dbgWhich(p.pos, p.air); // DEBUG
+			for (var e : java.util.List.of(java.util.Map.entry(shape, byShape), java.util.Map.entry(fig, byFigure))) { // DEBUG
+				double[] a = e.getValue().computeIfAbsent(e.getKey(), x -> new double[4]); // DEBUG
+				a[0]++; a[1] += c; a[2] += hp - hn; a[3] += gap; // DEBUG
+			} // DEBUG
+			worst.add(new String[]{String.format(java.util.Locale.ROOT, "%08.2f", gap + 10000), String.format(java.util.Locale.ROOT, // DEBUG
+					"#%d %s %s->%s cost %.1f h %.1f->%.1f (dropped %.1f) gap %.1f fig %s air %d->%d dig %d", k, shape, p.pos.toShortString(), n.pos.toShortString(), c, hp, hn, hp - hn, gap, fig, p.air, n.air, st.toBreak().size())}); // DEBUG
+		} // DEBUG
+		StringBuilder sb = new StringBuilder(); // DEBUG
+		sb.append(String.format(java.util.Locale.ROOT, "GAP %s from %s%s: %d nodes, %d steps, route %.1f + past %.1f, start h %.1f (%.0f%%), gaps sum %.1f", target.toShortString(), origin.toShortString(), gapReplay ? " (replay)" : "", // DEBUG
+				expanded, route.size() - 1, end.g, past, hStart, 100 * hStart / Math.max(1e-9, end.g + past), sumGap)); // DEBUG
+		for (var e : java.util.List.of(java.util.Map.entry("by figure at the step's start", byFigure), java.util.Map.entry("by shape", byShape))) { // DEBUG
+			sb.append("\n  ").append(e.getKey()).append(" [steps, cost, estimate dropped, gap]:"); // DEBUG
+			e.getValue().entrySet().stream().sorted((x, y) -> Double.compare(y.getValue()[3], x.getValue()[3])).forEach(x -> sb.append(String.format(java.util.Locale.ROOT, // DEBUG
+					"\n    %-40s %4.0f %8.1f %8.1f %8.1f", x.getKey(), x.getValue()[0], x.getValue()[1], x.getValue()[2], x.getValue()[3]))); // DEBUG
+		} // DEBUG
+		sb.append("\n  the map's own route where a run of steps short of it starts:"); // DEBUG
+		double prevGap = 0; // DEBUG
+		for (int k = 1; k < route.size(); k++) { Node p = route.get(k - 1), n = route.get(k); // DEBUG
+			double gap = (n.g - p.g) - (heuristic(p.pos, p.air) - heuristic(n.pos, n.air)); // DEBUG
+			if (gap > 1 && prevGap <= 1) { // DEBUG
+				sb.append("\n    at #").append(k).append(' ').append(p.pos.toShortString()).append(':'); // DEBUG
+				java.util.List<BlockPos> mr = map.dbgRoute(p.pos); // DEBUG
+				for (int j = 0; j < Math.min(40, mr.size()); j++) sb.append(String.format(java.util.Locale.ROOT, " %s=%s/%.1f", mr.get(j).toShortString(), map.dbgKind(mr.get(j)), map.ticks(mr.get(j)))); // DEBUG
+				if (mr.size() > 40) sb.append(" ... ").append(mr.size()).append(" blocks"); // DEBUG
+			} // DEBUG
+			prevGap = gap; } // DEBUG
+		worst.sort((x, y) -> y[0].compareTo(x[0])); // DEBUG
+		sb.append("\n  worst steps:"); // DEBUG
+		for (String[] w : worst.subList(0, Math.min(25, worst.size()))) sb.append("\n    ").append(w[1]); // DEBUG
+		sb.append("\n  route:"); // DEBUG
+		for (int k = 1; k < route.size(); k++) { Node p = route.get(k - 1), n = route.get(k); // DEBUG
+			sb.append(String.format(java.util.Locale.ROOT, "\n    #%d %s %s c%.1f h%.1f g%.1f a%d %s", k, n.step.type(), n.pos.toShortString(), n.g - p.g, heuristic(n.pos, n.air), n.g, n.air, map.dbgWhich(n.pos, n.air))); } // DEBUG
+		com.vale.helperbot.HelperBot.LOGGER.info(sb.toString()); // DEBUG
+	} // DEBUG
 
 	/** For the record: estimates of nodes whose breath couldn't swim the least way there (see {@link #heuristic(BlockPos, int)}). */
 	private int tooLittleAir;

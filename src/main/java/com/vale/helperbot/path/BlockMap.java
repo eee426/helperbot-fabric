@@ -155,6 +155,7 @@ final class BlockMap {
 		kind = new int[(int) n];
 		face = new boolean[(int) n];
 		slot = new int[(int) n];
+		if (DBG) { dbgParentB = new int[(int) n]; Arrays.fill(dbgParentB, -1); dbgParentA = new int[(int) n]; Arrays.fill(dbgParentA, -1); } // DEBUG
 		nyz = ny * nz;
 		cy = ny + 1;
 		cell = new int[nx * cy * nz];
@@ -538,6 +539,75 @@ final class BlockMap {
 	 * from far may not (a sea over a shaft down to the goal: the sea's bottom by the shaft swum to the
 	 * goal on a full breath, but not by one that swam down to it from the top).
 	 */
+	// ---- DEBUG (not to commit): which way the other ways' figure goes, and its first stretch under water ----
+	static final boolean DBG = System.getenv("HELPERBOT_DEBUGB") != null || System.getenv("HELPERBOT_GAP") != null; // DEBUG
+	private static final int DBG_FROM_A = 1 << 30; // DEBUG
+	private int[] dbgParentA, dbgParentB; // DEBUG
+	String dbgExplain(BlockPos pos, int air) { // DEBUG
+		if (dbgParentB == null) return null; // DEBUG
+		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ; // DEBUG
+		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) return null; // DEBUG
+		int i = index(lx, ly, lz); // DEBUG
+		double a = stateA != null && stateA[i] == SETTLED ? distA[i] : INF, b = state[i] == SETTLED ? dist[i] : INF; // DEBUG
+		boolean useB = b <= a || (stateA != null && water(i) && !canSwim(i, air)); // DEBUG
+		if (!useB || b == INF) return String.format(java.util.Locale.ROOT, "uses A=%.1f B=%.1f", a, b); // DEBUG
+		// follow B's route to the goal: every stretch under water between breaths (a block out of the water, // DEBUG
+		// dug or not, or one with the head out), each kept to the search's rule (the first with the node's air) // DEBUG
+		int cur = i; boolean curA = false; int steps = 0; double t = 0; boolean first = true; int stretches = 0, bad = 0; double worst = 0; // DEBUG
+		String badAt = null, endKind = "?"; int startOf = i; // DEBUG
+		while (steps++ < 100000) { // DEBUG
+			int par = curA ? dbgParentA[cur] : dbgParentB[cur]; // DEBUG
+			boolean w = water(cur) && !headOut(cur); // DEBUG
+			if (par < 0) { // the goal (or a face) // DEBUG
+				endKind = w ? "goal-under-water" : "goal-out-of-water"; // DEBUG
+				if (w && t > 0) { stretches++; worst = Math.max(worst, t); // DEBUG
+					boolean ok = first ? fitsLast(t, air, Math.min(swimBack, Math.max(0, t - (breath - air)))) : fitsLast(t, breath, Math.min(swimBack, t)); // DEBUG
+					if (!ok) { bad++; if (badAt == null) badAt = "last " + dbgPos(startOf) + "->goal " + Math.round(t) + "t"; } } // DEBUG
+				break; // DEBUG
+			} // DEBUG
+			int nxt = par & ~DBG_FROM_A; // DEBUG
+			int dx = nxt / nyz - cur / nyz, dy = (nxt / nz) % ny - (cur / nz) % ny, dz = nxt % nz - cur % nz; // DEBUG
+			double st = Math.sqrt(dx * dx + dy * dy + dz * dz) / UNDER_WATER_SPEED; // DEBUG
+			boolean nw = water(nxt) && !headOut(nxt); // DEBUG
+			if (w || nw) t += st; // DEBUG
+			if (w && !nw) { // a stretch ends at a breath // DEBUG
+				stretches++; worst = Math.max(worst, t); // DEBUG
+				boolean ok = first ? air - (t - LAST_STEP) - Conduct.Diving.PLAN_SLACK >= Air.reserve(0) : fitsBefore(t); // DEBUG
+				if (!ok) { bad++; if (badAt == null) badAt = (first ? "first " : "") + dbgPos(startOf) + "->" + dbgPos(nxt) + " " + Math.round(t) + "t"; } // DEBUG
+				t = 0; first = false; // DEBUG
+			} // DEBUG
+			if (!w && nw) { startOf = cur; t = st; first = first && cur == i; } // DEBUG
+			if (!w && !nw) first = false; // DEBUG
+			curA = (par & DBG_FROM_A) != 0; cur = nxt; // DEBUG
+		} // DEBUG
+		return String.format(java.util.Locale.ROOT, "uses B=%.1f (A=%.1f) stretches=%d worst=%.0ft bad=%d %s end=%s air=%d", b, a, stretches, worst, bad, badAt == null ? "" : "firstBad=" + badAt, endKind, air); // DEBUG
+	} // DEBUG
+
+	java.util.List<BlockPos> dbgRoute(BlockPos pos) { // DEBUG
+		java.util.List<BlockPos> out = new ArrayList<>(); // DEBUG
+		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ; // DEBUG
+		if (dbgParentB == null || lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) return out; // DEBUG
+		int cur = index(lx, ly, lz); // DEBUG
+		double a = stateA != null && stateA[cur] == SETTLED ? distA[cur] : INF, b = state[cur] == SETTLED ? dist[cur] : INF; // DEBUG
+		boolean curA = a < b; // DEBUG
+		for (int k = 0; k < 100000; k++) { // DEBUG
+			out.add(new BlockPos(minX + cur / nyz, minY + (cur / nz) % ny, minZ + cur % nz)); // DEBUG
+			int par = curA ? dbgParentA[cur] : dbgParentB[cur]; // DEBUG
+			if (par < 0) break; // DEBUG
+			curA = (par & DBG_FROM_A) != 0; cur = par & ~DBG_FROM_A; // DEBUG
+		} // DEBUG
+		return out; // DEBUG
+	} // DEBUG
+
+	String dbgKind(BlockPos p) { // DEBUG
+		int lx = p.getX() - minX, ly = p.getY() - minY, lz = p.getZ() - minZ; // DEBUG
+		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) return "out"; // DEBUG
+		int i = index(lx, ly, lz); Least.Cell f = feetOf(i), h = headOf(i); // DEBUG
+		return (f.water ? "W" : f.open ? "O" : "S" + Math.round(f.dig)) + "/" + (h.water ? "W" : h.open ? "O" : "S" + Math.round(h.dig)); // DEBUG
+	} // DEBUG
+
+	private String dbgPos(int c) { return (minX + c / nyz) + "," + (minY + (c / nz) % ny) + "," + (minZ + c % nz); } // DEBUG
+
 	double withAir(BlockPos pos, int air) {
 		if (swimOk == null) {
 			return Double.NaN;
@@ -555,6 +625,16 @@ final class BlockMap {
 		nanos += System.nanoTime() - t0;
 		return state[i] == SETTLED ? dist[i] : FAR + beyond.straight(pos);
 	}
+
+	// ---- DEBUG (not to commit): which of the two figures a node's estimate is ----
+	String dbgWhich(BlockPos pos, int air) { // DEBUG
+		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ; // DEBUG
+		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) return "out"; // DEBUG
+		int i = index(lx, ly, lz); // DEBUG
+		double a = stateA != null && stateA[i] == SETTLED ? distA[i] : INF, b = state[i] == SETTLED ? dist[i] : INF; // DEBUG
+		if (b <= a) return "B"; // DEBUG
+		return water(i) && swimOk != null && !canSwim(i, air) ? "B*" : "A"; // DEBUG
+	} // DEBUG
 
 	/** See {@link #withAir}. */
 	private boolean canSwim(int i, int air) {
@@ -701,11 +781,13 @@ final class BlockMap {
 							distA[b] = nd;
 							stateA[b] = OPEN;
 							enqueue(b, nd, true);
+							if (DBG) dbgParentA[b] = n | (typeA ? DBG_FROM_A : 0); // DEBUG
 						}
 					} else if (nd < dist[b]) {
 						dist[b] = nd;
 						state[b] = OPEN;
 						push(b);
+						if (DBG) dbgParentB[b] = n | (typeA ? DBG_FROM_A : 0); // DEBUG
 					}
 				}
 			}
