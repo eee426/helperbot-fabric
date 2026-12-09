@@ -143,7 +143,9 @@
 
 加一个新动作（比如爬梯子）：
 
-1. `path/moves/` 里加一个类（比如 `LadderMove`），登记进 `Moves.ALL`。
+1. `path/moves/` 里加一个类（比如 `LadderMove`），登记进 `Moves.ALL`。除了 `addSteps`（能去哪、多少代价），还要回答两件事：
+   - `least`：进一格最少要多少，按方向分（`Least.Way`：横、上、下、横着又上下、斜着又上下）。这是代价图（`BlockMap`）对这个动作知道的全部，所以只能比真实的步子少，不能多。和 `addSteps` 用同一个算价函数（例如 `WalkMove#price`），只在代价图看不到的地方往低报，并且写明是哪里。2026-12-08 起是这样，以前两边各写一份，价钱对不上。
+   - `diagonal`：会不会斜着走。代价图只在会斜着走的动作能进的格子上斜着走。
 2. 现有步子类型的走法不合适时，在 `PathStep.Type` 加一个（比如 `CLIMB`），在 `bot/` 写它的执行器，登记进 `EXECUTORS`。
 3. 写测试场景和 `REGRESSION_TESTS.md` 的一行。
 

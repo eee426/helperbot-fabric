@@ -95,6 +95,7 @@ th { color: var(--muted); font-weight: 500; }
   <header style="display:flex;flex-direction:column;gap:8px">
     <h1>HelperBot 代价图演示</h1>
     <p class="lead">把三维的代价图压成一张侧视的二维图来演示：每一步怎么算、算出来的数怎么指挥 A* 找路，以及“最后一段”用不同算法时会发生什么。数字是简化过的示意，算法的结构和真代码一样。</p>
+    <p class="lead"><b>2026-12-09 注：这一页已经过时，留作记录。</b>这里演示的“粗格”代价图（4×4×4 的粗格、格子之间按中点连）在 2026-12-02 删掉了，换成了逐块算的 <code>BlockMap</code>：不分粗格，每一步问走法“进这一格最少要多少”（和规划用同一个算价函数），从目标往外、朝机器人方向，算到搜索问到的那一格为止。现在怎么算看 <code>ARCHITECTURE.md</code> 的 <code>BlockMap</code> 一行和 <code>HelperBot 行为图.html</code> 的“代价图（估计）”一条；已知它在哪里说少了，看 <code>BUGS.md</code> 和 <code>SWIM_LIMIT_2026-12-09.md</code>。</p>
   </header>
 
   <section class="bench">
