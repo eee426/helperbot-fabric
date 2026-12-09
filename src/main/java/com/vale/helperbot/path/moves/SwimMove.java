@@ -71,7 +71,13 @@ final class SwimMove implements Move {
 			return Least.NONE;
 		}
 		boolean sprint = MoveRules.sprintSwims(v.mayRun(), true, head.water);
-		return way == Least.Way.ACROSS ? Air.swimTicks(1, 0, 0, sprint) : Air.swimTicks(0, 1, 0, sprint);
+		// As its steps are timed (Air#swimTicks), across and up or down at once too; never on the diagonal and up or down.
+		return switch (way) {
+			case ACROSS -> Air.swimTicks(1, 0, 0, sprint);
+			case UP, DOWN -> Air.swimTicks(0, 1, 0, sprint);
+			case ACROSS_UP, ACROSS_DOWN -> Air.swimTicks(1, 1, 0, sprint);
+			case DIAGONAL_UP, DIAGONAL_DOWN -> Least.NONE;
+		};
 	}
 
 	/** Room to swim through: this cell and the one over it. */

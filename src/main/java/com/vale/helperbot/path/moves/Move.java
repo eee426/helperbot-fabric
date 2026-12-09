@@ -29,7 +29,11 @@ public interface Move {
 	 * The least a step of this move can cost going into a block {@code way}, with these feet and head
 	 * cells, with the head under water when it sets off ({@code wet}) or not; {@link Least#NONE} if it
 	 * can't go so. For the search's estimate, which takes the least of all moves (see {@link Least}):
-	 * it may be less than any step {@link #addSteps} makes, never more.
+	 * it may be less than any step {@link #addSteps} makes, never more. Worked out by the same function as
+	 * {@link #addSteps} prices its steps with, from what the estimate sees of the block; less only by what
+	 * it can't see (the floors' heights, the blocks round it), and each move says where. Two ways of
+	 * pricing one step drift apart: a stair down was a fall of a block where planned, a long fall's least
+	 * a block where estimated.
 	 */
 	default double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
 		return Least.NONE;

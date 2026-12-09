@@ -35,7 +35,8 @@ import java.util.function.LongPredicate;
  * block across costs; on the diagonal, that times the root of 2 (as a walk on the diagonal is charged),
  * and only where a move that goes on the diagonal can go into it (see Move#diagonal); up or down, what
  * going into it up or down costs; up or down and across at once (a stair, a jump onto a ledge, off one),
- * the dearer of the two, as one step of a move does both. A fall goes through the blocks under it one at
+ * what the move that makes such a step says it costs (see Least.Way): no rule of the map's own, so it
+ * can't say less than the moves do by more than what it can't see. A fall goes through the blocks under it one at
  * a time, each at the least a block of a long fall costs. Wet or dry, setting off: the head under water
  * in the block it sets off from or not (see Guard#ofTheSea: wet, only what's of the sea is dug), which
  * the block says itself, so out of a dry mine up through its roof into the sea is a step like any other.
@@ -55,13 +56,13 @@ final class BlockMap {
 	private static final double FAR = 1e7;
 	private static final double ROOT2 = Math.sqrt(2);
 	private static final int DRY = 0, WET = 1;
-	private static final int ACROSS = Least.Way.ACROSS.ordinal(), UP = Least.Way.UP.ordinal(), DOWN = Least.Way.DOWN.ordinal();
+	private static final int WAYS = Least.Way.values().length, ACROSS = Least.Way.ACROSS.ordinal();
 	/** Where a block is in the map's A*: not reached, reached, its figure known for good. */
 	private static final byte NEW = 0, OPEN = 1, SETTLED = 2;
 	/** The low bits of a queue entry: the block's index. */
 	private static final long INDEX = (1L << 24) - 1;
 	/** In a block's kind: what's said of going into it (see {@link #entries}), where. */
-	private static final int DIAGONAL = 6, HEAD_WATER = 8, KIND = 9, FEET_SWIMS = 10;
+	private static final int DIAGONAL = 2 * WAYS, HEAD_WATER = DIAGONAL + 2, KIND = HEAD_WATER + 1, FEET_SWIMS = KIND + 1;
 
 	private final BlockGetter level;
 	private final Inventory inventory;
@@ -761,7 +762,7 @@ final class BlockMap {
 			}
 			double[] o = entries(feet, openId), w = entries(feet, waterId);
 			d = e.clone();
-			for (int k = 0; k < 6; k++) {
+			for (int k = 0; k < 2 * WAYS; k++) {
 				d[k] = Math.min(o[k], w[k]);
 			}
 			dug.put(feet, d);
@@ -783,13 +784,11 @@ final class BlockMap {
 		if (h == 2 && e[DIAGONAL + layer] == 0) {
 			return INF;
 		}
-		double a = e[layer * 3 + ACROSS] * f;
-		double across = h == 0 ? 0 : h == 1 ? a : a * ROOT2;
 		if (dy == 0) {
-			return across;
+			double a = e[layer * WAYS + ACROSS] * f;
+			return h == 1 ? a : a * ROOT2;
 		}
-		double v = e[layer * 3 + (dy > 0 ? UP : DOWN)] * f;
-		return h == 0 ? v : Math.max(across, v);
+		return e[layer * WAYS + Least.Way.of(h, dy).ordinal()] * f;
 	}
 
 	/** What's said of going into block {@code i} (see {@link #entries(int, int)}): read on first ask. */
@@ -819,10 +818,10 @@ final class BlockMap {
 		double[] e = asked.get(pair);
 		if (e == null) {
 			Least.Cell feet = cellKinds.get(feetKind), head = cellKinds.get(headKind);
-			e = new double[11];
+			e = new double[FEET_SWIMS + 1];
 			for (int layer = DRY; layer <= WET; layer++) {
 				for (Least.Way way : Least.Way.values()) {
-					e[layer * 3 + way.ordinal()] = Moves.least(way, feet, head, layer == WET, speeds);
+					e[layer * WAYS + way.ordinal()] = Moves.least(way, feet, head, layer == WET, speeds);
 				}
 				e[DIAGONAL + layer] = Moves.diagonalInto(feet, head, layer == WET, speeds) ? 1 : 0;
 			}

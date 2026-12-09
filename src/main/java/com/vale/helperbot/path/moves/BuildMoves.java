@@ -36,8 +36,7 @@ final class BuildMoves {
 						|| !pf.canPlace(under) || pf.nearLava(t)) {
 					continue;
 				}
-				out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, List.of(), under), t.getY(),
-						pf.walkCost() + Estimates.Moves.PLACE_COST));
+				out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, List.of(), under), t.getY(), price(pf.walkCost())));
 			}
 		}
 
@@ -45,7 +44,12 @@ final class BuildMoves {
 		@Override
 		public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
 			return way == Least.Way.ACROSS && !wet && MoveRules.mayBuild(v.canBuild(), false) && feet.open && head.clear()
-					? v.walk() + Estimates.Moves.PLACE_COST : Least.NONE;
+					? price(v.walk()) : Least.NONE;
+		}
+
+		/** Across, a block laid first: the one price, planned and estimated. */
+		static double price(double walk) {
+			return walk + Estimates.Moves.PLACE_COST;
 		}
 	}
 
@@ -67,9 +71,7 @@ final class BuildMoves {
 			pf.resetDig();
 			double dig = pf.clearCost(p.above(2), breaks, from.digPenalty());
 			if (dig >= 0 && !pf.nearLava(up)) {
-				out.add(new Candidate(new PathStep(PathStep.Type.PILLAR, p, up, breaks, p), up.getY(),
-						Estimates.Moves.ASCEND_EXTRA + Estimates.Moves.PLACE_COST + dig,
-						Estimates.Moves.ASCEND_EXTRA + Estimates.Moves.PLACE_COST + pf.dugTicks()));
+				out.add(new Candidate(new PathStep(PathStep.Type.PILLAR, p, up, breaks, p), up.getY(), price(dig), price(pf.dugTicks())));
 			}
 		}
 
@@ -77,7 +79,12 @@ final class BuildMoves {
 		@Override
 		public double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
 			return way == Least.Way.UP && !wet && MoveRules.mayBuild(v.canBuild(), feet.water) && feet.open
-					? Estimates.Moves.ASCEND_EXTRA + Estimates.Moves.PLACE_COST + Least.dig(head, false) : Least.NONE;
+					? price(Least.dig(head, false)) : Least.NONE;
+		}
+
+		/** A jump, a block laid under it, and what's dug over the head: the one price, planned and estimated. */
+		static double price(double dug) {
+			return Estimates.Moves.ASCEND_EXTRA + Estimates.Moves.PLACE_COST + dug;
 		}
 	}
 }

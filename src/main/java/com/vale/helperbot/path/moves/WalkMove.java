@@ -48,7 +48,7 @@ final class WalkMove implements Move {
 				}
 				PathStep.Type type;
 				boolean swimming = intoWater || pf.water(p);
-				double cost = MoveRules.acrossOnFoot(swimming, pf.walkCost()) * (diagonal ? Math.sqrt(2) : 1);
+				double across = MoveRules.acrossOnFoot(swimming, pf.walkCost()), up = 0, down = 0;
 				if (dy > GameFacts.STEP_HEIGHT) {
 					// Going up a stair from its low side is two half steps, no jump: headroom for
 					// standing up a block higher is enough. Anything else is jumped, and a jump arcs
@@ -62,19 +62,18 @@ final class WalkMove implements Move {
 						}
 					}
 					type = PathStep.Type.ASCEND;
-					cost += stair ? 0 : Estimates.Moves.ASCEND_EXTRA;
+					up = jump(!stair);
 				} else if (dy < -GameFacts.STEP_HEIGHT) {
 					type = PathStep.Type.DESCEND;
 					double drop = -dy;
 					// Water breaks the fall, so only solid landings pay for damage. Starting in water it goes
 					// down at swimming speed, not like a fall: charged as a fall, every block down under
 					// water was planned 7 ticks short, and deep down the breath ran out before the plan's.
-					cost += (pf.water(p) ? Air.swimTicks(0, drop, 0) : GameFacts.fallTicks(drop))
-							+ MoveRules.landing(drop, intoWater);
+					down = (pf.water(p) ? Air.swimTicks(0, drop, 0) : GameFacts.fallTicks(drop)) + MoveRules.landing(drop, intoWater);
 				} else {
 					type = PathStep.Type.WALK;
 				}
-				out.add(new Candidate(new PathStep(type, p, c, List.of()), f, cost));
+				out.add(new Candidate(new PathStep(type, p, c, List.of()), f, price(across, diagonal, up, down)));
 				return;
 			}
 			if (!pf.passable(c) && y <= p.getY()) {
@@ -101,11 +100,37 @@ final class WalkMove implements Move {
 		if (feet.solid() || head.solid()) {
 			return Least.NONE;
 		}
+		double across = MoveRules.acrossOnFoot(feet.water, v.walk());
 		return switch (way) {
-			case ACROSS, UP -> MoveRules.acrossOnFoot(feet.water, v.walk());
+			// (Up: a level of the way up out of a hole, as the trip estimate climbs a column; see TravelEstimate#rise.)
+			case ACROSS, UP -> price(across, false, 0, 0);
+			// Onto a floor a block up: a stair or a half step is across alone, and which it is the floors'
+			// heights say, which the estimate doesn't see; no more than that, then.
+			case ACROSS_UP -> price(across, false, jump(false), 0);
+			// Down a block and across: the walk; the fall is priced by the blocks under this one it goes on
+			// through (DOWN), each at the least a block of a long one. Into this one, nothing: a fall that ends
+			// here takes a block's fall and more, but one that goes on far takes no more than that least a
+			// block, this block too, and the estimate doesn't know which this is.
+			case ACROSS_DOWN -> price(across, false, 0, 0);
+			// On the diagonal the floors differ by no more than a half step (see walkInto), across alone.
+			case DIAGONAL_UP, DIAGONAL_DOWN -> price(across, true, 0, 0);
 			// (Into water: SwimMove's. Through here it falls at least this cell and all the open ones under it.)
 			case DOWN -> feet.water || !MoveRules.mayDrop(feet.drop + 1, feet.landing != Least.Landing.HARD, v.maxDrop()) ? Least.NONE : v.fall();
 		};
+	}
+
+	/**
+	 * A step into the next column: across on foot ({@code across}, see MoveRules#acrossOnFoot), on the
+	 * diagonal the root of 2 of it; going up, what that takes on top ({@link #jump}); going down, the fall
+	 * and the landing. The one price of its steps, planned and estimated (see {@link #least}).
+	 */
+	static double price(double across, boolean diagonal, double up, double down) {
+		return across * (diagonal ? Math.sqrt(2) : 1) + up + down;
+	}
+
+	/** Up onto the next column's floor, on top of going across: a jump's extra, or nothing for a stair or a half step. */
+	static double jump(boolean jumped) {
+		return jumped ? Estimates.Moves.ASCEND_EXTRA : 0;
 	}
 
 	private static boolean columnOpen(Planner pf, BlockPos pos) {

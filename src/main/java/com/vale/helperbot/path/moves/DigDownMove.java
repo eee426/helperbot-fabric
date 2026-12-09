@@ -36,8 +36,14 @@ final class DigDownMove implements Move {
 		if (way != Least.Way.DOWN || feet.water || feet.drop > 0) {
 			return Least.NONE; // (into water: SwimMove's; further down: walking's drop)
 		}
-		// (A block down and no more: a block's fall, as addSteps charges it, not the least a block of a long one.)
-		return GameFacts.fallTicks(1) + Least.dig(feet, wet || head.water);
+		// (A block down and no more: a block's fall, as addSteps charges it, not the least a block of a long one.
+		// Into water it's swum down, which takes longer: a block's fall is the least.)
+		return digDown(GameFacts.fallTicks(1), Least.dig(feet, wet || head.water));
+	}
+
+	/** Down a block ({@code down}, see {@link #down}) into the cell dug out: the one price, planned and estimated. */
+	static double digDown(double down, double dug) {
+		return down + dug;
 	}
 
 	@Override
@@ -67,7 +73,7 @@ final class DigDownMove implements Move {
 		BlockPos under = below.below();
 		if (pf.support(under)) {
 			out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, below, breaks), below.getY(),
-					down(pf, p) + dig, down(pf, p) + pf.dugTicks()));
+					digDown(down(pf, p), dig), digDown(down(pf, p), pf.dugTicks())));
 		} else if (pf.water(under) && pf.inWindow(under) && !pf.givenUp(under)) {
 			// Through the floor, into the water two down. Ice turns to water when broken, so the head
 			// is under; other blocks (packed ice) leave a hole, and it floats with its head in that.

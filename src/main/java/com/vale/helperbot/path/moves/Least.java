@@ -15,9 +15,26 @@ public final class Least {
 	private Least() {
 	}
 
-	/** Which way it goes into the block: across (x or z), up into it from under, down into it from over. */
+	/**
+	 * Which way it goes into the block: across (x or z), up into it from under, down into it from over;
+	 * across a block and up or down one at once, straight ({@code ACROSS_UP}, {@code ACROSS_DOWN}) or on the
+	 * diagonal ({@code DIAGONAL_UP}, {@code DIAGONAL_DOWN}). A step that does both at once is priced by the
+	 * move that makes it, by the same rule as its steps (a jump, a fall, a stair dug, a swim up and along):
+	 * the cost map has no rule of its own for it. (It had: the dearer of across and of up or down, right for
+	 * a swim and a stair block, not for the rest, which pay both. A stair dug down, three blocks, went for a
+	 * tunnel's two; with going down a block at a long fall's least a block, half of what the searches that
+	 * ran out of nodes were short of, see BUGS.md.)
+	 */
 	public enum Way {
-		ACROSS, UP, DOWN
+		ACROSS, UP, DOWN, ACROSS_UP, ACROSS_DOWN, DIAGONAL_UP, DIAGONAL_DOWN;
+
+		/** Into a block {@code dy} up (1), level (0) or down (-1), across none, one or both of x and z ({@code h}): the way. */
+		public static Way of(int h, int dy) {
+			if (dy == 0) {
+				return ACROSS;
+			}
+			return h == 0 ? (dy > 0 ? UP : DOWN) : h == 1 ? (dy > 0 ? ACROSS_UP : ACROSS_DOWN) : (dy > 0 ? DIAGONAL_UP : DIAGONAL_DOWN);
+		}
 	}
 
 	/**

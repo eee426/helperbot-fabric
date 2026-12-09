@@ -45,8 +45,8 @@ final class DigMove implements Move {
 	}
 
 	/**
-	 * Tunnelling in (feet and head dug), digging a step up (the new head's cell at least: the cell it
-	 * stands in was the head's), a stair down (the cell it goes down into at least). With the head under
+	 * Tunnelling in (feet and head dug); up a level dug (the new head's cell at least: the cell it stands in
+	 * was the head's), as the trip estimate climbs a column; a step dug up and along. With the head under
 	 * water only what's of the sea (see Least#dig). Across and down it digs with its head at the head
 	 * cell's height: water there is the head under water too (without that the sea bed's top was dug
 	 * "from the dry", and the search went through a million cells of sea under an island, W66). Up into
@@ -59,8 +59,18 @@ final class DigMove implements Move {
 		return switch (way) {
 			case ACROSS -> {
 				double f = Least.dig(feet, under), h = Least.dig(head, under);
-				yield f + h == 0 ? Least.NONE : v.walk() + f + h; // (nothing to dig: walking's)
+				yield f + h == 0 ? Least.NONE : tunnel(v.walk(), f + h); // (nothing to dig: walking's)
 			}
+			// A step dug up into this block: its feet and head; the block over the head where it sets off is
+			// the other column's, which the estimate doesn't see (turning back and forth, the last step's
+			// head: dug already).
+			case ACROSS_UP -> {
+				double f = Least.dig(feet, under), h = Least.dig(head, under);
+				yield f + h == 0 ? Least.NONE : stairUp(v.walk(), f + h);
+			}
+			// A stair down is a block of tunnel and a block dug down (see stairDown): the estimate goes through
+			// the block between, where it sees all three blocks. Straight down is DigDownMove's.
+			case DOWN, ACROSS_DOWN, DIAGONAL_UP, DIAGONAL_DOWN -> Least.NONE;
 			case UP -> {
 				// The cell it goes up into was the head's, dug on the way (from the dry: it was the head's).
 				// With nothing over it to dig, it's still this move's if that cell was a block: walking and
@@ -73,10 +83,6 @@ final class DigMove implements Move {
 				// Into the water over the roof: swum up as digOutUnder times it. Otherwise up through a block: a
 				// pillar or a stair, by the one rule (see MoveRules#upThrough).
 				yield head.water ? Air.swimTicks(0, 1, 0, false) + h : MoveRules.upThrough(h, v.walk(), v.canBuild(), v.rockAround());
-			}
-			case DOWN -> {
-				double f = Least.dig(feet, under);
-				yield f == 0 ? Least.NONE : v.fall() + f;
 			}
 		};
 	}
@@ -94,7 +100,7 @@ final class DigMove implements Move {
 		pf.resetDig();
 		double dig = pf.clearCost(t, breaks, pen) + pf.clearCost(t.above(), breaks, pen);
 		if (dig >= 0 && !breaks.isEmpty() && pf.support(t.below()) && !pf.nearLava(t) && !pf.givenUp(t)) {
-			out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, breaks), t.getY(), walk + dig, walk + pf.dugTicks()));
+			out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, breaks), t.getY(), tunnel(walk, dig), tunnel(walk, pf.dugTicks())));
 		}
 
 		// Dig out a step and climb onto it.
@@ -104,7 +110,7 @@ final class DigMove implements Move {
 		dig = pf.clearCost(p.above(2), breaks, pen) + pf.clearCost(up, breaks, pen) + pf.clearCost(up.above(), breaks, pen);
 		if (dig >= 0 && !breaks.isEmpty() && pf.support(t) && !pf.nearLava(up) && !pf.givenUp(up)) {
 			out.add(new Candidate(new PathStep(PathStep.Type.ASCEND, p, up, breaks), up.getY(),
-					walk + Estimates.Moves.ASCEND_EXTRA + dig, walk + Estimates.Moves.ASCEND_EXTRA + pf.dugTicks()));
+					stairUp(walk, dig), stairUp(walk, pf.dugTicks())));
 		}
 
 		// Dig a stair down.
@@ -114,7 +120,27 @@ final class DigMove implements Move {
 		dig = pf.clearCost(t.above(), breaks, pen) + pf.clearCost(t, breaks, pen) + pf.clearCost(down, breaks, pen);
 		if (dig >= 0 && !breaks.isEmpty() && pf.support(down.below()) && !pf.nearLava(down) && !pf.givenUp(down) && !pf.givenUp(t)) {
 			out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, down, breaks), down.getY(),
-					walk + DigDownMove.down(pf, p) + dig, walk + DigDownMove.down(pf, p) + pf.dugTicks()));
+					stairDown(walk, DigDownMove.down(pf, p), dig), stairDown(walk, DigDownMove.down(pf, p), pf.dugTicks())));
 		}
+	}
+
+	/** A block of tunnel: across, and what's dug (the feet's and the head's blocks). The one price, planned and estimated. */
+	static double tunnel(double walk, double dug) {
+		return walk + dug;
+	}
+
+	/** A step dug up: across, a jump, and what's dug (the block over the head and the next cell's feet and head). */
+	static double stairUp(double walk, double dug) {
+		return walk + Estimates.Moves.ASCEND_EXTRA + dug;
+	}
+
+	/**
+	 * A stair dug down: across, down a block ({@code down}, see DigDownMove#down), and what's dug (the next
+	 * column's three blocks, from the head's height down). It's a block of tunnel and a block dug down, one
+	 * after the other, at what the two cost (see DigDownMove#digDown): the estimate gets it so, through the
+	 * block between, with every block it digs seen (see {@link #least}).
+	 */
+	static double stairDown(double walk, double down, double dug) {
+		return walk + down + dug;
 	}
 }
