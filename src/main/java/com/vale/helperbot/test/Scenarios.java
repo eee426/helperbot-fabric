@@ -688,6 +688,62 @@ public final class Scenarios {
 					return c.ended() ? Scenario.Outcome.pass("换了 " + breaths + " 次气，没再游回去，判去不了（" + c.bot().lastTaskStatus() + "）") : null;
 				}),
 
+				new Scenario("WB10", "水下打架时转去换气：一池水，头顶是基岩，空气在旁边（池底一条水道通到一口竖井，井口有空气）；移动先被借去走几格（像打架层追怪），路线在手里时换目标：新路线来之前，不拿追击那条路的剩余时间当去新目标的；然后气降到刚好要去换气、那条路走得到：顺着去换气的路走到空气，不判成走不通、改成直着往上顶着基岩（实测 corner-glow24 的 04 局，种子 18049787748125：换气层读到的“路线还要多少刻”是打架那条旧路线的，去换气的路一直在近却永远比它多，60 刻后被扔掉，淹死）", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 17, -4, 16, 34, 4, Blocks.BEDROCK);
+					a.fill(0, 20, -2, 6, 30, 2, Blocks.WATER); // the pool, under a bedrock roof: no air over it
+					a.fill(7, 20, 0, 12, 21, 0, Blocks.WATER); // a way along the bottom
+					a.fill(13, 20, 0, 13, 30, 0, Blocks.WATER); // and up a shaft
+					a.fill(13, 31, 0, 13, 33, 0, Blocks.AIR); // to air
+					teleport(bot, a, 2, 20, 0);
+					hungry(bot, 12, 6); // health at 12: the breath is the air alone (see Air#budget)
+					// Water breathing till the check lowers the air: otherwise, settling under water, it goes for air
+					// on its own before the movement is borrowed, and the scene tests something else.
+					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 20 * 600));
+					WB10[0] = 0;
+					return null;
+				}, c -> {
+					BotPlayer b = c.bot();
+					var m = b.movement();
+					if (WB10[0] == 0) {
+						// As the fight does: the movement borrowed to go a few blocks off.
+						BlockPos off = c.arena().at(5, 20, 0);
+						m.engage((w, p, floor) -> p.equals(off), off);
+						WB10[0] = 1;
+						return null;
+					}
+					if (WB10[0] == 1) {
+						if (m.route() == null) {
+							return null; // till that route is in hand
+						}
+						// The goal changed as the breathing layer changes it (see MovementController#headForAir): the
+						// route in hand is still the chase's till a new one comes, which may be ticks off (a soak run's
+						// was 5: a search of 15105 cells). Asked now what the way to the new goal takes, it must
+						// not answer with the chase's: the breathing layer took that for its best and dropped the
+						// way up that was getting nearer.
+						BlockPos air = c.arena().at(13, 30, 0);
+						m.retarget((w, p, floor) -> p.equals(air), air);
+						double left = m.ticksLeftOnRoute();
+						if (!Double.isNaN(left)) {
+							return Scenario.Outcome.fail(String.format(java.util.Locale.ROOT, "换了目标，手里还是追击那条路，却说去新目标还要 %.1f 刻", left));
+						}
+						// Then the air just under where the breathing layer goes for it (see Air#enough), the way
+						// to air well within it.
+						b.removeEffect(net.minecraft.world.effect.MobEffects.WATER_BREATHING);
+						double escape = m.escapeTicks();
+						int spare = com.vale.helperbot.path.Air.budget(b) - b.getAirSupply();
+						b.setAirSupply((int) (com.vale.helperbot.path.Air.reserve(escape) - 5 - spare));
+						WB10[0] = 2;
+						return null;
+					}
+					if (c.logHas("找路上不去")) {
+						return Scenario.Outcome.fail("把去换气的路判成走不通扔了，改成直着往上游（头顶是基岩）");
+					}
+					if (c.logHas("换好气了")) {
+						return Scenario.Outcome.pass("顺着路换到了气（" + c.log().lines().filter(l -> l.contains("该换气了")).findFirst().orElse("") + "）");
+					}
+					return b.isDeadOrDying() || b.isRemoved() ? Scenario.Outcome.fail("淹死了") : null;
+				}),
+
 				new Scenario("WB6", "封死的水下隧道（两格高，30 格长，四面基岩），第 18 格头顶有个空气小格；机器人在一头（头在外面），饿得不能冲刺，一口气游不到 26 格外的另一头：在小格里停下等气满（要两三秒），看门狗不把这当成卡住（实测发现：“原地 2 秒没动……第 9/33 步 WAIT”）", MINUTE, (a, bot, me) -> {
 					// Bedrock: no digging up and walking over the top (with stone it set about the roof
 					// with its bare hands, floating, for the whole minute).
@@ -3366,6 +3422,8 @@ public final class Scenarios {
 	private static final int[] POKED = {-1};
 	/** RG3: the water it put on the bot's head last tick, taken away the next. */
 	private static final BlockPos[] RG3_WATER = {null};
+	/** WB10's stage: 0 to borrow the movement, 1 waiting for its route, 2 the air lowered. */
+	private static final int[] WB10 = {0};
 	/** HU3: scene ticks when the first and second search ran out of time. */
 	private static final int[] HU3_AT = {-1, -1};
 	/** W71: the squid held where the searches once disagreed. */

@@ -27,9 +27,6 @@ public final class Budgets {
 		/** Ticks between looks around for ground to dig, while low and there was none. */
 		public static final int RESTOCK_LOOK_TICKS = 100;
 
-		/** On the planned way up this long without getting any closer to air: just go straight up. */
-		public static final int ROUTE_STALL_TICKS = 60;
-
 		/** Stay on guard this long after the last threat before going back to the task. */
 		public static final int CALM_TICKS = 20;
 

@@ -67,7 +67,14 @@ public final class MovementController {
 	Mode mode = Mode.DEFAULT;
 	boolean horizontalOnly;
 
-	boolean pathReachesGoal;
+	/** The route in hand reaches the goal it was planned for, {@link #pathGoal}: see {@link #routeReachesGoal}. */
+	private boolean pathReachesGoal;
+	/**
+	 * The goal the route in hand was planned for. A new goal keeps the old route to go on with till a
+	 * new one comes ({@link #retarget}), and the old one doesn't reach the new goal: see
+	 * {@link #routeReachesGoal}.
+	 */
+	private PathGoal pathGoal;
 	boolean replanRequested;
 
 	/** This way's counts and memories (see Memory.Trip): a new goal, a new one. */
@@ -241,8 +248,12 @@ public final class MovementController {
 
 	/** Of what {@link #findWay} looked for, the one the route leads to: the rest is no longer the goal. */
 	public void settle(PathGoal goal, BlockPos target) {
+		boolean routeFor = pathGoal == this.goal; // the route was planned for what it looked for, and leads to this one
 		this.goal = goal;
 		this.target = target;
+		if (routeFor) {
+			pathGoal = goal;
+		}
 	}
 
 	/** Walk out of the protected area it's in, by the nearest way that leads out. */
@@ -493,7 +504,7 @@ public final class MovementController {
 	 * NaN if there's no such route. The plan's own word on how far it is (see BotPlayer#breathe).
 	 */
 	public double ticksLeftOnRoute() {
-		if (path == null || !pathReachesGoal || index > pathTicks.size()) {
+		if (!routeReachesGoal() || index > pathTicks.size()) {
 			return Double.NaN;
 		}
 		double t = 0;
@@ -501,6 +512,16 @@ public final class MovementController {
 			t += pathTicks.get(i);
 		}
 		return t;
+	}
+
+	/**
+	 * The route in hand goes to the goal as it is now: it reaches the goal it was planned for, and
+	 * that's the goal now. Kept on after a new goal till a new route comes (see {@link #retarget}),
+	 * the old one goes on being walked but says nothing of the new goal: what it had left was read as
+	 * the way to air, a way up getting nearer was never as near, and was dropped (WB10).
+	 */
+	boolean routeReachesGoal() {
+		return path != null && pathReachesGoal && pathGoal == goal;
 	}
 
 	/**
@@ -973,6 +994,7 @@ public final class MovementController {
 		pathAir = result.air();
 		stepBegan = bot.tickCount;
 		pathReachesGoal = result.reachesGoal();
+		pathGoal = goal; // (a goal changed since the search began cancels it: see retarget, replan)
 		index = 0;
 		lastPath.clear();
 		for (PathStep s : path) {
@@ -1046,7 +1068,7 @@ public final class MovementController {
 			// Whatever the reason, the same step from the same place going wrong again and again
 			// (e.g. in a waterfall: plan one step up, it fails, plan the same step...) means the plan's
 			// picture of it is wrong: keep out of where it leads for a while, so the next plan
-			// finds another way (or, going for air, the breathing layer swims/digs straight up).
+			// finds another way.
 			PathStep step = path.get(index);
 			if (step.equals(bot.memory().timed.failedStep) && bot.tickCount - bot.memory().timed.failedStepTick <= Budgets.Watchdog.SAME_STEP_WINDOW) {
 				bot.memory().timed.failedStepCount++;

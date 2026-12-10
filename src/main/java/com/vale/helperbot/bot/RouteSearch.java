@@ -691,7 +691,7 @@ final class RouteSearch {
 			finished(lookahead); // only to count its time; it's taken at the end of the c.path
 			return;
 		}
-		if (c.path == null || c.pathReachesGoal || c.replanRequested || zoneRoute || c.path.size() - c.index > Budgets.Movement.LOOKAHEAD_STEPS) {
+		if (c.path == null || c.routeReachesGoal() || c.replanRequested || zoneRoute || c.path.size() - c.index > Budgets.Movement.LOOKAHEAD_STEPS) {
 			return;
 		}
 		for (int i = c.index; i < c.path.size(); i++) {

@@ -385,27 +385,30 @@ public class BotPlayer extends ServerPlayer {
 		return handovers;
 	}
 
-	/** How it's getting air: a planned way up, or straight up. */
+	/** How it's getting air: a planned way up, or straight up, digging what's overhead (no way up at all). */
 	private enum Breath {
 		NONE, ROUTE, CLIMB
 	}
 
 	private Breath breath = Breath.NONE;
 	private int breathTicks;
-	/** Least it has had to go to air since going for it (see breathe): by the route, and by the estimate. */
-	private double bestRoute, bestEscape;
-	/** The planner found no way up at all (see Hands#digOut). */
-	private boolean digOut;
 
 	/**
 	 * Top survival priority, independent of what the task or path is doing. The same rule the
 	 * planner follows (see {@link Air}): the air budget, health it may spend included, must cover
 	 * the way back up from here. When it barely does (or the planner found nowhere to go on the air
-	 * left), it goes for air: up the quickest way the planner finds, swimming. If that gets nowhere
-	 * it swims straight up; and if there's really no way out by swimming (something changed behind
-	 * it: plans don't go where digging is the only way out), it digs what's overhead, the one time
-	 * it digs with its head under water. Then a full breath, and back to what it was doing. Returns
-	 * true while busy with that.
+	 * left), it goes for air: up the quickest way the planner finds, swimming. The way is the planner's
+	 * alone: it plans again as it goes, steps round what fails, and says when there's no way at all.
+	 * Only then, something having changed behind it (ice formed over the hole, a block put over it:
+	 * plans don't go where digging is the only way out), it swims straight up and digs what's
+	 * overhead, the one time it digs with its head under water. Then a full breath, and back to what
+	 * it was doing. Returns true while busy with that.
+	 * <p>
+	 * (It also swam straight up when the planned way seemed to get no nearer for 3 seconds. That was
+	 * the right way only with air straight overhead, where the planned way goes anyway; four times it
+	 * took a way that was getting there for none and drowned under a roof: by the estimate of the way
+	 * up, which can't see round the side of things (11-14, WB3), by the estimate and the route in one
+	 * best (WB4), by the fight's old route left in hand (WB10).)
 	 */
 	private boolean breathe() {
 		boolean underwater = movement.headUnderwater();
@@ -425,8 +428,6 @@ public class BotPlayer extends ServerPlayer {
 			}
 			breathTicks = 0;
 			breath = Breath.ROUTE;
-			bestRoute = Double.POSITIVE_INFINITY;
-			bestEscape = Double.POSITIVE_INFINITY;
 			String plan = movement.planAirNote();
 			log("该换气了（还能撑 " + budget / 20 + " 秒，上去要 "
 					+ (Double.isInfinite(escape) ? "?" : String.valueOf((int) Math.ceil(escape / 20))) + " 秒；实际 " + budget + " 刻"
@@ -443,35 +444,13 @@ public class BotPlayer extends ServerPlayer {
 					movement.headForAir();
 				}
 				movement.tick();
-				// Getting nearer to air is the route's to say: what it still takes, by the plan. The
-				// estimate of the way up (Escape) can't see round the side of things: on a way that
-				// rose first and went under a wall after, it said none from up there, the route was
-				// dropped as getting nowhere, and it drowned under a lid with the air 8 blocks off.
-				// (With no route that gets there, as yet, the estimate it is.) Each against its own best:
-				// the estimate is far quicker than any route, and once it had been the best so far, the
-				// route never got below it, and a route that was getting there was dropped (WB4).
-				double route = movement.ticksLeftOnRoute();
-				boolean nearer;
-				if (Double.isNaN(route)) {
-					double escape = movement.escapeTicks();
-					nearer = escape < bestEscape - 1;
-					bestEscape = Math.min(bestEscape, escape);
-				} else {
-					nearer = route < bestRoute - 1;
-					bestRoute = Math.min(bestRoute, route);
-				}
-				if (nearer) {
-					breathTicks = 0;
-				}
-				boolean noWay = movement.status() == MovementController.Status.FAILED;
-				if (breathTicks > Budgets.Bot.ROUTE_STALL_TICKS || noWay) {
-					log(noWay ? "找不到上去的路，直接往上，需要就挖开" : "找路上不去，直接往上游");
+				if (movement.status() == MovementController.Status.FAILED) {
+					log("找不到上去的路，直接往上，需要就挖开");
 					breath = Breath.CLIMB;
-					digOut = noWay;
 					movement.pause();
 				}
 			} else {
-				movement.hands().digOut(digOut || Double.isInfinite(movement.escapeTicks()));
+				movement.hands().digOut(true);
 				movement.ascendStep();
 			}
 			return true;
@@ -488,7 +467,6 @@ public class BotPlayer extends ServerPlayer {
 		log("换好气了，继续");
 		com.vale.helperbot.trace.Trace.event(this, "breath.end", "ticks", breathTicks, "air", getAirSupply(), "at", position());
 		breath = Breath.NONE;
-		digOut = false;
 		movement.hands().digOut(false);
 		movement.disengage();
 		movement.resume();
