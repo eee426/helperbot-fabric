@@ -1,0 +1,94 @@
+# Soak corner-glow24 job 04 (seed 18049787748125): drowned at 13, 25, -180, game minute 20. See BUGS.md (2026-12-10 drowning row).
+# 1. soak/trace.jsonl from the last fight to the death (t = trace tick; body every 20 ticks).
+25400 step 2 WALK to [18, 8, -196] took 6 planned 5.26 broke 0
+25406 step 3 WALK to [18, 7, -196] took 6 planned 5.26 broke 0
+25410 BODY pos [18.08, 6.58, -195.5] hp 20 air 236 headUnder True ground False layer TASK move MOVING target [14, 0, -197] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25414 step 4 WALK to [17, 6, -196] took 8 planned 7.22 broke 0
+25422 log {"text": "被远程怪 Drowned 攻击，暂停任务先打它"}
+25422 fight.start {"threat": {"type": "drowned", "id": "48081c29", "pos": [12, 1, -188]}, "dist": 9.99, "ranged": true, "health": 20}
+25422 move.engage {"why": "追击", "target": [12, 1, -188]}
+25422 log {"text": "重新规划：追击"}
+25422 move.replan {"why": "追击", "at": [16, 5, -196], "step": 5, "of": 10}
+25422 log {"text": "控制权：任务 → 打架"}
+25422 layer {"from": "TASK", "to": "COMBAT"}
+25426 search.end level-0 nodes 365 limit False steps 6 closest [14, 5, -192] cost 41.18
+25426 log {"text": "规划出 6 步（±16 格，能到终点）"}
+25426 move.route {"steps": 6, "reaches": true, "ticks": 41.18, "end": [13, 3, -190], "work": null}
+25430 BODY pos [16.11, 5.02, -195.09] hp 20 air 216 headUnder True ground False layer COMBAT move MOVING target [12, 1, -188] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25434 step 0 WALK to [15, 5, -195] took 8 planned 7.22 broke 0
+25442 step 1 WALK to [14, 5, -194] took 8 planned 7.22 broke 0
+25450 BODY pos [13.53, 5.0, -192.53] hp 20 air 196 headUnder True ground False layer COMBAT move MOVING target [12, 1, -188] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25450 step 2 WALK to [13, 5, -193] took 8 planned 7.22 broke 0
+25459 step 3 WALK to [13, 4, -192] took 9 planned 7.22 broke 0
+25461 search.end level-0 nodes 1 limit False steps 1 closest [13, 4, -192] cost 3.61
+25461 log {"text": "规划出 1 步（±16 格，能到终点）"}
+25461 move.route {"steps": 1, "reaches": true, "ticks": 7.22, "end": [13, 3, -191], "work": null}
+25469 step 0 WALK to [13, 3, -191] took 8 planned 7.22 broke 0
+25470 BODY pos [13.5, 3.0, -190.5] hp 20 air 176 headUnder True ground False layer COMBAT move MOVING target [12, 1, -186] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25473 search.end level-0 nodes 98 limit False steps 4 closest [13, 3, -190] cost 20.41
+25473 log {"text": "规划出 4 步（±16 格，能到终点）"}
+25473 move.route {"steps": 4, "reaches": true, "ticks": 20.41, "end": [13, 3, -187], "work": null}
+25479 step 0 WALK to [13, 3, -190] took 6 planned 5.1 broke 0
+25485 step 1 WALK to [13, 3, -189] took 6 planned 5.1 broke 0
+25490 BODY pos [13.5, 3.0, -187.72] hp 20 air 156 headUnder True ground False layer COMBAT move MOVING target [12, 2, -184] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25491 step 2 WALK to [13, 3, -188] took 6 planned 5.1 broke 0
+25498 step 3 WALK to [13, 3, -187] took 7 planned 5.1 broke 0
+25501 search.end level-0 nodes 0 limit False steps None closest [13, 3, -187] cost None
+25503 search.end level-0 nodes 71 limit False steps 3 closest [13, 3, -187] cost 17.42
+25503 log {"text": "规划出 3 步（±16 格，能到终点）"}
+25503 move.route {"steps": 3, "reaches": true, "ticks": 17.42, "end": [12, 3, -184], "work": null}
+25509 step 0 WALK to [13, 3, -186] took 6 planned 5.1 broke 0
+25510 BODY pos [13.5, 3.0, -185.5] hp 20 air 136 headUnder True ground False layer COMBAT move MOVING target [11, 2, -181] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25515 step 1 WALK to [13, 3, -185] took 6 planned 5.1 broke 0
+25518 search.end level-0 nodes 66 limit False steps 4 closest [12, 3, -184] cost 21.03
+25518 log {"text": "规划出 4 步（±16 格，能到终点）"}
+25518 move.route {"steps": 4, "reaches": true, "ticks": 24.63, "end": [12, 4, -181], "work": null}
+25526 step 0 WALK to [12, 3, -184] took 8 planned 7.22 broke 0
+25530 BODY pos [12.5, 3.0, -182.91] hp 20 air 116 headUnder True ground False layer COMBAT move MOVING target [10, 2, -179] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25532 step 1 WALK to [12, 3, -183] took 6 planned 5.1 broke 0
+25550 BODY pos [12.5, 3.61, -181.67] hp 20 air 96 headUnder True ground False layer COMBAT move MOVING target [10, 2, -179] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25556 log {"text": "该换气了（还能撑 8 秒，上去要 6 秒；实际 170 刻；路线第 3/4 步（WALK）计划开始时 196 刻、结束时 188 刻，计划用 7 刻、已用 24 刻）"}
+25556 breath.start {"budget": 170, "escape": 104.18, "air": 90, "at": [12.5, 3.49, -181.67], "routePlan": "第 3/4 步（WALK）计划开始时 196 刻、结束时 188 刻，计划用 7 刻、已用 24 刻"}
+25556 log {"text": "控制权：打架 → 换气"}
+25556 layer {"from": "COMBAT", "to": "BREATH"}
+25558 step 2 WALK to [12, 4, -182] took 26 planned 7.22 broke 0
+25561 search.end level-0 nodes 15105 limit False steps 15 closest [12, 4, -182] cost 98.92
+25561 log {"text": "规划出 15 步（±16 格，能到终点）"}
+25561 move.route {"steps": 15, "reaches": true, "ticks": 98.92, "end": [18, 19, -178], "work": null}
+25567 step 0 WALK to [12, 5, -182] took 6 planned 5.26 broke 0
+25570 BODY pos [12.5, 5.38, -181.5] hp 20 air 76 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25573 step 1 WALK to [12, 6, -182] took 6 planned 5.26 broke 0
+25579 step 2 WALK to [12, 7, -182] took 6 planned 5.26 broke 0
+25580 search.end level-0 nodes 2201 limit False steps 12 closest [12, 7, -182] cost 41.57
+25580 log {"text": "规划出 12 步（±16 格，能到终点）"}
+25580 move.route {"steps": 12, "reaches": true, "ticks": 83.13, "end": [18, 19, -178], "work": null}
+25587 step 0 WALK to [12, 8, -181] took 7 planned 7.22 broke 0
+25590 BODY pos [12.5, 8.28, -180.22] hp 20 air 56 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25595 step 1 WALK to [12, 9, -180] took 8 planned 7.22 broke 0
+25603 step 2 WALK to [13, 10, -180] took 8 planned 7.22 broke 0
+25604 search.end level-0 nodes 988 limit False steps 9 closest [13, 10, -180] cost 30.74
+25604 log {"text": "规划出 9 步（±16 格，能到终点）"}
+25604 move.route {"steps": 9, "reaches": true, "ticks": 61.49, "end": [18, 19, -178], "work": null}
+25610 BODY pos [14.33, 10.83, -179.5] hp 20 air 36 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25611 step 0 WALK to [14, 11, -180] took 7 planned 7.22 broke 0
+25619 step 1 WALK to [14, 12, -179] took 8 planned 7.22 broke 0
+25620 log {"text": "找路上不去，直接往上游"}
+25630 BODY pos [14.5, 13.85, -178.36] hp 20 air 16 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25650 BODY pos [13.92, 16.48, -178.44] hp 20 air -4 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25670 BODY pos [13.63, 19.71, -178.48] hp 18 air -4 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25690 BODY pos [13.63, 23.51, -178.48] hp 17.67 air -4 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25710 BODY pos [13.54, 25.35, -179.16] hp 17.33 air -4 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25730 BODY pos [13.54, 25.35, -179.16] hp 17.0 air -4 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+25750 BODY pos [13.54, 25.35, -179.16] hp 16.67 air -4 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+  ... (body lines alike every 20 ticks: same place 13.54, 25.35, -179.16, air -4, health 17.0 down to 0.33)
+26730 BODY pos [13.54, 25.35, -179.16] hp 0.33 air -4 headUnder True ground False layer BREATH move MOVING target [12, 25, -182] task 获取 Glow Ink Sac ×24 → 打猎（Glow Ink Sac）：追
+26746 soak {"text": "死亡（不是怪打的，算失败）：HelperBot drowned；半秒前 血 1.2，饥饿 20，气 -14，在 13, 25, -180，背包：diamond_pickaxe×1 netherite_sword×1 cobblestone×64 andesite×9 glow_ink_sac×21 diorite×21 granite×7 cobblestone×5"}
+
+# 2. The capture's terrain (captures/01-死亡-1.bin), columns by y (W water source, . air):
+(13, -179) 10:W 11:W 12:W 13:W 14:W 15:W 16:W 17:W 18:W 19:W 20:W 21:W 22:W 23:W 24:W 25:W 26:stone 27:stone 28:stone 29:stone
+(12, -182) 10:W 11:W 12:W 13:W 14:W 15:W 16:W 17:W 18:W 19:W 20:W 21:W 22:W 23:W 24:W 25:W 26:W 27:stone 28:stone 29:stone
+(14, -178) 10:W 11:W 12:W 13:W 14:W 15:W 16:W 17:W 18:W 19:W 20:W 21:W 22:W 23:W 24:W 25:W 26:stone 27:stone 28:stone 29:stone
+(14, -179) 10:W 11:W 12:W 13:W 14:W 15:W 16:W 17:W 18:granit 19:granit 20:W 21:W 22:W 23:W 24:W 25:W 26:W 27:stone 28:stone 29:stone
+(18, -178) 10:W 11:W 12:W 13:W 14:W 15:W 16:W 17:W 18:W 19:W 20:. 21:stone 22:stone 23:W 24:W 25:W 26:W 27:stone 28:stone 29:stone
+(19, -178) 10:W 11:W 12:W 13:W 14:W 15:W 16:W 17:W 18:W 19:W 20:. 21:stone 22:andesi 23:W 24:W 25:W 26:W 27:stone 28:stone 29:stone
+# Nearest air to where it drowned: 18, 20, -178 (the end of the route it dropped, 18, 19, -178, has its head there).

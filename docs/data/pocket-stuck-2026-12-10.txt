@@ -1,0 +1,148 @@
+# Soak corner-glow24 job 01 (seed 18049787748125): in a water pocket at 126, 8, -80 from game minute 8 to the end (30). See BUGS.md (2026-12-10 row).
+# 1. How it got in (soak/trace.jsonl): steps of the route that dug down from the surface, then north at y 11, then down into the pocket.
+9475 step 60 WALK to [125, 22, -59] took 4 planned 3.56 broke 0 placed None
+9481 step 61 WALK to [126, 22, -60] took 6 planned 5.04 broke 0 placed None
+9491 step 62 WALK to [126, 22, -61] took 10 planned 17.56 broke 2 placed None
+9493 BODY pos [126.5, 22.0, -60.5] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9507 step 63 DESCEND to [126, 21, -62] took 16 planned 29.56 broke 3 placed None
+9513 BODY pos [126.5, 20.77, -61.5] air 300 headUnder False ground False layer TASK move MOVING target [129, 7, -85]
+9516 step 64 DESCEND to [126, 20, -62] took 9 planned 12 broke 1 placed None
+9525 step 65 DESCEND to [126, 19, -62] took 9 planned 12 broke 1 placed None
+9533 BODY pos [126.5, 18.23, -61.5] air 300 headUnder False ground False layer TASK move MOVING target [129, 7, -85]
+9534 step 66 DESCEND to [126, 18, -62] took 9 planned 12 broke 1 placed None
+9543 step 67 DESCEND to [126, 17, -62] took 9 planned 12 broke 1 placed None
+9552 step 68 DESCEND to [126, 16, -62] took 9 planned 12 broke 1 placed None
+9553 BODY pos [126.5, 16.0, -61.5] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9561 step 69 DESCEND to [126, 15, -62] took 9 planned 12 broke 1 placed None
+9570 step 70 DESCEND to [126, 14, -62] took 9 planned 12 broke 1 placed None
+9573 BODY pos [126.5, 14.0, -61.5] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9579 step 71 DESCEND to [126, 13, -62] took 9 planned 12 broke 1 placed None
+9588 step 72 DESCEND to [126, 12, -62] took 9 planned 12 broke 1 placed None
+9593 BODY pos [126.5, 12.0, -61.5] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9604 step 73 DESCEND to [126, 11, -63] took 16 planned 29.56 broke 3 placed None
+9613 BODY pos [126.5, 11.0, -63.06] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9614 step 74 WALK to [126, 11, -64] took 10 planned 17.56 broke 2 placed None
+9624 step 75 WALK to [126, 11, -65] took 10 planned 17.56 broke 2 placed None
+9633 BODY pos [126.5, 11.0, -65.06] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9634 step 76 WALK to [126, 11, -66] took 10 planned 17.56 broke 2 placed None
+9644 step 77 WALK to [126, 11, -67] took 10 planned 17.56 broke 2 placed None
+9653 BODY pos [126.5, 11.0, -67.06] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9654 step 78 WALK to [126, 11, -68] took 10 planned 17.56 broke 2 placed None
+9664 step 79 WALK to [126, 11, -69] took 10 planned 17.56 broke 2 placed None
+9673 BODY pos [126.5, 11.0, -69.06] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9674 step 80 WALK to [126, 11, -70] took 10 planned 17.56 broke 2 placed None
+9684 step 81 WALK to [126, 11, -71] took 10 planned 17.56 broke 2 placed None
+9693 BODY pos [126.5, 11.0, -71.06] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9694 step 82 WALK to [126, 11, -72] took 10 planned 17.56 broke 2 placed None
+9704 step 83 WALK to [126, 11, -73] took 10 planned 17.56 broke 2 placed None
+9713 BODY pos [126.5, 11.0, -73.06] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9714 step 84 WALK to [126, 11, -74] took 10 planned 17.56 broke 2 placed None
+9724 step 85 WALK to [126, 11, -75] took 10 planned 17.56 broke 2 placed None
+9733 BODY pos [126.5, 11.0, -75.06] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9734 step 86 WALK to [126, 11, -76] took 10 planned 17.56 broke 2 placed None
+9744 step 87 WALK to [126, 11, -77] took 10 planned 17.56 broke 2 placed None
+9753 BODY pos [126.5, 11.0, -77.06] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9754 step 88 WALK to [126, 11, -78] took 10 planned 17.56 broke 2 placed None
+9764 step 89 WALK to [126, 11, -79] took 10 planned 17.56 broke 2 placed None
+9773 BODY pos [126.5, 11.0, -78.5] air 300 headUnder False ground True layer TASK move MOVING target [129, 7, -85]
+9780 step 90 DESCEND to [126, 10, -80] took 16 planned 29.56 broke 3 placed None
+9789 step 91 DESCEND to [126, 8, -80] took 9 planned 17.71 broke 1 placed None
+9790 search.end level-0 nodes 36 limit False steps 4 closest [127, 7, -83] cost 23.14
+9790 log {"text": "规划出 4 步（±16 格，能到终点）"}
+9790 move.route {"steps": 4, "reaches": true, "ticks": 31.85, "end": [129, 7, -84], "work": null}
+
+# 2. Terrain (captures/02-转圈-1.bin), slices by y, x 121..131 left to right, z -84..-76 top to bottom; # stone, D deepslate, W water, . air, G granite, I other.
+y 13
+  z -84 ###########
+  z -83 ###########
+  z -82 ###########
+  z -81 ###########
+  z -80 GG#########
+  z -79 GGGII######
+  z -78 GGG########
+  z -77 GGGG#######
+  z -76 GGGG#######
+y 12
+  z -84 D##########
+  z -83 ###########
+  z -82 ###########
+  z -81 ###########
+  z -80 #####.#####
+  z -79 GG###.#####
+  z -78 GGG##.#####
+  z -77 GGGG#.#####
+  z -76 GGGG#.#####
+y 11
+  z -84 D##########
+  z -83 D##########
+  z -82 ###########
+  z -81 ###########
+  z -80 #####.#####
+  z -79 #####.#####
+  z -78 #####.#####
+  z -77 #####.#####
+  z -76 #GG##.#####
+y 10
+  z -84 D##########
+  z -83 D##########
+  z -82 ###########
+  z -81 ###########
+  z -80 #####.#####
+  z -79 ###########
+  z -78 ###########
+  z -77 ###########
+  z -76 ###########
+y 9
+  z -84 D#####WWWW#
+  z -83 #####WWWW##
+  z -82 #####WW####
+  z -81 ###########
+  z -80 #####.#####
+  z -79 ###########
+  z -78 ###########
+  z -77 ##W########
+  z -76 ###########
+y 8
+  z -84 #WWWWWWWWW#
+  z -83 #WWWWWWWW##
+  z -82 #WWWWWWWW##
+  z -81 #WWWWWWWW##
+  z -80 #WWWWWWWW##
+  z -79 #WWWWWWWW##
+  z -78 #WWWWWWW###
+  z -77 WWWW#######
+  z -76 WWWW#######
+y 7
+  z -84 #WWWWWWWWW#
+  z -83 #WWWWWWWWD#
+  z -82 #WWWWWWWW##
+  z -81 #WWWWWWWW##
+  z -80 #WWWWWWWW##
+  z -79 #WWWWWWWW##
+  z -78 #WWWWWWW#DD
+  z -77 WWWWW##D###
+  z -76 WWWW##D####
+y 6
+  z -84 ##D##D##D#D
+  z -83 ####D######
+  z -82 #####D#D###
+  z -81 #########D#
+  z -80 DD#####D##D
+  z -79 ###D#######
+  z -78 ##D#D####DD
+  z -77 #########D#
+  z -76 WWW###D####
+
+# 3. What it did after (log lines from first time near 126,8,-80, tick 9753, to the end, by count; numbers as #):
+1730 ±# 格内没有可用的路（用了 # 秒，一步也没有），扩大到 ±# 格，目标 #, #, #
+822 在 ±# 格内找不到路：搜了 # 格；起点 #, #, #（脚高 #）；快照 #/# 个区块已加载，高度 #~#；起点的下一步 # 个，因为气不够排除 # 个（气 #/#）；整次搜索因为气不够排除过 # 步；方块 # 个，因为不够排除过 # 次；周围：上 空，下 水，北 水，南 
+410 对照：在真实世界上同样搜一次（±# 格）：也找不到：搜了 # 格；起点 #, #, #（脚高 #）；起点的下一步 # 个，因为气不够排除 # 个（气 #/#）；整次搜索因为气不够排除过 # 步；方块 # 个，因为不够排除过 # 次；周围：上 空，下 水，北 水，南 水，西 水，东
+410 移动失败：方圆 # 格内都找不到能走的路（被保护区、岩浆、太高的墙挡住，或者没有方块可以搭路）
+410 去不了那里（方圆 # 格内都找不到能走的路（被保护区、岩浆、太高的墙挡住，或者没有方块可以搭路）），换一处
+141 去 #, # 找（deep_cold_ocean）
+82 规划出 # 步（±# 格，先走一段）
+75 去 #, # 找（cold_ocean）
+55 去 #, # 找（plains）
+49 去 #, # 找（snowy_plains）
+43 规划出 # 步（±# 格，能到终点）
+34 去 #, # 找（dripstone_caves）
