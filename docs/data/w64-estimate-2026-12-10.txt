@@ -34,3 +34,17 @@
 
 # Yesterday's two runs (before the leak fix, no breakdown): over by 34.86 at 183008,35,3 and 21.56 at 183008,35,2 (first run);
 # 75.43 at 183008,37,-1 (second run; steps after it: down 2 digging into the water, down 1 x4, across and down x2, none on the diagonal).
+
+# Bisect, 2026-12-10 (later): a fixed scene without squids, run once on each version in its own git worktree with -Hcheck.
+# W64's pool (water x 8..14, y 28..35, z -3..3, sealed in the flat world's stone), the bot in a shaft dug from the grass down to
+# the pool's roof (9, 37, -2), iron pickaxe, the goal the water cell (12, 30, -2), window 16/16/16, the kernel's own estimate:
+#   ec44bda (before the breath pass)          estimate at the start 48, way 6 steps 89 ticks, no estimate over
+#   ee71c82 (the breath pass, swimOk)         48, 89, none
+#   4593157 (every target priced)             48, 89, none
+#   741aa15 (the search's rule of enough)     10000027 ("no way"), 89; HCHECK over by 9999997.82 at (11, 31, -2)
+#   db97ca0, ebd0f79, ddfd362 (now)           the same as 741aa15
+# The line 741aa15 changed in BlockMap#swimFromGoal, the last stretch to the goal:
+#   -  if (isBefore ? nd > breath : nd + Math.min(back, nd) > breath) {
+#   +  if (isBefore ? !fitsBefore(nd) : !fitsLast(nd, breath, back)) {
+# back is the goal's own way up to a breath; in a sealed pool there's none (infinite), and min(back, nd) (back the way it came,
+# from the breath the stretch set off from) went with the change. BlockMap#canSwim still has the bound: min(swimBack, ...).
