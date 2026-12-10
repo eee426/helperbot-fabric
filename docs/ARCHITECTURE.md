@@ -237,8 +237,8 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Players`, `FakeConnection` | 造假玩家、读存档、登录登出、给测试造假人 |
-| `Internals` | 游戏不公开的东西（经 `mixin/` 里的 accessor）：去皮表、混凝土粉末变成什么、饥饿消耗；方块状态在 `BlockTable` 里的位置 |
+| `Players`, `FakeConnection` | 造假玩家、读存档、登录登出、给测试造假人。假连接没有网络通道，其余照原版：记下监听器，登出时照真实客户端掉线的顺序走（先 `channelInactive`，Fabric 在那里把连接从它的全局表里删掉、发断开事件，再通知监听器）。以前跳过了这一步，每个移除的机器人连同它留下的代价图都放不掉（2026-12-10） |
+| `Internals` | 游戏不公开的东西（经 `mixin/` 里的 accessor）：去皮表、混凝土粉末变成什么、饥饿消耗；方块状态在 `BlockTable` 里的位置；玩家的连接、连接的监听器（只给 `game/` 自己用） |
 | `Hand` | 客户端的手会发给服务器的动作：开始 / 完成 / 放弃挖、右键方块、右键空气、裂纹 |
 | `Rays` | 视线：碰撞箱挡不挡、准星先碰到哪块、桶能对准哪格水 |
 | `CraftingGrid`, `Furnace` | 合成格子（背包 2×2、工作台 3×3），熔炉的三个槽、点没点着、燃料值 |
@@ -259,6 +259,7 @@
 | `ItemEntityMixin` | 捡东西前问它要不要；捡了什么记下来，整理背包只扔它自己捡的 |
 | `LevelChunkMixin` | 每次方块真的改变都记一笔（给 `path/BlockChanges`） |
 | `AxeItemAccessor`, `ConcretePowderBlockAccessor`, `FoodDataAccessor` | 读去皮表、混凝土粉末变成什么、饥饿消耗（经 `Internals`） |
+| `ConnectionAccessor`, `ServerCommonPacketListenerImplAccessor` | 给假连接记下监听器、拿到玩家的连接（经 `Internals`，见 `FakeConnection`） |
 | `BlockStateSlotMixin` | 每个方块状态记住自己在 `path/BlockTable` 里的位置（`StateSlot`，经 `Internals.slot`）：寻路每次搜索要查几亿次，用 `Block.getId` 是哈希查找 |
 
 ## 测试 `test/`

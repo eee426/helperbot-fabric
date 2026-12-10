@@ -3,6 +3,7 @@ package com.vale.helperbot.game;
 import com.mojang.authlib.GameProfile;
 import com.vale.helperbot.HelperBot;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
@@ -73,9 +74,15 @@ public final class Players {
 		player.connection.resetPosition();
 	}
 
-	/** Leaves the server the way a client dropping the connection does. */
+	/**
+	 * Leaves the server the way a client dropping the connection does: the connection told why, then
+	 * its disconnection handled, which tells the listener (see FakeConnection#handleDisconnection). It
+	 * told the listener itself, round the connection, and what forgets a connection there never ran.
+	 */
 	public static void logOut(ServerPlayer player, String reason) {
-		player.connection.onDisconnect(new DisconnectionDetails(Component.literal(reason)));
+		Connection connection = Internals.connection(player.connection);
+		connection.disconnect(new DisconnectionDetails(Component.literal(reason)));
+		connection.handleDisconnection();
 	}
 
 	/** The /kill kind of damage, as much as its maximum health: no armour, effect or totem stops it. */

@@ -1,0 +1,157 @@
+# Test server out of memory, 2026-12-10: raw extracts (see BUGS.md, 2026-12-09 OutOfMemoryError row)
+# Code: ebd0f79 plus temporary debug arrays in BlockMap (the W64 estimate check); default heap (4 GB of 16).
+
+## 1. GC log of the full run (scripts\run-scenarios.ps1 -Hcheck), heap after each young pause, every 15th
+## Out of memory after 167 scenes (W34 / W68 in earlier runs).
+[2026-12-09T23:51:06.062-0800] 26M->11M(256M)
+[2026-12-09T23:51:15.161-0800] 359M->156M(400M)
+[2026-12-09T23:51:25.088-0800] 543M->273M(596M)
+[2026-12-09T23:51:36.934-0800] 555M->386M(634M)
+[2026-12-09T23:51:53.805-0800] 916M->612M(1210M)
+[2026-12-09T23:52:05.429-0800] 1187M->813M(1870M)
+[2026-12-09T23:52:39.450-0800] 1685M->873M(1870M)
+[2026-12-09T23:52:53.685-0800] 1584M->1055M(1984M)
+[2026-12-09T23:53:18.570-0800] 2370M->1016M(2528M)
+[2026-12-09T23:53:44.945-0800] 2528M->1289M(2806M)
+[2026-12-09T23:54:18.387-0800] 2648M->1458M(2806M)
+[2026-12-09T23:54:38.422-0800] 2802M->1617M(2954M)
+[2026-12-09T23:54:55.644-0800] 3012M->1707M(3182M)
+[2026-12-09T23:55:23.967-0800] 3012M->1531M(3182M)
+[2026-12-09T23:55:52.741-0800] 3277M->1746M(3460M)
+[2026-12-09T23:56:42.687-0800] 3040M->1689M(3572M)
+[2026-12-09T23:57:37.123-0800] 3308M->1797M(3572M)
+[2026-12-09T23:58:20.519-0800] 3494M->2133M(3644M)
+[2026-12-09T23:59:04.371-0800] 3792M->2400M(4084M)
+[2026-12-09T23:59:20.994-0800] 3876M->2786M(4084M)
+[2026-12-09T23:59:30.237-0800] 3871M->3266M(4084M)
+[2026-12-09T23:59:48.893-0800] 3872M->2777M(4084M)
+[2026-12-10T00:00:16.006-0800] 3834M->2783M(4084M)
+[2026-12-10T00:00:44.121-0800] 3870M->2909M(4084M)
+[2026-12-10T00:01:10.488-0800] 3868M->3099M(4084M)
+[2026-12-10T00:01:24.065-0800] 3873M->3408M(4084M)
+[2026-12-10T00:01:28.779-0800] 3877M->3696M(4084M)
+[2026-12-10T00:01:41.580-0800] 3540M->3404M(4084M)
+[2026-12-10T00:01:57.124-0800] 3874M->3371M(4084M)
+[2026-12-10T00:02:15.884-0800] 3873M->3357M(4084M)
+[2026-12-10T00:02:34.170-0800] 3874M->3373M(4084M)
+[2026-12-10T00:02:41.748-0800] 3873M->3438M(4084M)
+[2026-12-10T00:02:50.303-0800] 3872M->3515M(4084M)
+[2026-12-10T00:03:00.271-0800] 3875M->3407M(4084M)
+[2026-12-10T00:03:08.046-0800] 3407M->3280M(4084M)
+[2026-12-10T00:03:16.086-0800] 3717M->3393M(4084M)
+[2026-12-10T00:03:22.431-0800] 4055M->3595M(4084M)
+[2026-12-10T00:03:27.478-0800] 3875M->3524M(4084M)
+[2026-12-10T00:03:34.521-0800] 3872M->3543M(4084M)
+[2026-12-10T00:03:39.626-0800] 3872M->3491M(4084M)
+[2026-12-10T00:03:45.117-0800] 3872M->3550M(4084M)
+[2026-12-10T00:03:52.772-0800] 3874M->3619M(4084M)
+[2026-12-10T00:03:59.395-0800] 3970M->3788M(4084M)
+[2026-12-10T00:04:08.225-0800] 3855M->3639M(4084M)
+[2026-12-10T00:04:15.209-0800] 3984M->3791M(4084M)
+[2026-12-10T00:04:22.390-0800] 4042M->3863M(4084M)
+[2026-12-10T00:04:29.894-0800] 4072M->4072M(4084M)
+[2026-12-10T00:04:39.356-0800] 4019M->3839M(4084M)
+[2026-12-10T00:04:47.662-0800] 4074M->4074M(4084M)
+[2026-12-10T00:04:53.597-0800] 4076M->4076M(4084M)
+[2026-12-10T00:04:59.711-0800] 4072M->4072M(4084M)
+[2026-12-10T00:05:05.639-0800] 4072M->4072M(4084M)
+[2026-12-10T00:05:12.456-0800] 4072M->4072M(4084M)
+[2026-12-10T00:05:18.201-0800] 4075M->4075M(4084M)
+[2026-12-10T00:05:23.824-0800] 4070M->4070M(4084M)
+[2026-12-10T00:05:29.439-0800] 4075M->4075M(4084M)
+[2026-12-10T00:05:34.553-0800] 4072M->4072M(4084M)
+[2026-12-10T00:05:40.023-0800] 4072M->4072M(4084M)
+[2026-12-10T00:05:45.468-0800] 4072M->4072M(4084M)
+[2026-12-10T00:05:50.860-0800] 4073M->4073M(4084M)
+[2026-12-10T00:05:56.317-0800] 4073M->4073M(4084M)
+[2026-12-10T00:06:01.695-0800] 4077M->4077M(4084M)
+[2026-12-10T00:06:07.125-0800] 4077M->4077M(4084M)
+[2026-12-10T00:06:12.530-0800] 4077M->4077M(4084M)
+[2026-12-10T00:06:17.945-0800] 4076M->4076M(4084M)
+[2026-12-10T00:06:23.337-0800] 4077M->4077M(4084M)
+[2026-12-10T00:06:28.760-0800] 4076M->4076M(4084M)
+[2026-12-10T00:06:34.153-0800] 4076M->4076M(4084M)
+[2026-12-10T00:06:39.551-0800] 4077M->4077M(4084M)
+[2026-12-10T00:06:45.162-0800] 4077M->4077M(4084M)
+[2026-12-10T00:06:51.098-0800] 4076M->4076M(4084M)
+[2026-12-10T00:06:56.528-0800] 4079M->4079M(4084M)
+[2026-12-10T00:07:01.993-0800] 4078M->4078M(4084M)
+[2026-12-10T00:07:07.425-0800] 4078M->4078M(4084M)
+[2026-12-10T00:07:12.887-0800] 4079M->4079M(4084M)
+[2026-12-10T00:07:18.402-0800] 4079M->4079M(4084M)
+[2026-12-10T00:07:27.732-0800] 4078M->4078M(4084M)
+
+## 2. Live objects (jcmd GC.class_histogram, a full GC first), W scenes only, two minutes apart
+time 00:11:48 pid 15068
+  instances 578  bytes 73984  net.minecraft.world.level.chunk.LevelChunk
+  instances 21  bytes 19656  com.vale.helperbot.bot.BotPlayer
+  instances 29  bytes 8352  com.vale.helperbot.path.BlockMap
+  instances 21  bytes 3360  com.vale.helperbot.bot.MovementController
+  instances 35  bytes 2800  com.vale.helperbot.path.Snapshot
+  instances 22  bytes 1232  net.minecraft.server.PlayerAdvancements
+  instances 21  bytes 336  com.vale.helperbot.path.KeptMaps
+Total       9997659      897842168
+time 00:13:50 pid 15068
+  instances 733  bytes 93824  net.minecraft.world.level.chunk.LevelChunk
+  instances 50  bytes 46800  com.vale.helperbot.bot.BotPlayer
+  instances 69  bytes 19872  com.vale.helperbot.path.BlockMap
+  instances 50  bytes 8000  com.vale.helperbot.bot.MovementController
+  instances 85  bytes 6800  com.vale.helperbot.path.Snapshot
+  instances 51  bytes 2856  net.minecraft.server.PlayerAdvancements
+  instances 50  bytes 800  com.vale.helperbot.path.KeptMaps
+Total      10666309     1396746976
+
+## 3. Full run, top classes by growth (MB at 23:52, 23:57, 00:01, 00:05, 00:07)
+  [I                                                        143    496   1116   1459   1459
+  [D                                                         58    241    503    649    650
+  [J                                                         74    155    260    378    381
+  [Lnet.minecraft.world.level.block.state.BlockState;         4     33     50     67     67
+  [Z                                                         10     34     68     89     89
+  net.minecraft.advancements.AdvancementProgress              1      2      5      7      7
+
+## 4. JFR old object sample (path-to-gc-roots), W scenes, after four minutes: one of 251 samples; 240 go through an old BotPlayer, 238 of them from Fabric's GlobalReceiverRegistry.trackedAddons
+jdk.OldObjectSample {
+  startTime = 00:20:15.972 (2026-12-10)
+  duration = 884 ms
+  allocationTime = 00:19:01.153 (2026-12-10)
+  objectSize = 2.4 MB
+  objectAge = 1 m 15 s
+  lastKnownHeapUsage = 1.4 GB
+  object =  [
+    double[318987]
+    NEW : com.vale.helperbot.path.BlockMap
+    map : com.vale.helperbot.path.KeptMaps$Kept
+    [16] : java.lang.Object[17]
+    elements : java.util.ArrayDeque
+    kept : com.vale.helperbot.path.KeptMaps
+    keptMaps : com.vale.helperbot.bot.MovementController
+    movement : com.vale.helperbot.bot.BotPlayer
+    player : net.minecraft.server.network.ServerGamePacketListenerImpl
+    handler : net.fabricmc.fabric.impl.networking.server.ServerPlayNetworkAddon
+    key : java.util.HashMap$Node
+    [22] : java.util.HashMap$Node[128]
+    table : java.util.HashMap Size: 50
+    map : java.util.HashSet
+    trackedAddons : net.fabricmc.fabric.impl.networking.GlobalReceiverRegistry
+    PLAY : java.lang.Class Class Name: net.fabricmc.fabric.impl.networking.server.ServerNetworkingImpl
+    [6039] : java.lang.Object[9369]
+    elementData : java.util.ArrayList Size: 9274
+    classes : net.fabricmc.loader.impl.launch.knot.KnotClassLoader
+    contextClassLoader : com.sun.jna.internal.Cleaner$CleanerThread Thread Name: JNA Cleaner
+  ]
+  arrayElements = 318987
+  root = {
+    description = N/A
+    system = "Thread OopStorage"
+    type = "Global Object Handle"
+  }
+  eventThread = "HelperBot pathfinder" (javaThreadId = 67)
+  stackTrace = [
+    com.vale.helperbot.path.BlockMap.<init>(BlockGetter, Inventory, Mode, BlockPos, boolean, TravelEstimate, BlockPos, int, int, int, int, int, int, boolean, List, LongPredicate, double, int, boolean, double, double) line: 222
+    com.vale.helperbot.path.LocalPathfinder.heuristic(BlockPos) line: 1156
+    com.vale.helperbot.path.LocalPathfinder.prime() line: 284
+    com.vale.helperbot.path.LocalPathfinder.step(long) line: 300
+    com.vale.helperbot.path.PathJob.run() line: 80
+    ...
+  ]
+}

@@ -2,7 +2,12 @@ package com.vale.helperbot.game;
 
 import com.vale.helperbot.game.mixin.AxeItemAccessor;
 import com.vale.helperbot.game.mixin.ConcretePowderBlockAccessor;
+import com.vale.helperbot.game.mixin.ConnectionAccessor;
 import com.vale.helperbot.game.mixin.FoodDataAccessor;
+import com.vale.helperbot.game.mixin.ServerCommonPacketListenerImplAccessor;
+import net.minecraft.network.Connection;
+import net.minecraft.network.PacketListener;
+import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ConcretePowderBlock;
@@ -41,5 +46,20 @@ public final class Internals {
 	/** How far into the next point of saturation or food it has gone (see Air#sprintBlocks). */
 	public static float exhaustion(FoodData food) {
 		return ((FoodDataAccessor) food).helperbot$exhaustion();
+	}
+
+	/** The connection a player's packet listener is on (see Players#logOut). */
+	static Connection connection(ServerCommonPacketListenerImpl listener) {
+		return ((ServerCommonPacketListenerImplAccessor) listener).helperbot$connection();
+	}
+
+	/**
+	 * Hands what comes in on {@code connection} to {@code listener}, as setting up its inbound protocol
+	 * does besides the channel's pipeline (see FakeConnection#setupInboundProtocol).
+	 */
+	static void listen(Connection connection, PacketListener listener) {
+		ConnectionAccessor c = (ConnectionAccessor) connection;
+		c.helperbot$setPacketListener(listener);
+		c.helperbot$setDisconnectListener(null);
 	}
 }

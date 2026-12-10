@@ -7,10 +7,12 @@
 		"AxeItemAccessor",
 		"BlockStateSlotMixin",
 		"ConcretePowderBlockAccessor",
+		"ConnectionAccessor",
 		"FoodDataAccessor",
 		"ItemEntityMixin",
 		"LevelChunkMixin",
 		"MobMixin",
+		"ServerCommonPacketListenerImplAccessor",
 		"SleepStatusMixin"
 	],
 	"injectors": {

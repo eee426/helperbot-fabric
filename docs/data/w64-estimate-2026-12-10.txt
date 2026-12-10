@@ -1,0 +1,36 @@
+# W64 estimate over, 2026-12-10: raw report (see BUGS.md, 2026-12-09 W64 row)
+# All scenes with -Hcheck after the leak fix (189/190), W64 the 183rd scene (x = 183000). Temporary debug, not committed:
+# the route from three nodes before the one over (pos, floor, g, the step's ticks, h with the node's air, h plain, air, step type, blocks it digs),
+# then the cost map's own way from that node (A and B, each block: feet/head as the map reads them, W water, O open, S<n> a block
+# to dig at n ticks; 'a' the way only in the water, 'w' the head under water) and from the next two.
+# W64: water x 8..14, y 28..35, z -3..3 in the flat world's stone (stone up to y 36, dirt 37..39): sealed, no air in it.
+
+[01:07:14] [HelperBot pathfinder/WARN] (helperbot) HCHECK estimate over by 55.00 at 183009, 35, -2: said 82.94, the route had 27.95 left (route 499.1 ticks from 183006, 27, 0 to 183012, 29, -3, window 38, reach 5.29979591648174)
+[01:07:14] [HelperBot pathfinder/WARN] (helperbot) HCHECK route (goal done at end true, past 0.00):
+     183007, 36, -2 floor36.00 g283.38 ticks48.56 h49.02 hplain49.02 air380 ASCEND break[BlockPos{x=183006, y=37, z=-2}, BlockPos{x=183007, y=36, z=-2}, BlockPos{x=183007, y=37, z=-2}]
+     183008, 37, -2 floor37.00 g362.95 ticks55.56 h89.64 hplain89.64 air380 ASCEND break[BlockPos{x=183007, y=38, z=-2}, BlockPos{x=183008, y=37, z=-2}, BlockPos{x=183008, y=38, z=-2}]
+     183009, 37, -2 floor37.00 g414.51 ticks35.56 h109.11 hplain109.11 air380 WALK break[BlockPos{x=183009, y=37, z=-2}, BlockPos{x=183009, y=38, z=-2}]
+    *183009, 35, -2 floor35.10 g471.12 ticks19.71 h82.94 hplain82.94 air380 DESCEND break[BlockPos{x=183009, y=36, z=-2}]
+     183010, 34, -2 floor34.00 g481.33 ticks10.20 h0.00 hplain0.00 air369 WALK break[]
+     183010, 33, -2 floor33.00 g486.59 ticks5.26 h0.00 hplain0.00 air363 WALK break[]
+     183010, 32, -2 floor32.00 g491.86 ticks5.26 h0.00 hplain0.00 air357 WALK break[]
+     183011, 31, -2 floor31.00 g499.07 ticks7.22 h0.00 hplain0.00 air349 WALK break[]
+[01:07:14] [HelperBot pathfinder/WARN] (helperbot) HCHECK map way from 183009, 35, -2: A=Infinity B=82.94: 183009,35,-2=W/S16/82.94 183008,35,-2=W/S16/63.48 183007,35,-2=S16/S16/28.12 183007,34,-2a=S16/S16/7.22 183008,33,-2a=W/W/0.00w |end
+[01:07:14] [HelperBot pathfinder/WARN] (helperbot) HCHECK map way from 183010, 34, -2: A=0.00 B=Infinity: 183010,34,-2a=W/W/0.00w |end
+[01:07:14] [HelperBot pathfinder/WARN] (helperbot) HCHECK map way from 183010, 33, -2: A=0.00 B=Infinity: 183010,33,-2a=W/W/0.00w |end
+[01:07:14] [HelperBot pathfinder/WARN] (helperbot) HCHECK estimate over by 31.80 at 183008, 35, -2: said 51.85, the route had 20.05 left (route 227.1 ticks from 183004, 32, -1 to 183009, 29, -3, window 16, reach 5.29979591648174)
+[01:07:14] [HelperBot pathfinder/WARN] (helperbot) HCHECK route (goal done at end true, past 0.00):
+     183006, 35, -2 floor35.00 g74.95 ticks34.56 h41.80 hplain41.80 air380 ASCEND break[BlockPos{x=183006, y=36, z=-1}, BlockPos{x=183006, y=35, z=-2}, BlockPos{x=183006, y=36, z=-2}]
+     183007, 36, -2 floor36.00 g110.68 ticks48.56 h28.12 hplain28.12 air380 ASCEND break[BlockPos{x=183006, y=37, z=-2}, BlockPos{x=183007, y=36, z=-2}, BlockPos{x=183007, y=37, z=-2}]
+     183008, 37, -2 floor37.00 g150.46 ticks55.56 h70.75 hplain70.75 air380 ASCEND break[BlockPos{x=183007, y=38, z=-2}, BlockPos{x=183008, y=37, z=-2}, BlockPos{x=183008, y=38, z=-2}]
+    *183008, 35, -2 floor35.10 g207.07 ticks19.71 h51.85 hplain51.85 air380 DESCEND break[BlockPos{x=183008, y=36, z=-2}]
+     183009, 34, -2 floor34.00 g217.28 ticks10.20 h0.00 hplain0.00 air369 WALK break[]
+     183010, 33, -2 floor33.00 g220.89 ticks7.22 h0.00 hplain0.00 air361 WALK break[]
+     183010, 32, -2 floor32.00 g223.52 ticks5.26 h0.00 hplain0.00 air355 WALK break[]
+     183011, 31, -2 floor31.00 g227.12 ticks7.22 h0.00 hplain0.00 air347 WALK break[]
+[01:07:14] [HelperBot pathfinder/WARN] (helperbot) HCHECK map way from 183008, 35, -2: A=Infinity B=51.85: 183008,35,-2=W/S16/51.85 183007,36,-2=S16/S24/28.12 183007,35,-2a=S16/S16/7.22 183008,34,-2a=W/W/0.00w |end
+[01:07:14] [HelperBot pathfinder/WARN] (helperbot) HCHECK map way from 183009, 34, -2: A=0.00 B=Infinity: 183009,34,-2a=W/W/0.00w |end
+[01:07:14] [HelperBot pathfinder/WARN] (helperbot) HCHECK map way from 183010, 33, -2: A=0.00 B=Infinity: 183010,33,-2a=W/W/0.00w |end
+
+# Yesterday's two runs (before the leak fix, no breakdown): over by 34.86 at 183008,35,3 and 21.56 at 183008,35,2 (first run);
+# 75.43 at 183008,37,-1 (second run; steps after it: down 2 digging into the water, down 1 x4, across and down x2, none on the diagonal).
