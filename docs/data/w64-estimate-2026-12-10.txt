@@ -59,3 +59,35 @@
 [00:27:36] [HelperBot pathfinder/WARN] (helperbot) HCHECK estimate over by 75.43 at 185008, 37, -1: said 167.98, the route had 92.55 left (route 435.8 ticks from 185006, 28, -3 to 185012, 28, -3, window 16, reach 5.29979591648174)
 # The same figure, 75.43 at (8, 37, -1), as the 2026-12-09 second run above; not one of the 2026-12-10 ones (82.94, 51.85, the
 # kind this fix is for). Left with the fix in: another cause, not looked into (no breakdown this run).
+
+# Cause, 2026-12-12 (later): the node over is outside the cost map's window.
+# A temporary breakdown (route + the map's own way from a cell; stash "debug-hcheck-breakdown"), W64 thirty times in one
+# server (HELPERBOT_TIMES=30, not committed): 30/30 passed, 2 estimate overs, both at (8, 37, 0), both "outside" the map:
+[00:59:15] [HelperBot pathfinder/WARN] (helperbot) HCHECK estimate over by 65.01 at 10008, 37, 0: said 114.73, the route had 49.72 left (route 224.1 ticks from 10006, 28, 4 to 10014, 31, -1, window 16, reach 5.29979591648174)
+[00:59:15] [HelperBot pathfinder/WARN] (helperbot) HCHECK route (air at start 380):
+HCHECK      10004, 32, 0 floor32.00 g30.69 ticks10.00 h62.19 hplain62.19 air380 PILLAR break[]
+HCHECK      10004, 33, 0 floor33.00 g43.64 ticks19.00 h62.69 hplain62.69 air380 PILLAR break[BlockPos{x=10004, y=34, z=0}]
+HCHECK      10005, 34, 0 floor34.00 g71.27 ticks34.56 h64.89 hplain64.89 air380 ASCEND break[BlockPos{x=10004, y=35, z=0}, BlockPos{x=10005, y=34, z=0}, BlockPos{x=10005, y=35, z=0}]
+HCHECK      10006, 35, 0 floor35.00 g98.91 ticks34.56 h45.21 hplain45.21 air380 ASCEND break[BlockPos{x=10005, y=36, z=0}, BlockPos{x=10006, y=35, z=0}, BlockPos{x=10006, y=36, z=0}]
+HCHECK      10007, 36, 0 floor36.00 g134.64 ticks48.56 h30.75 hplain30.75 air380 ASCEND break[BlockPos{x=10006, y=37, z=0}, BlockPos{x=10007, y=36, z=0}, BlockPos{x=10007, y=37, z=0}]
+HCHECK     *10008, 37, 0 floor37.00 g174.42 ticks55.56 h114.73 hplain114.73 air380 ASCEND break[BlockPos{x=10007, y=38, z=0}, BlockPos{x=10008, y=37, z=0}, BlockPos{x=10008, y=38, z=0}]
+HCHECK      10008, 35, 0 floor35.10 g202.73 ticks19.71 h8.87 hplain8.87 air380 DESCEND break[BlockPos{x=10008, y=36, z=0}]
+HCHECK      10008, 34, 0 floor34.00 g205.58 ticks5.71 h6.24 hplain6.24 air374 WALK break[]
+HCHECK      10008, 33, 0 floor33.00 g208.21 ticks5.26 h3.61 hplain3.61 air368 WALK break[]
+HCHECK      10009, 32, 0 floor32.00 g211.82 ticks7.22 h0.00 hplain0.00 air360 WALK break[]
+HCHECK      10010, 32, 0 floor32.00 g216.92 ticks5.10 h0.00 hplain0.00 air354 WALK break[]
+HCHECK      10011, 31, 0 floor31.00 g224.14 ticks7.22 h0.00 hplain0.00 air346 WALK break[]
+HCHECK 
+[00:59:15] [HelperBot pathfinder/WARN] (helperbot) HCHECK map way from 10008, 37, 0: outside
+[00:59:15] [HelperBot pathfinder/WARN] (helperbot) HCHECK map way from 10008, 35, 0: A=8.870845553851881 B=54.47885020287576: 10008,35,0a=W/S16/8.87[L10.2 P46.7 ok] 10008,34,0a=W/W/6.24w[L7.2 P41.6 ok] 10008,33,0a=W/W/3.61w[L5.1 P36.5 ok] 10009,32,0a=W/W/0.00w[L0.0 P33.5 ok] |end
+[00:59:38] [HelperBot pathfinder/WARN] (helperbot) HCHECK estimate over by 20.65 at 17008, 37, 0: said 62.64, the route had 41.99 left (route 204.5 ticks from 17004, 28, 1 to 17012, 32, -3, window 16, reach 5.29979591648174)
+HCHECK     *17008, 37, 0 floor37.00 g162.51 ticks55.56 h62.64 hplain62.64 air380 ASCEND break[BlockPos{x=17007, y=38, z=0}, BlockPos{x=17008, y=37, z=0}, BlockPos{x=17008, y=38, z=0}]
+[00:59:38] [HelperBot pathfinder/WARN] (helperbot) HCHECK map way from 17008, 37, 0: outside
+# The window: Limits(16, 8, 16) (the first level), from y 28 up 8: y 36 is its top, y 37 outside. BlockMap#ticks outside
+# the window is beyond.ticks (the trip estimate, not a least: TE14 has it 205 for a way of 89), with the comment "outside
+# the window: the search doesn't go there" (82843f1, 2026-12-01, the block map's first commit). But the search has no bound
+# at the window: atWindowEdge only stops a partial search early, and the snapshot is the window plus 4 (Snapshot#around),
+# so a route can step up to 4 past it. Here the route digs a stair up over the pool's roof (y 36) and comes down through it:
+# the stair's top (y 37) is one past the window. 75.43 at (8, 37, -1) (12-09 and the first run today, origin y 28) is the
+# same kind. Fixed-scene check (TX2, the target the cell (12, 28, -3)): the map from (8, 37, -1) inside its window says
+# 74.7 (dig the roof, swim down on the diagonal), right; the trouble is only the window's edge.
