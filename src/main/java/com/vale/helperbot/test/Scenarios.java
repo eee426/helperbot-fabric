@@ -2323,6 +2323,25 @@ public final class Scenarios {
 					return null;
 				}, c -> ruler(c, c.arena().at(12, 30, -2), false, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000))),
 
+				// DEBUG (temporary, not to commit): W64's 75.43
+				new Scenario("TX1", "debug: W64 pool, bot in a pocket at (6, 28, -3) dug from the cave, target (12, 28, -3)", 20, (a, bot, me) -> {
+					a.fill(8, 28, -3, 14, 35, 3, Blocks.WATER);
+					a.fill(2, 31, -1, 4, 33, 1, Blocks.AIR);
+					a.fill(5, 30, -1, 5, 31, -1, Blocks.AIR);
+					a.fill(5, 29, -2, 5, 30, -2, Blocks.AIR);
+					a.fill(6, 28, -3, 6, 29, -3, Blocks.AIR);
+					teleport(bot, a, 6, 28, -3);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(12, 28, -3), false, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000))),
+				new Scenario("TX2", "debug: same, the pocket alone", 20, (a, bot, me) -> {
+					a.fill(8, 28, -3, 14, 35, 3, Blocks.WATER);
+					a.fill(6, 28, -3, 6, 29, -3, Blocks.AIR);
+					teleport(bot, a, 6, 28, -3);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(12, 28, -3), false, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000))),
+
 				new Scenario("RG1", "问寻路内核：湖边岸里的煤（离水一格，在土里），机器人在湖里：路线挖下去站在煤旁边挖它，不把煤当路上的方块挖穿（实测：判断站位看的是现在的世界，路线自己刚挖开的井还当是土、挡着视线，煤上面那格不算站位，路线把煤挖穿，站到它原来的位置下面去）", 20, (a, bot, me) -> {
 					a.fill(-7, 36, -3, -1, 40, 3, Blocks.WATER); // a lake in the plain, open to the sky
 					a.set(1, 38, 0, Blocks.COAL_ORE); // in the bank, a block in from the water

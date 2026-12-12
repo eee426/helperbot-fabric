@@ -70,6 +70,10 @@ public final class ScenarioRunner {
 				}
 			}
 		}
+		// DEBUG (temporary, not to commit)
+		int times = Integer.parseInt(System.getenv().getOrDefault("HELPERBOT_TIMES", "1"));
+		List<Scenario> once = new ArrayList<>(chosen);
+		for (int t = 1; t < times; t++) chosen.addAll(once);
 		HelperBot.LOGGER.info("SCENARIOS: running {} of {}", chosen.size(), Scenarios.all().size());
 		ServerLevel level = server.overworld();
 		level.getGameRules().set(GameRules.ADVANCE_TIME, false, server);
@@ -118,7 +122,7 @@ public final class ScenarioRunner {
 
 	private void setup(Scenario s) {
 		ServerLevel level = server.overworld();
-		BlockPos origin = new BlockPos((index + 1) * SPACING, Arena.SURFACE, 0);
+		BlockPos origin = new BlockPos((index + 1 + Integer.parseInt(System.getenv().getOrDefault("HELPERBOT_SLOT", "0"))) * SPACING, Arena.SURFACE, 0); // DEBUG slot
 		// Kept loaded for the whole scene, like the chunks around a player who has been there a while
 		// (the bot's own view only loads over the next few ticks, and the first scan comes sooner).
 		if (!forced) {

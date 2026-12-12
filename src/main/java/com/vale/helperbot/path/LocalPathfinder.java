@@ -1183,6 +1183,15 @@ public final class LocalPathfinder implements Planner {
 		if (ahead != null || reachOnly || map == null) {
 			return;
 		}
+		// DEBUG (temporary, not to commit)
+		String dbg = System.getenv("HELPERBOT_DBGPOS");
+		if (dbg != null) {
+			for (String one : dbg.split(";")) {
+				String[] xyz = one.split(",");
+				BlockPos q = new BlockPos(Integer.parseInt(xyz[0].trim()), Integer.parseInt(xyz[1].trim()), Integer.parseInt(xyz[2].trim()));
+				com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK dbg {} h{} air{}: {}", q.toShortString(), heuristic(q, end.air), end.air, map.debugWay(q));
+			}
+		}
 		double worst = 0, said = 0, left = 0;
 		BlockPos where = null;
 		// Past a stop on the way (see PathGoal#done), the rest as the estimate says there: it's what the
@@ -1202,6 +1211,22 @@ public final class LocalPathfinder implements Planner {
 					String.format(java.util.Locale.ROOT, "%.2f", worst), where.toShortString(), String.format(java.util.Locale.ROOT, "%.2f", said),
 					String.format(java.util.Locale.ROOT, "%.2f", left), String.format(java.util.Locale.ROOT, "%.1f", end.g), origin.toShortString(),
 					target.toShortString(), limits.radiusXZ(), goal.reach());
+			// DEBUG (temporary, not to commit)
+			java.util.List<Node> route = new java.util.ArrayList<>();
+			for (Node n = end; n != null; n = n.parent) route.add(0, n);
+			StringBuilder sb = new StringBuilder("HCHECK route (air at start " + route.get(0).air + "):" + System.lineSeparator());
+			int at = 0;
+			for (int k = 0; k < route.size(); k++) if (route.get(k).pos.equals(where)) at = k;
+			for (int k = Math.max(0, at - 6); k < route.size(); k++) {
+				Node n = route.get(k);
+				sb.append(n.pos.equals(where) ? "    *" : "     ").append(n.pos.toShortString())
+						.append(String.format(java.util.Locale.ROOT, " floor%.2f g%.2f ticks%.2f h%.2f hplain%.2f air%d ", n.floor, n.g, n.ticks, heuristic(n.pos, n.air), map.ticks(n.pos), n.air))
+						.append(n.step == null ? "START" : n.step.type() + " break" + n.step.toBreak()).append(System.lineSeparator()).append("HCHECK ");
+			}
+			com.vale.helperbot.HelperBot.LOGGER.warn(sb.toString());
+			for (int k = at; k < Math.min(route.size(), at + 3); k++) {
+				com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK map way from {}: {}", route.get(k).pos.toShortString(), map.debugWay(route.get(k).pos));
+			}
 		}
 	}
 

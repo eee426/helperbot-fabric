@@ -720,6 +720,55 @@ final class BlockMap {
 		}
 	}
 
+	// DEBUG (temporary, not to commit): the map's own way from pos, cell by cell.
+	String debugWay(BlockPos pos) {
+		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ;
+		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) return "outside";
+		int b = index(lx, ly, lz);
+		settle(b);
+		if (stateA != null) settle(b, true);
+		double va = stateA != null && stateA[b] == SETTLED ? distA[b] : INF, vb = state[b] == SETTLED ? dist[b] : INF;
+		StringBuilder sb = new StringBuilder("A=" + va + " B=" + vb + ": ");
+		boolean a = va < vb;
+		for (int k = 0; k < 80; k++) {
+			double v = a ? distA[b] : dist[b];
+			int bx = b / nyz, by = (b / nz) % ny, bz = b % nz;
+			sb.append(minX + bx).append(',').append(minY + by).append(',').append(minZ + bz).append(a ? "a" : "").append('=')
+					.append(cellStr(feetOf(b))).append('/').append(cellStr(headOf(b))).append('/').append(String.format(java.util.Locale.ROOT, "%.2f", v))
+					.append(wet(b) ? "w" : "");
+			if (swimLast != null) sb.append("[L").append(fmt(swimLast.get(b))).append(" P").append(fmt(swimBefore.get(b))).append(swimOk != null && swimOk[b] ? " ok" : "").append(']');
+			sb.append(' ');
+			if (v <= 0) { sb.append("|end"); break; }
+			int found = -1; boolean fa = false;
+			for (int dx = -1; dx <= 1 && found < 0; dx++) for (int dy = -1; dy <= 1 && found < 0; dy++) for (int dz = -1; dz <= 1 && found < 0; dz++) {
+				int x = bx + dx, y = by + dy, z = bz + dz;
+				if ((dx | dy | dz) == 0 || x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) continue;
+				int n = (x * ny + y) * nz + z;
+				double[] e = entries(n);
+				double f = (kind[n] & 1) != 0 ? favor : 1;
+				int layer = wet(b) ? WET : DRY;
+				int h = (dx & 1) + (dz & 1);
+				double c = dy < 0 && h == 0 ? step(downInto(n), f, layer, 0, dy, 0) : step(e, f, layer, h, dy, 0);
+				if (c == INF) continue;
+				if (h == 2 && (into(e, layer, dy) & past((x * ny + by) * nz + bz) & past((bx * ny + by) * nz + z)) == 0) continue;
+				boolean wb = swimOk != null && water(b), wn = swimOk != null && water(n);
+				if (a) {
+					if ((wb || wn) && stateA[n] == SETTLED && Math.abs(distA[n] + c - v) < 1e-6) { found = n; fa = true; }
+				} else {
+					if (state[n] == SETTLED && Math.abs(dist[n] + c - v) < 1e-6) { found = n; fa = false; }
+					else if (stateA != null && !wb && !wn && stateA[n] == SETTLED && Math.abs(distA[n] + c - v) < 1e-6) { found = n; fa = true; }
+				}
+			}
+			if (found < 0) { sb.append("|lost"); break; }
+			b = found; a = fa;
+		}
+		return sb.toString();
+	}
+
+	private static String fmt(double d) { return d >= INF ? "-" : String.format(java.util.Locale.ROOT, "%.1f", d); }
+
+	private static String cellStr(Least.Cell c) { return c.water ? "W" : c.open ? "O" : "S" + (c.dig >= INF ? "X" : String.format(java.util.Locale.ROOT, "%.0f", c.dig)); }
+
 	/** Whether the head's under water in block {@code i} (see {@link #entries(int)}): read on first ask. */
 	private boolean wet(int i) {
 		int k = kind[i];
