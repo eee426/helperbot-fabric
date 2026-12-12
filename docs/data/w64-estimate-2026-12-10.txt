@@ -48,3 +48,14 @@
 #   +  if (isBefore ? !fitsBefore(nd) : !fitsLast(nd, breath, back)) {
 # back is the goal's own way up to a breath; in a sealed pool there's none (infinite), and min(back, nd) (back the way it came,
 # from the breath the stretch set off from) went with the change. BlockMap#canSwim still has the bound: min(swimBack, ...).
+
+# Fix, 2026-12-12: swimFromGoal's last stretch bound back again, fitsLast(nd, breath, Math.min(back, nd)), as canSwim has it.
+# TE14 (the bisect's fixed scene as a ruler): old code (ddfd362 + TE14)
+#   内核：起点估计 10000027，找到 6 步，路的代价 89（估计/代价 112060.37），看了 27 格，355 毫秒（代价图 28）  -> fail
+# with the fix
+#   内核：起点估计 58，找到 6 步，路的代价 89（估计/代价 0.65），看了 7 格，43 毫秒（代价图 3）              -> pass
+# All scenes with -Hcheck: 190/192 (SW2 stood up once mid-swim, X1 killed: both known flaky rows in BUGS.md), HCHECK 1 line,
+# in W64 (x 185000 = W64's slot this run):
+[00:27:36] [HelperBot pathfinder/WARN] (helperbot) HCHECK estimate over by 75.43 at 185008, 37, -1: said 167.98, the route had 92.55 left (route 435.8 ticks from 185006, 28, -3 to 185012, 28, -3, window 16, reach 5.29979591648174)
+# The same figure, 75.43 at (8, 37, -1), as the 2026-12-09 second run above; not one of the 2026-12-10 ones (82.94, 51.85, the
+# kind this fix is for). Left with the fix in: another cause, not looked into (no breakdown this run).

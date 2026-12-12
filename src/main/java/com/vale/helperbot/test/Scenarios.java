@@ -2313,6 +2313,16 @@ public final class Scenarios {
 					return null;
 				}, c -> ruler(c, c.arena().at(1, 15, 1), false, 0.5, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000))),
 
+				// The cost map's swim pass had lost the way back as the way it came (741aa15): a sealed pool's
+				// water, no way up of its own, was all too far for a breath, and its estimate said no way.
+				new Scenario("TE14", "尺子：W64 的封闭水池（石头里，没有空气），机器人在从草地挖到池顶的竖井底，目标在水里：从井底挖开池顶潜下去（只量估计）", 20, (a, bot, me) -> {
+					a.fill(8, 28, -3, 14, 35, 3, Blocks.WATER);
+					a.fill(9, 37, -2, 9, Arena.SURFACE - 1, -2, Blocks.AIR); // the shaft down to the pool's roof (9, 36, -2)
+					teleport(bot, a, 9, 37, -2);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(12, 30, -2), false, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000))),
+
 				new Scenario("RG1", "问寻路内核：湖边岸里的煤（离水一格，在土里），机器人在湖里：路线挖下去站在煤旁边挖它，不把煤当路上的方块挖穿（实测：判断站位看的是现在的世界，路线自己刚挖开的井还当是土、挡着视线，煤上面那格不算站位，路线把煤挖穿，站到它原来的位置下面去）", 20, (a, bot, me) -> {
 					a.fill(-7, 36, -3, -1, 40, 3, Blocks.WATER); // a lake in the plain, open to the sky
 					a.set(1, 38, 0, Blocks.COAL_ORE); // in the bank, a block in from the water

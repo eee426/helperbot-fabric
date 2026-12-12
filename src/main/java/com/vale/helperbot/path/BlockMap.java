@@ -378,7 +378,9 @@ final class BlockMap {
 			}
 		}
 		// Out from the goal. A stretch to the goal ("last"): there and back. A stretch before a breath
-		// ("before"): within a breath. A breath starts a stretch before, at 0.
+		// ("before"): within a breath. A breath starts a stretch before, at 0. The way back from the goal on
+		// a stretch to it: the nearer of the goal's own way up and the way it came, to the breath it set
+		// off from (so a sealed pool, no way up of its own, still has its water near enough; see canSwim).
 		it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap last = new it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap(), before = new it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap();
 		last.defaultReturnValue(INF);
 		before.defaultReturnValue(INF);
@@ -429,7 +431,7 @@ final class BlockMap {
 					continue; // out of the water to out of it: not a way only in the water
 				}
 				double nd = d + Math.sqrt(dx * dx + dy * dy + dz * dz) / UNDER_WATER_SPEED;
-				if (isBefore ? !fitsBefore(nd) : !fitsLast(nd, breath, back)) {
+				if (isBefore ? !fitsBefore(nd) : !fitsLast(nd, breath, Math.min(back, nd))) {
 					continue;
 				}
 				if (bWater ? headOut(b) : standIn(b)) {
