@@ -102,6 +102,9 @@ final class Station {
 		MovementController.Status status = bot.movement().status();
 		if (status == MovementController.Status.ARRIVED) {
 			arrived();
+		} else if ((status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) && Stuck.here(bot)) {
+			failure = Stuck.say(bot.movement().failReason());
+			return BotTask.Status.FAILED;
 		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
 			BlockPos from = bot.movement().provenFrom();
 			if (from != null) {

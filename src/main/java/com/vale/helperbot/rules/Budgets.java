@@ -145,9 +145,6 @@ public final class Budgets {
 
 		public static final double CLOSER = 8;
 
-		/** Moved less than this on a trip that failed: it never got going. */
-		public static final int STUCK_BLOCKS = 4;
-
 		public static final int MAX_STRUCTURES = 3;
 	}
 
@@ -194,6 +191,11 @@ public final class Budgets {
 		public static final int LOOKAHEAD_STEPS = 5;
 
 		public static final int MAX_EMPTY_PLANS = 2;
+
+		/** Moved less than this on a trip that failed: it never got going (see MovementController#failedWhereItSetOff). */
+		public static final int STUCK_BLOCKS = 4;
+		/** Trips in a row that never got going, from one spot: then it's stuck there (see task/Stuck). Three fortresses tried from one (NE4). */
+		public static final int STUCK_TRIPS = 3;
 
 		/** Digs on the way it may find it can't do, on one trip, before the trip is given up (see {@link #refusedDigs}). */
 		public static final int MAX_REFUSED_DIGS = 3;

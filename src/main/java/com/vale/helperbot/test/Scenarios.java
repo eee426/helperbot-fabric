@@ -941,6 +941,18 @@ public final class Scenarios {
 					return Scenario.has(Items.INK_SAC, 1).check(c);
 				}),
 
+				// A trip that never got going was taken for stuck only on the way to a structure: from a pocket it
+				// couldn't leave, the hunt went on to the next place to explore, 410 times (soak corner-glow24, job 01).
+				new Scenario("HU6", "关在石头里一个基岩小盒子里（3×3×3，没有镐也没有方块），要皮革，附近没有牛：去探索点每趟都在原地失败，第 3 次说被困住了，不一直换地方（实测：含水空洞里 22 分钟换了 410 次）", 3 * MINUTE, (a, bot, me) -> {
+					a.fill(-2, 18, -2, 2, 22, 2, Blocks.BEDROCK);
+					a.fill(-1, 19, -1, 1, 21, 1, Blocks.AIR);
+					teleport(bot, a, 0, 19, 0);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.LEATHER, 1, Mode.NORMAL);
+				}, c -> c.logCount("换一处") > 3 ? Scenario.Outcome.fail("一直换地方（" + c.logCount("换一处") + " 次）")
+						: c.log().contains("被困在这里了") ? Scenario.Outcome.pass("说了被困住了（换了 " + c.logCount("换一处") + " 次地方）")
+						: c.ended() ? Scenario.Outcome.fail("任务结束了，没说被困") : null),
+
 				new Scenario("HU5", "一片 30 格深的海（63×63，一半在地面上围起来），海底下 20 格的竖井通到一个小水洞，鱿鱼在洞里：从海面潜下去再回来一口气不够（洪水搜索也说游不到），能从岸上挖下去、从海底下面横着挖过去；全量搜索不再把整片海、每一档气都试一遍，撞到 100 万上限什么也没找到（实测 now-glow24，种子 18049787748125：九成寻路时间在这种搜索上）", 6 * MINUTE, (a, bot, me) -> {
 					// The sea: walled in over the ground, its bottom 15 into it; the surface at y=55.
 					a.fill(8, Arena.SURFACE, -32, 72, 56, 32, Blocks.STONE);
@@ -1120,7 +1132,7 @@ public final class Scenarios {
 					return null;
 				}, c -> PLAN_RESULT[0] == null ? Scenario.Outcome.pass(PLAN_RESULT[1]) : Scenario.Outcome.fail(PLAN_RESULT[0])),
 
-				new Scenario("NE4", "在地狱一个基岩封死的空腔里，站在中间一格基岩上，底下是岩浆，身上没方块，要烈焰棒：说被困住了，不在几个要塞之间来回试（玩家报告）", 3 * MINUTE, (a, bot, me) -> {
+				new Scenario("NE4", "在地狱一个基岩封死的空腔里，站在中间一格基岩上，底下是岩浆，身上没方块，要烈焰棒：从同一个地方连着 3 次都没走出去就说被困住了，不试完所有要塞、打猎重来再从头试（玩家报告）", 3 * MINUTE, (a, bot, me) -> {
 					net.minecraft.server.level.ServerLevel nether = a.level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
 					BlockPos c0 = new BlockPos(0, 90, 2000);
 					nether.getChunk(c0.getX() >> 4, c0.getZ() >> 4);

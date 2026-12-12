@@ -668,6 +668,11 @@ public class GatherTask implements BotTask {
 			}
 			bot.movement().stop();
 			phase = Phase.FIND;
+		} else if ((status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) && Stuck.here(bot)) {
+			if (structureTrip != null) {
+				doneWith(bot, "被困在半路");
+			}
+			return giveUp(bot, Stuck.say(bot.movement().failReason()));
 		} else if (exploring != null && (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE)) {
 			bot.log("去不了那里（" + bot.movement().failReason() + "），换一处");
 			exploring.leavePlace();

@@ -257,7 +257,6 @@ final class HuntTask {
 			BlockPos at = com.vale.helperbot.game.StructureIndex.nearest(level, where, bot.blockPosition(), structuresSeen);
 			if (at != null) {
 				structuresSeen.add(at);
-				tripFrom = bot.blockPosition();
 				bot.log("去 " + at.getX() + ", " + at.getZ() + " 的结构里找（这一单第 " + structuresSeen.size() + " 个）");
 				bot.say(requester, Component.literal("附近没有").append(names()).append("，去 " + at.getX() + ", " + at.getZ() + " 的结构里找。"));
 				headFor(bot, at);
@@ -486,8 +485,6 @@ final class HuntTask {
 
 	/** Structures tried for what no biome has, the whole order long (see AcquireTask): a new hunt doesn't go round the same ones again. */
 	private final List<BlockPos> structuresSeen;
-	/** Where it set off for the structure from: a trip that fails without getting anywhere means it's stuck where it is. */
-	private BlockPos tripFrom;
 
 	private BotTask.Status toStructure(BotPlayer bot) {
 		if (phaseTicks % 40 == 0 && nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS) != null) {
@@ -498,13 +495,10 @@ final class HuntTask {
 		MovementController.Status status = bot.movement().status();
 		if (status != MovementController.Status.MOVING) {
 			String why = bot.movement().failReason();
-			boolean stuck = status == MovementController.Status.FAILED && tripFrom != null
-					&& bot.blockPosition().distManhattan(tripFrom) < Budgets.Hunt.STUCK_BLOCKS;
+			boolean stuck = Stuck.here(bot);
 			bot.movement().stop();
 			if (stuck) {
-				// It never got going: that's where it stands, not the structure. Trying the next
-				// one from the same spot fails the same way (it went round three, hunt after hunt).
-				return fail(bot, "被困在这里了，哪个方向都走不出去（" + why + "）。给我一些能垫路的方块（圆石、泥土、地狱岩、黑石……），或者帮我挖开一条路");
+				return fail(bot, Stuck.say(why));
 			}
 			setPhase(Phase.FIND);
 		}
@@ -538,6 +532,10 @@ final class HuntTask {
 			}
 			bot.movement().stop();
 			setPhase(Phase.FIND);
+		} else if ((status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) && Stuck.here(bot)) {
+			String why = bot.movement().failReason();
+			bot.movement().stop();
+			return fail(bot, Stuck.say(why));
 		} else if (memory.farTrip && (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE)
 				&& ++memory.farTripFailures <= Budgets.Explore.TRIP_RETRIES) {
 			// The one trip far off: the way there was blocked from here, not the place; from where it

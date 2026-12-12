@@ -55,7 +55,7 @@ public final class Memory {
 
 	// ==== Bot ===============================================================================
 
-	/** One per bot (BotPlayer#memory), from summoned to removed. Nothing in it starts over before that. */
+	/** One per bot (BotPlayer#memory), from summoned to removed. Nothing in it starts over before that but {@link #stuckTimes}. */
 	public static final class Bot {
 		/**
 		 * What it picked up itself, by item, less what it threw away again: tidying the bag only ever
@@ -66,6 +66,13 @@ public final class Memory {
 		public final ArrayDeque<String> log = new ArrayDeque<>();
 		/** What it keeps for a while only. */
 		public final Timed timed = new Timed();
+		/**
+		 * Trips that failed where they set off (see MovementController#failedWhereItSetOff), in a row from
+		 * one spot, and the spot (task/Stuck): stuck is where it stands, whatever it was after. The one
+		 * thing here that starts over before it's removed: with each new task (BotPlayer#startTask).
+		 */
+		public BlockPos stuckAt;
+		public int stuckTimes;
 	}
 
 	/** Entries each kept until their own time is up (ticks of the bot's life), dropped when looked at after that. */
@@ -248,6 +255,8 @@ public final class Memory {
 		public BlockPos provenFrom;
 		/** Where it was when it found the way needed blocks it hadn't got. */
 		public BlockPos shortOfBlocksAt;
+		/** Where it stood when it set off (MovementController#goTo): a trip that fails close by never got going. */
+		public BlockPos from;
 		/**
 		 * Places it was told there's no way on from, under water, on a full breath, in the widest window
 		 * (bot/RouteSearch: the answer to "would a breath help?" was no, or the widest search from there,
@@ -278,6 +287,7 @@ public final class Memory {
 			t.lockNodes = lockNodes;
 			t.provenFrom = provenFrom;
 			t.shortOfBlocksAt = shortOfBlocksAt;
+			t.from = from;
 			t.deadEnds.addAll(deadEnds);
 			return t;
 		}

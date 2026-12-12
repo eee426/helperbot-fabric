@@ -119,6 +119,7 @@ public final class MovementController {
 		this.horizontalOnly = !locked;
 		this.status = Status.MOVING;
 		this.trip = new Memory.Trip();
+		this.trip.from = bot.blockPosition();
 		this.frozenTicks = 0;
 		this.goalWork = 0;
 		com.vale.helperbot.trace.Trace.event(bot, "move.goto", "target", target, "mode", mode, "locked", locked, "horizontalOnly", this.horizontalOnly, "from", feet());
@@ -178,6 +179,14 @@ public final class MovementController {
 		locked = false;
 		horizontalOnly = false;
 		tracking = true;
+	}
+
+	/**
+	 * The trip failed less than Budgets.Movement STUCK_BLOCKS from where it set off: it never got going.
+	 * Whatever the reason, it's where it stands that says no, as likely as where it was going (see task/Stuck).
+	 */
+	public boolean failedWhereItSetOff() {
+		return status == Status.FAILED && trip.from != null && bot.blockPosition().distManhattan(trip.from) < Budgets.Movement.STUCK_BLOCKS;
 	}
 
 	/**

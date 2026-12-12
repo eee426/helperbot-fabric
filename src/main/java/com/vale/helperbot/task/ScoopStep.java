@@ -267,6 +267,9 @@ final class ScoopStep {
 		if (status == MovementController.Status.ARRIVED) {
 			return fill(bot);
 		}
+		if ((status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) && Stuck.here(bot)) {
+			return fail(Stuck.say(bot.movement().failReason()));
+		}
 		if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
 			bot.log("去 " + target.toShortString() + " 的路走不通（" + bot.movement().failReason() + "），换一处");
 			com.vale.helperbot.trace.Trace.remember(bot, "scooping.rejected", way.input(), target, "no way: " + bot.movement().failReason());

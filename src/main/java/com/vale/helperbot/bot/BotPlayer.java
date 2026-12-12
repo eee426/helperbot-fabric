@@ -720,6 +720,7 @@ public class BotPlayer extends ServerPlayer {
 			task.onEnd(this, BotTask.Status.CANCELLED);
 		}
 		movement.stop();
+		memory.stuckTimes = 0; // a new task: stuck is said again only from three new tries (see task/Stuck)
 		task = newTask;
 	}
 
