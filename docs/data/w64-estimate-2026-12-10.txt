@@ -91,3 +91,8 @@ HCHECK     *17008, 37, 0 floor37.00 g162.51 ticks55.56 h62.64 hplain62.64 air380
 # the stair's top (y 37) is one past the window. 75.43 at (8, 37, -1) (12-09 and the first run today, origin y 28) is the
 # same kind. Fixed-scene check (TX2, the target the cell (12, 28, -3)): the map from (8, 37, -1) inside its window says
 # 74.7 (dig the roof, swim down on the diagonal), right; the trouble is only the window's edge.
+# Correction (same day): the search IS held to the window: every move checks the cell it goes to (Planner#inWindow), since
+# the first version. DigMove#digInto checks only t, the cell ahead; its stair up ends in t.above() and its stair down in
+# t.below(), unchecked. The step into (8, 37, 0) is that stair up from (7, 36, 0) (breaks (7,38,0), (8,37,0), (8,38,0)),
+# t = (8, 36, 0) inside. One layer at most (from outside, the cell ahead is outside too). The snapshot's margin is for the
+# moves looking round a cell, not for stepping; "the search isn't held to the window" above was wrong.
