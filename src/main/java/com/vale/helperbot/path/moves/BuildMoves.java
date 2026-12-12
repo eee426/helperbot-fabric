@@ -32,7 +32,7 @@ final class BuildMoves {
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				BlockPos t = p.relative(d);
 				BlockPos under = t.below();
-				if (!pf.inWindow(t) || !pf.passable(t) || !pf.passable(t.above()) || !Double.isNaN(pf.floor(t))
+				if (!pf.passable(t) || !pf.passable(t.above()) || !Double.isNaN(pf.floor(t))
 						|| !pf.canPlace(under) || pf.nearLava(t)) {
 					continue;
 				}
@@ -64,7 +64,7 @@ final class BuildMoves {
 			// (passable: not where it's steering round either. A player standing in it, which no plan
 			// sees, refused the block every time; the step went on the list after three, and the next
 			// plan, not looking, put it there again: it jumped on the spot till the player moved.)
-			if (!pf.inWindow(up) || !pf.passable(up) || !pf.canPlace(p) || !MoveRules.mayBuild(pf.canBuild(), pf.water(p))) {
+			if (!pf.passable(up) || !pf.canPlace(p) || !MoveRules.mayBuild(pf.canBuild(), pf.water(p))) {
 				return;
 			}
 			List<BlockPos> breaks = new ArrayList<>(1);

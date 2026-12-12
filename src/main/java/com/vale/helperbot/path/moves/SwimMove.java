@@ -28,7 +28,7 @@ final class SwimMove implements Move {
 						continue;
 					}
 					BlockPos c = p.offset(dx, dy, dz);
-					if (!pf.inWindow(c) || !pf.water(c)) {
+					if (!pf.water(c)) {
 						continue;
 					}
 					// Across the diagonal: both cells it cuts the corner of must be open, as high as it is

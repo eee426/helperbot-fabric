@@ -369,6 +369,13 @@ public final class LocalPathfinder implements Planner {
 				steps.add(breath);
 			}
 			for (Candidate c : steps) {
+				// The window is the search's bound, and the cost map's (see BlockMap): a step ends in it, whatever
+				// move it's from. Each move checked a cell of its own, and the stair dug up or down checked the
+				// one ahead and ended a block over or under it, outside: there the estimate was the trip
+				// estimate's, over (W64).
+				if (!inWindow(c.step().to())) {
+					continue;
+				}
 				Wet wet = wetAfter(node, c.step());
 				Dug dug = dugAfter(node, c.step());
 				int airLeft = airAfter(node, c, wet);
@@ -1478,8 +1485,7 @@ public final class LocalPathfinder implements Planner {
 		return BlockTable.water(level.getBlockState(pos));
 	}
 
-	@Override
-	public boolean inWindow(BlockPos pos) {
+	private boolean inWindow(BlockPos pos) {
 		return Math.abs(pos.getX() - origin.getX()) <= limits.radiusXZ()
 				&& Math.abs(pos.getZ() - origin.getZ()) <= limits.radiusXZ()
 				&& pos.getY() - origin.getY() <= limits.up()

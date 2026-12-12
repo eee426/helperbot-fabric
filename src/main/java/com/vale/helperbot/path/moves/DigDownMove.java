@@ -49,9 +49,6 @@ final class DigDownMove implements Move {
 	@Override
 	public void addSteps(Planner pf, BlockPos p, double cur, From from, List<Candidate> out) {
 		BlockPos below = p.below();
-		if (!pf.inWindow(below)) {
-			return;
-		}
 		if (pf.passable(below)) {
 			double f = pf.floor(below);
 			if (!Double.isNaN(f) && f < cur - 1e-3) {
@@ -74,7 +71,7 @@ final class DigDownMove implements Move {
 		if (pf.support(under)) {
 			out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, below, breaks), below.getY(),
 					digDown(down(pf, p), dig), digDown(down(pf, p), pf.dugTicks())));
-		} else if (pf.water(under) && pf.inWindow(under) && !pf.givenUp(under)) {
+		} else if (pf.water(under) && !pf.givenUp(under)) {
 			// Through the floor, into the water two down. Ice turns to water when broken, so the head
 			// is under; other blocks (packed ice) leave a hole, and it floats with its head in that.
 			double f = Escape.floodsWhenDug(pf.world(), below) ? under.getY() : LocalPathfinder.swimHeight(pf.world(), under);

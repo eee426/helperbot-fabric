@@ -34,9 +34,6 @@ final class WalkMove implements Move {
 		// Scan the whole window down: solid landings are capped by maxDrop below, water isn't.
 		for (int y = top; y >= pf.origin().getY() - pf.limits().down(); y--) {
 			BlockPos c = new BlockPos(col.getX(), y, col.getZ());
-			if (!pf.inWindow(c)) {
-				continue;
-			}
 			double f = pf.floor(c);
 			if (!Double.isNaN(f)) {
 				double dy = f - cur;

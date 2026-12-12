@@ -19,8 +19,6 @@ public interface Planner {
 
 	LocalPathfinder.Limits limits();
 
-	boolean inWindow(BlockPos pos);
-
 	/** Feet may be in this cell (no collision, no liquid, nothing harmful), as far as this search knows. */
 	boolean passable(BlockPos pos);
 

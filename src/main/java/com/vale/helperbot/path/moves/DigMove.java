@@ -32,7 +32,7 @@ final class DigMove implements Move {
 	 */
 	private static void digOutUnder(Planner pf, BlockPos p, double pen, List<Candidate> out) {
 		BlockPos head = p.above(), roof = head.above();
-		if (pf.water(head) || !pf.water(roof.above()) || !pf.inWindow(roof.above()) || pf.water(roof) || pf.nearLava(roof) || pf.givenUp(roof)) {
+		if (pf.water(head) || !pf.water(roof.above()) || pf.water(roof) || pf.nearLava(roof) || pf.givenUp(roof)) {
 			return;
 		}
 		List<BlockPos> breaks = new ArrayList<>(2);
@@ -89,9 +89,6 @@ final class DigMove implements Move {
 
 	private static void digInto(Planner pf, BlockPos p, Direction d, double pen, List<Candidate> out) {
 		BlockPos t = p.relative(d);
-		if (!pf.inWindow(t)) {
-			return;
-		}
 		double walk = pf.walkCost();
 		// (Not into a cell a step into it was just given up on, see Planner#givenUp: only the cell it
 		// ends in, or goes through on the way down; sand that falls in after is dug as ever.)

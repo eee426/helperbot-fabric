@@ -519,7 +519,7 @@ final class BlockMap {
 		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ;
 		double d;
 		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) {
-			d = beyond.ticks(pos); // (outside the window: the search doesn't go there)
+			d = beyond.ticks(pos); // (outside the window: no step ends there, see LocalPathfinder#step)
 		} else {
 			int i = index(lx, ly, lz);
 			settle(i);
