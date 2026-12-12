@@ -1,0 +1,93 @@
+# SW2 intermittent, 2026-12-12: one run (passed) from run/scenario-trace.jsonl, cut down: body lines, searches (from, air), the route.
+# Scene: water x -2..30, y 30..40, z -3..3, open to the sky at 41; the bot put in at (0, 32, 0), the goal (24, 32, 0). Arena x 1000.
+# ScenarioRunner waits SETTLE = 120 ticks before the order: the bot sinks to the floor (y 30) with its head under, air 300 -> 180.
+
+421320 body pos [1000.5, 31.62, 0.5] air 280 IDLE
+421340 body pos [1000.5, 31.22, 0.5] air 260 IDLE
+421360 body pos [1000.5, 30.82, 0.5] air 240 IDLE
+421380 body pos [1000.5, 30.42, 0.5] air 220 IDLE
+421400 body pos [1000.5, 30.02, 0.5] air 200 IDLE
+421420 body pos [1000.5, 30.0, 0.5] air 180 IDLE
+421421 move.goto
+421421 search 1 locked from [1000, 30, 0] air budget 259/380
+421428   end 1 nodes 2039 airRejected 1045
+421428   route 24 steps, 166.47 ticks
+421434   step 0 WALK to [1001, 30, 0] took 6 planned 5.1
+421440 body pos [1002.19, 30.69, 0.5] air 160 MOVING
+421442   step 1 WALK to [1002, 31, 0] took 8 planned 7.22
+421450   step 2 WALK to [1003, 32, 0] took 8 planned 7.22
+421456   step 3 WALK to [1004, 32, 0] took 6 planned 5.1
+421460 body pos [1005.09, 32.0, 0.5] air 140 MOVING
+421462   step 4 WALK to [1005, 32, 0] took 6 planned 5.1
+421470   step 5 WALK to [1006, 33, 0] took 8 planned 7.22
+421478   step 6 WALK to [1007, 34, 0] took 8 planned 7.22
+421480 body pos [1007.64, 34.14, 0.5] air 120 MOVING
+421486   step 7 WALK to [1008, 35, 0] took 8 planned 7.22
+421494   step 8 WALK to [1009, 36, 0] took 8 planned 7.22
+421495 search 2 level-0 from [1009, 36, 0] air budget 185/380
+421495   end 2 nodes 27 airRejected 13
+421495   route 15 steps, 107.87 ticks
+421500 body pos [1010.19, 36.69, 0.5] air 100 MOVING
+421502   step 0 WALK to [1010, 37, 0] took 7 planned 7.22
+421503 search 3 level-0 from [1010, 37, 0] air budget 177/380
+421503   end 3 nodes 26 airRejected 13
+421503   route 14 steps, 100.65 ticks
+421510   step 0 WALK to [1011, 38, 0] took 7 planned 7.22
+421511 search 4 level-0 from [1011, 38, 0] air budget 169/380
+421511   end 4 nodes 25 airRejected 13
+421511   route 13 steps, 93.44 ticks
+421518   step 0 WALK to [1012, 39, 0] took 7 planned 7.22
+421520 body pos [1012.6, 39.18, 0.5] air 80 MOVING
+421529   step 1 WALK to [1013, 40, 0] took 11 planned 10.2
+421530 search 5 level-0 from [1013, 40, 0] air budget 200/380
+421530   end 5 nodes 11 airRejected 0
+421530   route 11 steps, 76.02 ticks
+421537   step 0 WALK to [1014, 39, 0] took 7 planned 10.2
+421538 search 6 level-0 from [1014, 39, 0] air budget 217/380
+421538   end 6 nodes 10 airRejected 0
+421538   route 10 steps, 65.81 ticks
+421540 body pos [1014.78, 38.72, 0.5] air 135 MOVING
+421545   step 0 WALK to [1015, 38, 0] took 7 planned 7.22
+421546 search 7 level-0 from [1015, 38, 0] air budget 209/380
+421546   end 7 nodes 9 airRejected 0
+421546   route 9 steps, 58.6 ticks
+421553   step 0 WALK to [1016, 37, 0] took 7 planned 7.22
+421554 search 8 level-0 from [1016, 37, 0] air budget 201/380
+421554   end 8 nodes 8 airRejected 0
+421554   route 8 steps, 51.38 ticks
+421560 body pos [1017.33, 36.17, 0.5] air 115 MOVING
+421561   step 0 WALK to [1017, 36, 0] took 7 planned 7.22
+421562 search 9 level-0 from [1017, 36, 0] air budget 193/380
+421562   end 9 nodes 7 airRejected 0
+421562   route 7 steps, 44.17 ticks
+421567   step 0 WALK to [1018, 36, 0] took 5 planned 5.1
+421573   step 1 WALK to [1019, 36, 0] took 6 planned 5.1
+421574 search 10 level-0 from [1019, 36, 0] air budget 181/380
+421574   end 10 nodes 5 airRejected 0
+421574   route 5 steps, 33.96 ticks
+421579   step 0 WALK to [1020, 36, 0] took 5 planned 5.1
+421580 body pos [1020.5, 36.0, 0.5] air 95 MOVING
+421587   step 1 WALK to [1021, 35, 0] took 8 planned 7.22
+421588 search 11 level-0 from [1021, 35, 0] air budget 167/380
+421588   end 11 nodes 3 airRejected 0
+421588   route 3 steps, 21.65 ticks
+421595   step 0 WALK to [1022, 34, 0] took 7 planned 7.22
+421596 search 12 level-0 from [1022, 34, 0] air budget 159/380
+421596   end 12 nodes 2 airRejected 0
+421596   route 2 steps, 14.43 ticks
+421600 body pos [1023.05, 33.45, 0.5] air 75 MOVING
+421603   step 0 WALK to [1023, 33, 0] took 7 planned 7.22
+421604 search 13 level-0 from [1023, 33, 0] air budget 151/380
+421604   end 13 nodes 1 airRejected 0
+421604   route 1 steps, 7.22 ticks
+421611   step 0 WALK to [1024, 32, 0] took 7 planned 7.22
+421612 move.arrived
+421614 scene.end
+
+# Reading: the first route (24 steps) rises from y 30 to 36 on the way; every re-aim after (each 10 ticks within 16 of the
+# goal, the scene does) rises a block more, up to the surface (1013, 40), floor 40.1: a breath (air budget 169 -> 200 -> 217), then
+# down to the goal. With 180 of 300 air at the start, the search keeps each step able to get back up (airRejected 1045 in the
+# first search): up is where the air is. At the surface it doesn't sprint (MoveRules#sprintSwims: only fully under water at both
+# ends), vanilla drops the swimming pose without sprinting, and diving again it lies down only once sprinting with the eye under
+# water: some ticks standing with the eye already under. The scene counts two such ticks in a row as a jerk; whether the ticks
+# fall so is timing. The surfacing itself happens every run (SETTLE is fixed).
