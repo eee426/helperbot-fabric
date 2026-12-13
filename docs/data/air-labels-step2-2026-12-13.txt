@@ -1,0 +1,57 @@
+# Option 3, step 2: the cost map by label wired into the search (behind HELPERBOT_AIR_LABELS), 2026-12-13.
+# Code: stash "proto-air-labels-step2" (BlockMap: startLabels, nextLabel, goOnFrom, labelTicks, has,
+# leastWayUp; the search unchanged: it already asks the map with each node's air and way up, withAir).
+# Scenes (temporary, in that stash): KX1 (docs/data/kind2-repro-2026-12-13.txt), KX2 = the deep pool
+# (W34's pool, shore (1,41,0), iron sword, goal within 3 of (9,16,0), work 80, window 40/32/53).
+
+## The map, as written for step 2 (following the kernel)
+- A block where the head's out, or dry once dug: a breath, one figure. Elsewhere labels (cost, need):
+  need = the air a node must have there for the way on, by the search's rule at each step
+  (LocalPathfinder#airAfter): into a breath none; into the head under, the step's time at the fastest
+  under water, and on arriving PLAN_SLACK + Air.reserve(way up there) or the rest's need, the more.
+- At the goal: work + slack + reserve (LocalPathfinder#airForWork); at the goal's own block, the node's
+  own way up (as step 2 of the air redesign).
+- Labels of a block: a new one goes on only if it needs less than every one gone on (cheaper), as the
+  search's LocalPathfinder#dominated. Lazy: worked till the block asked has a label that air has.
+- The way up's least (leastWayUp): swum through water to the head out as things stand, or to a block
+  over the water dry once dug (the route's own hole, LocalPathfinder#holeAfter, may be any of those).
+  First try flooded through rock too and counted blocks beside the water: the pool's wall two blocks
+  off was a way up (the head under, no digging from the water; Escape doesn't count it): fixed.
+
+## Runs (one kernel search each, the scene thread)
+                     current map                  labels                          labels, way up = Escape (test only)
+KX1  start estimate  907.9                        1238.3                          1476.5
+     search          limit 1M, 15.3 s (map 3.6)   limit 1M, 22.0 s (map 9.0)      limit 1M, 39.4 s (map 21.5)
+     turned down     235,663                      203,649                         245,895
+KX2  start estimate  282.1                        710.8                           1139.6
+     search          found, cost 8876, 323,828    found, 8876, 299,632 nodes      found, 8876, 287,804 nodes
+                     nodes, 7.7 s (map 0.7)       7.0 s (map 0.7)                 6.8 s (map 0.8)
+TE15 start / nodes   76.5 / 7538, cost 177.8      142.6 / 3193, cost 177.8        142.6 / 3163
+TE16                 605 / 18                     605 / 18                        605 / 18
+(With the first leastWayUp, through rock: KX2 136.7, TE15 found a dearer way, 181.8, 3918 nodes.)
+
+## KX1: the labels' way, and what the search says of it
+Labels from the start (1238.3): walk the shore to x 13, dig a shaft at (12, 62..35, -112), dig across
+to (16, 35), into a water cave at (17, 34, -112); swim; a breath in an air pocket (33, 37, -128); then
+on a full breath a swim needing 366 of 380 down through the cave to the goal.
+The search from that pocket on a full breath (window 48/32/32): found, cost 1125.3 (112,362 nodes,
+65,280 turned down for air): it doesn't swim; it digs a shaft at (35, 36..27, -137), a tunnel at y 27,
+and drops into the water at (43, 25, -147): the labels say 295.5 from there.
+The way up along that swim, the search's (Escape) against the labels' least:
+  33,36,-129 5.7/5.1  33,34,-131 18.2/12.3  35,32,-133 32.6/13.9  37,31,-136 57.1/19.0
+  39,29,-136 71.5/22.5  41,28,-139 99.2/22.5  41,26,-141 113.6/17.4  42,24,-144 138.2/10.2
+  43,23,-146 inf/12.3  45,22,-149 inf/19.0  48,22,-152 inf/19.0  50,22,-154 inf/19.0
+  50,20,-156 140.3/10.2  50,18,-158 125.8/10.2  52,18,-160 118.0/10.2  52,19,-168 107.5/13.9
+The least counts every floor over the water as a hole a route might have dug (it might: the search's
+own way in drops through one); the search counts only the hole its route dug (a node's own state).
+The same thing as HU5's "every diggable block over water a way out" (SWIM_LIMIT section 8).
+
+## What it shows
+- Where the map was loose in a way the labels can mend, they do: TE15 7538 -> 3193 nodes; starts up.
+- KX1 and KX2 hardly move, even with the way up as the search's Escape (tighter than allowed, holes
+  not counted). Both end with the search proving that swims on the edge of a breath don't work: every
+  water block at every step of air under the true cost (KX2 8876 by hand-digging, against estimates of
+  at most 1140). To prune those, the map would have to agree with the search to the tick: its real
+  swim ticks, its Escape, the hole its own route dug, the refill at a breath. The hole is a node's own
+  state: a map worked back from the goal can't have it without becoming the search.
+- Cost: map 9 s in KX1 against 3.6 s; 21.5 s with Escape asked per block.
