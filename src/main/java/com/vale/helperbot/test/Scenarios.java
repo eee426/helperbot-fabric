@@ -2353,6 +2353,33 @@ public final class Scenarios {
 					return null;
 				}, c -> ruler(c, c.arena().at(12, 20, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 8, 1_000_000))),
 
+				// DEBUG (temporary, not to commit): step 3 prototype probe
+				new Scenario("TX8", "debug: W34 pool, target at y16/18/20, work 80", 20, (a, bot, me) -> {
+					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					return null;
+				}, c -> {
+					StringBuilder sb = new StringBuilder();
+					for (int d : new int[]{16, 18, 20}) {
+						BlockPos t = c.arena().at(9, d, 0);
+						BotPlayer bot = c.bot();
+						var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(40, 32, 53, 1_000_000);
+						var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, false);
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 80, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(t) <= 9, 3);
+						long t0 = System.nanoTime();
+						var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+								goal, t, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+						while (!search.step(1_000_000_000L)) {
+						}
+						var r = search.result();
+						sb.append(String.format(java.util.Locale.ROOT, " y%d:%s nodes %d%s %.0fms cost %.0f h0 %.0f floods %d %.0fms;", d, r.reachesGoal() ? "found" : "none", search.nodes(), search.hitNodeLimit() ? " LIMIT" : "",
+								(System.nanoTime() - t0) / 1e6, search.cost(), search.startEstimate(), search.protoFloods, search.protoNanos / 1e6));
+					}
+					return Scenario.Outcome.pass(sb.toString());
+				}),
+
 				new Scenario("RG0", "问寻路内核：基岩里一片一格宽的石头，基岩墙正好高到窗口顶（出发 y=20，窗口往上 8 格到 28），墙那边是竖井、井底有水，目标在水里：每一步都落在窗口里（只有挖台阶爬到 29 才过得去，窗口里没路）", 20, (a, bot, me) -> {
 					a.fill(-10, 16, -1, 8, 34, 1, Blocks.BEDROCK);
 					a.fill(-8, 19, 0, 2, 31, 0, Blocks.STONE); // to dig a stair up through

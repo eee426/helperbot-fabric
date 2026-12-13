@@ -282,7 +282,7 @@ public final class LocalPathfinder implements Planner {
 	/** On the first step: the start's estimate, now there's a map for it (see {@link #map}). */
 	private void prime() {
 		double h = heuristic(origin);
-		startNode.f = heuristic(origin, startNode.air, null) * heuristicWeight;
+		startNode.f = heuristic(origin, startNode.air, null, null, null) * heuristicWeight;
 		closestH = h;
 		java.util.Arrays.fill(bestPartialValue, closestH);
 	}
@@ -420,7 +420,7 @@ public final class LocalPathfinder implements Planner {
 				if (!takeCheap && !takeAir) {
 					continue; // no cheaper than the cheapest, no more air than the most: nothing new
 				}
-				double toGoal = heuristic(c.step().to(), airLeft, holeAfter(node, c.step())) * heuristicWeight;
+				double toGoal = heuristic(c.step().to(), airLeft, holeAfter(node, c.step()), wet, dug) * heuristicWeight;
 				Node next;
 				if (takeCheap && cheap != null && cheap.heapIndex >= 0 && (cheap != most || takeAir)) {
 					// Still waiting: just cheaper now (and not the most-air one losing air by it).
@@ -584,9 +584,9 @@ public final class LocalPathfinder implements Planner {
 		return heuristic(pos);
 	}
 
-	/** The start's estimate with the breath it sets off with (see #heuristic(BlockPos, int, BlockPos)): for the ruler scenes (TE). */
+	/** The start's estimate with the breath it sets off with (see #heuristic(BlockPos, int, BlockPos, Wet, Dug)): for the ruler scenes (TE). */
 	public double startEstimate() {
-		return heuristic(origin, startNode.air, null);
+		return heuristic(origin, startNode.air, null, null, null);
 	}
 
 	/** How many blocks closer to the target the path found gets us. */
@@ -1122,21 +1122,104 @@ public final class LocalPathfinder implements Planner {
 	 * goal holds under water, whether it's done is this node's own call, by its way up ({@code hole} the one
 	 * its route dug, see #airForWork).
 	 */
-	private double heuristic(BlockPos pos, int airLeft, BlockPos hole) {
+	private double heuristic(BlockPos pos, int airLeft, BlockPos hole, Wet wet, Dug dug) {
 		double h = heuristic(pos);
 		// (Even where it's 0: where the goal holds under water, the breath may not do the work and get back.)
 		if (map == null || ahead != null || reachOnly || !air.limited()) {
 			return h;
 		}
 		double other = map.withAir(pos, airLeft, map.holdsUnderWater(pos) ? wayUp(pos, hole) : Double.NaN);
-		if (Double.isNaN(other)) {
-			return h;
+		if (!Double.isNaN(other)) {
+			tooLittleAir++;
+			h = Math.min(other, goal.elsewhere(pos) * map.perBlock());
 		}
-		tooLittleAir++;
-		return Math.min(other, goal.elsewhere(pos) * map.perBlock());
+		// PROTOTYPE: and no less than this breath's own reach says (see #onThisBreath).
+		if (PROTO_BREATH && hole == null && wet == null && dug == null) {
+			h = Math.max(h, onThisBreath(pos, airLeft));
+		}
+		return h;
 	}
 
-	/** For the record: estimates of nodes whose breath couldn't swim the least way there (see {@link #heuristic(BlockPos, int, BlockPos)}). */
+	// PROTOTYPE (step 3 of SWIM_LIMIT): a node under water gets to a breath on the air it has, or to the goal,
+	// and nothing else: the least of (the swim to each breath it reaches + what's left from there) is what's
+	// left at the least too, and the larger of it and the map's says no more than either.
+	private static final boolean PROTO_BREATH = System.getenv("PROTO_OFF") == null;
+	private it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap[] breathMemo;
+	public long protoNanos;
+	public int protoFloods;
+
+	private double onThisBreath(BlockPos pos, int airLeft) {
+		if (breathable(pos, null)) {
+			return 0;
+		}
+		int b = Math.max(0, airLeft) / AIR_BUCKET;
+		if (breathMemo == null) {
+			breathMemo = new it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap[air.full() / AIR_BUCKET + 2];
+		}
+		if (b >= breathMemo.length) {
+			b = breathMemo.length - 1;
+		}
+		if (breathMemo[b] == null) {
+			breathMemo[b] = new it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap();
+			breathMemo[b].defaultReturnValue(Double.NaN);
+		}
+		double memo = breathMemo[b].get(pos.asLong());
+		if (!Double.isNaN(memo)) {
+			return memo;
+		}
+		long t0 = System.nanoTime();
+		protoFloods++;
+		// The most this bucket's air may be (the larger the reach, the less it says), at the fastest under water.
+		double reach = (b + 1) * AIR_BUCKET;
+		int r = (int) Math.ceil(reach * GameFacts.UNDER_WATER_TOP_SPEED) + 1, side = 2 * r + 1;
+		it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap time = new it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap();
+		time.defaultReturnValue(Double.POSITIVE_INFINITY);
+		it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue q = new it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue();
+		int start = ((r) * side + r) * side + r;
+		time.put(start, 0);
+		q.enqueue(start);
+		double best = Double.POSITIVE_INFINITY;
+		BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+		while (!q.isEmpty()) {
+			long top = q.dequeueLong();
+			int c = (int) (top & 0xffffffffL);
+			double t = Float.intBitsToFloat((int) (top >>> 32));
+			if (t > time.get(c) + 1e-4) {
+				continue;
+			}
+			if (t >= best) {
+				break;
+			}
+			int cx = c / (side * side) - r, cy = (c / side) % side - r, cz = c % side - r;
+			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+				if ((dx | dy | dz) == 0) continue;
+				int nx = cx + dx, ny = cy + dy, nz = cz + dz;
+				if (Math.abs(nx) > r || Math.abs(ny) > r || Math.abs(nz) > r) continue;
+				double nt = t + Math.sqrt(dx * dx + dy * dy + dz * dz) / GameFacts.UNDER_WATER_TOP_SPEED;
+				if (nt > reach || nt >= best) continue;
+				at.set(pos.getX() + nx, pos.getY() + ny, pos.getZ() + nz);
+				if (!inWindow(at)) continue;
+				boolean water = isWater(level, at);
+				if (!water && !passable(at)) continue;
+				if (goal.test(level, at, at.getY()) || breathable(at, null)) {
+					// A breath (or the goal, done there for all it says): what's left from there on.
+					best = Math.min(best, nt + (breathable(at, null) ? heuristic(at.immutable()) : 0));
+					continue;
+				}
+				if (!water) continue;
+				int n = ((nx + r) * side + (ny + r)) * side + (nz + r);
+				if (nt < time.get(n)) {
+					time.put(n, nt);
+					q.enqueue(((long) Float.floatToIntBits((float) nt) << 32) | n);
+				}
+			}
+		}
+		breathMemo[b].put(pos.asLong(), best);
+		protoNanos += System.nanoTime() - t0;
+		return best;
+	}
+
+	/** For the record: estimates of nodes whose breath couldn't swim the least way there (see {@link #heuristic(BlockPos, int, BlockPos, Wet, Dug)}). */
 	private int tooLittleAir;
 
 	private double heuristic(BlockPos pos) {
@@ -1202,9 +1285,9 @@ public final class LocalPathfinder implements Planner {
 		BlockPos where = null;
 		// Past a stop on the way (see PathGoal#done), the rest as the estimate says there: it's what the
 		// estimate before it has to be no more than.
-		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos, end.air, end.hole);
+		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos, end.air, end.hole, end.wet, end.dug);
 		for (Node n = end; n != null; n = n.parent) {
-			double l = end.g - n.g + past, h = heuristic(n.pos, n.air, n.hole);
+			double l = end.g - n.g + past, h = heuristic(n.pos, n.air, n.hole, n.wet, n.dug);
 			if (h > l * (1 + 1e-6) + 1e-6 && h - l > worst) {
 				worst = h - l;
 				where = n.pos;
