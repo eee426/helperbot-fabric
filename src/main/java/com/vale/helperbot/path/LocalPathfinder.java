@@ -599,6 +599,17 @@ public final class LocalPathfinder implements Planner {
 	}
 
 	/** Steps it turned down for want of air (see {@link #airAfter}): 0 means air wasn't why it found nothing. */
+	// DEBUG (temporary, not to commit): where steps were turned down for air, and the map's way from a cell.
+	public final java.util.Map<Long, Integer> debugRejected = new java.util.HashMap<>();
+
+	public String debugAirMap(BlockPos[] at, int[] airs) {
+		return map == null ? "no map" : map.debugAirMap(at, airs);
+	}
+
+	public String debugWay(BlockPos p) {
+		return map == null ? "no map" : "h(full air)=" + heuristic(p, air.full(), null) + " " + map.debugWay(p);
+	}
+
 	public int airRejected() {
 		return airRejected;
 	}
@@ -875,6 +886,7 @@ public final class LocalPathfinder implements Planner {
 		}
 		if (!Air.enough(left, way, Conduct.Diving.PLAN_SLACK)) {
 			airRejected++;
+			debugRejected.merge(from.pos.asLong(), 1, Integer::sum); // DEBUG (temporary, not to commit)
 			return -1;
 		}
 		return left;

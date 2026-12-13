@@ -213,6 +213,7 @@ final class BlockMap {
 			}
 		}
 		beyondOthers = others.toArray(new double[0][]);
+		debugSeeds = seeds; // DEBUG (temporary, not to commit)
 		boolean inside = tx >= minX && tx <= maxX && tz >= minZ && tz <= maxZ && (horizontalOnly || (ty >= minY && ty <= maxY));
 		targetBeyond = !inside;
 		// With the goal in the window and the breath limited: which water it can be swum to from (see #swimOk).
@@ -718,6 +719,9 @@ final class BlockMap {
 						}
 						toA = bWater || nWater;
 					}
+					if (DEBUG_NO_B_DIVE && !toA && swimOk != null && water(b) && wet(b) && !swimOk[b]) {
+						continue; // DEBUG (temporary, not to commit): the counter-test for kind 2
+					}
 					if (toA ? stateA[b] == SETTLED : state[b] == SETTLED) {
 						continue;
 					}
@@ -749,6 +753,194 @@ final class BlockMap {
 				}
 			}
 		}
+	}
+
+	private static final boolean DEBUG_NO_B_DIVE = System.getenv("HELPERBOT_KX") != null;
+
+	// DEBUG (temporary, not to commit): the map's own way from pos, cell by cell.
+	String debugWay(BlockPos pos) {
+		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ;
+		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) return "outside";
+		int b = index(lx, ly, lz);
+		settle(b);
+		if (stateA != null) settle(b, true);
+		double va = stateA != null && stateA[b] == SETTLED ? distA[b] : INF, vb = state[b] == SETTLED ? dist[b] : INF;
+		StringBuilder sb = new StringBuilder("A=" + va + " B=" + vb + ": ");
+		boolean a = va < vb;
+		for (int k = 0; k < 80; k++) {
+			double v = a ? distA[b] : dist[b];
+			int bx = b / nyz, by = (b / nz) % ny, bz = b % nz;
+			sb.append(minX + bx).append(',').append(minY + by).append(',').append(minZ + bz).append(a ? "a" : "").append('=')
+					.append(cellStr(feetOf(b))).append('/').append(cellStr(headOf(b))).append('/').append(String.format(java.util.Locale.ROOT, "%.2f", v))
+					.append(wet(b) ? "w" : "");
+			if (swimLast != null) sb.append("[L").append(fmt(swimLast.get(b))).append(" P").append(fmt(swimBefore.get(b))).append(swimOk != null && swimOk[b] ? " ok" : "").append(']');
+			sb.append(' ');
+			if (v <= 0) { sb.append("|end"); break; }
+			int found = -1; boolean fa = false;
+			for (int dx = -1; dx <= 1 && found < 0; dx++) for (int dy = -1; dy <= 1 && found < 0; dy++) for (int dz = -1; dz <= 1 && found < 0; dz++) {
+				int x = bx + dx, y = by + dy, z = bz + dz;
+				if ((dx | dy | dz) == 0 || x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) continue;
+				int n = (x * ny + y) * nz + z;
+				double[] e = entries(n);
+				double f = (kind[n] & 1) != 0 ? favor : 1;
+				int layer = wet(b) ? WET : DRY;
+				int h = (dx & 1) + (dz & 1);
+				double c = dy < 0 && h == 0 ? step(downInto(n), f, layer, 0, dy, 0) : step(e, f, layer, h, dy, 0);
+				if (c == INF) continue;
+				if (h == 2 && (into(e, layer, dy) & past((x * ny + by) * nz + bz) & past((bx * ny + by) * nz + z)) == 0) continue;
+				boolean wb = swimOk != null && water(b), wn = swimOk != null && water(n);
+				if (a) {
+					if ((wb || wn) && stateA[n] == SETTLED && Math.abs(distA[n] + c - v) < 1e-6) { found = n; fa = true; }
+				} else {
+					if (state[n] == SETTLED && Math.abs(dist[n] + c - v) < 1e-6) { found = n; fa = false; }
+					else if (stateA != null && !wb && !wn && stateA[n] == SETTLED && Math.abs(distA[n] + c - v) < 1e-6) { found = n; fa = true; }
+				}
+			}
+			if (found < 0) { sb.append("|lost"); break; }
+			b = found; a = fa;
+		}
+		return sb.toString();
+	}
+
+	private static String fmt(double d) { return d >= INF ? "-" : String.format(java.util.Locale.ROOT, "%.1f", d); }
+
+	private static String cellStr(Least.Cell c) { return c.water ? "W" : c.open ? "O" : "S" + (c.dig >= INF ? "X" : String.format(java.util.Locale.ROOT, "%.0f", c.dig)); }
+
+	// ---- DEBUG (temporary, not to commit): the air-bucketed map, prototype (option 3, step 1) ----
+	private it.unimi.dsi.fastutil.ints.IntArrayList debugSeeds;
+	private static final int Q = 30;
+
+	/** A breath as the search has one, block i: the head out (or dry once dug), no water coming. */
+	private boolean pBreath(int i) {
+		return !wet(i) && !coming(i);
+	}
+
+	/**
+	 * Backward Dijkstra over (block, air used since the last breath, in buckets of Q): a block with a
+	 * breath one figure, one with the head under one per bucket. Steps as #expand prices them; a step into
+	 * a block with the head under uses its cost in air, kept to breath - used - slack >= reserve(0); a
+	 * step into a breath none. Loosest: nothing asked at the goal. Each state at its bucket's least air
+	 * used. Reports the figures asked and the cost.
+	 */
+	String debugAirMap(BlockPos[] at, int[] airs) {
+		// Exact labels (cost, r): r the ticks under water from here on to the last block before the next
+		// breath, as #airAfter counts them (a step into a head-under block its cost, into a breath none).
+		// Dijkstra by cost: a label of a head-under block goes on only if its r is less than every label of
+		// that block gone on before (those cost no more): the labels no other is better than on both. A
+		// breath block one label (r 0). Kept to r <= limit; asked with a node's air a: r <= a - slack - reserve(0).
+		long t0 = System.nanoTime();
+		int n = dist.length;
+		double limit = breath - Conduct.Diving.PLAN_SLACK - Air.reserve(0);
+		float[] cB = new float[n];
+		Arrays.fill(cB, Float.POSITIVE_INFINITY);
+		boolean[] doneB = new boolean[n];
+		float[] minR = new float[n]; // per head-under block, the least r of the labels gone on
+		Arrays.fill(minR, Float.POSITIVE_INFINITY);
+		// per head-under block, the labels gone on: (r, cost) pairs, for asking
+		it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<it.unimi.dsi.fastutil.floats.FloatArrayList> labels = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+		it.unimi.dsi.fastutil.floats.FloatArrayList arenaR = new it.unimi.dsi.fastutil.floats.FloatArrayList();
+		it.unimi.dsi.fastutil.ints.IntArrayList arenaCell = new it.unimi.dsi.fastutil.ints.IntArrayList();
+		LongHeapPriorityQueue q = new LongHeapPriorityQueue();
+		long[] counts = new long[3]; // breath settled, head-under labels gone on, pushed
+		for (int k = 0; k < debugSeeds.size(); k++) {
+			int i = debugSeeds.getInt(k);
+			if (pBreath(i)) {
+				cB[i] = 0;
+				q.enqueue(((long) Float.floatToIntBits(0f) << 32) | (long) i << 1);
+			} else {
+				arenaR.add(0f);
+				arenaCell.add(i);
+				q.enqueue(((long) Float.floatToIntBits(0f) << 32) | ((long) (arenaR.size() - 1) << 1) | 1);
+			}
+		}
+		int[] askIdx = new int[at.length];
+		long[] askedAt = new long[at.length];
+		for (int a = 0; a < at.length; a++) askIdx[a] = index(at[a].getX() - minX, at[a].getY() - minY, at[a].getZ() - minZ);
+		double[] stepCost = new double[2 * 3 * 3];
+		while (!q.isEmpty()) {
+			long top = q.dequeueLong();
+			float C = Float.intBitsToFloat((int) (top >>> 32));
+			long low = top & 0xFFFFFFFFL;
+			boolean isB = (low & 1) == 0;
+			int cell;
+			float R;
+			if (isB) {
+				cell = (int) (low >>> 1);
+				if (doneB[cell] || C > cB[cell]) continue;
+				doneB[cell] = true;
+				counts[0]++;
+				R = 0;
+			} else {
+				int ai = (int) (low >>> 1);
+				cell = arenaCell.getInt(ai);
+				R = arenaR.getFloat(ai);
+				if (R >= minR[cell]) continue;
+				minR[cell] = R;
+				labels.computeIfAbsent(cell, k -> new it.unimi.dsi.fastutil.floats.FloatArrayList()).add(R);
+				labels.get(cell).add(C);
+				counts[1]++;
+			}
+			for (int a = 0; a < at.length; a++) if (askedAt[a] == 0 && askIdx[a] == cell) askedAt[a] = System.nanoTime() - t0;
+			int nn = cell;
+			double[] e = entries(nn);
+			double f = (kind[nn] & 1) != 0 ? favor : 1;
+			for (int layer = DRY; layer <= WET; layer++) for (int h = 0; h <= 2; h++) for (int vv = 0; vv <= 2; vv++) stepCost[(layer * 3 + h) * 3 + vv] = step(e, f, layer, h, vv - 1, 0);
+			int x = nn / nyz, y = (nn / nz) % ny, z = nn % nz;
+			for (int dx = -1; dx <= 1; dx++) {
+				int bx = x - dx;
+				if (bx < 0 || bx >= nx) continue;
+				for (int dy = -1; dy <= 1; dy++) {
+					int by = y - dy;
+					if (by < 0 || by >= ny) continue;
+					for (int dz = -1; dz <= 1; dz++) {
+						int bz = z - dz;
+						if ((dx | dy | dz) == 0 || bz < 0 || bz >= nz) continue;
+						int b = (bx * ny + by) * nz + bz;
+						int layer = wet(b) ? WET : DRY;
+						int h = (dx & 1) + (dz & 1);
+						double c = dy < 0 && h == 0 ? step(downInto(nn), f, layer, 0, dy, 0) : stepCost[(layer * 3 + h) * 3 + dy + 1];
+						if (c == INF) continue;
+						if (h == 2 && (into(e, layer, dy) & past((x * ny + by) * nz + bz) & past((bx * ny + by) * nz + z)) == 0) continue;
+						float nc = (float) (C + c);
+						// air: at the fastest anything goes under water (as #swimFromGoal), never more than the step takes
+						float nr = isB ? 0f : (float) (R + Math.sqrt(dx * dx + dy * dy + dz * dz) / UNDER_WATER_SPEED);
+						if (nr > limit) continue;
+						if (pBreath(b)) {
+							if (!doneB[b] && nc < cB[b]) {
+								cB[b] = nc;
+								counts[2]++;
+								q.enqueue(((long) Float.floatToIntBits(nc) << 32) | (long) b << 1);
+							}
+						} else if (nr < minR[b]) {
+							arenaR.add(nr);
+							arenaCell.add(b);
+							counts[2]++;
+							q.enqueue(((long) Float.floatToIntBits(nc) << 32) | ((long) (arenaR.size() - 1) << 1) | 1);
+						}
+					}
+				}
+			}
+		}
+		long total = System.nanoTime() - t0;
+		int maxLabels = 0;
+		long sumLabels = 0;
+		for (var l : labels.values()) { maxLabels = Math.max(maxLabels, l.size() / 2); sumLabels += l.size() / 2; }
+		StringBuilder sb = new StringBuilder(String.format(java.util.Locale.ROOT,
+				"exact labels, breath %.0f, limit %.0f; breath blocks %d; head-under blocks %d, labels %d (most at one block %d); pushed %d; all %.0f ms",
+				breath, limit, counts[0], labels.size(), sumLabels, maxLabels, counts[2], total / 1e6));
+		for (int a = 0; a < at.length; a++) {
+			int i = askIdx[a];
+			double val = INF;
+			if (pBreath(i)) val = cB[i];
+			else if (labels.containsKey(i)) {
+				double rMax = airs[a] - Conduct.Diving.PLAN_SLACK - Air.reserve(0);
+				var l = labels.get(i);
+				for (int k = 0; k < l.size(); k += 2) if (l.getFloat(k) <= rMax) val = Math.min(val, l.getFloat(k + 1));
+			}
+			sb.append(String.format(java.util.Locale.ROOT, " | %d,%d,%d air %d (%s): %.1f, first reached after %.0f ms",
+					at[a].getX(), at[a].getY(), at[a].getZ(), airs[a], pBreath(i) ? "breath" : "head under", val, askedAt[a] / 1e6));
+		}
+		return sb.toString();
 	}
 
 	/** Whether the head's under water in block {@code i}, or will be once it's dug (see {@link #entries(int)}): read on first ask. */
