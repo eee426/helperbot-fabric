@@ -1,0 +1,42 @@
+# Option 3, step 1 (a cost map that knows the breath), prototype measured on KX1, 2026-12-13.
+# Code: stash "proto-air-labels" (BlockMap#debugAirMap, on top of the KX1 scene of "debug-kx1").
+# Scene: docs/data/kind2-repro-2026-12-13.txt (scenes/kind2-big.bin, from 70,62,-106 to 52,20,-168,
+# window 94/32/74, 3.82M blocks: 626k water, 1.20M air, 1.99M solid). Map only, not used by the search.
+
+## What the prototype is
+The same steps as BlockMap#expand (entries, step, downInto, the corners on the diagonal), worked
+back from where the goal holds, over the whole window at once (eager: the worst case). A block where
+the head is out, or dry once dug (!wet && !coming), is a breath: one figure. A block where the head is
+under holds labels (cost, r): r the ticks under water from there on to the last block before the next
+breath, as LocalPathfinder#airAfter counts air (a step into a head-under block uses air, a step into a
+breath none), at the fastest anything goes under water (GameFacts.UNDER_WATER_TOP_SPEED, as
+swimFromGoal). Kept to r <= breath - PLAN_SLACK - Air.reserve(0) = 320. Asked with a node's air a:
+the cheapest label with r <= a - 60. Loosest at the goal: nothing asked there (no work, no way back).
+Labels by cost (Dijkstra): one goes on only if its r is under every label of that block gone on before.
+
+## Two wrong tries first (kept here so they aren't tried again)
+1. Buckets of 30 ticks of air used, each state at its bucket's least: a step uses 5..7 ticks, floor
+   (j*30 + 7) / 30 = j, so the bucket never went up; the whole dive "used" nothing. Start 802.3.
+2. Buckets of r with the least cost and the least r of each bucket kept apart: the two came from
+   different ways (the cheap one and the one by a breath), one made-up way cheap and near a breath,
+   again at every block; r along the traced way went up and down. Start 802.3 still.
+Rounding or merging per block adds up over a way of a hundred blocks: labels must be exact.
+
+## Figures (exact labels)
+current map (e115c3b)        : start 907.9 (the dive, about 677 t head under on 380), whole search's map 3.6 s
+counter-test (debug-kx1)     : start 1211.8; that search found a way of cost 2091 (600k nodes)
+prototype, r by map cost     : start 1238.3; 48,46,-175 1357.5 at air 380 and at 169; 15.1 s
+prototype, r at top speed    : start 1238.3; 48,46,-175 1357.5 at air 380 and at 169;
+                               breath blocks 3,106,081; head-under blocks 702,824 holding 6,555,332
+                               labels (9.3 a block, 146 at most); 41.2M pushed; all 16.7 s; the start
+                               first reached after 4.9 s (a lazy map would stop about there, steered
+                               less); heap about +500 MB while it ran (arena of pushes, ~330 MB)
+current map at 48,46,-175    : A 458.2 (swimOk, P 294 to a breath by the flood's free 26-way swim)
+
+## What it shows
+- The dive is gone: 907.9 -> 1238.3, no more than the way found (2091), a little over the counter-test.
+- 48,46,-175 goes from 458 to 1357 even with a full breath: by the moves' own steps no swim from there
+  on a breath reaches the goal; the flood that makes swimOk swims every way of 26 with no corner or
+  move rule. Whether 1357 is over what the search can do is not known yet (step 3, the estimate check).
+- Cost: about 9.6M expansions against at most 3.8M blocks; the start reached at 4.9 s against the
+  current map's 3.6 s for the whole search. Eager over everything 16.7 s.
