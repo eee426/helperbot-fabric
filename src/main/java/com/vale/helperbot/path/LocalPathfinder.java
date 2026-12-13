@@ -248,6 +248,10 @@ public final class LocalPathfinder implements Planner {
 		this.favored = favored;
 		this.air = air;
 		this.escape = new Escape(level, inventory, air);
+		if (System.getenv("HELPERBOT_AIR_ESCAPE") != null) {
+			Escape e0 = this.escape;
+			BlockMap.debugEscape = p -> e0.ticks(p); // DEBUG (temporary, not to commit)
+		}
 		this.buckets = air.limited() ? Math.max(1, Math.min(air.full(), GameFacts.MAX_AIR * 4) / AIR_BUCKET + 1) : 1;
 		this.level = level;
 		this.inventory = inventory;
@@ -599,6 +603,25 @@ public final class LocalPathfinder implements Planner {
 	}
 
 	/** Steps it turned down for want of air (see {@link #airAfter}): 0 means air wasn't why it found nothing. */
+	// DEBUG (temporary, not to commit): where steps were turned down for air, and the map's way from a cell.
+	public final java.util.Map<Long, Integer> debugRejected = new java.util.HashMap<>();
+
+	public double debugEscape(BlockPos p) {
+		return escape.ticks(p);
+	}
+
+	public String debugLeastWayUp(BlockPos p) {
+		return map == null ? "no map" : map.debugLeastWayUp(p);
+	}
+
+	public String debugLabelWay(BlockPos p, double a) {
+		return map == null ? "no map" : map.debugLabelWay(p, a);
+	}
+
+	public String debugWay(BlockPos p) {
+		return map == null ? "no map" : "h(full air)=" + heuristic(p, air.full(), null) + " " + map.debugWay(p);
+	}
+
 	public int airRejected() {
 		return airRejected;
 	}
@@ -875,6 +898,7 @@ public final class LocalPathfinder implements Planner {
 		}
 		if (!Air.enough(left, way, Conduct.Diving.PLAN_SLACK)) {
 			airRejected++;
+			debugRejected.merge(from.pos.asLong(), 1, Integer::sum); // DEBUG (temporary, not to commit)
 			return -1;
 		}
 		return left;
