@@ -311,7 +311,8 @@ final class RouteSearch {
 		long started = System.nanoTime();
 		Air.Profile air = c.airProfile();
 		if (breathAtStart >= 0 && air.limited()) {
-			air = new Air.Profile(breathAtStart, air.full(), true, air.workTicks(), air.refill(), air.sprintBlocks());
+			// (Where that breath would be taken isn't known: none said, see Air.Profile#breathAt.)
+			air = new Air.Profile(breathAtStart, air.full(), true, air.workTicks(), air.refill(), air.sprintBlocks(), null);
 		}
 		Inventory tools = com.vale.helperbot.game.Players.emptyInventory(c.bot);
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {

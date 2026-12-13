@@ -75,7 +75,15 @@ public final class Air {
 	 * @param refill         budget won back per tick with the head out of the water (see {@link GameFacts#AIR_REFILL})
 	 * @param sprintBlocks   blocks it can sprint-swim on the food it has (see {@link #sprintBlocks}); 0: not at all
 	 */
-	public record Profile(int now, int full, boolean limited, double workTicks, double refill, double sprintBlocks) {
+	/**
+	 * A search's breath: {@code breathAt} where the head was last out of the water, the start of the stretch
+	 * under water it's on (null if that isn't known; see BlockMap#withAir).
+	 */
+	public record Profile(int now, int full, boolean limited, double workTicks, double refill, double sprintBlocks, BlockPos breathAt) {
+		/** The same, with the head last out at {@code at}. */
+		public Profile breathedAt(BlockPos at) {
+			return new Profile(now, full, limited, workTicks, refill, sprintBlocks, at);
+		}
 	}
 
 
@@ -83,7 +91,7 @@ public final class Air {
 	}
 
 	public static Profile profile(LivingEntity e, boolean limited, double workTicks, double sprintBlocks) {
-		return new Profile(budget(e), fullBudget(e), limited, workTicks, GameFacts.AIR_REFILL * airStretch(e), sprintBlocks);
+		return new Profile(budget(e), fullBudget(e), limited, workTicks, GameFacts.AIR_REFILL * airStretch(e), sprintBlocks, null);
 	}
 
 

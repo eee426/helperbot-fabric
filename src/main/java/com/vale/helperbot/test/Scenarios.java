@@ -2886,7 +2886,7 @@ public final class Scenarios {
 					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.bot.Sight.attackSpot(bot, squid);
 					var base = bot.movement().airProfile();
 					// The breath a fight under water takes, as the hunt asks (Estimates.Hunt#FIGHT_UNDERWATER_TICKS).
-					var air = new com.vale.helperbot.path.Air.Profile(base.now(), base.full(), base.limited(), 80, base.refill(), base.sprintBlocks());
+					var air = new com.vale.helperbot.path.Air.Profile(base.now(), base.full(), base.limited(), 80, base.refill(), base.sprintBlocks(), base.breathAt());
 					BlockPos from = bot.blockPosition();
 					BlockPos at = squid.blockPosition();
 					net.minecraft.world.entity.player.Inventory tools = new net.minecraft.world.entity.player.Inventory(bot, new net.minecraft.world.entity.EntityEquipment());

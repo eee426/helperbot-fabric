@@ -603,6 +603,9 @@ public final class MovementController {
 	}
 
 	void tick() {
+		if (!headUnderwater()) {
+			breathedAt = feet();
+		}
 		if (paused) {
 			bot.setSprinting(false);
 			body.fall(status == Status.ARRIVED);
@@ -741,8 +744,11 @@ public final class MovementController {
 	ZoneExit leaving;
 
 	public Air.Profile airProfile() {
-		return Air.profile(bot, !ignoreAir, engaged ? 0 : goalWork, mode.sprint && !bot.isUsingItem() ? Air.sprintBlocks(bot) : 0);
+		return Air.profile(bot, !ignoreAir, engaged ? 0 : goalWork, mode.sprint && !bot.isUsingItem() ? Air.sprintBlocks(bot) : 0).breathedAt(breathedAt);
 	}
+
+	/** Where the head was last out of the water (see Air.Profile#breathAt); null before it ever was. */
+	private BlockPos breathedAt;
 
 	/** Sprinting is allowed (vanilla: more than 6 food, not eating) and this mode sprints. */
 	private boolean canSprintSwim() {

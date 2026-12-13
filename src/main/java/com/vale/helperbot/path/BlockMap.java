@@ -114,6 +114,8 @@ final class BlockMap {
 	private final IdentityHashMap<BlockState, Double> digs = new IdentityHashMap<>();
 	private final Least.Cell feetCell = new Least.Cell();
 	private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+	/** Where the goal holds round, each {x, y, z, reach} (see PathGoal#places): for the way from it to a point (see {@link #fromGoal}). */
+	private final java.util.List<double[]> goalPlaces = new ArrayList<>();
 	/** For reading what a block is once dug (see {@link #entries(int)}). */
 	private final BlockPos.MutableBlockPos dugAt = new BlockPos.MutableBlockPos();
 	private long nanos;
@@ -190,6 +192,7 @@ final class BlockMap {
 			net.minecraft.world.phys.Vec3 measuredFrom = place.from();
 			double px = measuredFrom == null ? tx + 0.5 : measuredFrom.x, py = measuredFrom == null ? ty : measuredFrom.y,
 					pz = measuredFrom == null ? tz + 0.5 : measuredFrom.z;
+			goalPlaces.add(new double[]{px, py, pz, r});
 			for (int x = Math.max(minX, (int) Math.floor(px - r)); x <= Math.min(maxX, (int) Math.floor(px + r)); x++) {
 				for (int z = Math.max(minZ, (int) Math.floor(pz - r)); z <= Math.min(maxZ, (int) Math.floor(pz + r)); z++) {
 					int y0 = horizontalOnly ? minY : Math.max(minY, (int) Math.floor(py - r) - 1), y1 = horizontalOnly ? maxY : Math.min(maxY, (int) Math.floor(py + r));
@@ -355,7 +358,9 @@ final class BlockMap {
 			if (d >= back || d > breath) {
 				break;
 			}
-			if (headOut(c)) {
+			int cx0 = c / nyz, cy0 = (c / nz) % ny, cz0 = c % nz;
+			if (headOut(c) || cx0 == 0 || cz0 == 0 || cx0 == nx - 1 || cz0 == nz - 1 || cy0 == 0 || cy0 == ny - 1) {
+				// (At the window's edge the way up may be just beyond, where the map can't see.)
 				back = d;
 				break;
 			}
@@ -545,7 +550,7 @@ final class BlockMap {
 	 * from far may not (a sea over a shaft down to the goal: the sea's bottom by the shaft swum to the
 	 * goal on a full breath, but not by one that swam down to it from the top).
 	 */
-	double withAir(BlockPos pos, int air, double wayUpHere) {
+	double withAir(BlockPos pos, int air, double wayUpHere, BlockPos hole, BlockPos breathAt) {
 		if (swimOk == null) {
 			return Double.NaN;
 		}
@@ -563,7 +568,7 @@ final class BlockMap {
 			}
 			return Math.min(swimBefore.get(i), otherWay(i, pos));
 		}
-		if (stateA[i] != SETTLED || (state[i] == SETTLED && dist[i] <= distA[i]) || !water(i) || canSwim(i, air)) {
+		if (stateA[i] != SETTLED || (state[i] == SETTLED && dist[i] <= distA[i]) || !water(i) || canSwim(i, air, hole, breathAt)) {
 			return Double.NaN;
 		}
 		return otherWay(i, pos);
@@ -591,7 +596,7 @@ final class BlockMap {
 	}
 
 	/** See {@link #withAir}. */
-	private boolean canSwim(int i, int air) {
+	private boolean canSwim(int i, int air, BlockPos hole, BlockPos breathAt) {
 		double before = swimBefore.get(i);
 		if (before < INF && air - (before - LAST_STEP) - Conduct.Diving.PLAN_SLACK >= Air.reserve(0)) {
 			return true;
@@ -600,7 +605,28 @@ final class BlockMap {
 		if (last == INF) {
 			return false;
 		}
-		return fitsLast(last, air, Math.min(swimBack, Math.max(0, last - (breath - air))));
+		// The way back from the goal: the goal's own way up, or back to where this stretch set off. Where that
+		// is, the node says: where it last breathed, or the hole its route dug in (a hole is dug only where it
+		// breathes: with the head under water nothing that could be a floor is dug, see Guard#ofTheSea). Not
+		// said (in the water from the start, never out), at least the way to the goal less the breath used
+		// since, which near the goal said nothing: a dive from the far top was taken for one from a hole by the
+		// goal, and every air round it was tried (SWIM_LIMIT 3).
+		double came = breathAt == null && hole == null ? Math.max(0, last - (breath - air)) : Math.min(fromGoal(breathAt), fromGoal(hole));
+		return fitsLast(last, air, Math.min(swimBack, came));
+	}
+
+	/** The way from where the goal holds to {@code at} at the least: straight, at the fastest under water; infinite for none. */
+	private double fromGoal(BlockPos at) {
+		if (at == null) {
+			return INF;
+		}
+		double least = INF;
+		for (double[] g : goalPlaces) {
+			double d = Math.sqrt(sq(at.getX() + 0.5 - g[0]) + sq(at.getY() + 0.5 - g[1]) + sq(at.getZ() + 0.5 - g[2]));
+			// (Less the reach, and a block and a half more: where in its cell the feet are, and the head.)
+			least = Math.min(least, Math.max(0, d - g[3] - 1.5) / UNDER_WATER_SPEED);
+		}
+		return least;
 	}
 
 	/**
