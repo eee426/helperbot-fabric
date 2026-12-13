@@ -1,0 +1,49 @@
+# Kind 2 (SWIM_LIMIT section 3, "B way under water not checked for air"), reproduced 2026-12-13
+# on the code of e115c3b. Terrain: seed 18049787748125, box x -60..170, y -30..100, z -330..-10,
+# exported fresh from the seed (SceneExport, HELPERBOT_EXPORT) to scenes/kind2-big.bin; the soak
+# world itself had been cleaned. Pasted 22 lower (sea level 63 onto the flat world's 41), x and z
+# kept on whole tiles of 16 (as WB7). Scene KX1 and the tools are in the stash "debug-kx1".
+#
+# The case: corner-glow24 job 03, 01:36:41 (log line 907): from the shore 70, 62, -106 to the glow
+# squid at 52, 20, -168; full ("locked") search, window 94/32/74 (distance + LOCK_MARGIN 32), 1M nodes.
+# Bot as the soak had it: diamond_pickaxe, netherite_sword, dirt x52, cobblestone x8, full air (380).
+# The goal in the scene is that one cell (the soak's was the hunt's reach-and-sight goal).
+
+## Runs (one kernel search each, on the scene thread)
+soak 12-10 (old code)   : limit 1,000,000, airRejected 235,040, start estimate 865.9
+now (e115c3b)           : limit 1,000,000, airRejected 235,663, start estimate 907.9, 15.0 s (map 3.6 s)
+counter-test, too broad : (B may not go through any water the goal can't be swum to on a breath)
+                          the start (feet in the shore's water, head out) itself blocked: B = Infinity,
+                          estimate 10,000,274, limit 1,000,000. Not a test of anything; narrowed:
+counter-test            : (B may not go through such water with the head under: wet(b) too)
+                          FOUND, 226 steps, cost 2091; 599,858 nodes (no limit); airRejected 236,051;
+                          start estimate 1211.8 (<= 2091, not over); 16.9 s (map 6.6 s)
+The counter-test is not a fix: it takes away the way a dug tunnel arrives by with a full breath, which
+is why B is unchecked for air (SWIM_LIMIT section 2); elsewhere it can be over.
+
+## The map's way from the start, now (debugWay)
+A = Infinity, B = 907.9:
+  walk the shore and the sea's top (y 63, out of the water) 70,63,-107 -> 48,63,-160   (907.9 -> 683.0)
+  in at 48,62,-160 (head out), then straight down, head under all the way:
+  48,61,-161 -> 48,53,-169 : not swimOk (no "ok"), B only, 7.2 a block
+  48,52,-170 -> ...         : swimOk (P = 328 at 48,52,-170, 294 at 48,46,-175), on down to the goal
+  From going under (677.2) to the goal (0): about 677 ticks with the head under; full air is 380.
+From 48,46,-175 the A way is 458.2: on down through the cave water to y 19 and along to 52,19,-168
+(P falls to 33..77 by y 19: air pockets by the goal; the flood's breaths there).
+So the map's cheapest way from the shore is one dive from the sea's top to the goal, which no breath
+covers: A rightly refuses it (not swimOk above y 52), B takes it unchecked.
+
+## Steps turned down for air, by y (where the step set off)
+now          : 46=1218 47=2671 48=3743 49=5544 50=9400 51=12993 52=14399 53=15987 54=19428 55=21304
+               56=19386 57=19928 58=24298 59=23114 60=22983 61=19267   (all in the sea's top 17 blocks)
+               busiest cells 51..71 each, spread over x 26..101, z -117..-174: the whole upper sea,
+               not one spot (48,46,-175 is only where the search got deepest).
+counter-test : y 46..62 together about 130; now y -6..37: 236k, busiest y 14..23 (10k..14k each),
+               cells 19,6,-165 (91), 32,23,-168 (88), 19,5,-165 (88), 16,11,-168 (86), ...
+
+## What it shows
+1. Kind 2 is still there after step 2 (4.2 and 3 fixed), at the same place, the same size.
+2. It is the cause of the limit here: with B kept out of that dive, the search ends (600k) and finds
+   the way; the 200k turn-downs in the upper sea are gone.
+3. It isn't all of it: 600k nodes and 236k turn-downs are left, now in the deep cave water by the
+   goal (y -6..33). Not looked into.
