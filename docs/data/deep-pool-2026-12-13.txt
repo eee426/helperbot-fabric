@@ -1,0 +1,21 @@
+# Deep pool, 2026-12-13: where the cost map's 282 at the start comes from (a temporary breakdown, not committed).
+# Scene: W34's pool (water x 4..14, y 16..40, z -6..6, open to the sky at 41) in the flat world's ground, the bot on the
+# shore (1, 41, 0) with an iron sword and no pickaxe, the goal within 3 of (9, 16, 0) (the pool's bottom), work 80 on
+# arrival (a hunt's), window 40/32/53. Code: c5c8477 plus "the way it came from the real start" (not committed).
+# Search: found, 310125 nodes, 7 s, cost 8876; the cost map's estimate at the start 282.
+
+[01:31:10] [Server thread/WARN] (helperbot) TXWAY start 1001, 41, 0: A=Infinity B=282.07773039533157: 1001,41,0=O/O/282.08[L- P-] 1002,41,0=O/O/278.51[L- P-] 1002,40,0=S29/O/245.01[L- P-] 1002,39,0=S24/S29/216.01[L- P-] 1002,38,0=S24/S24/187.01[L- P-] 1002,37,0a=S24/S24/158.01[L- P-] 1003,37,0a=S24/S24/106.45w[L104.5 P- ok] 1004,36,0a=W/W/99.23w[L97.3 P- ok] 1004,35,0a=W/W/93.97w[L92.2 P- ok] 1004,34,0a=W/W/88.71w[L87.1 P- ok] 1004,33,0a=W/W/83.45w[L82.0 P- ok] 1004,32,0a=W/W/78.18w[L76.9 P- ok] 1004,31,0a=W/W/72.92w[L71.8 P- ok] 1004,30,0a=W/W/67.66w[L66.7 P- ok] 1004,29,0a=W/W/62.39w[L61.6 P- ok] 1004,28,0a=W/W/57.13w[L56.5 P- ok] 1004,27,0a=W/W/51.87w[L51.4 P- ok] 1004,26,0a=W/W/46.60w[L46.3 P- ok] 1004,25,0a=W/W/41.34w[L41.2 P- ok] 1004,24,0a=W/W/36.08w[L36.1 P- ok] 1005,23,0a=W/W/28.86w[L28.9 P- ok] 1006,22,0a=W/W/21.65w[L21.6 P- ok] 1007,21,0a=W/W/14.43w[L14.4 P- ok] 1008,20,0a=W/W/7.22w[L7.2 P- ok] 1009,19,0a=W/W/0.00w[L0.0 P- ok] |end
+[01:31:10] [Server thread/WARN] (helperbot) TXWAY route: DESCEND 1002, 40, 0 dig1 | DESCEND 1002, 39, 0 dig1 | DESCEND 1002, 38, 0 dig1 | DESCEND 1002, 37, 0 dig1 | DESCEND 1002, 36, 0 dig1 | DESCEND 1002, 35, 0 dig1 | DESCEND 1002, 34, 0 dig1 | DESCEND 1002, 33, 0 dig1 | DESCEND 1002, 32, 0 dig1 | DESCEND 1002, 31, 0 dig1 | DESCEND 1002, 30, 0 dig1 | DESCEND 1002, 29, 0 dig1 | DESCEND 1002, 28, 0 dig1 | DESCEND 1002, 27, 0 dig1 | DESCEND 1002, 26, 0 dig1 | DESCEND 1002, 25, 0 dig1 | DESCEND 1002, 24, 0 dig1 | DESCEND 1002, 23, 0 dig1 | DESCEND 1002, 22, 0 dig1 | DESCEND 1002, 21, 0 dig1 | DESCEND 1002, 20, 0 dig1 | DESCEND 1002, 19, 0 dig1 | DESCEND 1002, 18, 0 dig1 | DESCEND 1002, 17, 0 dig1 | DESCEND 1002, 16, 0 dig1 | DESCEND 1002, 15, 0 dig1 | DESCEND 1002, 14, 0 dig1 | DESCEND 1003, 13, 0 dig3 | WALK 1004, 13, 0 dig2 | WALK 1005, 13, 0 dig2 | WALK 1006, 13, 0 dig2 | WALK 1007, 13, 0 dig2 | WALK 1008, 13, 0 dig2 | WALK 1009, 13, 0 dig2 | 
+
+# Reading:
+# - The map's way: dig a shaft by the pool (x 2) down to y 37, dig sideways into the pool at (3, 37, 0) (a block that
+#   floods: water from there, 'a' = a way only in the water), then swim down to (9, 19, 0): last stretch 104.5 ticks.
+#   Its check, at a full breath, the way back the way it came (104.5, to the shaft it set off from): 380 - 104.5 - 80
+#   (work) - 20 (slack) = 175.5 >= reserve(104.5) = 170.6: fits, by 5 ticks.
+# - The search: no swim of it fits (its own numbers: the way up by Escape, at the speeds it really swims, and the rule
+#   kept at every step); its route digs a shaft at x 2 down to y 14, then a tunnel under the pool's floor to (9, 13, 0),
+#   within reach of the goal from the dry rock: 8876, digging by hand.
+# - So this pool sits on the edge of one breath: the map's least (fastest speeds) says just yes, the search's real
+#   figures say just no, and the search tries every air round the pool before it gives up on swimming. None of the
+#   three kinds of SWIM_LIMIT; the way it came is right here (the shaft is the breath it set off from), which is why
+#   the real start changed nothing (323801 -> 310125 nodes). y 18 (6891 nodes) is nearer the edge than y 20 (71).
