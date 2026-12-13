@@ -2361,6 +2361,35 @@ public final class Scenarios {
 					return Scenario.Outcome.pass(r.steps().isEmpty() ? "窗口里没路" : "都在窗口里：" + describe(c, r));
 				}),
 
+				// Where the goal holds under water, the cost map said 0 to a node with too little air to do the work
+				// there and get back: the search turned it down at every air round the goal (SWIM_LIMIT ③).
+				new Scenario("TE15", "尺子：露天水池底（水面下 16 格），机器人就在目标旁边，到了要干 80 刻的活，气只剩 150：干完回不去，得先上去换气再回来；起点估计不能是“已经到了”的 0，也不能超过路的代价（只量估计）", 20, (a, bot, me) -> {
+					a.fill(0, 25, -4, 8, Arena.SURFACE - 1, 4, Blocks.WATER);
+					teleport(bot, a, 4, 25, 0);
+					return null;
+				}, c -> {
+					BotPlayer bot = c.bot();
+					bot.setAirSupply(150);
+					BlockPos t = c.arena().at(4, 25, 0);
+					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 24, 16, 1_000_000);
+					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, true);
+					var air = com.vale.helperbot.path.Air.profile(bot, true, 80, com.vale.helperbot.path.Air.sprintBlocks(bot));
+					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(t) <= 9, 3);
+					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+							goal, t, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+					while (!search.step(1_000_000_000L)) {
+						// on this thread, to the end
+					}
+					var r = search.result();
+					double estimate = search.startEstimate();
+					String what = String.format(java.util.Locale.ROOT, "起点估计 %.1f，%s，路的代价 %.1f，看了 %d 格", estimate,
+							r.reachesGoal() ? "找到 " + r.steps().size() + " 步" : "没找到", search.cost(), search.nodes());
+					return !r.reachesGoal() ? Scenario.Outcome.fail("没找到路：" + what)
+							: estimate <= 0 ? Scenario.Outcome.fail("起点估计说已经到了：" + what)
+							: estimate > search.cost() * 1.05 + 1 ? Scenario.Outcome.fail("起点估计比路的代价还大：" + what)
+							: Scenario.Outcome.pass(what);
+				}),
+
 				new Scenario("RG1", "问寻路内核：湖边岸里的煤（离水一格，在土里），机器人在湖里：路线挖下去站在煤旁边挖它，不把煤当路上的方块挖穿（实测：判断站位看的是现在的世界，路线自己刚挖开的井还当是土、挡着视线，煤上面那格不算站位，路线把煤挖穿，站到它原来的位置下面去）", 20, (a, bot, me) -> {
 					a.fill(-7, 36, -3, -1, 40, 3, Blocks.WATER); // a lake in the plain, open to the sky
 					a.set(1, 38, 0, Blocks.COAL_ORE); // in the bank, a block in from the water

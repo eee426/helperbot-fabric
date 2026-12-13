@@ -282,7 +282,7 @@ public final class LocalPathfinder implements Planner {
 	/** On the first step: the start's estimate, now there's a map for it (see {@link #map}). */
 	private void prime() {
 		double h = heuristic(origin);
-		startNode.f = heuristic(origin, startNode.air) * heuristicWeight;
+		startNode.f = heuristic(origin, startNode.air, null, null) * heuristicWeight;
 		closestH = h;
 		java.util.Arrays.fill(bestPartialValue, closestH);
 	}
@@ -420,7 +420,7 @@ public final class LocalPathfinder implements Planner {
 				if (!takeCheap && !takeAir) {
 					continue; // no cheaper than the cheapest, no more air than the most: nothing new
 				}
-				double toGoal = heuristic(c.step().to(), airLeft) * heuristicWeight;
+				double toGoal = heuristic(c.step().to(), airLeft, holeAfter(node, c.step()), dug) * heuristicWeight;
 				Node next;
 				if (takeCheap && cheap != null && cheap.heapIndex >= 0 && (cheap != most || takeAir)) {
 					// Still waiting: just cheaper now (and not the most-air one losing air by it).
@@ -582,6 +582,11 @@ public final class LocalPathfinder implements Planner {
 	/** What it estimates is left from {@code pos} (unweighted): for the ruler scenes (TE) and checks of the progress it reports. */
 	public double estimate(BlockPos pos) {
 		return heuristic(pos);
+	}
+
+	/** The start's estimate with the breath it sets off with (see #heuristic(BlockPos, int, BlockPos, Dug)): for the ruler scenes (TE). */
+	public double startEstimate() {
+		return heuristic(origin, startNode.air, null, null);
 	}
 
 	/** How many blocks closer to the target the path found gets us. */
@@ -1113,11 +1118,18 @@ public final class LocalPathfinder implements Planner {
 	/**
 	 * The estimate for a node at {@code pos} with {@code airLeft} ticks of breath: as {@link #heuristic(BlockPos)},
 	 * but where the least there is a way only in the water this breath can't swim, the least of the other
-	 * ways (see BlockMap#withAir). The block's own estimate is what a full breath could do there.
+	 * ways (see BlockMap#withAir). The block's own estimate is what a full breath could do there. Under water
+	 * it's also no less than what this node's own breath leaves to do (see {@link #shortOfAir}), {@code hole}
+	 * the one its route dug.
 	 */
-	private double heuristic(BlockPos pos, int airLeft) {
+	private double heuristic(BlockPos pos, int airLeft, BlockPos hole, Dug dug) {
 		double h = heuristic(pos);
-		if (map == null || ahead != null || reachOnly || !air.limited() || h == 0) {
+		if (map == null || ahead != null || reachOnly || !air.limited()) {
+			return h;
+		}
+		double least = shortOfAir(pos, airLeft, hole, dug);
+		h = Math.max(h, least);
+		if (h == 0) {
 			return h;
 		}
 		double other = map.withAir(pos, airLeft);
@@ -1125,10 +1137,37 @@ public final class LocalPathfinder implements Planner {
 			return h;
 		}
 		tooLittleAir++;
-		return Math.min(other, goal.elsewhere(pos) * map.perBlock());
+		return Math.max(Math.min(other, goal.elsewhere(pos) * map.perBlock()), least);
 	}
 
-	/** For the record: estimates of nodes whose breath couldn't swim the least way there (see {@link #heuristic(BlockPos, int)}). */
+	/**
+	 * What's left at the least for a node under water by its breath alone, by the search's own rule of
+	 * enough (see Air#enough, #airAfter, #airForWork) and way up ({@link #wayUp}): 0 if it could stop here.
+	 * Short of what the rule wants, it isn't done here: it gets a breath first, at least its way up away; or
+	 * it ends where the goal holds nearer the air with no breath, and a tick of way there is a tick less of
+	 * air and at most a tick less of way up, of which the reserve wants a quarter more, so that's at least
+	 * four times what it's short. A node at the goal with too little air to do the work and get back was
+	 * said to have arrived: the search turned down every air round the goal (SWIM_LIMIT ③). Only where its
+	 * route has dug nothing near ({@code dug}) and there's a way up: blocks it opened are ways up the world it
+	 * plans on doesn't show (a roof dug through into the sea, TE7, TE11), and nearer ones may come.
+	 */
+	private double shortOfAir(BlockPos pos, int airLeft, BlockPos hole, Dug dug) {
+		if (dug != null || breathable(pos, null)) {
+			return 0;
+		}
+		double way = wayUp(pos, hole);
+		if (way == Double.POSITIVE_INFINITY) {
+			return 0;
+		}
+		double spend = Math.max(0, air.workTicks()) + Conduct.Diving.PLAN_SLACK;
+		double shortBy = Air.reserve(way) + spend - airLeft;
+		if (shortBy < 0) {
+			return 0;
+		}
+		return Math.min(way, 4 * shortBy) * Math.min(1, favored == NO_ROUTE ? 1 : Budgets.Search.FAVOR_PREVIOUS);
+	}
+
+	/** For the record: estimates of nodes whose breath couldn't swim the least way there (see {@link #heuristic(BlockPos, int, BlockPos, Dug)}). */
 	private int tooLittleAir;
 
 	private double heuristic(BlockPos pos) {
@@ -1194,9 +1233,9 @@ public final class LocalPathfinder implements Planner {
 		BlockPos where = null;
 		// Past a stop on the way (see PathGoal#done), the rest as the estimate says there: it's what the
 		// estimate before it has to be no more than.
-		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos, end.air);
+		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos, end.air, end.hole, end.dug);
 		for (Node n = end; n != null; n = n.parent) {
-			double l = end.g - n.g + past, h = heuristic(n.pos, n.air);
+			double l = end.g - n.g + past, h = heuristic(n.pos, n.air, n.hole, n.dug);
 			if (h > l * (1 + 1e-6) + 1e-6 && h - l > worst) {
 				worst = h - l;
 				where = n.pos;
