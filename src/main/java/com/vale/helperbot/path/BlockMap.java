@@ -114,6 +114,8 @@ final class BlockMap {
 	private final IdentityHashMap<BlockState, Double> digs = new IdentityHashMap<>();
 	private final Least.Cell feetCell = new Least.Cell();
 	private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+	/** For reading what a block is once dug (see {@link #entries(int)}). */
+	private final BlockPos.MutableBlockPos dugAt = new BlockPos.MutableBlockPos();
 	private long nanos;
 
 	/**
@@ -301,23 +303,19 @@ final class BlockMap {
 	/** The fastest anything goes under water (see GameFacts#UNDER_WATER_TOP_SPEED). */
 	private static final double UNDER_WATER_SPEED = GameFacts.UNDER_WATER_TOP_SPEED;
 
-	/**
-	 * Water as the rule of a breath (see {@link #swimOk}) has it, block {@code i}: water to swim, or a
-	 * block of the sea it digs with the head under (see Guard#ofTheSea); the rest is out of the water.
-	 */
+	/** Water as the rule of a breath (see {@link #swimOk}) has it, block {@code i}: see {@link #water}. */
 	private boolean swims(int i) {
-		Least.Cell c = feetOf(i);
-		return c.water || (c.sea && c.dig < INF);
+		return water(i);
 	}
 
-	/** Block {@code i}, water, with the head out of it: a breath. */
+	/** Block {@code i}, water, with the head out of it: a breath, as the search has one (see Air#breathable). */
 	private boolean headOut(int i) {
-		return headOf(i).open;
+		return headOf(i).open && !coming(i);
 	}
 
-	/** Block {@code i}, out of the water, one it can be in: a breath. */
+	/** Block {@code i}, out of the water, one it can be in: a breath, as the search has one (see Air#breathable). */
 	private boolean standIn(int i) {
-		return feetOf(i).open && headOf(i).open;
+		return feetOf(i).open && headOf(i).open && !coming(i);
 	}
 
 	private Least.Cell feetOf(int i) {
@@ -381,6 +379,10 @@ final class BlockMap {
 		// ("before"): within a breath. A breath starts a stretch before, at 0. The way back from the goal on
 		// a stretch to it: the nearer of the goal's own way up and the way it came, to the breath it set
 		// off from (so a sealed pool, no way up of its own, still has its water near enough; see canSwim).
+		// The way it came stands for the hole a route may have dug in: the hole is where that stretch set off.
+		// Every hole a route might dig counted as a way out instead, the sea's bottom over a cave by the goal
+		// was a way up for a route down from the sea's top, all of which then fitted a breath (HU5: no way
+		// in a million nodes).
 		it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap last = new it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap(), before = new it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap();
 		last.defaultReturnValue(INF);
 		before.defaultReturnValue(INF);
@@ -536,12 +538,14 @@ final class BlockMap {
 	 * water from block c with air a holds only if a reaches the next breath on it, or the goal and back:
 	 * back the nearer of the goal's own way up and the last breath, and the last breath is no further
 	 * behind than the breath used since (at the fastest under water, see GameFacts#UNDER_WATER_TOP_SPEED),
-	 * so back there is at least the way to the goal less that. The search would turn down every step of
+	 * so back there is at least the way to the goal less that. At the goal itself that's 0, and a node too
+	 * short of air to do the work and get back was told it had arrived (SWIM_LIMIT ③): there it's the
+	 * search's own call, by its own way up ({@code wayUpHere}). The search would turn down every step of
 	 * such a way; what a full breath could swim from a block (see {@link #swimOk}) a node that dived there
 	 * from far may not (a sea over a shaft down to the goal: the sea's bottom by the shaft swum to the
 	 * goal on a full breath, but not by one that swam down to it from the top).
 	 */
-	double withAir(BlockPos pos, int air) {
+	double withAir(BlockPos pos, int air, double wayUpHere) {
 		if (swimOk == null) {
 			return Double.NaN;
 		}
@@ -550,9 +554,36 @@ final class BlockMap {
 			return Double.NaN;
 		}
 		int i = index(lx, ly, lz);
+		if (work > 0 && swimLast.get(i) == 0 && (wet(i) || coming(i))) {
+			// Where the goal holds with the head under water and there's work to do, the way there is none: done here only if the work leaves
+			// enough to get back, the search's own call (see LocalPathfinder#airForWork), with its own way up for the
+			// node ({@code wayUpHere}). If not, it gets a breath first, or goes another way.
+			if (fitsLast(0, air, Double.isNaN(wayUpHere) ? swimBack : wayUpHere)) {
+				return Double.NaN;
+			}
+			return Math.min(swimBefore.get(i), otherWay(i, pos));
+		}
 		if (stateA[i] != SETTLED || (state[i] == SETTLED && dist[i] <= distA[i]) || !water(i) || canSwim(i, air)) {
 			return Double.NaN;
 		}
+		return otherWay(i, pos);
+	}
+
+	/** Block {@code pos} is where the goal holds with the head under water (see {@link #withAir}): the search's own way up is asked there. */
+	boolean holdsUnderWater(BlockPos pos) {
+		if (swimLast == null) {
+			return false;
+		}
+		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ;
+		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) {
+			return false;
+		}
+		int i = index(lx, ly, lz);
+		return swimLast.get(i) == 0 && (wet(i) || coming(i));
+	}
+
+	/** The least of the ways from block {@code i} other than one only in the water (see {@link #withAir}). */
+	private double otherWay(int i, BlockPos pos) {
 		long t0 = System.nanoTime();
 		settle(i, true);
 		nanos += System.nanoTime() - t0;
@@ -720,7 +751,7 @@ final class BlockMap {
 		}
 	}
 
-	/** Whether the head's under water in block {@code i} (see {@link #entries(int)}): read on first ask. */
+	/** Whether the head's under water in block {@code i}, or will be once it's dug (see {@link #entries(int)}): read on first ask. */
 	private boolean wet(int i) {
 		int k = kind[i];
 		if (k == 0) {
@@ -730,7 +761,11 @@ final class BlockMap {
 		return (k & 2) != 0;
 	}
 
-	/** Whether block {@code i} is water as the rule of a breath has it (see {@link #swims}), from its kind: read on first ask. */
+	/**
+	 * Whether block {@code i} is water as the rule of a breath has it (see {@link #entries(int)}): water to
+	 * swim, a block of the sea it digs with the head under (see Guard#ofTheSea), or a block that is water
+	 * once dug (see Air#floodsWhenDug) with no breath for the head there either; read on first ask.
+	 */
 	private boolean water(int i) {
 		int k = kind[i];
 		if (k == 0) {
@@ -738,6 +773,16 @@ final class BlockMap {
 			k = kind[i];
 		}
 		return (k & 4) != 0;
+	}
+
+	/** Whether the air at block {@code i}'s head is a pocket about to be filled (see Air#waterComing): no breath. */
+	private boolean coming(int i) {
+		int k = kind[i];
+		if (k == 0) {
+			entries(i);
+			k = kind[i];
+		}
+		return (k & 8) != 0;
 	}
 
 	/**
@@ -814,13 +859,24 @@ final class BlockMap {
 		int k = kind[i];
 		if (k == 0) {
 			int lx = i / nyz, ly = (i / nz) % ny, lz = i % nz;
+			Least.Cell feet = cellKinds.get(cellKind((lx * cy + ly) * nz + lz)), head = cellKinds.get(cellKind((lx * cy + ly + 1) * nz + lz));
 			double[] e = entries(cellKind((lx * cy + ly) * nz + lz), cellKind((lx * cy + ly + 1) * nz + lz));
-			k = (((int) e[KIND] + 1) << 3) | (e[FEET_SWIMS] != 0 ? 4 : 0) | (e[HEAD_WATER] != 0 ? 2 : 0)
+			// What the block is once a route has been in it, as the search has it (see LocalPathfinder#airAfter, Wet):
+			// a block dug where water comes in is water. A tunnel along the water's edge was a dry one to the
+			// map, a breath at every block and a way on to dig, and the search's water (SWIM_LIMIT 4.2).
+			dugAt.set(minX + lx, minY + ly + 1, minZ + lz);
+			boolean headFloods = head.solid() && head.dig < INF && Air.floodsWhenDug(level, dugAt);
+			boolean coming = head.open && Air.waterComing(level, dugAt);
+			boolean headWet = e[HEAD_WATER] != 0 || headFloods;
+			dugAt.set(minX + lx, minY + ly, minZ + lz);
+			boolean feetFloods = feet.solid() && feet.dig < INF && Air.floodsWhenDug(level, dugAt);
+			boolean water = e[FEET_SWIMS] != 0 || (feetFloods && (headWet || coming));
+			k = (((int) e[KIND] + 1) << 4) | (coming ? 8 : 0) | (water ? 4 : 0) | (headWet ? 2 : 0)
 					| (favored.test(BlockPos.asLong(minX + lx, minY + ly, minZ + lz)) ? 1 : 0);
 			kind[i] = k;
 			return e;
 		}
-		return kinds.get((k >> 3) - 1);
+		return kinds.get((k >> 4) - 1);
 	}
 
 	/**

@@ -282,7 +282,7 @@ public final class LocalPathfinder implements Planner {
 	/** On the first step: the start's estimate, now there's a map for it (see {@link #map}). */
 	private void prime() {
 		double h = heuristic(origin);
-		startNode.f = heuristic(origin, startNode.air) * heuristicWeight;
+		startNode.f = heuristic(origin, startNode.air, null) * heuristicWeight;
 		closestH = h;
 		java.util.Arrays.fill(bestPartialValue, closestH);
 	}
@@ -420,7 +420,7 @@ public final class LocalPathfinder implements Planner {
 				if (!takeCheap && !takeAir) {
 					continue; // no cheaper than the cheapest, no more air than the most: nothing new
 				}
-				double toGoal = heuristic(c.step().to(), airLeft) * heuristicWeight;
+				double toGoal = heuristic(c.step().to(), airLeft, holeAfter(node, c.step())) * heuristicWeight;
 				Node next;
 				if (takeCheap && cheap != null && cheap.heapIndex >= 0 && (cheap != most || takeAir)) {
 					// Still waiting: just cheaper now (and not the most-air one losing air by it).
@@ -582,6 +582,11 @@ public final class LocalPathfinder implements Planner {
 	/** What it estimates is left from {@code pos} (unweighted): for the ruler scenes (TE) and checks of the progress it reports. */
 	public double estimate(BlockPos pos) {
 		return heuristic(pos);
+	}
+
+	/** The start's estimate with the breath it sets off with (see #heuristic(BlockPos, int, BlockPos)): for the ruler scenes (TE). */
+	public double startEstimate() {
+		return heuristic(origin, startNode.air, null);
 	}
 
 	/** How many blocks closer to the target the path found gets us. */
@@ -803,9 +808,9 @@ public final class LocalPathfinder implements Planner {
 		}
 	}
 
-	/** {@link Escape#floodsWhenDug}, with what the route flooded itself as the water it is by then. */
+	/** {@link Air#floodsWhenDug}, with what the route flooded itself as the water it is by then. */
 	private boolean floodsWhenDug(BlockPos b, Wet wet) {
-		if (Escape.floodsWhenDug(level, b) || Wet.has(wet, b.above())) {
+		if (Air.floodsWhenDug(level, b) || Wet.has(wet, b.above())) {
 			return true;
 		}
 		for (Direction dir : Direction.Plane.HORIZONTAL) {
@@ -1113,14 +1118,17 @@ public final class LocalPathfinder implements Planner {
 	/**
 	 * The estimate for a node at {@code pos} with {@code airLeft} ticks of breath: as {@link #heuristic(BlockPos)},
 	 * but where the least there is a way only in the water this breath can't swim, the least of the other
-	 * ways (see BlockMap#withAir). The block's own estimate is what a full breath could do there.
+	 * ways (see BlockMap#withAir). The block's own estimate is what a full breath could do there. Where the
+	 * goal holds under water, whether it's done is this node's own call, by its way up ({@code hole} the one
+	 * its route dug, see #airForWork).
 	 */
-	private double heuristic(BlockPos pos, int airLeft) {
+	private double heuristic(BlockPos pos, int airLeft, BlockPos hole) {
 		double h = heuristic(pos);
-		if (map == null || ahead != null || reachOnly || !air.limited() || h == 0) {
+		// (Even where it's 0: where the goal holds under water, the breath may not do the work and get back.)
+		if (map == null || ahead != null || reachOnly || !air.limited()) {
 			return h;
 		}
-		double other = map.withAir(pos, airLeft);
+		double other = map.withAir(pos, airLeft, map.holdsUnderWater(pos) ? wayUp(pos, hole) : Double.NaN);
 		if (Double.isNaN(other)) {
 			return h;
 		}
@@ -1128,7 +1136,7 @@ public final class LocalPathfinder implements Planner {
 		return Math.min(other, goal.elsewhere(pos) * map.perBlock());
 	}
 
-	/** For the record: estimates of nodes whose breath couldn't swim the least way there (see {@link #heuristic(BlockPos, int)}). */
+	/** For the record: estimates of nodes whose breath couldn't swim the least way there (see {@link #heuristic(BlockPos, int, BlockPos)}). */
 	private int tooLittleAir;
 
 	private double heuristic(BlockPos pos) {
@@ -1194,9 +1202,9 @@ public final class LocalPathfinder implements Planner {
 		BlockPos where = null;
 		// Past a stop on the way (see PathGoal#done), the rest as the estimate says there: it's what the
 		// estimate before it has to be no more than.
-		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos, end.air);
+		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos, end.air, end.hole);
 		for (Node n = end; n != null; n = n.parent) {
-			double l = end.g - n.g + past, h = heuristic(n.pos, n.air);
+			double l = end.g - n.g + past, h = heuristic(n.pos, n.air, n.hole);
 			if (h > l * (1 + 1e-6) + 1e-6 && h - l > worst) {
 				worst = h - l;
 				where = n.pos;

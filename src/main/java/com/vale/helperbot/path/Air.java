@@ -176,6 +176,30 @@ public final class Air {
 		return !LocalPathfinder.isWater(level, head) && !waterComing(level, head);
 	}
 
+	/**
+	 * Would this cell be water once it's dug out: water pouring in from above or beside, or ice,
+	 * which turns into water when broken over anything solid or liquid (vanilla). Ice over a pond
+	 * dug from below used to count as "head in the air"; it drowned digging it, floating.
+	 */
+	public static boolean floodsWhenDug(BlockGetter level, BlockPos pos) {
+		// Water right above, or above an air pocket over it (see Air#waterComing).
+		if (LocalPathfinder.isWater(level, pos.above()) || waterComing(level, pos)) {
+			return true;
+		}
+		if (level.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.IceBlock) {
+			BlockPos below = pos.below();
+			if (level.getBlockState(below).blocksMotion() || !level.getFluidState(below).isEmpty()) {
+				return true;
+			}
+		}
+		for (net.minecraft.core.Direction dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+			if (LocalPathfinder.isWater(level, pos.relative(dir))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Most open cells looked up through for water about to pour in (see {@link #waterComing}). */
 	static final int POCKET_HEIGHT = 8;
 

@@ -371,7 +371,7 @@ public final class Escape {
 		if (LocalPathfinder.isWater(level, pos)) {
 			return true;
 		}
-		return !LocalPathfinder.isPassable(level, pos) && floodsWhenDug(level, pos);
+		return !LocalPathfinder.isPassable(level, pos) && Air.floodsWhenDug(level, pos);
 	}
 
 	private boolean open(BlockPos pos) {
@@ -386,29 +386,5 @@ public final class Escape {
 		}
 		int ticks = BreakTimes.estimateTicks(inventory, level, pos, state);
 		return ticks == Integer.MAX_VALUE ? -1 : ticks;
-	}
-
-	/**
-	 * Would this cell be water once it's dug out: water pouring in from above or beside, or ice,
-	 * which turns into water when broken over anything solid or liquid (vanilla). Ice over a pond
-	 * dug from below used to count as "head in the air"; it drowned digging it, floating.
-	 */
-	public static boolean floodsWhenDug(BlockGetter level, BlockPos pos) {
-		// Water right above, or above an air pocket over it (see Air#waterComing).
-		if (LocalPathfinder.isWater(level, pos.above()) || Air.waterComing(level, pos)) {
-			return true;
-		}
-		if (level.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.IceBlock) {
-			BlockPos below = pos.below();
-			if (level.getBlockState(below).blocksMotion() || !level.getFluidState(below).isEmpty()) {
-				return true;
-			}
-		}
-		for (Direction dir : Direction.Plane.HORIZONTAL) {
-			if (LocalPathfinder.isWater(level, pos.relative(dir))) {
-				return true;
-			}
-		}
-		return false;
 	}
 }
