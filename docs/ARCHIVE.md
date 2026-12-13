@@ -1,0 +1,58 @@
+# 归档：试过的原型、调试工具、旧分支、实测文件夹
+
+修 bug 的过程中留下了不少临时的东西。这里记下每一样是什么、为什么留着、数据在哪。**都没有删**。
+
+## 1. 代码：试过的原型和调试工具（git 标签 `archive/...`）
+
+每一样都是一份没进主线的改动。打了标签固定下来，原来的 `git stash` 也还在（标签和 stash 指向同一个提交）。
+
+- 看内容：`git show archive/<名字>`
+- 拿回工作区试：`git stash apply archive/<名字>`（要在干净的工作区上做；有冲突就是主线后来改过那里）
+- 标签只在本地；`git push origin main` 不会带上它们。要备份到远端：`git push origin --tags`
+
+| 标签 | 是什么 | 结果 / 为什么留着 | 记录 |
+|---|---|---|---|
+| `archive/2026-12-08-debug-estimate-gap` | 调试工具：找到的路上，逐步算“这一步实际花的”减“估计降的” | 查估高、查估计偏低用。被下一个取代，留作参考 | `BUGS.md` 12-08 |
+| `archive/2026-12-09-debug-gap-tool` | 调试工具：上面那个，加上“撞上限”的报告（离目标最近那格、代价图的路、路上每格能不能换气）。`HELPERBOT_GAP=节点数` | 把 86 次撞上限分成 ①②③ 几类的就是它 | `SWIM_LIMIT_2026-12-09.md`，`docs/data/swim-limit-2026-12-09.txt`、`corner-soak-2026-12-10.txt` |
+| `archive/2026-12-12-debug-hcheck-breakdown` | 调试工具：估高检查报警时，打印整条路和代价图自己的路（`BlockMap#debugWay`）；`HELPERBOT_DBGPOS` 等；TX 临时场景（TX8 是深水池） | 查 W64、深水池用的“拆解工具”，以后还会用 | `docs/data/w64-estimate-2026-12-10.txt`、`deep-pool-2026-12-13.txt` |
+| `archive/2026-12-12-step1-goal-air-bound` | 试过，撤回：气的重设计第 1 步，搜索里加“气不够干完回去”的下限（`shortOfAir`） | 太复杂，节点没少 | `SWIM_LIMIT` 第 8 节 |
+| `archive/2026-12-12-step3-proto-onThisBreath` | 试过，没留：每个节点当场按“这口气”淹一遍 | 深水池两边都是 32 万格，7 秒变 31 秒 | `SWIM_LIMIT` 第 8 节 |
+| `archive/2026-12-13-way-it-came-real-start` | 试过，没留：“原路返回”用真实起点（移动层记最后露头的位置） | 对、不估高，量不出好处（深水池 32.4 万 → 31.0 万格） | `SWIM_LIMIT` 第 8 节 |
+| `archive/2026-12-13-debug-kx1` | 调试：KX1 场景（第一类 ② 的复现，用 `scenes/kind2-big.bin`）、现在代价图上的 `debugWay`、因为气被拒的步在哪、对照实验开关 `HELPERBOT_KX` | 修第一类时要用的复现场景和工具 | `docs/data/kind2-repro-2026-12-13.txt`，`SWIM_LIMIT` 第 9 节 |
+| `archive/2026-12-13-proto-air-labels` | 原型：方案 3 第 1 步，代价图按“还要多少气”存精确记录，只算代价图 | KX1 起点估计 907.9 → 1238.3 | `docs/data/air-labels-proto-2026-12-13.txt`，`SWIM_LIMIT` 第 10 节 |
+| `archive/2026-12-13-proto-air-labels-step2` | 原型：方案 3 第 2 步，接进搜索（开关 `HELPERBOT_AIR_LABELS`，实验开关 `HELPERBOT_AIR_ESCAPE`），KX1、KX2 场景 | TE15 节点少一半多；KX1、深水池几乎不动（临界线、路线自己的洞） | `docs/data/air-labels-step2-2026-12-13.txt`，`SWIM_LIMIT` 第 10 节 |
+
+更早撤回的改动用标签留着：`te11-halves-patch`（2026-12-01，TE11 那次只盖住症状的改法，见 `DEV_GUIDELINES` 第 3 节）。
+
+## 2. 旧分支
+
+都已经合进 `main`，留着没删：
+
+| 分支 | 最后一次提交 | 是什么 |
+|---|---|---|
+| `async-pathfind` | 2026-11-02 | 寻路放到后台线程（`PERF_BACKLOG` 第 4 项） |
+| `experiment/water-cost` | 2026-11-01 | 实验：陆地比水优先 |
+| `underwater` | 2026-11-04 | 水下的一批改动 |
+| `water-cost-real` | 2026-11-04 | 挖穿地板落进下面的水：路线知道自己的洞 |
+
+## 3. 地形文件 `scenes/`（进 git）
+
+| 文件 | 来源 | 用在 |
+|---|---|---|
+| `glow-squid-pocket.bin` | 玩家存档（2026-11-21） | WB5 等 |
+| `glow-ocean-stuck.bin` | 玩家存档（2026-12-03） | WB7 |
+| `kind2-big.bin` | 种子 18049787748125 重新导出，x -60～170、y -30～100、z -330～-10（2026-12-13） | 第一类 ② 的复现（KX1，在 `archive/2026-12-13-debug-kx1`），以后修第一类要做成回归场景 |
+
+## 4. 实测文件夹 `soak/`（不进 git，约 1.3 GB）
+
+每次真实世界实测一个文件夹（世界、日志、报告），`scripts\clean-soak.ps1` 能清，**现在都留着**。查 bug 用到的数和结论已经抄进 `docs/data/` 和对应的文档，所以清掉也不丢结论，只是没法再翻原始日志。
+
+| 文件夹 | 日期 | 结论记在 |
+|---|---|---|
+| `trial`、`compare-realtime`、`queue-test`、`watchdog-before`、`watchdog-after` | 11-21～11-22 | 早期实测、看门狗前后对比（`BUGS.md` 11 月的行） |
+| `glow8-*`、`glow-kelp-x3`、`kelp-measure`、`kelp-retry`、`simple-ink` | 11-22 | 发光墨囊、海带的早期实测 |
+| `glow_ink_sac-1206-2016`、`profile-glow`、`profile-glow24`、`trace-glow`、`trace-glow-measure` | 12-06 | 性能分析、挖掘搜索撞上限（`BUGS.md` 12-06） |
+| `air-glow24`、`exp-glow24`、`formal-glow24`、`now-glow24`、`places-glow24`、`reuse-glow24` | 12-07 | 按节点的气、代价图复用、多目标（`BUGS.md` 12-07） |
+| `price-glow24`、`rules-glow24`、`gap1`、`swim1～3-glow24`、`debug*-glow24` | 12-08 | 游泳型撞上限的分类（`SWIM_LIMIT_2026-12-09.md`） |
+| `corner-glow24` | 12-10 | 修墙角以后的复测（`SWIM_LIMIT` 第 7 节，`docs/data/corner-soak-2026-12-10.txt`）。03 局的日志里有第一类 ② 那片海的原始记录 |
+| `export-kind2` | 12-13 | 只为导出 `kind2-big.bin` 起的一个空服务器，世界没用了 |

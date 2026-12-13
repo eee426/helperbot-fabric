@@ -23,10 +23,12 @@ final class Stuck {
 	 * got away (an arrival, a chase, a trip that failed far off).
 	 */
 	static boolean here(BotPlayer bot) {
-		if (!bot.movement().failedWhereItSetOff()) {
+		// Counted for the order (see Memory.Order): a new order starts from nothing. A step run on its own,
+		// outside an order (a test's), has none to count in.
+		if (!bot.movement().failedWhereItSetOff() || !(bot.getTask() instanceof AcquireTask order)) {
 			return false;
 		}
-		Memory.Bot m = bot.memory();
+		Memory.Order m = order.memory();
 		BlockPos at = bot.blockPosition();
 		m.stuckTimes = m.stuckAt != null && at.distManhattan(m.stuckAt) < Budgets.Movement.STUCK_BLOCKS ? m.stuckTimes + 1 : 1;
 		m.stuckAt = at;

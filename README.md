@@ -67,6 +67,8 @@ scripts\run-scenarios.ps1 W -Repeat 5   # 有随机性的场景多跑几遍，�
 | [TRAVEL_ESTIMATE_PLAN.md](docs/TRAVEL_ESTIMATE_PLAN.md) | 寻路的估计（代价图、赶路估计、动作规矩只有一份）：为什么重做、怎么做的、尺子量出来的结果 |
 | [SOAK.md](docs/SOAK.md) | 真实世界的批量实测：怎么跑、怎么看结果、怎么清理 |
 | [PERF_BACKLOG.md](docs/PERF_BACKLOG.md) | 性能优化和计划中的新动作 |
+| [SWIM_LIMIT_2026-12-09.md](docs/SWIM_LIMIT_2026-12-09.md) | 水下全量搜索撞上限：分类、修了哪些、还剩哪些、试过的办法 |
+| [ARCHIVE.md](docs/ARCHIVE.md) | 归档：试过没留的原型、调试工具、旧分支、实测文件夹 |
 | [LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md) | 上正式服之前必须收紧的地方 |
 | [VISION.md](docs/VISION.md) | 长期方向 |
 

@@ -45,6 +45,11 @@ public class AcquireTask implements BotTask {
 	OutOfReach outOfReach() {
 		return memory.outOfReach;
 	}
+
+	/** What this order remembers (see Memory.Order): for the steps that keep their count in it (see Stuck). */
+	Memory.Order memory() {
+		return memory;
+	}
 	private Phase phase = Phase.PLAN;
 	private int startCount = -1;
 	private boolean announced;

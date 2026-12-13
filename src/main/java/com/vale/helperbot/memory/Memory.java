@@ -55,7 +55,7 @@ public final class Memory {
 
 	// ==== Bot ===============================================================================
 
-	/** One per bot (BotPlayer#memory), from summoned to removed. Nothing in it starts over before that but {@link #stuckTimes}. */
+	/** One per bot (BotPlayer#memory), from summoned to removed. Nothing in it starts over before that. */
 	public static final class Bot {
 		/**
 		 * What it picked up itself, by item, less what it threw away again: tidying the bag only ever
@@ -66,13 +66,6 @@ public final class Memory {
 		public final ArrayDeque<String> log = new ArrayDeque<>();
 		/** What it keeps for a while only. */
 		public final Timed timed = new Timed();
-		/**
-		 * Trips that failed where they set off (see MovementController#failedWhereItSetOff), in a row from
-		 * one spot, and the spot (task/Stuck): stuck is where it stands, whatever it was after. The one
-		 * thing here that starts over before it's removed: with each new task (BotPlayer#startTask).
-		 */
-		public BlockPos stuckAt;
-		public int stuckTimes;
 	}
 
 	/** Entries each kept until their own time is up (ticks of the bot's life), dropped when looked at after that. */
@@ -119,6 +112,12 @@ public final class Memory {
 		public int timeoutRetries;
 		/** Times it walked out of a protected area to start over (AcquireTask#tryLeavingZone): at most Budgets.Acquire MAX_ZONE_EXITS. */
 		public int zoneExits;
+		/**
+		 * Trips that failed where they set off (see MovementController#failedWhereItSetOff), in a row from
+		 * one spot, and the spot (task/Stuck): stuck is where it stands, whichever step of the order sent it.
+		 */
+		public BlockPos stuckAt;
+		public int stuckTimes;
 		/** What it has found out since it last started afresh. */
 		public final Attempt attempt = new Attempt();
 	}
