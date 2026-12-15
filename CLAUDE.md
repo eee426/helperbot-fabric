@@ -1,0 +1,23 @@
+# HelperBot（Fabric 服务端机器人模组）
+
+每次会话自动加载，只放必须记住的几条和“去哪看”。规矩的全文、原因和例子在 `docs/DEV_GUIDELINES.md`，以那份为准；改规矩改那份，这里不展开。
+
+## 每次都要守
+
+1. **跟玩家说话一律用中文**，包括总结、汇报和最后一句。代码注释和提交说明用英文。
+2. **动代码之前，先读 `docs/DEV_GUIDELINES.md`。**
+3. 查 bug：先量、先讲原因和打算怎么改，等玩家同意再动手。没量过的说“推测”。
+4. 吃内存的测试（实测、加大堆内存）先问玩家。推送由玩家自己来。
+
+## 去哪看
+
+| 想知道 | 看 |
+|---|---|
+| 哪个类管什么 | `docs/ARCHITECTURE.md` |
+| 为什么这样设计 | `docs/DESIGN.md` |
+| 出过的 bug、还没修的 | `docs/BUGS.md` |
+| 每个测试场景的来历 | `docs/REGRESSION_TESTS.md` |
+| 待做的优化和新动作 | `docs/PERF_BACKLOG.md` |
+| 水下搜索撞上限，查到哪了 | `docs/SWIM_LIMIT_2026-12-09.md` |
+| 试过没留的原型、调试工具 | `docs/ARCHIVE.md` |
+| 真实世界实测怎么跑 | `docs/SOAK_FOR_AI.md` |
