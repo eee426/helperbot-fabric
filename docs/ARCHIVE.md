@@ -8,7 +8,7 @@
 
 - 看内容：`git show archive/<名字>`
 - 拿回工作区试：`git stash apply archive/<名字>`（要在干净的工作区上做；有冲突就是主线后来改过那里）
-- 标签只在本地；`git push origin main` 不会带上它们。要备份到远端：`git push origin --tags`
+- 这些标签 2026-12-14 已推到 GitHub。以后新加的归档标签要单独推（`git push origin main` 不会带上）：`git push origin "refs/tags/archive/*"`
 
 | 标签 | 是什么 | 结果 / 为什么留着 | 记录 |
 |---|---|---|---|
