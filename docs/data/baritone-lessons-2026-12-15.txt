@@ -1,0 +1,315 @@
+Baritone lessons, 2026-12-15. HelperBot at c7e37b6, in a scratch clone; Baritone at eb8894d6.
+
+== 1. Cost tolerance (HELPERBOT_TOL: cheaper only by more than this; also in dominated())
+closed/open: times a cheaper way came to a node already expanded / still waiting, by how much cheaper.
+﻿##### TOL 0
+[23:13:57] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.0 nodes 58032 reopened 1024 cheaper by <1e-9,<0.01,<1,more: closed [1024, 0, 0, 0] open [8965, 0, 107, 33988] more air only by <=1,<=5,more [4, 2706, 2654]
+[23:14:01] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.0 nodes 58072 reopened 1079 cheaper by <1e-9,<0.01,<1,more: closed [1079, 0, 0, 0] open [8985, 0, 107, 33969] more air only by <=1,<=5,more [4, 2706, 2653]
+[23:14:03] [Server thread/INFO] (helperbot) SCENARIO HU5 PASS after 66 s: 拿到 1 个 minecraft:glow_ink_sac
+[23:14:28] [Server thread/WARN] (helperbot) SCENARIO TIES tol 0.0 nodes 1000000 reopened 4891 cheaper by <1e-9,<0.01,<1,more: closed [4891, 0, 0, 0] open [75771, 0, 17264, 169080] more air only by <=1,<=5,more [36304, 315535, 244177]
+[23:14:28] [Server thread/INFO] (helperbot) SCENARIO KX1 PASS after 0 s: 窗口 94/32/74；没找到；看了 1000000 格，到上限 true，因为气不够排除 235663 步，起点估计 907.9，15547 毫秒（代价图 3388）
+[23:14:38] [Server thread/WARN] (helperbot) SCENARIO TIES tol 0.0 nodes 323828 reopened 8933 cheaper by <1e-9,<0.01,<1,more: closed [1531, 0, 5665, 1737] open [3725, 0, 1416, 155432] more air only by <=1,<=5,more [2455, 18206, 364]
+[23:14:38] [Server thread/INFO] (helperbot) SCENARIO KX2 PASS after 0 s: 找到 34 步，代价 8876；看了 323828 格，到上限 false，因为气不够排除 11351 步，起点估计 282.1，6714 毫秒（代价图 578）
+[23:14:41] [Server thread/INFO] (helperbot) SCENARIO TE15 PASS after 0 s: 起点估计 76.5，找到 30 步，路的代价 177.8，看了 7538 格
+[23:14:43] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.0 nodes 5074 reopened 0 cheaper by <1e-9,<0.01,<1,more: closed [0, 0, 0, 0] open [0, 0, 0, 0] more air only by <=1,<=5,more [0, 0, 0]
+[23:14:44] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.0 nodes 24888 reopened 94 cheaper by <1e-9,<0.01,<1,more: closed [94, 0, 0, 0] open [1092, 0, 1391, 2375] more air only by <=1,<=5,more [2563, 16106, 423]
+[23:14:44] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.0 nodes 24334 reopened 128 cheaper by <1e-9,<0.01,<1,more: closed [128, 0, 0, 0] open [1129, 0, 1300, 2426] more air only by <=1,<=5,more [2608, 15652, 436]
+[23:14:45] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.0 nodes 40000 reopened 179 cheaper by <1e-9,<0.01,<1,more: closed [63, 0, 14, 102] open [1597, 0, 1163, 4687] more air only by <=1,<=5,more [5052, 15622, 4866]
+[23:14:45] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.0 nodes 3276 reopened 0 cheaper by <1e-9,<0.01,<1,more: closed [0, 0, 0, 0] open [852, 0, 0, 12] more air only by <=1,<=5,more [0, 0, 0]
+[23:14:58] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.0 nodes 562177 reopened 78 cheaper by <1e-9,<0.01,<1,more: closed [76, 0, 0, 2] open [2300, 0, 6921, 262784] more air only by <=1,<=5,more [1809, 20668, 1117]
+[23:14:58] [Server thread/INFO] (helperbot) SCENARIO W34 PASS after 30 s: 去过一次，它游深了，放掉了，没来回跑
+##### TOL 0.01
+[23:15:34] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.01 nodes 55659 reopened 0 cheaper by <1e-9,<0.01,<1,more: closed [456, 0, 0, 0] open [5829, 0, 109, 34063] more air only by <=1,<=5,more [3, 2712, 2650]
+[23:15:38] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.01 nodes 55707 reopened 0 cheaper by <1e-9,<0.01,<1,more: closed [420, 0, 0, 0] open [5730, 0, 110, 34129] more air only by <=1,<=5,more [3, 2715, 2650]
+[23:15:40] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.01 nodes 6291 reopened 0 cheaper by <1e-9,<0.01,<1,more: closed [94, 0, 0, 0] open [944, 0, 2, 898] more air only by <=1,<=5,more [1, 1021, 918]
+[23:15:42] [Server thread/INFO] (helperbot) SCENARIO HU5 PASS after 68 s: 拿到 2 个 minecraft:glow_ink_sac
+[23:16:10] [Server thread/WARN] (helperbot) SCENARIO TIES tol 0.01 nodes 1000000 reopened 0 cheaper by <1e-9,<0.01,<1,more: closed [4091, 0, 0, 0] open [63204, 0, 17863, 172949] more air only by <=1,<=5,more [38845, 332026, 251040]
+[23:16:10] [Server thread/INFO] (helperbot) SCENARIO KX1 PASS after 0 s: 窗口 94/32/74；没找到；看了 1000000 格，到上限 true，因为气不够排除 218222 步，起点估计 907.9，17582 毫秒（代价图 3904）
+[23:16:21] [Server thread/WARN] (helperbot) SCENARIO TIES tol 0.01 nodes 319406 reopened 7414 cheaper by <1e-9,<0.01,<1,more: closed [729, 0, 5657, 1757] open [2647, 0, 1488, 155501] more air only by <=1,<=5,more [2494, 18275, 364]
+[23:16:21] [Server thread/INFO] (helperbot) SCENARIO KX2 PASS after 0 s: 找到 34 步，代价 8876；看了 319406 格，到上限 false，因为气不够排除 10957 步，起点估计 282.1，7324 毫秒（代价图 653）
+[23:16:24] [Server thread/INFO] (helperbot) SCENARIO TE15 PASS after 0 s: 起点估计 76.5，找到 30 步，路的代价 177.8，看了 6895 格
+[23:16:28] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.01 nodes 5074 reopened 0 cheaper by <1e-9,<0.01,<1,more: closed [0, 0, 0, 0] open [0, 0, 0, 0] more air only by <=1,<=5,more [0, 0, 0]
+[23:16:29] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.01 nodes 9972 reopened 0 cheaper by <1e-9,<0.01,<1,more: closed [75, 0, 0, 0] open [637, 0, 1021, 1473] more air only by <=1,<=5,more [348, 8274, 101]
+[23:16:29] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.01 nodes 9983 reopened 0 cheaper by <1e-9,<0.01,<1,more: closed [76, 0, 0, 0] open [629, 0, 1032, 1474] more air only by <=1,<=5,more [360, 8290, 98]
+[23:16:30] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.01 nodes 40000 reopened 2 cheaper by <1e-9,<0.01,<1,more: closed [30, 0, 0, 2] open [607, 0, 1391, 4644] more air only by <=1,<=5,more [3834, 18651, 1850]
+[23:16:52] [HelperBot pathfinder/WARN] (helperbot) SCENARIO JOB TIES tol 0.01 nodes 642172 reopened 2 cheaper by <1e-9,<0.01,<1,more: closed [92, 0, 1, 1] open [1769, 0, 8812, 303226] more air only by <=1,<=5,more [1152, 18193, 785]
+[23:16:52] [Server thread/INFO] (helperbot) SCENARIO W34 PASS after 37 s: 去过一次，它游深了，放掉了，没来回跑
+
+== 2. Gravel (HELPERBOT_SETTLE: wait till what falls into the dug cells has settled; a counter-test, not the fix)
+SD0 stone overhead (control); SD1 gravel 4 high overhead; SD2, SD3 floor of hanging gravel over a pit.
+﻿##### SETTLE 
+[23:19:21] [Server thread/WARN] (helperbot) SCENARIO SDLOG 规划出 10 步（全量，能到终点） / 
+[23:19:21] [Server thread/INFO] (helperbot) SCENARIO SD0 PASS after 8 s: 用时 164 刻，头卡在方块里 0 刻，最低血 20，重新规划 0，位置 9, 20, 0
+[23:19:24] [Server thread/WARN] (helperbot) SCENARIO SDLOG 规划出 10 步（全量，能到终点） / 
+[23:19:24] [Server thread/INFO] (helperbot) SCENARIO SD1 PASS after 8 s: 用时 166 刻，头卡在方块里 56 刻，最低血 16，重新规划 0，位置 9, 20, 0
+[23:19:28] [Server thread/WARN] (helperbot) SCENARIO SDLOG 规划出 10 步（全量，能到终点） / 重新规划：这一步的落脚点没了 / 全量搜了 6 格，用了 0.1 秒，搜完了，到不了 3012, 20, 0 / 移动失败：全量搜索到不了 3012, 20, 0 / 说：你那里我过不去。你上来，或者挖一条通路，我就过去。 / 全量搜了 6 格，用了 0.0 秒，搜完了，到不了 3012, 20, 0 / 移动失败：全量搜索到不了 3012, 20, 0 / 全量搜了 6 格，用了 0.0 秒，搜完了，到不了 3012, 20, 0 / 移动失败：全量搜索到不了 3012,
+[23:19:28] [Server thread/INFO] (helperbot) SCENARIO SD2 FAIL after 89 s: 用时 1781 刻，头卡在方块里 0 刻，最低血 20，重新规划 1，位置 1, 20, 0
+[23:19:31] [Server thread/WARN] (helperbot) SCENARIO SDLOG 规划出 10 步（全量，能到终点） / 重新规划：这一步的落脚点没了 / 全量搜了 8 格，用了 0.1 秒，搜完了，到不了 4012, 20, 0 / 移动失败：全量搜索到不了 4012, 20, 0 / 说：你那里我过不去。你上来，或者挖一条通路，我就过去。 / 全量搜了 8 格，用了 0.2 秒，搜完了，到不了 4012, 20, 0 / 移动失败：全量搜索到不了 4012, 20, 0 / 全量搜了 8 格，用了 0.0 秒，搜完了，到不了 4012, 20, 0 / 移动失败：全量搜索到不了 4012,
+[23:19:31] [Server thread/INFO] (helperbot) SCENARIO SD3 FAIL after 89 s: 用时 1781 刻，头卡在方块里 0 刻，最低血 20，重新规划 1，位置 3, 20, 0
+##### SETTLE 1
+[23:20:18] [Server thread/WARN] (helperbot) SCENARIO SDLOG 规划出 10 步（全量，能到终点） / 
+[23:20:18] [Server thread/INFO] (helperbot) SCENARIO SD0 PASS after 10 s: 用时 192 刻，头卡在方块里 0 刻，最低血 20，重新规划 0，位置 9, 20, 0
+[23:20:27] [Server thread/WARN] (helperbot) SCENARIO SDLOG 规划出 10 步（全量，能到终点） / 
+[23:20:27] [Server thread/INFO] (helperbot) SCENARIO SD1 PASS after 30 s: 用时 602 刻，头卡在方块里 0 刻，最低血 20，重新规划 0，位置 9, 20, 0
+[23:20:31] [Server thread/WARN] (helperbot) SCENARIO SDLOG 规划出 10 步（全量，能到终点） / 重新规划：这一步的落脚点没了 / 全量搜了 6 格，用了 0.1 秒，搜完了，到不了 3012, 20, 0 / 移动失败：全量搜索到不了 3012, 20, 0 / 说：你那里我过不去。你上来，或者挖一条通路，我就过去。 / 全量搜了 6 格，用了 0.25 秒，搜完了，到不了 3012, 20, 0 / 移动失败：全量搜索到不了 3012, 20, 0 / 全量搜了 6 格，用了 0.05 秒，搜完了，到不了 3012, 20, 0 / 移动失败：全量搜索到不了 301
+[23:20:31] [Server thread/INFO] (helperbot) SCENARIO SD2 FAIL after 89 s: 用时 1781 刻，头卡在方块里 0 刻，最低血 20，重新规划 1，位置 1, 20, 0
+[23:20:35] [Server thread/WARN] (helperbot) SCENARIO SDLOG 规划出 10 步（全量，能到终点） / 重新规划：这一步的落脚点没了 / 全量搜了 8 格，用了 0.0 秒，搜完了，到不了 4012, 20, 0 / 移动失败：全量搜索到不了 4012, 20, 0 / 说：你那里我过不去。你上来，或者挖一条通路，我就过去。 / 全量搜了 8 格，用了 0.1 秒，搜完了，到不了 4012, 20, 0 / 移动失败：全量搜索到不了 4012, 20, 0 / 全量搜了 8 格，用了 0.0 秒，搜完了，到不了 4012, 20, 0 / 移动失败：全量搜索到不了 4012,
+[23:20:35] [Server thread/INFO] (helperbot) SCENARIO SD3 FAIL after 89 s: 用时 1781 刻，头卡在方块里 0 刻，最低血 20，重新规划 1，位置 3, 20, 0
+
+== 3. The scenes, counters and switches (git diff on c7e37b6)
+diff --git a/src/main/java/com/vale/helperbot/bot/MovementController.java b/src/main/java/com/vale/helperbot/bot/MovementController.java
+index 7c47298..0b10769 100644
+--- a/src/main/java/com/vale/helperbot/bot/MovementController.java
++++ b/src/main/java/com/vale/helperbot/bot/MovementController.java
+@@ -1246,6 +1246,18 @@ public final class MovementController {
+ 			mine(pos, state);
+ 			return;
+ 		}
++		if (System.getenv("HELPERBOT_SETTLE") != null && !stepStarted) {
++			for (BlockPos pos : step.toBreak()) {
++				if (!LocalPathfinder.isPassable(level, pos) && !LocalPathfinder.isOpenWater(level, pos)) {
++					breakIndex = 0;
++					return;
++				}
++				if (level.getBlockState(pos.above()).getBlock() instanceof net.minecraft.world.level.block.FallingBlock
++						|| !level.getEntitiesOfClass(net.minecraft.world.entity.item.FallingBlockEntity.class, new net.minecraft.world.phys.AABB(pos).expandTowards(0, 2, 0)).isEmpty()) {
++					return;
++				}
++			}
++		}
+ 		if (step.place() != null && !step.type().placesWhileMoving && !placed) {
+ 			Placement.Refusal refused = hands.placeBlock(step.place());
+ 			if (refused != null) {
+diff --git a/src/main/java/com/vale/helperbot/path/LocalPathfinder.java b/src/main/java/com/vale/helperbot/path/LocalPathfinder.java
+index 7cf21ed..e5ec640 100644
+--- a/src/main/java/com/vale/helperbot/path/LocalPathfinder.java
++++ b/src/main/java/com/vale/helperbot/path/LocalPathfinder.java
+@@ -415,8 +415,16 @@ public final class LocalPathfinder implements Planner {
+ 					continue;
+ 				}
+ 				Node cheap = nodes[cheapest(b)], most = nodes[mostAir(b)];
+-				boolean takeCheap = cheap == null || g < cheap.g;
++				boolean takeCheap = cheap == null || g < cheap.g - TOL;
++				if (cheap != null && g < cheap.g) {
++					double gain = cheap.g - g; boolean closed = cheap.heapIndex < 0;
++					int k = gain < 1e-9 ? 0 : gain < 0.01 ? 1 : gain < 1 ? 2 : 3;
++					(closed ? dbgClosed : dbgOpen)[k]++;
++				}
+ 				boolean takeAir = most == null || airLeft > most.air;
++				if (!takeCheap && takeAir && most != null) {
++					int d = airLeft - most.air; dbgAir[d <= 1 ? 0 : d <= 5 ? 1 : 2]++;
++				}
+ 				if (!takeCheap && !takeAir) {
+ 					continue; // no cheaper than the cheapest, no more air than the most: nothing new
+ 				}
+@@ -913,10 +921,16 @@ public final class LocalPathfinder implements Planner {
+ 	 * Some route already reached this cell in a higher step of air at no more cost: more air and no
+ 	 * dearer, there's nothing this one could do better. (Within the same step, see the two kept.)
+ 	 */
++	static final double TOL = System.getenv("HELPERBOT_TOL") == null ? 0 : Double.parseDouble(System.getenv("HELPERBOT_TOL"));
++	private final long[] dbgClosed = new long[4], dbgOpen = new long[4], dbgAir = new long[3];
++	public String debugTies() {
++		return "TIES tol " + TOL + " nodes " + expanded + " reopened " + reopened + " cheaper by <1e-9,<0.01,<1,more: closed " + java.util.Arrays.toString(dbgClosed) + " open " + java.util.Arrays.toString(dbgOpen) + " more air only by <=1,<=5,more " + java.util.Arrays.toString(dbgAir);
++	}
++
+ 	private boolean dominated(Node[] nodes, int b, double g) {
+ 		for (int i = b + 1; i < buckets; i++) {
+ 			Node n = nodes[cheapest(i)];
+-			if (n != null && n.g <= g) {
++			if (n != null && n.g <= g + TOL) {
+ 				return true;
+ 			}
+ 		}
+diff --git a/src/main/java/com/vale/helperbot/path/PathJob.java b/src/main/java/com/vale/helperbot/path/PathJob.java
+index 27ffaaf..b8fc988 100644
+--- a/src/main/java/com/vale/helperbot/path/PathJob.java
++++ b/src/main/java/com/vale/helperbot/path/PathJob.java
+@@ -80,6 +80,7 @@ public final class PathJob {
+ 			while (!cancelled.get() && !search.step(Budgets.Search.SLICE_NANOS)) {
+ 				// The node limit ends every search.
+ 			}
++			if (search.nodes() > 2000) HelperBot.LOGGER.warn("SCENARIO JOB {}", search.debugTies());
+ 			search.keepMap(); // (for the next search of the same: see KeptMaps. Not after an error, below)
+ 		} catch (RuntimeException e) {
+ 			HelperBot.LOGGER.error("Path search failed", e);
+diff --git a/src/main/java/com/vale/helperbot/test/Scenarios.java b/src/main/java/com/vale/helperbot/test/Scenarios.java
+index 0df2773..6252aa8 100644
+--- a/src/main/java/com/vale/helperbot/test/Scenarios.java
++++ b/src/main/java/com/vale/helperbot/test/Scenarios.java
+@@ -27,6 +27,7 @@ import java.util.Set;
+  * (height). Add a scene here whenever a bug is fixed, so it stays fixed.
+  */
+ public final class Scenarios {
++	private static final int[] SD = new int[2];
+ 	private Scenarios() {
+ 	}
+ 
+@@ -2353,6 +2354,168 @@ public final class Scenarios {
+ 					return null;
+ 				}, c -> ruler(c, c.arena().at(12, 20, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 8, 1_000_000))),
+ 
++				new Scenario("KX1", "临时：实测 corner-glow24/03 那片海（scenes/kind2-big.bin，种子 18049787748125），从岸上 70, 62, -106 去 52, 20, -168 的鱿鱼，全量搜索照实测的窗口和上限", 60, (a, bot, me) -> {
++					int ax = a.origin.getX() - Math.floorDiv(a.origin.getX() - 70, 16) * 16, az = a.origin.getZ() - Math.floorDiv(a.origin.getZ() + 106, 16) * 16;
++					if (!a.paste("kind2-big.bin", ax, az, WB5_DY)) {
++						throw new IllegalStateException("没有地形文件 scenes/kind2-big.bin");
++					}
++					teleport(bot, a, 70 - ax, 62 + WB5_DY, -106 - az);
++					give(bot, Items.DIAMOND_PICKAXE, 1);
++					give(bot, Items.NETHERITE_SWORD, 1);
++					give(bot, Items.DIRT, 52);
++					give(bot, Items.COBBLESTONE, 8);
++					return null;
++				}, c -> {
++					BotPlayer bot = c.bot();
++					var o = c.arena().origin;
++					int ax = o.getX() - Math.floorDiv(o.getX() - 70, 16) * 16, az = o.getZ() - Math.floorDiv(o.getZ() + 106, 16) * 16;
++					BlockPos target = c.arena().at(52 - ax, 20 + WB5_DY, -168 - az);
++					BlockPos from = bot.blockPosition();
++					int across = Math.max(Math.abs(target.getX() - from.getX()), Math.abs(target.getZ() - from.getZ()));
++					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(across + 32, Math.max(0, target.getY() - from.getY()) + 32, Math.max(0, from.getY() - target.getY()) + 32, 1_000_000);
++					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, true);
++					var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
++					long started = System.nanoTime();
++					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), from, bot.getY(),
++							(w, p, floor) -> p.equals(target), target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
++					while (!search.step(1_000_000_000L)) {
++						// on this thread, to the end
++					}
++					var r = search.result();
++					com.vale.helperbot.HelperBot.LOGGER.warn("SCENARIO {}", search.debugTies());
++					return Scenario.Outcome.pass(String.format(java.util.Locale.ROOT, "窗口 %d/%d/%d；%s；看了 %d 格，到上限 %s，因为气不够排除 %d 步，起点估计 %.1f，%.0f 毫秒（代价图 %.0f）",
++							limits.radiusXZ(), limits.up(), limits.down(),
++							r.reachesGoal() ? String.format(java.util.Locale.ROOT, "找到 %d 步，代价 %.0f", r.steps().size(), search.cost()) : "没找到",
++							search.nodes(), search.hitNodeLimit(), search.airRejected(), search.startEstimate(), (System.nanoTime() - started) / 1e6, search.mapMillis()));
++				}),
++
++				new Scenario("KX2", "临时：W34 的池子（水 x 4～14、y 16～40、z -6～6，顶上 41 通天），机器人在岸上 (1, 41, 0)，铁剑、没有镐，目标在 (9, 16, 0) 3 格内，到了要干 80 刻；窗口 40/32/53（深水池，docs/data/deep-pool-2026-12-13.txt）", 60, (a, bot, me) -> {
++					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
++					teleport(bot, a, 1, 41, 0);
++					give(bot, Items.IRON_SWORD, 1);
++					return null;
++				}, c -> {
++					BotPlayer bot = c.bot();
++					BlockPos t = c.arena().at(9, 16, 0);
++					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(40, 32, 53, 1_000_000);
++					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, false);
++					var air = com.vale.helperbot.path.Air.profile(bot, true, 80, com.vale.helperbot.path.Air.sprintBlocks(bot));
++					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(t) <= 9, 3);
++					long t0 = System.nanoTime();
++					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
++							goal, t, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
++					while (!search.step(1_000_000_000L)) {
++						// on this thread, to the end
++					}
++					var r = search.result();
++					com.vale.helperbot.HelperBot.LOGGER.warn("SCENARIO {}", search.debugTies());
++					return Scenario.Outcome.pass(String.format(java.util.Locale.ROOT, "%s；看了 %d 格，到上限 %s，因为气不够排除 %d 步，起点估计 %.1f，%.0f 毫秒（代价图 %.0f）",
++							r.reachesGoal() ? String.format(java.util.Locale.ROOT, "找到 %d 步，代价 %.0f", r.steps().size(), search.cost()) : "没找到",
++							search.nodes(), search.hitNodeLimit(), search.airRejected(), search.startEstimate(), (System.nanoTime() - t0) / 1e6, search.mapMillis()));
++				}),
++
++				new Scenario("SD0", "对照：石头隧道，头顶石头", 90 * 20, (a, bot, me) -> {
++					a.fill(-4, 0, -2, 15, 32, 2, Blocks.BEDROCK);
++					a.fill(-3, 20, 0, 0, 21, 0, Blocks.AIR);
++					a.fill(1, 20, 0, 10, 21, 0, Blocks.STONE);
++					a.fill(11, 20, 0, 13, 21, 0, Blocks.AIR);
++					a.fill(2, 22, 0, 9, 25, 0, Blocks.STONE);
++					teleport(bot, a, 0, 20, 0);
++					me.teleportTo(a.level, a.origin.getX() + 12.5, 20, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
++					give(bot, Items.DIAMOND_PICKAXE, 1);
++					give(bot, Items.DIAMOND_SHOVEL, 1);
++					give(bot, Items.COBBLESTONE, 64);
++					SD[0] = 0; SD[1] = 20;
++					return new ComeTask(me, Mode.NORMAL);
++				}, c -> {
++					if (c.bot().isInWall()) SD[0]++;
++					SD[1] = Math.min(SD[1], (int) c.bot().getHealth());
++					boolean there = c.bot().position().distanceTo(c.arena().at(12, 20, 0).getBottomCenter()) <= 3;
++					String what = "用时 " + c.ticks() + " 刻，头卡在方块里 " + SD[0] + " 刻，最低血 " + SD[1] + "，重新规划 " + c.logCount("重新规划") + "，位置 " + c.bot().blockPosition().subtract(c.arena().at(0, 0, 0)).toShortString();
++					if (there || c.ended() || c.ticks() > 1780 || c.bot().isDeadOrDying() || c.bot().isRemoved()) {
++						com.vale.helperbot.HelperBot.LOGGER.warn("SCENARIO SDLOG {}", c.log().replace("\n", " / "));
++						return there ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
++					}
++					return null;
++				}),
++
++				new Scenario("SD1", "石头隧道，头顶 4 格高沙砾", 90 * 20, (a, bot, me) -> {
++					a.fill(-4, 0, -2, 15, 32, 2, Blocks.BEDROCK);
++					a.fill(-3, 20, 0, 0, 21, 0, Blocks.AIR);
++					a.fill(1, 20, 0, 10, 21, 0, Blocks.STONE);
++					a.fill(11, 20, 0, 13, 21, 0, Blocks.AIR);
++					a.fill(2, 22, 0, 9, 25, 0, Blocks.GRAVEL);
++					teleport(bot, a, 0, 20, 0);
++					me.teleportTo(a.level, a.origin.getX() + 12.5, 20, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
++					give(bot, Items.DIAMOND_PICKAXE, 1);
++					give(bot, Items.DIAMOND_SHOVEL, 1);
++					give(bot, Items.COBBLESTONE, 64);
++					SD[0] = 0; SD[1] = 20;
++					return new ComeTask(me, Mode.NORMAL);
++				}, c -> {
++					if (c.bot().isInWall()) SD[0]++;
++					SD[1] = Math.min(SD[1], (int) c.bot().getHealth());
++					boolean there = c.bot().position().distanceTo(c.arena().at(12, 20, 0).getBottomCenter()) <= 3;
++					String what = "用时 " + c.ticks() + " 刻，头卡在方块里 " + SD[0] + " 刻，最低血 " + SD[1] + "，重新规划 " + c.logCount("重新规划") + "，位置 " + c.bot().blockPosition().subtract(c.arena().at(0, 0, 0)).toShortString();
++					if (there || c.ended() || c.ticks() > 1780 || c.bot().isDeadOrDying() || c.bot().isRemoved()) {
++						com.vale.helperbot.HelperBot.LOGGER.warn("SCENARIO SDLOG {}", c.log().replace("\n", " / "));
++						return there ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
++					}
++					return null;
++				}),
++
++				new Scenario("SD2", "石头隧道，脚下一层悬空沙砾，底下 15 格深的坑", 90 * 20, (a, bot, me) -> {
++					a.fill(-4, 0, -2, 15, 32, 2, Blocks.BEDROCK);
++					a.fill(-3, 20, 0, 0, 21, 0, Blocks.AIR);
++					a.fill(1, 20, 0, 10, 21, 0, Blocks.STONE);
++					a.fill(11, 20, 0, 13, 21, 0, Blocks.AIR);
++					a.fill(2, 4, 0, 9, 18, 0, Blocks.AIR);
++					for (int gx = 2; gx <= 9; gx++) a.level.setBlock(a.at(gx, 19, 0), Blocks.GRAVEL.defaultBlockState(), 2 | 16 | net.minecraft.world.level.block.Block.UPDATE_SKIP_ON_PLACE);
++					teleport(bot, a, 0, 20, 0);
++					me.teleportTo(a.level, a.origin.getX() + 12.5, 20, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
++					give(bot, Items.DIAMOND_PICKAXE, 1);
++					give(bot, Items.DIAMOND_SHOVEL, 1);
++					give(bot, Items.COBBLESTONE, 64);
++					SD[0] = 0; SD[1] = 20;
++					return new ComeTask(me, Mode.NORMAL);
++				}, c -> {
++					if (c.bot().isInWall()) SD[0]++;
++					SD[1] = Math.min(SD[1], (int) c.bot().getHealth());
++					boolean there = c.bot().position().distanceTo(c.arena().at(12, 20, 0).getBottomCenter()) <= 3;
++					String what = "用时 " + c.ticks() + " 刻，头卡在方块里 " + SD[0] + " 刻，最低血 " + SD[1] + "，重新规划 " + c.logCount("重新规划") + "，位置 " + c.bot().blockPosition().subtract(c.arena().at(0, 0, 0)).toShortString();
++					if (there || c.ended() || c.ticks() > 1780 || c.bot().isDeadOrDying() || c.bot().isRemoved()) {
++						com.vale.helperbot.HelperBot.LOGGER.warn("SCENARIO SDLOG {}", c.log().replace("\n", " / "));
++						return there ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
++					}
++					return null;
++				}),
++
++				new Scenario("SD3", "同 SD2，坑 8 格深，只中间一段", 90 * 20, (a, bot, me) -> {
++					a.fill(-4, 0, -2, 15, 32, 2, Blocks.BEDROCK);
++					a.fill(-3, 20, 0, 0, 21, 0, Blocks.AIR);
++					a.fill(1, 20, 0, 10, 21, 0, Blocks.STONE);
++					a.fill(11, 20, 0, 13, 21, 0, Blocks.AIR);
++					a.fill(4, 11, 0, 6, 18, 0, Blocks.AIR);
++					for (int gx = 4; gx <= 6; gx++) a.level.setBlock(a.at(gx, 19, 0), Blocks.GRAVEL.defaultBlockState(), 2 | 16 | net.minecraft.world.level.block.Block.UPDATE_SKIP_ON_PLACE);
++					teleport(bot, a, 0, 20, 0);
++					me.teleportTo(a.level, a.origin.getX() + 12.5, 20, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
++					give(bot, Items.DIAMOND_PICKAXE, 1);
++					give(bot, Items.DIAMOND_SHOVEL, 1);
++					give(bot, Items.COBBLESTONE, 64);
++					SD[0] = 0; SD[1] = 20;
++					return new ComeTask(me, Mode.NORMAL);
++				}, c -> {
++					if (c.bot().isInWall()) SD[0]++;
++					SD[1] = Math.min(SD[1], (int) c.bot().getHealth());
++					boolean there = c.bot().position().distanceTo(c.arena().at(12, 20, 0).getBottomCenter()) <= 3;
++					String what = "用时 " + c.ticks() + " 刻，头卡在方块里 " + SD[0] + " 刻，最低血 " + SD[1] + "，重新规划 " + c.logCount("重新规划") + "，位置 " + c.bot().blockPosition().subtract(c.arena().at(0, 0, 0)).toShortString();
++					if (there || c.ended() || c.ticks() > 1780 || c.bot().isDeadOrDying() || c.bot().isRemoved()) {
++						com.vale.helperbot.HelperBot.LOGGER.warn("SCENARIO SDLOG {}", c.log().replace("\n", " / "));
++						return there ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
++					}
++					return null;
++				}),
++
+ 				new Scenario("RG0", "问寻路内核：基岩里一片一格宽的石头，基岩墙正好高到窗口顶（出发 y=20，窗口往上 8 格到 28），墙那边是竖井、井底有水，目标在水里：每一步都落在窗口里（只有挖台阶爬到 29 才过得去，窗口里没路）", 20, (a, bot, me) -> {
+ 					a.fill(-10, 16, -1, 8, 34, 1, Blocks.BEDROCK);
+ 					a.fill(-8, 19, 0, 2, 31, 0, Blocks.STONE); // to dig a stair up through
