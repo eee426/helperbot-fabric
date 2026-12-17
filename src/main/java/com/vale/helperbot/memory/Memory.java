@@ -42,7 +42,7 @@ import java.util.UUID;
  * <li>World: the protected chunks (guard/ProtectionZones) and the server's restrictions
  * (guard/Restrictions). Saved in the world folder and read back at start, each with its own file
  * handling; kept with that code.</li>
- * <li>Search: the cells a route has dug and let water into (path/LocalPathfinder.Dug, Wet). They
+ * <li>Search: the cells a route has dug and let water into (path/Changes). They
  * hang on each node of the search, hundreds of thousands of them, and go with it.</li>
  * <li>Caches: what's worked out from the game's data and kept to save time (the knowledge tables,
  * Escape.Kept, Worlds#generated, path/BlockChanges). They decide nothing; throwing one away only

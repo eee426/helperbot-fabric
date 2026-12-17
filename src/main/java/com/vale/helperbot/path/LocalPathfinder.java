@@ -129,10 +129,8 @@ public final class LocalPathfinder implements Planner {
 		BlockPos hole;
 		/** Building blocks left when it gets here: a route can't lay more than it has. */
 		int blocks;
-		/** Cells near here this route dug that are water by now (see {@link Wet}). */
-		Wet wet;
-		/** Cells near here this route dug (see {@link Dug}). */
-		Dug dug;
+		/** What this route has changed of the world near here (see {@link Changes}). */
+		Changes changes;
 		/** The work in place the goal asked for from here, checked (see {@link #workHere}): reaching it is the end. */
 		List<BlockPos> work;
 
@@ -333,7 +331,7 @@ public final class LocalPathfinder implements Planner {
 			expanded++;
 			if (traceCells != null) {
 				traceCells.add(node.pos.asLong());
-				if (wet(node.pos.above(), node.wet)) {
+				if (wet(node.pos.above(), node.changes)) {
 					expandedWet++;
 				}
 				if (node.step != null && !node.step.toBreak().isEmpty()) {
@@ -376,9 +374,8 @@ public final class LocalPathfinder implements Planner {
 				if (!inWindow(c.step().to())) {
 					continue;
 				}
-				Wet wet = wetAfter(node, c.step());
-				Dug dug = dugAfter(node, c.step());
-				int airLeft = airAfter(node, c, wet);
+				Changes changes = changesAfter(node, c.step());
+				int airLeft = airAfter(node, c, changes);
 				if (airLeft < 0) {
 					continue; // couldn't get back up from there in time
 				}
@@ -398,8 +395,7 @@ public final class LocalPathfinder implements Planner {
 					Node next = new Node(c.step().to(), c.floor(), g, heuristic(c.step().to()) * heuristicWeight, node, c.step(), airLeft);
 					next.ticks = c.ticks();
 					next.blocks = blocks;
-					next.wet = wet;
-					next.dug = dug;
+					next.changes = changes;
 					next.f += (air.full() - airLeft) * MOST_AIR_FIRST;
 					nodes[b] = next;
 					open.add(next);
@@ -428,8 +424,7 @@ public final class LocalPathfinder implements Planner {
 					next.set(c.floor(), g, toGoal, node, c.step(), airLeft);
 					next.ticks = c.ticks();
 					next.blocks = blocks;
-					next.wet = wet;
-					next.dug = dug;
+					next.changes = changes;
 					open.decreased(next);
 				} else {
 					if (takeCheap && cheap != null && cheap.heapIndex < 0) {
@@ -438,8 +433,7 @@ public final class LocalPathfinder implements Planner {
 					next = new Node(c.step().to(), c.floor(), g, toGoal, node, c.step(), airLeft);
 					next.ticks = c.ticks();
 					next.blocks = blocks;
-					next.wet = wet;
-					next.dug = dug;
+					next.changes = changes;
 					open.add(next);
 				}
 				if (takeCheap) {
@@ -620,7 +614,7 @@ public final class LocalPathfinder implements Planner {
 		List<Candidate> first = neighbours(startNode);
 		int noAir = 0;
 		for (Candidate c : first) {
-			if (airAfter(startNode, c, wetAfter(startNode, c.step())) < 0) {
+			if (airAfter(startNode, c, changesAfter(startNode, c.step())) < 0) {
 				noAir++;
 			}
 		}
@@ -668,108 +662,41 @@ public final class LocalPathfinder implements Planner {
 	}
 
 	/**
-	 * Cells a route dug that the water has come into by the time it's further on: the world it plans
-	 * on still has the block (ice over a shallow sea bed, the bank of a lake), and taken for the dry
-	 * hole it would be anywhere else, the plan dug on down from there with its head "out of the water",
-	 * into what the ice had turned into, where its next dig had the head under and the hand refused it,
-	 * and it tried the next patch of ice, over and over (player's report; with the steps' own way of
-	 * taking water for a block still there, see MovementController#executeStep). The air rules already knew (see {@link #airAfter}); the cells around
-	 * a node, what it may dig from there and how fast, didn't. Only the cells near the route's end are
-	 * kept: further back they don't touch what it does next.
+	 * How far from where a route is what it changed can matter: to its next steps, and to the goal (the
+	 * eye, a block and a bit over the feet, what it reaches from there, and the cells by the feet it stands on).
 	 */
-	record Wet(BlockPos pos, Wet next) {
-		static boolean has(Wet w, BlockPos pos) {
-			for (; w != null; w = w.next) {
-				if (w.pos.equals(pos)) {
-					return true;
-				}
-			}
-			return false;
-		}
+	private int changesKept() {
+		return Math.max(STEPS_KEPT, (int) Math.ceil(goal.reach()) + 2);
 	}
 
-	/**
-	 * Cells a route dug, near where it is by now: what the goal sees there is open (see AfterRoute).
-	 * Only those near enough to count are kept (see {@link #dugKept}).
-	 */
-	record Dug(BlockPos pos, Dug next) {
-		static boolean has(Dug d, BlockPos pos) {
-			for (; d != null; d = d.next) {
-				if (d.pos.equals(pos)) {
-					return true;
-				}
-			}
-			return false;
-		}
-	}
+	/** The same for its next steps alone. */
+	private static final int STEPS_KEPT = 4;
 
-	/**
-	 * How far from where a route is what it dug can matter to the goal: the eye (a block and a bit
-	 * over the feet) and what it reaches from there, and the cells by the feet it stands on.
-	 */
-	private int dugKept() {
-		return Math.max(WET_KEPT, (int) Math.ceil(goal.reach()) + 2);
-	}
-
-	/** {@code from}'s dug cells near where {@code step} ends, and those it digs itself. */
-	private Dug dugAfter(Node from, PathStep step) {
-		if (step.toBreak().isEmpty() && from.dug == null) {
-			return null;
-		}
-		BlockPos to = step.to();
-		int keep = dugKept();
-		Dug kept = null;
-		boolean all = true;
-		for (Dug d = from.dug; d != null; d = d.next) {
-			if (Math.max(Math.abs(d.pos.getX() - to.getX()), Math.max(Math.abs(d.pos.getY() - to.getY()),
-					Math.abs(d.pos.getZ() - to.getZ()))) <= keep) {
-				kept = new Dug(d.pos, kept);
-			} else {
-				all = false;
-			}
-		}
-		if (all) {
-			kept = from.dug; // nothing dropped: share it as it is
-		}
+	/** {@code from}'s changes near where {@code step} ends, and those it makes itself. */
+	private Changes changesAfter(Node from, PathStep step) {
+		Changes changes = Changes.near(from.changes, step.to(), changesKept());
 		for (BlockPos b : step.toBreak()) {
-			kept = new Dug(b, kept);
+			changes = dig(changes, b);
 		}
-		return kept;
+		return changes;
+	}
+
+	/**
+	 * What's there once {@code b} is dug, on top of {@code changes}: open, or water where that comes in
+	 * (ice over a shallow sea bed, the bank of a lake). The one place that says so. Taken for a dry hole,
+	 * the plan dug on down from there with its head "out of the water", into what the ice had turned into,
+	 * where its next dig had the head under and the hand refused it, and it tried the next patch of ice,
+	 * over and over (player's report; with the steps' own way of taking water for a block still there, see
+	 * MovementController#executeStep).
+	 */
+	private Changes dig(Changes changes, BlockPos b) {
+		boolean water = Changes.water(changes, b) || floodsWhenDug(b, changes);
+		return new Changes(b, water ? AfterRoute.WATER : AfterRoute.OPEN, changes);
 	}
 
 	/** The world as the route to {@code node} leaves it, for its goal (see AfterRoute). */
 	private BlockGetter afterRoute(Node node) {
-		return node.dug == null && node.wet == null ? level : new AfterRoute(level, node.dug, node.wet);
-	}
-
-	/** Further than this from where a route is, what it flooded is forgotten (see {@link Wet}). */
-	private static final int WET_KEPT = 4;
-
-	/** {@code from}'s flooded cells near where {@code step} ends, and those of its own that flood. */
-	private Wet wetAfter(Node from, PathStep step) {
-		if (step.toBreak().isEmpty() && from.wet == null) {
-			return null;
-		}
-		BlockPos to = step.to();
-		Wet kept = null;
-		boolean all = true;
-		for (Wet w = from.wet; w != null; w = w.next) {
-			if (Math.max(Math.abs(w.pos.getX() - to.getX()), Math.max(Math.abs(w.pos.getY() - to.getY()),
-					Math.abs(w.pos.getZ() - to.getZ()))) <= WET_KEPT) {
-				kept = new Wet(w.pos, kept);
-			} else {
-				all = false;
-			}
-		}
-		if (all) {
-			kept = from.wet; // nothing dropped: share it as it is
-		}
-		for (BlockPos b : step.toBreak()) {
-			if (floodsWhenDug(b, kept)) {
-				kept = new Wet(b, kept);
-			}
-		}
-		return kept;
+		return node.changes == null ? level : new AfterRoute(level, node.changes);
 	}
 
 	/**
@@ -809,26 +736,26 @@ public final class LocalPathfinder implements Planner {
 	}
 
 	/** {@link Air#floodsWhenDug}, with what the route flooded itself as the water it is by then. */
-	private boolean floodsWhenDug(BlockPos b, Wet wet) {
-		if (Air.floodsWhenDug(level, b) || Wet.has(wet, b.above())) {
+	private boolean floodsWhenDug(BlockPos b, Changes changes) {
+		if (Air.floodsWhenDug(level, b) || Changes.water(changes, b.above())) {
 			return true;
 		}
 		for (Direction dir : Direction.Plane.HORIZONTAL) {
-			if (Wet.has(wet, b.relative(dir))) {
+			if (Changes.water(changes, b.relative(dir))) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	/** Water there, in the world or because the route let it in (see {@link Wet}). */
-	private boolean wet(BlockPos pos, Wet wet) {
-		return isWater(level, pos) || Wet.has(wet, pos);
+	/** Water there, in the world or because the route let it in (see {@link Changes}). */
+	private boolean wet(BlockPos pos, Changes changes) {
+		return isWater(level, pos) || Changes.water(changes, pos);
 	}
 
 	/** {@link Air#breathable}, with what the route flooded itself. */
-	private boolean breathable(BlockPos feet, Wet wet) {
-		return Air.breathable(level, feet) && !Wet.has(wet, feet.above());
+	private boolean breathable(BlockPos feet, Changes changes) {
+		return Air.breathable(level, feet) && !Changes.water(changes, feet.above());
 	}
 
 	/**
@@ -844,12 +771,12 @@ public final class LocalPathfinder implements Planner {
 		return Math.min(way, Air.swimTicks(across, hole.getY() - feet.getY(), 0));
 	}
 
-	/** @param wet the flooded cells once the step is taken (see {@link #wetAfter}) */
-	private int airAfter(Node from, Candidate c, Wet wet) {
+	/** @param changes the route's once the step is taken (see {@link #changesAfter}) */
+	private int airAfter(Node from, Candidate c, Changes changes) {
 		BlockPos to = c.step().to();
 		boolean floods = false;
 		for (BlockPos b : c.step().toBreak()) {
-			if (Wet.has(wet, b)) {
+			if (Changes.water(changes, b)) {
 				floods = true;
 				break;
 			}
@@ -857,7 +784,7 @@ public final class LocalPathfinder implements Planner {
 		if (!air.limited()) {
 			return 0;
 		}
-		if (!floods && breathable(to, wet)) {
+		if (!floods && breathable(to, changes)) {
 			// Head out of the water: the breath comes back as it goes, at vanilla's pace, not all at once.
 			return (int) Math.min(air.full(), Math.max(0, from.air) + air.refill() * c.ticks());
 		}
@@ -868,7 +795,7 @@ public final class LocalPathfinder implements Planner {
 		// breath half way through, by the start's reckoning, on a step that ended fine).
 		BlockPos hole = holeAfter(from, c.step());
 		double way = c.step().toBreak().isEmpty() ? wayUp(to, hole) : Math.max(wayUp(to, hole), wayUp(from.pos, from.hole));
-		if (!c.step().toBreak().isEmpty() && breathable(from.pos, from.wet)) {
+		if (!c.step().toBreak().isEmpty() && breathable(from.pos, from.changes)) {
 			// Digging from where it can breathe (out of a dry mine, into the sea above it): if the water
 			// comes, that's the way back, which the world it plans on doesn't show as open yet.
 			way = Math.min(way, c.ticks());
@@ -888,7 +815,7 @@ public final class LocalPathfinder implements Planner {
 	 */
 	private Candidate breathe(Node node) {
 		// (A block for a head isn't air: it landed under ice just dug through, which the world here still has.)
-		if (!air.limited() || node.air >= air.full() || !breathable(node.pos, node.wet) || !passable(node.pos.above())) {
+		if (!air.limited() || node.air >= air.full() || !breathable(node.pos, node.changes) || !passable(node.pos.above())) {
 			return null;
 		}
 		double ticks = Math.ceil((air.full() - node.air) / air.refill());
@@ -901,7 +828,7 @@ public final class LocalPathfinder implements Planner {
 	 * how deep it lies says nothing of how long the way is from where the bot is.
 	 */
 	private boolean airForWork(Node node) {
-		return !air.limited() || air.workTicks() <= 0 || breathable(node.pos, node.wet)
+		return !air.limited() || air.workTicks() <= 0 || breathable(node.pos, node.changes)
 				|| Air.enough(node.air, wayUp(node.pos, node.hole), air.workTicks() + Conduct.Diving.PLAN_SLACK);
 	}
 
@@ -1298,10 +1225,10 @@ public final class LocalPathfinder implements Planner {
 	private Move.From stance(Node node) {
 		BlockPos p = node.pos;
 		double cur = node.floor;
-		// Dug by the route and flooded since: water, whatever the world it plans on still has there (see Wet).
-		boolean flooded = Wet.has(node.wet, p);
+		// Dug by the route and flooded since: water, whatever the world it plans on still has there (see Changes).
+		boolean flooded = Changes.water(node.changes, p);
 		boolean feetWet = flooded || isWater(level, p);
-		boolean headWet = wet(p.above(), node.wet);
+		boolean headWet = wet(p.above(), node.changes);
 		// In a protected chunk it's a ghost: it can pass through, but not dig or build from there.
 		// Digging and building assume we stand on a full block (or hold still in water).
 		// (On top of a fence it's standing too, half a block up: from there digging may be the only way off.)
@@ -1335,7 +1262,7 @@ public final class LocalPathfinder implements Planner {
 	/**
 	 * The goal's work in place from {@code node} (see PathGoal#toClear), held to every rule a dig on
 	 * the way is: allowed, not by lava, with the head out of the water when each block is mined (what's
-	 * dug before it may have let the water in: see Wet), and in one breath. Not its own floor: digging
+	 * dug before it may have let the water in: see #dig), and in one breath. Not its own floor: digging
 	 * that out is a way down (DigDownMove), and it would no longer stand where it reckoned to mine
 	 * from. If it holds, a node for "there, with that done" goes in the open set at what it all costs,
 	 * and reaching it ends the search; the route ends where it stands, and the work goes with it
@@ -1354,7 +1281,7 @@ public final class LocalPathfinder implements Planner {
 		}
 		BlockPos p = node.pos;
 		BlockPos head = p.above();
-		Wet wet = node.wet;
+		Changes changes = node.changes;
 		List<BlockPos> breaks = new ArrayList<>(clear.size() + 2);
 		resetDig();
 		double cost = 0;
@@ -1362,7 +1289,7 @@ public final class LocalPathfinder implements Planner {
 			if (b.equals(p.below()) || b.equals(p) || b.equals(head) || nearLava(b)) {
 				return;
 			}
-			digsDry = !wet(head, wet);
+			digsDry = !wet(head, changes);
 			if (passable(b)) {
 				// A flower, tall grass: nothing to walking, but in the way of the eye. Gone at a touch.
 				BlockState state = level.getBlockState(b);
@@ -1380,12 +1307,10 @@ public final class LocalPathfinder implements Planner {
 			cost += c;
 			for (int i = before; i < breaks.size(); i++) {
 				BlockPos x = breaks.get(i);
-				if (floodsWhenDug(x, wet)) {
-					wet = new Wet(x, wet);
-					// Water spreads into the open cell of the head beside it, and falls into it from above.
-					if (x.equals(head.above()) || x.getY() == head.getY() && x.distManhattan(head) == 1) {
-						wet = new Wet(head, wet);
-					}
+				changes = dig(changes, x);
+				// Water spreads into the open cell of the head beside it, and falls into it from above.
+				if (Changes.water(changes, x) && (x.equals(head.above()) || x.getY() == head.getY() && x.distManhattan(head) == 1)) {
+					changes = new Changes(head, AfterRoute.WATER, changes);
 				}
 			}
 		}
@@ -1394,15 +1319,14 @@ public final class LocalPathfinder implements Planner {
 		}
 		// Its breath, as for a step that stays put and mines that (the same rules: see airAfter).
 		PathStep stay = new PathStep(PathStep.Type.WAIT, p, p, List.copyOf(breaks));
-		if (airAfter(node, new Candidate(stay, node.floor, cost, dugTicks()), wet) < 0) {
+		if (airAfter(node, new Candidate(stay, node.floor, cost, dugTicks()), changes) < 0) {
 			return;
 		}
 		// The same place, the same way there, with the work done: a twin of the node.
 		Node done = new Node(p, node.floor, node.g + cost, 0, node.parent, node.step, node.air);
 		done.ticks = node.ticks;
 		done.blocks = node.blocks;
-		done.wet = node.wet;
-		done.dug = node.dug;
+		done.changes = node.changes;
 		done.work = List.copyOf(breaks);
 		open.add(done);
 	}

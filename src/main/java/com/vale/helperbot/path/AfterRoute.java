@@ -22,18 +22,16 @@ import net.minecraft.world.level.material.FluidState;
  * dug into a lake's bank was "head out of the water" for mining from (see BUGS.md, 2026-12-03).
  */
 final class AfterRoute implements BlockGetter, InDimension {
-	private static final BlockState OPEN = Blocks.AIR.defaultBlockState();
-	private static final BlockState WATER = Blocks.WATER.defaultBlockState();
+	static final BlockState OPEN = Blocks.AIR.defaultBlockState();
+	static final BlockState WATER = Blocks.WATER.defaultBlockState();
 
 	/** The world as it is. */
 	final BlockGetter world;
-	private final LocalPathfinder.Dug dug;
-	private final LocalPathfinder.Wet wet;
+	private final Changes changes;
 
-	AfterRoute(BlockGetter world, LocalPathfinder.Dug dug, LocalPathfinder.Wet wet) {
+	AfterRoute(BlockGetter world, Changes changes) {
 		this.world = world;
-		this.dug = dug;
-		this.wet = wet;
+		this.changes = changes;
 	}
 
 	/** The world under a view of it: what's loaded, generated, the dimension's roof are its own. */
@@ -43,10 +41,8 @@ final class AfterRoute implements BlockGetter, InDimension {
 
 	@Override
 	public BlockState getBlockState(BlockPos pos) {
-		if (LocalPathfinder.Wet.has(wet, pos)) {
-			return WATER;
-		}
-		return LocalPathfinder.Dug.has(dug, pos) ? OPEN : world.getBlockState(pos);
+		BlockState now = Changes.at(changes, pos);
+		return now != null ? now : world.getBlockState(pos);
 	}
 
 	@Override
@@ -56,7 +52,7 @@ final class AfterRoute implements BlockGetter, InDimension {
 
 	@Override
 	public BlockEntity getBlockEntity(BlockPos pos) {
-		return LocalPathfinder.Wet.has(wet, pos) || LocalPathfinder.Dug.has(dug, pos) ? null : world.getBlockEntity(pos);
+		return Changes.at(changes, pos) != null ? null : world.getBlockEntity(pos);
 	}
 
 	@Override
