@@ -18,10 +18,8 @@ final class BuildMoves {
 	/**
 	 * Place a block in front, below foot level, and walk onto it (over a gap or water).
 	 *
-	 * <p>No "is there something to place against" check against the current world: we only get
-	 * here standing on a full block, and the new block goes right next to it. That block may be
-	 * one this same path places a step earlier (a bridge or pillar still in the plan), which the
-	 * world doesn't contain yet; checking the world would stop every bridge after its first block.
+	 * <p>No "is there something to place against" check: we only get here standing on a full block,
+	 * and the new block goes right next to it.
 	 */
 	static final class Bridge implements Move {
 		@Override

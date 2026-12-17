@@ -64,6 +64,12 @@ public final class BuildingBlocks {
 		return best;
 	}
 
+	/** What it lays next, for the plan's world (the bag may run on to another kind half way: as full a block). Null if there is none. */
+	static BlockState next(Inventory inventory) {
+		int slot = bestSlot(inventory);
+		return slot < 0 ? null : ((BlockItem) inventory.getItem(slot).getItem()).getBlock().defaultBlockState();
+	}
+
 	public static int count(Inventory inventory) {
 		int n = 0;
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {

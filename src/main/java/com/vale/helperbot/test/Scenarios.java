@@ -2440,6 +2440,23 @@ public final class Scenarios {
 					return r.reachesGoal() ? Scenario.Outcome.fail("内核说能到：" + describe(c, r)) : Scenario.Outcome.pass("判到不了");
 				}),
 
+				new Scenario("RG4", "问寻路内核：基岩里一根一格宽的泥土柱，机器人在柱底的小空间里，目标在柱子上头：挖开头顶、垫脚、再挖，一格格上去（走法以前看的是原来的世界：头顶自己刚挖开的那格还当是泥土，垫了一格就上不去了，说到不了）", 20, (a, bot, me) -> {
+					a.fill(-4, 10, -4, 4, 30, 4, Blocks.BEDROCK);
+					a.fill(0, 12, 0, 0, 13, 0, Blocks.AIR);
+					a.fill(0, 14, 0, 0, 24, 0, Blocks.DIRT);
+					teleport(bot, a, 0, 12, 0);
+					give(bot, Items.IRON_SHOVEL, 1);
+					give(bot, Items.COBBLESTONE, 32);
+					return null;
+				}, c -> {
+					var r = searchFor(c, c.arena().at(0, 20, 0), com.vale.helperbot.path.LocalPathfinder.LEVELS[0]);
+					if (!r.reachesGoal()) {
+						return Scenario.Outcome.fail("内核说到不了");
+					}
+					long laid = r.steps().stream().filter(st -> st.place() != null).count();
+					return laid == 8 ? Scenario.Outcome.pass("垫 8 格上去") : Scenario.Outcome.fail("垫了 " + laid + " 格，该是 8 格：" + describe(c, r));
+				}),
+
 				new Scenario("RG3", "路上要挖的格子一次次挖不了：平原里埋着一块煤，机器人每挖路上的一格，场景就往它头上倒一格水（像规划没料到的水灌进来，总闸不让挖），下一刻收走：路上挖不了 3 次，这块记下、换下一个，不一直换地方重试（BUGS.md 2026-11-11 那条：换地方重试没有按目标计的上限）", 2 * MINUTE, (a, bot, me) -> {
 					a.set(4, Arena.SURFACE - 4, 0, Blocks.COAL_ORE);
 					teleport(bot, a, 0, Arena.SURFACE, 0);

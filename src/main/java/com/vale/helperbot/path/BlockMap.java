@@ -861,7 +861,7 @@ final class BlockMap {
 			int lx = i / nyz, ly = (i / nz) % ny, lz = i % nz;
 			Least.Cell feet = cellKinds.get(cellKind((lx * cy + ly) * nz + lz)), head = cellKinds.get(cellKind((lx * cy + ly + 1) * nz + lz));
 			double[] e = entries(cellKind((lx * cy + ly) * nz + lz), cellKind((lx * cy + ly + 1) * nz + lz));
-			// What the block is once a route has been in it, as the search has it (see LocalPathfinder#airAfter, #dig):
+			// What the block is once a route has been in it, as the search has it (see LocalPathfinder#airAfter, AfterRoute#dug):
 			// a block dug where water comes in is water. A tunnel along the water's edge was a dry one to the
 			// map, a breath at every block and a way on to dig, and the search's water (SWIM_LIMIT 4.2).
 			dugAt.set(minX + lx, minY + ly + 1, minZ + lz);
