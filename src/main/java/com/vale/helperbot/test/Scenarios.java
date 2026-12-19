@@ -2554,6 +2554,14 @@ public final class Scenarios {
 					return null;
 				}),
 
+				new Scenario("W73", "地下湖，湖上有空气，头顶 25 格土石，机器人就在湖边，海带在 4 格外、水下：去拿，不说附近没有（做 W72 时碰到：从地面挖下去的时间也被算成憋着气，一口气干不完，就当没有这个来源）", MINUTE, (a, bot, me) -> {
+					a.fill(0, 10, -2, 10, 15, 2, Blocks.AIR);
+					a.fill(2, 7, -2, 10, 10, 2, Blocks.WATER);
+					a.set(5, 7, 0, Blocks.KELP);
+					teleport(bot, a, 1, 10, 0);
+					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
+				}, Scenario.has(Items.KELP, 1, c -> c.bot().getHealth() > 12, "淹着了")),
+
 				new Scenario("RG3", "路上要挖的格子一次次挖不了：平原里埋着一块煤，机器人每挖路上的一格，场景就往它头上倒一格水（像规划没料到的水灌进来，总闸不让挖），下一刻收走：路上挖不了 3 次，这块记下、换下一个，不一直换地方重试（BUGS.md 2026-11-11 那条：换地方重试没有按目标计的上限）", 2 * MINUTE, (a, bot, me) -> {
 					a.set(4, Arena.SURFACE - 4, 0, Blocks.COAL_ORE);
 					teleport(bot, a, 0, Arena.SURFACE, 0);

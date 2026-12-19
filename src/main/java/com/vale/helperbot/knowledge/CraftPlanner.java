@@ -702,7 +702,8 @@ public final class CraftPlanner {
 			// ingots, not taken off ruined portals two at a time.
 			Set<Holder<Structure>> built = nowhere && onlyInStructures(item) ? StructureIndex.holding(level, sourceBlocks.get(item)) : Set.of();
 			if (nowhere && built.isEmpty()) {
-				if (!quiet) problems.add(Component.literal("附近没有").append(name(item)).append("，也不知道该去哪找"));
+				if (!quiet) problems.add(found.isEmpty() ? Component.literal("附近没有").append(name(item)).append("，也不知道该去哪找")
+						: Component.literal("附近的").append(name(item)).append("拿不到（挖的时候头得在水下，或者一口气不够），也不知道别处该去哪找"));
 				return Double.NaN;
 			}
 			// To a structure: as far as one that has it, by the chance one does (see StructureOdds).
@@ -814,23 +815,27 @@ public final class CraftPlanner {
 		});
 	}
 
-	/** Ticks to mine one source, once there; under water its share of all {@code blocks} (see Air#diving). */
+	/**
+	 * Ticks to mine one source, once there; under water its share of all {@code blocks} (see Air#diving).
+	 * Digging down to it is done with the head out: counted as work on that breath, nothing under water
+	 * with much rock over it was a source at all, a cave lake with the bot on its shore neither (W73).
+	 */
 	private double mineCost(Item item, BlockPos p, int blocks, Air.Profile air, Escape escape) {
 		if (!com.vale.helperbot.guard.Guard.ofTheSea(level.getBlockState(p)) && breaker instanceof Player player
 				&& !MineSpot.headOut(level, p, MineSpot.reach(player), MineSpot.standing(player).eyeHeight())) {
 			return Double.POSITIVE_INFINITY; // it won't do that (see Guard#ofTheSea)
 		}
-		double work = buried(item, p) + breakTicks(item, p, level.getBlockState(p));
+		double down = buried(item, p), work = breakTicks(item, p, level.getBlockState(p));
 		if (Double.isInfinite(work)) {
 			return Double.POSITIVE_INFINITY;
 		}
 		BlockPos feet = LocalPathfinder.isWater(level, p) ? p : p.above();
 		if (!LocalPathfinder.isWater(level, feet) || Air.breathable(level, feet)) {
-			return work;
+			return down + work;
 		}
 		// (Out of reach, by the estimate? A way round it is the search's to find: see MineCost#cost.)
 		double up = escape.ticks(feet);
-		return Air.diving(air, blocks, Air.workUnderWater(work, Air.digPenalty(level, feet)), Double.isInfinite(up) ? 0 : up) / blocks;
+		return down + Air.diving(air, blocks, Air.workUnderWater(work, Air.digPenalty(level, feet)), Double.isInfinite(up) ? 0 : up) / blocks;
 	}
 
 	private final Map<Item, Route> routes = new HashMap<>();
