@@ -325,7 +325,12 @@ public final class LocalPathfinder implements Planner {
 				}
 				open.add(arrived(node, extra, null)); // there may be a better place to do it from yet
 			}
+			if (TMP_NEED != null && node.changes == null && !Air.breathable(level, node.pos) && node.air < TMP_NEED.applyAsDouble(node.pos) && escape.ticks(node.pos) > 20) {
+				tmpSkipped++;
+				continue;
+			}
 			expanded++;
+			tmpAll.add(node);
 			if (traceCells != null) {
 				traceCells.add(node.pos.asLong());
 				if (isWater(worldAt(node), node.pos.above())) {
@@ -464,6 +469,103 @@ public final class LocalPathfinder implements Planner {
 			progress = 0;
 		}
 		return true;
+	}
+
+	private final List<Node> tmpAll = new ArrayList<>();
+	public static ToDoubleFunction<BlockPos> TMP_NEED;
+	private int tmpSkipped;
+
+	/** Temporary: at the fastest, ticks from a water cell to the goal or to a breath not joined to where it starts. */
+	public static ToDoubleFunction<BlockPos> tmpNeed(BlockGetter w, BlockPos from, java.util.function.Predicate<BlockPos> goal, Limits l) {
+		it.unimi.dsi.fastutil.longs.LongOpenHashSet start = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+		java.util.ArrayDeque<BlockPos> q = new java.util.ArrayDeque<>();
+		java.util.function.Predicate<BlockPos> in = c -> Math.abs(c.getX() - from.getX()) <= l.radiusXZ() && Math.abs(c.getZ() - from.getZ()) <= l.radiusXZ() && c.getY() - from.getY() <= l.up() && from.getY() - c.getY() <= l.down();
+		java.util.function.Predicate<BlockPos> fits = c -> (isPassable(w, c) || isOpenWater(w, c)) && (isPassable(w, c.above()) || isOpenWater(w, c.above()));
+		java.util.function.Predicate<BlockPos> breath = c -> fits.test(c) && Air.breathable(w, c) && (isWater(w, c) || isSupport(w, c.below()) || !Double.isNaN(floorHeight(w, c)));
+		q.add(from);
+		start.add(from.asLong());
+		while (!q.isEmpty()) {
+			BlockPos c = q.poll();
+			for (BlockPos d : BlockPos.betweenClosed(c.offset(-1, -1, -1), c.offset(1, 1, 1))) {
+				if (in.test(d) && !start.contains(d.asLong()) && breath.test(d)) {
+					start.add(d.asLong());
+					q.add(d.immutable());
+				}
+			}
+		}
+		it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap t = new it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap();
+		t.defaultReturnValue(Double.POSITIVE_INFINITY);
+		java.util.PriorityQueue<double[]> open = new java.util.PriorityQueue<>((x, y) -> Double.compare(x[0], y[0]));
+		java.util.List<BlockPos> at = new ArrayList<>();
+		int others = 0;
+		for (BlockPos c : BlockPos.betweenClosed(from.offset(-l.radiusXZ(), -l.down(), -l.radiusXZ()), from.offset(l.radiusXZ(), l.up(), l.radiusXZ()))) {
+			boolean g = goal.test(c);
+			if (g || !start.contains(c.asLong()) && (isWater(w, c) || isWater(w, c.north()) || isWater(w, c.south()) || isWater(w, c.east()) || isWater(w, c.west()) || isWater(w, c.below())) && breath.test(c)) {
+				if (!g) others++;
+				t.put(c.asLong(), 0);
+				at.add(c.immutable());
+				open.add(new double[]{0, at.size() - 1});
+			}
+		}
+		while (!open.isEmpty()) {
+			double[] e = open.poll();
+			BlockPos c = at.get((int) e[1]);
+			if (e[0] > t.get(c.asLong()) || e[0] > 400) continue;
+			for (BlockPos d : BlockPos.betweenClosed(c.offset(-1, -1, -1), c.offset(1, 1, 1))) {
+				double n = e[0] + Math.sqrt(d.distSqr(c)) / GameFacts.UNDER_WATER_TOP_SPEED;
+				if (n < t.get(d.asLong()) && in.test(d) && fits.test(d)) {
+					t.put(d.asLong(), n);
+					at.add(d.immutable());
+					open.add(new double[]{n, at.size() - 1});
+				}
+			}
+		}
+		com.vale.helperbot.HelperBot.LOGGER.warn("SCENARIO TMP start's breaths {}, others by water {}, cells known {}", start.size(), others, t.size());
+		return c -> t.get(c.asLong());
+	}
+
+	public String tmpStats(int dy) {
+		java.util.Set<Node> led = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		java.util.Map<Integer, int[]> byY = new java.util.TreeMap<>();
+		Long2ObjectOpenHashMap<int[]> perCell = new Long2ObjectOpenHashMap<>();
+		int under = 0, dug = 0, openings = 0;
+		java.util.Set<Changes> lists = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		for (Node n : tmpAll) {
+			if (Air.breathable(worldAt(n), n.pos)) {
+				for (Node p = n.parent; p != null && !Air.breathable(worldAt(p), p.pos) && led.add(p); p = p.parent) {
+				}
+			}
+		}
+		int dead = 0, deadNoDig = 0;
+		for (Node n : tmpAll) {
+			if (Air.breathable(worldAt(n), n.pos)) {
+				continue;
+			}
+			under++;
+			if (n.changes != null) {
+				dug++;
+				lists.add(n.changes);
+			}
+			perCell.computeIfAbsent(n.pos.asLong(), k -> new int[1])[0]++;
+			int[] y = byY.computeIfAbsent(Math.floorDiv(n.pos.getY() - dy, 8) * 8, k -> new int[2]);
+			y[0]++;
+			if (!led.contains(n)) {
+				dead++;
+				y[1]++;
+				if (n.changes == null) {
+					deadNoDig++;
+				}
+			}
+		}
+		int[] hist = new int[6];
+		for (int[] c : perCell.values()) {
+			hist[c[0] == 1 ? 0 : c[0] <= 3 ? 1 : c[0] <= 8 ? 2 : c[0] <= 20 ? 3 : c[0] <= 100 ? 4 : 5] += c[0];
+		}
+		StringBuilder ys = new StringBuilder();
+		byY.forEach((k, v) -> ys.append(k).append(':').append(v[0]).append('/').append(v[1]).append(' '));
+		return "skipped " + tmpSkipped + ", expanded " + tmpAll.size() + ", head under " + under + " in " + perCell.size() + " cells (nodes by times a cell was gone through 1/2-3/4-8/9-20/21-100/more: " + java.util.Arrays.toString(hist)
+				+ "), led to no breath " + dead + " (of those on routes that changed nothing " + deadNoDig + "), on routes that changed something " + dug + " by " + lists.size() + " lists; reopened " + reopened + "; by y all/dead " + ys
+				+ "; last f " + (tmpAll.isEmpty() ? 0 : tmpAll.get(tmpAll.size() - 1).f);
 	}
 
 	/** The way there is found, ending at {@code node}. */
