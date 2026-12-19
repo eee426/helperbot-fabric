@@ -131,7 +131,9 @@ public final class LocalPathfinder implements Planner {
 		int blocks;
 		/** What this route has changed of the world (see {@link #worldAfter}). */
 		Changes changes;
-		/** The work in place the goal asked for from here, checked (see {@link #workHere}): reaching it is the end. */
+		/** There, with what it went there for done (see {@link #arrived}): reaching it is the end. */
+		boolean done;
+		/** The work in place the goal asked for from here first, checked (see {@link #workHere}); null if none. */
 		List<BlockPos> work;
 
 		Node(BlockPos pos, double floor, double g, double h, Node parent, PathStep step, int air) {
@@ -307,15 +309,9 @@ public final class LocalPathfinder implements Planner {
 				return false;
 			}
 			Node node = open.poll();
-			if (node.work != null) {
+			if (node.done) {
 				if (airForWork(node)) {
-					result = reconstruct(node, true, afterRoute(node));
-					resultCost = node.g;
-					if (CHECK_ESTIMATE) {
-						checkEstimate(node);
-					}
-					progress = (heuristic(origin) - heuristic(node.pos)) / walkCost;
-					return true;
+					return finish(node);
 				}
 				continue;
 			}
@@ -323,13 +319,12 @@ public final class LocalPathfinder implements Planner {
 				continue; // a route with more air came along while this one waited
 			}
 			if (goal.test(afterRoute(node), node.pos, node.floor) && airForWork(node)) {
-				result = reconstruct(node, true, afterRoute(node));
-				resultCost = node.g;
-				if (CHECK_ESTIMATE) {
-					checkEstimate(node);
+				// (The flood only asks if it can get there at all.)
+				double extra = reachOnly ? 0 : goal.extraWork(afterRoute(node), node.pos, node.floor);
+				if (extra <= 0) {
+					return finish(node);
 				}
-				progress = (heuristic(origin) - heuristic(node.pos)) / walkCost;
-				return true;
+				open.add(arrived(node, extra, null)); // there may be a better place to do it from yet
 			}
 			expanded++;
 			if (traceCells != null) {
@@ -466,6 +461,28 @@ public final class LocalPathfinder implements Planner {
 			progress = 0;
 		}
 		return true;
+	}
+
+	/** The way there is found, ending at {@code node}. */
+	private boolean finish(Node node) {
+		result = reconstruct(node, true, afterRoute(node));
+		resultCost = node.g;
+		if (CHECK_ESTIMATE) {
+			checkEstimate(node);
+		}
+		progress = (heuristic(origin) - heuristic(node.pos)) / walkCost;
+		return true;
+	}
+
+	/** The same place by the same way as {@code node}, with what it went there for done, at {@code cost} more. */
+	private static Node arrived(Node node, double cost, List<BlockPos> work) {
+		Node end = new Node(node.pos, node.floor, node.g + cost, 0, node.parent, node.step, node.air);
+		end.ticks = node.ticks;
+		end.blocks = node.blocks;
+		end.changes = node.changes;
+		end.done = true;
+		end.work = work;
+		return end;
 	}
 
 	/** Where a path that doesn't reach the goal should end (see {@link Budgets.Search#PARTIAL_WEIGHTS}). */
@@ -1299,13 +1316,7 @@ public final class LocalPathfinder implements Planner {
 		if (airAfter(node, new Candidate(stay, node.floor, cost, dugTicks()), here) < 0) {
 			return;
 		}
-		// The same place, the same way there, with the work done: a twin of the node.
-		Node done = new Node(p, node.floor, node.g + cost, 0, node.parent, node.step, node.air);
-		done.ticks = node.ticks;
-		done.blocks = node.blocks;
-		done.changes = node.changes;
-		done.work = List.copyOf(breaks);
-		open.add(done);
+		open.add(arrived(node, cost + goal.extraWork(here, p, node.floor), List.copyOf(breaks)));
 	}
 
 	// ---- what moves ask of the search (see Planner) --------------------------------------

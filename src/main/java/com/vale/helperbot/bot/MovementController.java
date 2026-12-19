@@ -668,7 +668,10 @@ public final class MovementController {
 		boolean atStepBoundary = !stepStarted && breakIndex == 0 && hands.breaking() == null;
 		if (atStepBoundary) {
 			// Where the plan leaves work to do (see work()) the goal holds once it's done: the route's end is the arrival.
-			if (goal.test(bot.level(), feet(), bot.getY()) || work != null && path != null && index >= path.size()) {
+			// Where that work goes slower than elsewhere (see PathGoal#extraWork) it's only there if the route ends there.
+			boolean atEnd = path != null && index >= path.size();
+			if (goal.test(bot.level(), feet(), bot.getY()) && (atEnd && routeReachesGoal() || goal.extraWork(bot.level(), feet(), bot.getY()) <= 0)
+					|| atEnd && work != null) {
 				// Arrived means at the middle of the cell, which is where plans and goals take it to
 				// stand (what it sees and reaches from there). Pushed or shuffled off it (after picking
 				// something up, say), it saw a block from the middle that was hidden from where it was.

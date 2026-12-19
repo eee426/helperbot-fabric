@@ -13,6 +13,7 @@ import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.game.BiomeHints;
 import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.path.Air;
+import com.vale.helperbot.path.BreakTimes;
 import com.vale.helperbot.path.Escape;
 import com.vale.helperbot.game.DropAnalysis;
 import com.vale.helperbot.knowledge.Obtainability;
@@ -427,7 +428,7 @@ public class GatherTask implements BotTask {
 		wayTo.clear();
 		for (BlockPos p : targets) {
 			if (Guard.ofTheSea(level.getBlockState(p))) {
-				wayTo.put(p, MineSpot.reachGoal(p, MineSpot.reach(bot), MineSpot.standing(bot).eyeHeight(), MineSpot.exposed(level, p), false));
+				wayTo.put(p, MineSpot.reachGoal(p, MineSpot.reach(bot), MineSpot.standing(bot).eyeHeight(), MineSpot.exposed(level, p), false, 0));
 			}
 		}
 		com.vale.helperbot.trace.Trace.event(bot, "gather.way", "item", item, "targets", List.copyOf(wayTo.keySet()));
@@ -479,7 +480,9 @@ public class GatherTask implements BotTask {
 		// (it stopped there, set about mining the floor as "in the way", and gave the block up).
 		// Buried ones (ore in rock) have no such spot: getting close and digging through is the way.
 		BlockState state = level.getBlockState(block);
-		bot.movement().goTo(MineSpot.reachGoal(block, reach, eyeHeight, MineSpot.exposed(level, block), !Guard.ofTheSea(state)), block, mode);
+		int tool = toolFor.getOrDefault(state.getBlock(), Hands.HAND); // (as it will be mined: see mine)
+		int dig = BreakTimes.estimateTicksWith(tool >= 0 ? bot.getInventory().getItem(tool) : ItemStack.EMPTY, level, block, state);
+		bot.movement().goTo(MineSpot.reachGoal(block, reach, eyeHeight, MineSpot.exposed(level, block), !Guard.ofTheSea(state), dig), block, mode);
 		bot.movement().limitSearch(budget);
 	}
 

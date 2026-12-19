@@ -62,6 +62,17 @@ public interface PathGoal {
 	}
 
 	/**
+	 * Where it holds: how many ticks longer what it goes there for takes from there than from the best
+	 * place (mining afloat, five times slower than on its feet: see MineSpot#reachGoal). The search goes
+	 * on past such a place as long as that's worth it. Left out, in reach was as good as any: in a pit it
+	 * had dug by a pond and that had filled, it dug afloat, 90 ticks a block, the dry ground two steps
+	 * off, till the order ran out of time (F2).
+	 */
+	default double extraWork(BlockGetter world, BlockPos feet, double floor) {
+		return 0;
+	}
+
+	/**
 	 * How far from the target (in blocks, from where it's measured, see {@link #measuredFrom}, to the
 	 * feet: the middle of their cell across, at the floor) it may hold already: the
 	 * reach of a hand, a sword, a pickup box. The search's estimate counts what's left to there, not to the
@@ -137,6 +148,11 @@ public interface PathGoal {
 			}
 
 			@Override
+			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
+				return test.extraWork(world, feet, floor);
+			}
+
+			@Override
 			public double elsewhere(BlockPos feet) {
 				return blocks.applyAsDouble(feet);
 			}
@@ -149,6 +165,11 @@ public interface PathGoal {
 			@Override
 			public boolean test(BlockGetter world, BlockPos feet, double floor) {
 				return goal.test(world, feet, floor);
+			}
+
+			@Override
+			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
+				return goal.extraWork(world, feet, floor);
 			}
 
 			@Override
@@ -190,6 +211,11 @@ public interface PathGoal {
 					}
 				}
 				return false;
+			}
+
+			@Override
+			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
+				return all.stream().filter(g -> g.test(world, feet, floor)).mapToDouble(g -> g.extraWork(world, feet, floor)).min().orElse(0);
 			}
 
 			@Override
@@ -254,6 +280,11 @@ public interface PathGoal {
 			}
 
 			@Override
+			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
+				return goal.extraWork(world, feet, floor);
+			}
+
+			@Override
 			public List<BlockPos> toClear(BlockGetter world, BlockPos feet, double floor) {
 				return goal.toClear(world, feet, floor);
 			}
@@ -298,6 +329,11 @@ public interface PathGoal {
 			@Override
 			public boolean test(BlockGetter world, BlockPos feet, double floor) {
 				return goal.test(world, feet, floor) || also.test(world, feet, floor);
+			}
+
+			@Override
+			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
+				return goal.test(world, feet, floor) ? goal.extraWork(world, feet, floor) : 0;
 			}
 
 			@Override

@@ -146,8 +146,11 @@ public final class MineSpot {
 	 * PathGoal#toClear), so the plan answers for that too. With a face open to air or water
 	 * ({@code mustSee}) only from where it's already in sight: within reach isn't enough from the
 	 * bottom of a hole, with the floor in between.
+	 *
+	 * @param dig ticks mining it takes standing, with the tool it will be mined with (the asker's to say):
+	 *            afloat it's longer (see PathGoal#extraWork)
 	 */
-	public static PathGoal reachGoal(BlockPos block, double reach, double eyeHeight, boolean mustSee, boolean headOut) {
+	public static PathGoal reachGoal(BlockPos block, double reach, double eyeHeight, boolean mustSee, boolean headOut, double dig) {
 		Vec3 center = Vec3.atCenterOf(block);
 		// The eye within reach of the block's middle (see InReach).
 		InReach in = InReach.eye(eyeHeight, InReach.at(center), center, reach);
@@ -168,6 +171,11 @@ public final class MineSpot {
 					return null;
 				}
 				return inReach(w, p, floor) ? clearing(w, in.eye(w, p, floor), block) : null;
+			}
+
+			@Override
+			public double extraWork(BlockGetter w, BlockPos p, double floor) {
+				return dig * (Air.digPenalty(w, p) - 1);
 			}
 
 			@Override

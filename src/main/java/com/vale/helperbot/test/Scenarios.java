@@ -2457,6 +2457,19 @@ public final class Scenarios {
 					return laid == 8 ? Scenario.Outcome.pass("垫 8 格上去") : Scenario.Outcome.fail("垫了 " + laid + " 格，该是 8 格：" + describe(c, r));
 				}),
 
+				new Scenario("RG5", "问寻路内核：机器人浮在 5 格深的小池塘里，岸边的草方块伸手就够得着：脚不着地挖得慢 5 倍，先上岸再挖更快（以前够得着就算到了，浮着挖一块 90 刻）", 20, (a, bot, me) -> {
+					a.fill(-1, 36, -1, 1, 40, 1, Blocks.WATER);
+					teleport(bot, a, 0, 40, 0);
+					return null;
+				}, c -> {
+					var r = mineRoute(c, c.arena().at(2, 40, 0));
+					if (!r.reachesGoal()) {
+						return Scenario.Outcome.fail("内核说到不了");
+					}
+					BlockPos end = r.steps().isEmpty() ? c.bot().blockPosition() : r.steps().get(r.steps().size() - 1).to();
+					return c.arena().level.getFluidState(end).isEmpty() ? Scenario.Outcome.pass(r.steps().size() + " 步，上岸挖") : Scenario.Outcome.fail("浮在水里挖：" + r.steps().size() + " 步");
+				}),
+
 				new Scenario("RG3", "路上要挖的格子一次次挖不了：平原里埋着一块煤，机器人每挖路上的一格，场景就往它头上倒一格水（像规划没料到的水灌进来，总闸不让挖），下一刻收走：路上挖不了 3 次，这块记下、换下一个，不一直换地方重试（BUGS.md 2026-11-11 那条：换地方重试没有按目标计的上限）", 2 * MINUTE, (a, bot, me) -> {
 					a.set(4, Arena.SURFACE - 4, 0, Blocks.COAL_ORE);
 					teleport(bot, a, 0, Arena.SURFACE, 0);
@@ -3466,7 +3479,8 @@ public final class Scenarios {
 		var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000);
 		var world = com.vale.helperbot.path.Snapshot.around(level, bot.blockPosition(), limits, bot.movement().headUnderwater());
 		var goal = com.vale.helperbot.path.MineSpot.reachGoal(block, com.vale.helperbot.path.MineSpot.reach(bot), com.vale.helperbot.path.MineSpot.standing(bot).eyeHeight(),
-				com.vale.helperbot.path.MineSpot.exposed(level, block), !com.vale.helperbot.guard.Guard.ofTheSea(level.getBlockState(block)));
+				com.vale.helperbot.path.MineSpot.exposed(level, block), !com.vale.helperbot.guard.Guard.ofTheSea(level.getBlockState(block)),
+				com.vale.helperbot.path.BreakTimes.estimateTicks(bot.getInventory(), level, block, level.getBlockState(block)));
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
 		var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
 				goal, block, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
@@ -3641,7 +3655,7 @@ public final class Scenarios {
 
 	/** Is there really nowhere to mine it from? Null if so, otherwise where. */
 	private static String verdictOn(Arena a, BotPlayer bot, BlockPos block, BlockPos from, int air, int full) {
-		var goal = com.vale.helperbot.path.MineSpot.reachGoal(block, bot.blockInteractionRange() - 0.3, bot.getEyeHeight(), true, false);
+		var goal = com.vale.helperbot.path.MineSpot.reachGoal(block, bot.blockInteractionRange() - 0.3, bot.getEyeHeight(), true, false, 0);
 		for (BlockPos p : BlockPos.betweenClosed(block.offset(-5, -5, -5), block.offset(5, 5, 5))) {
 			if (!Double.isNaN(com.vale.helperbot.path.LocalPathfinder.floorHeight(a.level, p)) && goal.test(a.level, p)) {
 				return "能站在 " + p.toShortString() + " 挖到";
