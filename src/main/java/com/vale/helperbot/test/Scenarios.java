@@ -2470,6 +2470,26 @@ public final class Scenarios {
 					return c.arena().level.getFluidState(end).isEmpty() ? Scenario.Outcome.pass(r.steps().size() + " 步，上岸挖") : Scenario.Outcome.fail("浮在水里挖：" + r.steps().size() + " 步");
 				}),
 
+				new Scenario("SD1", "石头隧道，头顶 4 格高的沙砾：挖开以后等沙砾落稳、挖掉再走，不把头埋进去（翻 Baritone 的提交历史想到的：头卡在沙砾里 56 刻，血 20 → 16）", 90 * 20, (a, bot, me) -> {
+					a.fill(-4, 0, -2, 15, 32, 2, Blocks.BEDROCK);
+					a.fill(-3, 20, 0, 0, 21, 0, Blocks.AIR);
+					a.fill(1, 20, 0, 10, 21, 0, Blocks.STONE);
+					a.fill(11, 20, 0, 13, 21, 0, Blocks.AIR);
+					a.fill(2, 22, 0, 9, 25, 0, Blocks.GRAVEL);
+					teleport(bot, a, 0, 20, 0);
+					me.teleportTo(a.level, a.origin.getX() + 12.5, 20, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.DIAMOND_SHOVEL, 1);
+					give(bot, Items.COBBLESTONE, 64);
+					return new ComeTask(me, Mode.NORMAL);
+				}, c -> {
+					if (c.bot().isInWall()) {
+						return Scenario.Outcome.fail("头埋在沙砾里了（第 " + c.ticks() + " 刻）");
+					}
+					boolean there = c.bot().position().distanceTo(c.arena().at(12, 20, 0).getBottomCenter()) <= 3;
+					return there ? Scenario.Outcome.pass("到了，" + c.ticks() + " 刻，重新规划 " + c.logCount("重新规划") + " 次") : c.ended() ? Scenario.Outcome.fail("没走到") : null;
+				}),
+
 				new Scenario("RG3", "路上要挖的格子一次次挖不了：平原里埋着一块煤，机器人每挖路上的一格，场景就往它头上倒一格水（像规划没料到的水灌进来，总闸不让挖），下一刻收走：路上挖不了 3 次，这块记下、换下一个，不一直换地方重试（BUGS.md 2026-11-11 那条：换地方重试没有按目标计的上限）", 2 * MINUTE, (a, bot, me) -> {
 					a.set(4, Arena.SURFACE - 4, 0, Blocks.COAL_ORE);
 					teleport(bot, a, 0, Arena.SURFACE, 0);

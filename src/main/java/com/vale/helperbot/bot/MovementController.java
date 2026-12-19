@@ -28,6 +28,8 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -1229,13 +1231,16 @@ public final class MovementController {
 		if (bot.isUsingItem() && (breakIndex < step.toBreak().size() || step.place() != null && !placed)) {
 			return;
 		}
+		if (!stepStarted && !placed && step.toBreak().subList(0, breakIndex).stream().anyMatch(pos -> !open(level, pos))) {
+			breakIndex = 0; // sand came down into one it had dug: that too (the plan has the time for it, see LocalPathfinder#clearCost)
+		}
 		while (breakIndex < step.toBreak().size()) {
 			BlockPos pos = step.toBreak().get(breakIndex);
 			// Open is open, water too: ice broken over the ground turns into water, and the water
 			// beside it comes into a block dug out. Taken for a block still there, it hit the water,
 			// which never breaks, till the step timed out, then tried the next patch of ice, over and
 			// over (player's report: it stood on the shore "mining", not a crack in the dirt).
-			if (LocalPathfinder.isPassable(level, pos) || LocalPathfinder.isOpenWater(level, pos)) {
+			if (open(level, pos)) {
 				hands.abortBreaking();
 				breakIndex++;
 				hands.resetAttempts();
@@ -1249,6 +1254,9 @@ public final class MovementController {
 			mine(pos, state);
 			return;
 		}
+		if (!stepStarted && !placed && step.toBreak().stream().anyMatch(pos -> comingDown(level, pos))) {
+			return;
+		}
 		if (step.place() != null && !step.type().placesWhileMoving && !placed) {
 			Placement.Refusal refused = hands.placeBlock(step.place());
 			if (refused != null) {
@@ -1259,6 +1267,20 @@ public final class MovementController {
 			return;
 		}
 		move(step);
+	}
+
+	private static boolean open(ServerLevel level, BlockPos pos) {
+		return LocalPathfinder.isPassable(level, pos) || LocalPathfinder.isOpenWater(level, pos);
+	}
+
+	/**
+	 * Sand or gravel is about to come down into {@code dug}: right over it, not falling yet (vanilla has it
+	 * hang two ticks), or on its way. The cell looked open, the bot walked in, and it landed on its head:
+	 * 56 ticks in the gravel of a tunnel 8 long, 4 health, not a word in the log.
+	 */
+	private static boolean comingDown(ServerLevel level, BlockPos dug) {
+		return level.getBlockState(dug.above()).getBlock() instanceof FallingBlock
+				|| !level.getEntitiesOfClass(FallingBlockEntity.class, new AABB(dug).expandTowards(0, 2, 0)).isEmpty();
 	}
 
 	private void mine(BlockPos pos, BlockState state) {

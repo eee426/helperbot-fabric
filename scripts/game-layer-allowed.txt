@@ -31,6 +31,7 @@ net.minecraft.world.entity.Mob
 net.minecraft.world.entity.MobCategory
 net.minecraft.world.entity.Pose
 net.minecraft.world.entity.TamableAnimal
+net.minecraft.world.entity.item.FallingBlockEntity
 net.minecraft.world.entity.item.ItemEntity
 net.minecraft.world.entity.monster.CrossbowAttackMob
 net.minecraft.world.entity.monster.RangedAttackMob
