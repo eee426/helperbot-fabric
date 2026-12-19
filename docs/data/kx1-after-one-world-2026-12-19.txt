@@ -1,0 +1,37 @@
+# KX1 and the deep pool (KX2) after "one world" (SWIM_LIMIT 11.6), on d4fa5d3, 2026-12-19.
+# Scenes as in archive/2026-12-13-proto-air-labels-step2; code of this: archive/2026-12-19-debug-kx1-dead-dives.
+# One kernel search each, on the scene thread. KX1: window 94/32/74, 1M nodes; KX2: 40/32/53.
+
+## As it is now
+                      12-13 (e115c3b)                      12-19
+KX1                   limit 1M, 235,663 turned down,       the same: limit 1M, 235,663, 907.9; 16.6 s (map 3.6)
+                      start estimate 907.9, 15.3 s
+KX2                   found, 8876, 323,828 nodes, 7.7 s    found, 8231 (33 steps), 305,541 nodes, 10.8 s (map 0.8)
+
+## Where the nodes go ("led to no breath": head under, and no node further on that route got its head out
+## again within the search; at the limit some might have yet, so it's the most that's wasted)
+                      expanded    head under   in cells   led to no breath   on routes that changed the world
+KX1                   1,000,000   925,528      59,167     904,627            0
+KX2                   305,541     41,034       4,784      40,880             1,565 (by 1,565 lists)
+KX1, by y (sea top at 62): 56..63 606,138 (585,237 to no breath); 48..55 312,583 (all); 40..47 6,807 (all)
+KX1, nodes by how often their cell was gone through: once 1,477; 2-3 5,403; 4-8 51,853; 9-20 420,580; 21-100 446,215
+    (15.6 times a cell on average: a cell keeps two routes for each of 13 steps of air)
+KX1, last f popped 1153.5 (the route the 12-13 counter-test found costs 2091)
+KX2, 87% of the nodes are dry: digging by hand, the estimate far under (282 of 8231).
+
+## Counter-test (not a fix): nodes skipped that couldn't reach the goal, or a breath not joined to the one they
+## set off from (the start's 35,661 breathing cells; 2,172 others by water in KX1, none in KX2), at the fastest,
+## on the air they had; within 20 ticks of air never skipped
+KX1                   limit 1M again; 155,531 skipped; head under 864,804 in 62,253 cells; led to no breath 828,851;
+                      56..63 707,835 (671,882); last f 1250
+KX2                   the same to the node (nothing skipped)
+
+## What it shows
+1. One world made no difference to KX1: its nodes are in water no route has changed.
+2. Dives that can't get anywhere new are not the bulk: skipping them only lets the search spend the nodes in the
+   top 8 blocks instead.
+3. The bulk is the top of the open sea, each cell gone through some 15 times at different air. Once each it would be
+   some 60,000 nodes, not 925,000 (the most there is to gain there).
+4. Guess, not measured: the many are real trade-offs: sprinting under water is faster than swimming along the top
+   and costs air, so a cell a little under the surface has a cheaper way with less air and a dearer one with more,
+   all the way up the 13 steps.

@@ -21,6 +21,7 @@
 | `archive/2026-12-13-debug-kx1` | 调试：KX1 场景（第一类 ② 的复现，用 `scenes/kind2-big.bin`）、现在代价图上的 `debugWay`、因为气被拒的步在哪、对照实验开关 `HELPERBOT_KX` | 修第一类时要用的复现场景和工具 | `docs/data/kind2-repro-2026-12-13.txt`，`SWIM_LIMIT` 第 9 节 |
 | `archive/2026-12-13-proto-air-labels` | 原型：方案 3 第 1 步，代价图按“还要多少气”存精确记录，只算代价图 | KX1 起点估计 907.9 → 1238.3 | `docs/data/air-labels-proto-2026-12-13.txt`，`SWIM_LIMIT` 第 10 节 |
 | `archive/2026-12-13-proto-air-labels-step2` | 原型：方案 3 第 2 步，接进搜索（开关 `HELPERBOT_AIR_LABELS`，实验开关 `HELPERBOT_AIR_ESCAPE`），KX1、KX2 场景 | TE15 节点少一半多；KX1、深水池几乎不动（临界线、路线自己的洞） | `docs/data/air-labels-step2-2026-12-13.txt`，`SWIM_LIMIT` 第 10 节 |
+| `archive/2026-12-19-debug-kx1-dead-dives` | 调试：统一世界以后的 KX1、KX2 场景，统计水下节点有多少没换到气、每格搜了几次；对照实验 KY1、KY2（跳过到不了新地方的深潜） | 量撞上限用；对照实验没用，还是撞 | `docs/data/kx1-after-one-world-2026-12-19.txt`，`SWIM_LIMIT` 11.7 |
 
 更早撤回的改动用标签留着：`te11-halves-patch`（2026-12-01，TE11 那次只盖住症状的改法，见 `DEV_GUIDELINES` 第 3 节）。
 
