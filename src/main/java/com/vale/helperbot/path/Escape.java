@@ -39,7 +39,7 @@ import java.util.Arrays;
  * {@link #along}). The way itself is chosen by the speeds it starts with: a way that would be quicker
  * once the food runs out half way isn't looked for (it never gets a way shorter than it is).
  */
-public final class Escape {
+public sealed class Escape permits EscapeAfter {
 	/** Columns per tile side and layers per section, and how far past their edges a box looks. */
 	private static final int TILE = 16, MARGIN = 12;
 	private static final int SIZE = TILE + 2 * MARGIN;
@@ -49,22 +49,22 @@ public final class Escape {
 	/** How far from a cell an estimate may look: sideways, up (the box, then straight up) and down. */
 	public static final int REACH_SIDEWAYS = TILE + MARGIN, REACH_UP = TILE + MARGIN + MAX_UP + 2, REACH_DOWN = TILE + MARGIN;
 	/** The fastest it swims any way, blocks a tick: a time is at least so many blocks of way (see {@link #along}). */
-	private static final double TOP_SPEED = GameFacts.UNDER_WATER_TOP_SPEED;
+	static final double TOP_SPEED = GameFacts.UNDER_WATER_TOP_SPEED;
 
 	/**
 	 * The moves through the field, each next to its opposite (m ^ 1): across, up, down, and across
 	 * with a block up or down.
 	 */
-	private static final int[] DX = {1, -1, 0, 0, 1, -1, 1, -1, 0, 0, 0, 0, 0, 0};
-	private static final int[] DY = {0, 0, 0, 0, 1, -1, -1, 1, 1, -1, -1, 1, 1, -1};
-	private static final int[] DZ = {0, 0, 1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 0, 0};
+	static final int[] DX = {1, -1, 0, 0, 1, -1, 1, -1, 0, 0, 0, 0, 0, 0};
+	static final int[] DY = {0, 0, 0, 0, 1, -1, -1, 1, 1, -1, -1, 1, 1, -1};
+	static final int[] DZ = {0, 0, 1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 0, 0};
 	/** {@link Box#next} of a cell the head is out of, or that goes straight up out of the box. */
-	private static final byte OUT = -1;
+	static final byte OUT = -1;
 
-	private final BlockGetter level;
+	final BlockGetter level;
 	private final Inventory inventory;
 	/** How far it can sprint-swim on its food (see Air#sprintBlocks). */
-	private final double sprintBlocks;
+	final double sprintBlocks;
 	private final Long2DoubleOpenHashMap memo = new Long2DoubleOpenHashMap();
 	/** Per tile and section: the field (see {@link #box}). */
 	private final Long2ObjectOpenHashMap<Box> boxes = new Long2ObjectOpenHashMap<>();
@@ -91,6 +91,15 @@ public final class Escape {
 		this.inventory = inventory;
 		this.sprintBlocks = air.sprintBlocks();
 		this.kept = kept;
+		memo.defaultReturnValue(Double.NaN);
+	}
+
+	/** For the same bot as {@code before}, in another world (see {@link EscapeAfter}). */
+	Escape(BlockGetter level, Escape before) {
+		this.level = level;
+		this.inventory = before.inventory;
+		this.sprintBlocks = before.sprintBlocks;
+		this.kept = null;
 		memo.defaultReturnValue(Double.NaN);
 	}
 
@@ -157,7 +166,7 @@ public final class Escape {
 	 * often, that's the field's own time (a way is no more blocks than its time at the top speed);
 	 * else the way is gone along, block by block.
 	 */
-	private double along(BlockPos cell, double sprint) {
+	double along(BlockPos cell, double sprint) {
 		Box b = box(cell);
 		int i = b.index(cell.getX(), cell.getY(), cell.getZ());
 		double t = b.ticks[i];
@@ -179,6 +188,33 @@ public final class Escape {
 			i = j;
 		}
 		return b.ticks[i] == 0 ? total : total + up(new BlockPos(x, y, z), Math.max(0, sprint));
+	}
+
+	/** Ticks out from {@code cell} by its field, the food lasting. */
+	final float field(BlockPos cell) {
+		Box b = box(cell);
+		return b.ticks[b.index(cell.getX(), cell.getY(), cell.getZ())];
+	}
+
+	/** Is the way its field has out from {@code cell} still one in {@code world}, with what a route has changed? */
+	final boolean stillOut(BlockPos cell, AfterRoute world) {
+		Box b = box(cell);
+		int x = cell.getX(), y = cell.getY(), z = cell.getZ();
+		while (true) {
+			BlockPos p = new BlockPos(x, y, z);
+			if (world.changedNear(p, 0, 1) && !(LocalPathfinder.isOpenWater(world, p) || LocalPathfinder.isPassable(world, p))
+					|| world.changedNear(p.above(), 1, 0) && !(LocalPathfinder.isOpenWater(world, p.above()) || LocalPathfinder.isPassable(world, p.above()))) {
+				return false;
+			}
+			int i = b.index(x, y, z), m = b.next[i];
+			if (m == OUT) {
+				// Out there, or straight up from there (see #up).
+				return !world.changedColumn(p) || b.ticks[i] == 0 && Air.breathable(world, p);
+			}
+			x += DX[m];
+			y += DY[m];
+			z += DZ[m];
+		}
 	}
 
 	/** May the move between these two cells be sprinted: the head under water at both ends, and food. */
@@ -374,7 +410,7 @@ public final class Escape {
 		return !LocalPathfinder.isPassable(level, pos) && Air.floodsWhenDug(level, pos);
 	}
 
-	private boolean open(BlockPos pos) {
+	final boolean open(BlockPos pos) {
 		return LocalPathfinder.isOpenWater(level, pos) || LocalPathfinder.isPassable(level, pos);
 	}
 

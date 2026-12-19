@@ -84,7 +84,7 @@ final class AfterRoute implements BlockGetter, InDimension {
 
 	/** The route changed a block of {@code pos}'s column, from {@code down} under it to {@code up} over it: what's known of it as it was won't do. */
 	boolean changedNear(BlockPos pos, int down, int up) {
-		if (changes == null || (changes.columns() & Changes.column(pos.getX(), pos.getZ())) == 0) {
+		if (!changedColumn(pos)) {
 			return false;
 		}
 		for (int dy = -down; dy <= up; dy++) {
@@ -93,6 +93,11 @@ final class AfterRoute implements BlockGetter, InDimension {
 			}
 		}
 		return false;
+	}
+
+	/** The route changed something in {@code pos}'s column (or in one that shares its bit, see Changes#columns). */
+	boolean changedColumn(BlockPos pos) {
+		return changes != null && (changes.columns() & Changes.column(pos.getX(), pos.getZ())) != 0;
 	}
 
 	/** The world under a view of it: what's loaded, generated, the dimension's roof are its own. */

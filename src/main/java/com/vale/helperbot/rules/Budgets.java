@@ -347,6 +347,9 @@ public final class Budgets {
 
 		/** About what the searches round the bot and its own asks use at once. */
 		public static final int MOST = 16;
+
+		/** Routes whose own way out one search keeps (see path/EscapeAfter): past this it starts afresh. */
+		public static final int ROUTES = 4096;
 	}
 
 	/** From path/Worlds.java. */

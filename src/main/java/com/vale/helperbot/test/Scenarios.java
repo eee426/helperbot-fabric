@@ -2490,6 +2490,70 @@ public final class Scenarios {
 					return there ? Scenario.Outcome.pass("到了，" + c.ticks() + " 刻，重新规划 " + c.logCount("重新规划") + " 次") : c.ended() ? Scenario.Outcome.fail("没走到") : null;
 				}),
 
+				new Scenario("RG6", "问寻路内核：从上面挖穿一格泥土，掉进基岩里灌满水的弯弯曲曲的水道（上下两层来回绕），目标在下层的尽头，就在挖开的口子正下方 5 格，游过去要绕 36 格：到了就回不来，判到不了（以前回口子按直线算，不管中间的基岩）", 20, (a, bot, me) -> {
+					a.fill(-4, 12, -4, 8, 30, 8, Blocks.BEDROCK);
+					a.fill(0, 24, 0, 0, 26, 0, Blocks.AIR);
+					a.set(0, 23, 0, Blocks.DIRT);
+					for (int y : new int[]{21, 17}) {
+						for (int x = 0; x <= 4; x += 2) {
+							a.fill(x, y, 0, x, y + 1, 4, Blocks.WATER);
+						}
+						a.fill(0, y, 4, 2, y + 1, 4, Blocks.WATER);
+						a.fill(2, y, 0, 4, y + 1, 0, Blocks.WATER);
+					}
+					a.fill(4, 17, 4, 4, 22, 4, Blocks.WATER); // down from the one level to the other
+					teleport(bot, a, 0, 24, 0);
+					return null;
+				}, c -> {
+					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 4, 8, 100_000);
+					var r = searchFor(c, c.arena().at(0, 17, 0), limits);
+					if (r.reachesGoal()) {
+						double t = r.ticks().stream().mapToDouble(Double::doubleValue).sum();
+						return Scenario.Outcome.fail("内核说能到：" + r.steps().size() + " 步，" + Math.round(t) + " 刻，到了还剩 " + r.air().get(r.air().size() - 1) + " 刻的气，回去一样远");
+					}
+					// On the first level it can still turn back: that far it's let go.
+					return searchFor(c, c.arena().at(2, 21, 2), limits).reachesGoal() ? Scenario.Outcome.pass("到不了；绕过第一个弯能到") : Scenario.Outcome.fail("绕过第一个弯也说到不了");
+				}),
+
+				new Scenario("RG7", "问寻路内核：基岩里封死的一池水，只能从旁边的干洞横着挖穿两格泥土进去，目标在水里 6 格：从自己挖开的侧口能回来换气，能到（以前只认从上面挖穿的口子）", 20, (a, bot, me) -> {
+					a.fill(-4, 16, -4, 12, 30, 4, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 0, 21, 0, Blocks.AIR);
+					a.fill(1, 20, 0, 1, 21, 0, Blocks.DIRT);
+					a.fill(2, 20, 0, 9, 21, 0, Blocks.WATER);
+					teleport(bot, a, 0, 20, 0);
+					return null;
+				}, c -> {
+					var r = searchFor(c, c.arena().at(7, 20, 0), new com.vale.helperbot.path.LocalPathfinder.Limits(16, 4, 4, 100_000));
+					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步") : Scenario.Outcome.fail("内核说到不了");
+				}),
+
+				new Scenario("W72", "基岩里封死的一池水，没有空气，玩家在里头 16 格远，机器人在旁边的干洞里，隔两格泥土：从侧面挖开，游到玩家身边，玩家回到干洞，它从自己挖开的口子回来，不淹死，不半路掉头（内核现在把侧口算作出口，见 RG7：在游戏里真回得来）", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(-6, 14, -6, 24, 30, 6, Blocks.BEDROCK);
+					a.fill(-2, 20, 0, 0, 21, 0, Blocks.AIR);
+					a.fill(1, 20, 0, 1, 21, 0, Blocks.DIRT);
+					a.fill(2, 20, -1, 18, 22, 1, Blocks.WATER);
+					teleport(bot, a, 0, 20, 0);
+					me.teleportTo(a.level, a.origin.getX() + 16.5, 20, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					W72_ME[0] = me;
+					return new ComeTask(me, Mode.NORMAL);
+				}, c -> {
+					int x = c.bot().blockPosition().getX() - c.arena().origin.getX();
+					if (c.bot().isDeadOrDying() || c.bot().isRemoved()) {
+						return Scenario.Outcome.fail("淹死了");
+					}
+					boolean called = W72_ME[0].getX() < c.arena().origin.getX();
+					if (!called && x >= 13) {
+						W72_ME[0].teleportTo(c.arena().level, c.arena().origin.getX() - 1.5, 20, c.arena().origin.getZ() + 0.5, Set.of(), 0, 0, true);
+						c.bot().startTask(new ComeTask(W72_ME[0], Mode.NORMAL));
+					}
+					if (called && x <= 1 && !c.bot().movement().headUnderwater()) {
+						int turned = c.logCount("该换气了");
+						return c.bot().getHealth() > 12 && turned <= 1 ? Scenario.Outcome.pass("到了又回来，血 " + Math.round(c.bot().getHealth()) + "，被迫换气 " + turned + " 次")
+								: Scenario.Outcome.fail("血 " + Math.round(c.bot().getHealth()) + "，被迫换气 " + turned + " 次");
+					}
+					return null;
+				}),
+
 				new Scenario("RG3", "路上要挖的格子一次次挖不了：平原里埋着一块煤，机器人每挖路上的一格，场景就往它头上倒一格水（像规划没料到的水灌进来，总闸不让挖），下一刻收走：路上挖不了 3 次，这块记下、换下一个，不一直换地方重试（BUGS.md 2026-11-11 那条：换地方重试没有按目标计的上限）", 2 * MINUTE, (a, bot, me) -> {
 					a.set(4, Arena.SURFACE - 4, 0, Blocks.COAL_ORE);
 					teleport(bot, a, 0, Arena.SURFACE, 0);
@@ -3591,6 +3655,8 @@ public final class Scenarios {
 	private static final Arena[] HU4_ARENA = {null};
 	/** Ticks SW2 saw it standing up again on the way. */
 	private static final int[] POSE_FLIPS = {0};
+	/** W72: the player it goes in to. */
+	private static final net.minecraft.server.level.ServerPlayer[] W72_ME = new net.minecraft.server.level.ServerPlayer[1];
 	private static final net.minecraft.world.phys.Vec3[] SW2_AT = {null};
 	private static final int[] SW2_RUN = {0};
 	/** The squid WB2 sends down the shaft. */
