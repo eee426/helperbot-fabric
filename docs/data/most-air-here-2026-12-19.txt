@@ -1,0 +1,43 @@
+# Prototype "the most air anyone can have here", 2026-12-19, on d4fa5d3 (only docs since).
+# Code: archive/2026-12-19-proto-most-air-here (switches HELPERBOT_TWO, HELPERBOT_MASK, HELPERBOT_SKIP; not in the game's code).
+
+## The fact
+Under water nothing is dug, so a dive goes through water that doesn't change, and each tick of it costs a tick of air.
+The most air anyone can have in a cell is then a full breath less the way to the nearest breath. It's had by going
+straight there on a full breath.
+
+## Two uses of it
+TWO (the search): of the ways to a cell keep two: the soonest, and the one with the most air there can be. A way in
+  between is never needed to get somewhere: if the soonest has the air, it's the better; if not, the other has more
+  than any. What can be lost is time (the one with the most air may have gone along the top, at half the speed).
+MASK (the cost map): a water cell is gone through only if the nearest breath (or the nearest rock, where a route's own
+  opening might be) to it, and on from it to the goal or another breath, fit one breath together. Else B (not checked
+  for air) leads through it for nothing. Cells within 20 ticks of air always (crossing the top under water).
+SKIP (yesterday's): nodes that can't get to the goal or another breath on their air.
+
+## KX1 (window 94/32/74, limit 1M), one search each, estimate check on (no estimate over in any)
+TWO MASK SKIP   result              nodes      f at the end  start estimate  water nodes / cells
+ -   -    -     limit               1,000,000  1153          907.9           925,528 / 59,167   (15.6 a cell)
+ -   x    -     limit               1,000,000  1444          1175.1          929,388 / 62,041   (15.0)
+ x   -    -     limit               1,000,000  1647          907.9           772,474 / 276,017  (2.8)
+ x   -    x     found, 215, 1824      992,400  1824          907.9           585,579 / 208,058
+ x   x    -     found, 215, 1824      772,762  1824          1169.6          516,726 / 181,761
+ x   x    x     found, 215, 1824      732,786  1824          1169.6          476,884 / 171,315
+(The way the crude counter-test of 12-13 found cost 2091.)
+Time, checks off, TWO + MASK: 69.5 s (667,045 nodes; map 15.0) against 16.4 s now (a million nodes, nothing found; map 3.7).
+
+## KX2 (deep pool): TWO: found, 8231, as now; 163,398 nodes against 305,541; 6.4 s against 10.8
+
+## 90 everyday scenes (TE, RG, IC, all W, WB, HU4, HU5, SW), TWO alone
+passed 89 (W65: more than 4 whole searches in one place, its own count; fewer nodes in all, 927 thousand for 1,005)
+nodes 7.46M -> 5.06M, under water 4.60M -> 3.21M, limit hits 2 -> 1 (W63 ends now); search time 177 s -> 251 s
+slower: W55 22.8 -> 90.0 s, W67 10.4 -> 51.5 s, the same nodes; quicker: W34 33.9 -> 8.3, WB2 22.0 -> 13.2, W70, W63, W66
+kernel scenes' routes: the same cost but TE5 417 -> 422 and TE15 177.8 -> 196.0; nodes TE5 192k -> 48k, TE15 7.5k -> 3.0k
+
+## Why it's slower where it is
+W55 and W67 have a lid over all the water: every route there has opened its own way in, and the prototype asks for the
+exact way up (EscapeAfter) in each cell of each. Now only the way it came is asked while that's enough (wayBack).
+
+## By the way: the way-up check (-Hcheck) cries wolf
+In KX1 EscapeAfter's way up was shorter than the table made whole, 133.64 against 139.94, once against "no way". Gone
+through a third way, with no box at all, it's 133.64: EscapeAfter is right, the whole table sees no further than its box.
