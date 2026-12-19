@@ -721,6 +721,12 @@ final class BlockMap {
 					if (toA ? stateA[b] == SETTLED : state[b] == SETTLED) {
 						continue;
 					}
+					if (!toA && swimOk != null && LocalPathfinder.TMP_MASK != null && water(b) && wet(b)) {
+						BlockPos at = new BlockPos(minX + bx, minY + by, minZ + bz);
+						if (LocalPathfinder.isWater(level, at) && LocalPathfinder.isWater(level, at.above()) && LocalPathfinder.TMP_MASK.test(at)) {
+							continue;
+						}
+					}
 					int layer = wet(b) ? WET : DRY;
 					int h = (dx & 1) + (dz & 1);
 					// Straight down, the head goes into the block it sets off from: it's in it, so it's clear

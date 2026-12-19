@@ -123,6 +123,9 @@ public final class LocalPathfinder implements Planner {
 		int air;
 		/** No longer than this back up to air from here: the soonest way, or the way it came (see {@link #wayBack}). */
 		double back;
+		/** TMP two: the most air anyone can have here (full, straight down from the nearest breath); ticks under since. */
+		boolean fresh;
+		double down;
 		/** Real ticks of the step that led here. */
 		double ticks;
 		/** Position in the open set, or -1 when not in it. */
@@ -208,6 +211,8 @@ public final class LocalPathfinder implements Planner {
 	private final Air.Profile air;
 	private Escape escape;
 	private final int buckets;
+	public static boolean TWO = System.getenv("HELPERBOT_TWO") != null;
+	private final boolean two;
 	private final Node startNode;
 	private Node closest;
 	private double closestH;
@@ -246,7 +251,8 @@ public final class LocalPathfinder implements Planner {
 		this.favored = favored;
 		this.air = air;
 		this.escape = new Escape(level, inventory, air);
-		this.buckets = air.limited() ? Math.max(1, Math.min(air.full(), GameFacts.MAX_AIR * 4) / AIR_BUCKET + 1) : 1;
+		this.two = TWO && !reachOnly && air.limited();
+		this.buckets = two ? 1 : air.limited() ? Math.max(1, Math.min(air.full(), GameFacts.MAX_AIR * 4) / AIR_BUCKET + 1) : 1;
 		this.level = level;
 		this.inventory = inventory;
 		this.mode = mode;
@@ -273,6 +279,7 @@ public final class LocalPathfinder implements Planner {
 		startNode = new Node(start, startFloor, 0, 0, null, null, startAir);
 		startNode.blocks = BuildingBlocks.count(inventory);
 		startNode.back = Air.breathable(level, start) ? 0 : escape.ticks(start);
+		startNode.fresh = startAir >= air.full() && Air.breathable(level, start);
 		open.add(startNode);
 		Node[] first = cell(start);
 		first[cheapest(bucket(startAir))] = startNode;
@@ -325,7 +332,12 @@ public final class LocalPathfinder implements Planner {
 				}
 				open.add(arrived(node, extra, null)); // there may be a better place to do it from yet
 			}
+			if (TMP_NEED != null && !Air.breathable(worldAt(node), node.pos) && node.air < TMP_NEED.applyAsDouble(node.pos) && node.back > 20) {
+				tmpSkipped++;
+				continue;
+			}
 			expanded++;
+			tmpAll.add(node);
 			if (traceCells != null) {
 				traceCells.add(node.pos.asLong());
 				if (isWater(worldAt(node), node.pos.above())) {
@@ -385,6 +397,19 @@ public final class LocalPathfinder implements Planner {
 				long key = c.step().to().asLong();
 				double g = node.g + c.cost() * (favored.test(key) ? Budgets.Search.FAVOR_PREVIOUS : 1);
 				int b = bucket(airLeft);
+				boolean fresh = false;
+				double down = 0;
+				if (two) {
+					if (Air.breathable(after, c.step().to())) {
+						fresh = airLeft >= air.full();
+					} else if (node.fresh) {
+						{
+							double way = wayUp(after, c.step().to());
+							down = Air.breathable(worldAt(node), node.pos) ? way : node.down + c.ticks();
+							fresh = down <= way + 0.01;
+						}
+					}
+				}
 				Node[] nodes = cell(c.step().to());
 				if (reachOnly) {
 					if (lessAir(nodes, b, airLeft)) {
@@ -395,6 +420,8 @@ public final class LocalPathfinder implements Planner {
 					next.blocks = blocks;
 					next.changes = after.changes;
 					next.back = back;
+					next.fresh = fresh;
+					next.down = down;
 					next.f += (air.full() - airLeft) * MOST_AIR_FIRST;
 					nodes[b] = next;
 					open.add(next);
@@ -411,7 +438,7 @@ public final class LocalPathfinder implements Planner {
 				}
 				Node cheap = nodes[cheapest(b)], most = nodes[mostAir(b)];
 				boolean takeCheap = cheap == null || g < cheap.g;
-				boolean takeAir = most == null || airLeft > most.air;
+				boolean takeAir = most == null || airLeft > most.air && (!two || fresh || takeCheap) || two && fresh && airLeft == most.air && g < most.g;
 				if (!takeCheap && !takeAir) {
 					continue; // no cheaper than the cheapest, no more air than the most: nothing new
 				}
@@ -425,6 +452,8 @@ public final class LocalPathfinder implements Planner {
 					next.blocks = blocks;
 					next.changes = after.changes;
 					next.back = back;
+					next.fresh = fresh;
+					next.down = down;
 					open.decreased(next);
 				} else {
 					if (takeCheap && cheap != null && cheap.heapIndex < 0) {
@@ -435,6 +464,8 @@ public final class LocalPathfinder implements Planner {
 					next.blocks = blocks;
 					next.changes = after.changes;
 					next.back = back;
+					next.fresh = fresh;
+					next.down = down;
 					open.add(next);
 				}
 				if (takeCheap) {
@@ -464,6 +495,165 @@ public final class LocalPathfinder implements Planner {
 			progress = 0;
 		}
 		return true;
+	}
+
+	private double tmpOpenWay(AfterRoute w, BlockPos from) {
+		java.util.Map<BlockPos, Double> t = new java.util.HashMap<>();
+		java.util.PriorityQueue<java.util.Map.Entry<BlockPos, Double>> q = new java.util.PriorityQueue<>((x, y) -> Double.compare(x.getValue(), y.getValue()));
+		t.put(from, 0.0);
+		q.add(java.util.Map.entry(from, 0.0));
+		boolean may = air.sprintBlocks() > 0;
+		while (!q.isEmpty() && t.size() < 400_000) {
+			var e = q.poll();
+			BlockPos u = e.getKey();
+			if (e.getValue() > t.get(u)) continue;
+			if (Air.breathable(w, u)) return e.getValue();
+			for (int m = 0; m < Escape.DX.length; m++) {
+				BlockPos v = u.offset(Escape.DX[m], Escape.DY[m], Escape.DZ[m]);
+				if (!roomToSwim(w, v)) continue;
+				double n = e.getValue() + Air.swimTicks(Math.abs(Escape.DX[m]) + Math.abs(Escape.DZ[m]), Math.abs(Escape.DY[m]), 0, may && isWater(w, u.above()) && isWater(w, v.above()));
+				if (n < t.getOrDefault(v, Double.POSITIVE_INFINITY)) {
+					t.put(v, n);
+					q.add(java.util.Map.entry(v, n));
+				}
+			}
+		}
+		return Double.POSITIVE_INFINITY;
+	}
+
+	private final List<Node> tmpAll = new ArrayList<>();
+	public static ToDoubleFunction<BlockPos> TMP_NEED;
+	/** TMP: water cells no dive can go by: from the nearest breath, or any rock a route might have come out of, and on to the goal or another breath, is over a breath. */
+	public static java.util.function.Predicate<BlockPos> TMP_MASK;
+
+	public static java.util.function.Predicate<BlockPos> tmpMask(BlockGetter w, Inventory inv, Air.Profile air, BlockPos from, Limits l, ToDoubleFunction<BlockPos> need) {
+		Escape out = new Escape(w, inv, air);
+		it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap t = new it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap();
+		t.defaultReturnValue(Float.POSITIVE_INFINITY);
+		java.util.ArrayDeque<BlockPos> q = new java.util.ArrayDeque<>();
+		for (BlockPos c : BlockPos.betweenClosed(from.offset(-l.radiusXZ(), -l.down(), -l.radiusXZ()), from.offset(l.radiusXZ(), l.up(), l.radiusXZ()))) {
+			if (!roomToSwim(w, c) || !isWater(w, c.above())) continue;
+			boolean rock = false;
+			for (Direction d : Direction.values()) {
+				BlockPos x = c.relative(d), y = c.above().relative(d);
+				rock |= !isPassable(w, x) && !isOpenWater(w, x) || !isPassable(w, y) && !isOpenWater(w, y);
+			}
+			if (rock) {
+				t.put(c.asLong(), 0);
+				q.add(c.immutable());
+			}
+		}
+		// (by blocks, each at the fastest: a step across a diagonal counts one, so never too long)
+		while (!q.isEmpty()) {
+			BlockPos c = q.poll();
+			float n = t.get(c.asLong()) + (float) (1 / GameFacts.UNDER_WATER_TOP_SPEED);
+			if (n > 200) continue;
+			for (BlockPos d : BlockPos.betweenClosed(c.offset(-1, -1, -1), c.offset(1, 1, 1))) {
+				if (n < t.get(d.asLong()) && roomToSwim(w, d)) {
+					t.put(d.asLong(), n);
+					q.add(d.immutable());
+				}
+			}
+		}
+		return c -> {
+			double back = out.ticks(c);
+			return back > 20 && Math.min(back, t.get(c.asLong())) + need.applyAsDouble(c) > air.full() - Conduct.Diving.PLAN_SLACK;
+		};
+	}
+
+	private int tmpSkipped;
+
+	/** Temporary: at the fastest, ticks from a water cell to the goal or to a breath not joined to where it starts. */
+	public static ToDoubleFunction<BlockPos> tmpNeed(BlockGetter w, BlockPos from, java.util.function.Predicate<BlockPos> goal, Limits l) {
+		it.unimi.dsi.fastutil.longs.LongOpenHashSet start = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+		java.util.ArrayDeque<BlockPos> q = new java.util.ArrayDeque<>();
+		java.util.function.Predicate<BlockPos> in = c -> Math.abs(c.getX() - from.getX()) <= l.radiusXZ() && Math.abs(c.getZ() - from.getZ()) <= l.radiusXZ() && c.getY() - from.getY() <= l.up() && from.getY() - c.getY() <= l.down();
+		java.util.function.Predicate<BlockPos> fits = c -> (isPassable(w, c) || isOpenWater(w, c)) && (isPassable(w, c.above()) || isOpenWater(w, c.above()));
+		java.util.function.Predicate<BlockPos> breath = c -> fits.test(c) && Air.breathable(w, c) && (isWater(w, c) || isSupport(w, c.below()) || !Double.isNaN(floorHeight(w, c)));
+		q.add(from);
+		start.add(from.asLong());
+		while (!q.isEmpty()) {
+			BlockPos c = q.poll();
+			for (BlockPos d : BlockPos.betweenClosed(c.offset(-1, -1, -1), c.offset(1, 1, 1))) {
+				if (in.test(d) && !start.contains(d.asLong()) && breath.test(d)) {
+					start.add(d.asLong());
+					q.add(d.immutable());
+				}
+			}
+		}
+		it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap t = new it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap();
+		t.defaultReturnValue(Double.POSITIVE_INFINITY);
+		java.util.PriorityQueue<double[]> open = new java.util.PriorityQueue<>((x, y) -> Double.compare(x[0], y[0]));
+		java.util.List<BlockPos> at = new ArrayList<>();
+		int others = 0;
+		for (BlockPos c : BlockPos.betweenClosed(from.offset(-l.radiusXZ(), -l.down(), -l.radiusXZ()), from.offset(l.radiusXZ(), l.up(), l.radiusXZ()))) {
+			boolean g = goal.test(c);
+			if (g || !start.contains(c.asLong()) && (isWater(w, c) || isWater(w, c.north()) || isWater(w, c.south()) || isWater(w, c.east()) || isWater(w, c.west()) || isWater(w, c.below())) && breath.test(c)) {
+				if (!g) others++;
+				t.put(c.asLong(), 0);
+				at.add(c.immutable());
+				open.add(new double[]{0, at.size() - 1});
+			}
+		}
+		while (!open.isEmpty()) {
+			double[] e = open.poll();
+			BlockPos c = at.get((int) e[1]);
+			if (e[0] > t.get(c.asLong()) || e[0] > 400) continue;
+			for (BlockPos d : BlockPos.betweenClosed(c.offset(-1, -1, -1), c.offset(1, 1, 1))) {
+				double n = e[0] + Math.sqrt(d.distSqr(c)) / GameFacts.UNDER_WATER_TOP_SPEED;
+				if (n < t.get(d.asLong()) && in.test(d) && fits.test(d)) {
+					t.put(d.asLong(), n);
+					at.add(d.immutable());
+					open.add(new double[]{n, at.size() - 1});
+				}
+			}
+		}
+		com.vale.helperbot.HelperBot.LOGGER.warn("SCENARIO TMP start's breaths {}, others by water {}, cells known {}", start.size(), others, t.size());
+		return c -> t.get(c.asLong());
+	}
+
+	public String tmpStats(int dy) {
+		java.util.Set<Node> led = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		java.util.Map<Integer, int[]> byY = new java.util.TreeMap<>();
+		Long2ObjectOpenHashMap<int[]> perCell = new Long2ObjectOpenHashMap<>();
+		int under = 0, dug = 0, openings = 0;
+		java.util.Set<Changes> lists = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		for (Node n : tmpAll) {
+			if (Air.breathable(worldAt(n), n.pos)) {
+				for (Node p = n.parent; p != null && !Air.breathable(worldAt(p), p.pos) && led.add(p); p = p.parent) {
+				}
+			}
+		}
+		int dead = 0, deadNoDig = 0;
+		for (Node n : tmpAll) {
+			if (Air.breathable(worldAt(n), n.pos)) {
+				continue;
+			}
+			under++;
+			if (n.changes != null) {
+				dug++;
+				lists.add(n.changes);
+			}
+			perCell.computeIfAbsent(n.pos.asLong(), k -> new int[1])[0]++;
+			int[] y = byY.computeIfAbsent(Math.floorDiv(n.pos.getY() - dy, 8) * 8, k -> new int[2]);
+			y[0]++;
+			if (!led.contains(n)) {
+				dead++;
+				y[1]++;
+				if (n.changes == null) {
+					deadNoDig++;
+				}
+			}
+		}
+		int[] hist = new int[6];
+		for (int[] c : perCell.values()) {
+			hist[c[0] == 1 ? 0 : c[0] <= 3 ? 1 : c[0] <= 8 ? 2 : c[0] <= 20 ? 3 : c[0] <= 100 ? 4 : 5] += c[0];
+		}
+		StringBuilder ys = new StringBuilder();
+		byY.forEach((k, v) -> ys.append(k).append(':').append(v[0]).append('/').append(v[1]).append(' '));
+		return "skipped " + tmpSkipped + ", expanded " + tmpAll.size() + ", head under " + under + " in " + perCell.size() + " cells (nodes by times a cell was gone through 1/2-3/4-8/9-20/21-100/more: " + java.util.Arrays.toString(hist)
+				+ "), led to no breath " + dead + " (of those on routes that changed nothing " + deadNoDig + "), on routes that changed something " + dug + " by " + lists.size() + " lists; reopened " + reopened + "; by y all/dead " + ys
+				+ "; last f " + (tmpAll.isEmpty() ? 0 : tmpAll.get(tmpAll.size() - 1).f);
 	}
 
 	/** The way there is found, ending at {@code node}. */
@@ -779,7 +969,7 @@ public final class LocalPathfinder implements Planner {
 	private void checkWayUp(AfterRoute world, BlockPos feet, double ticks) {
 		double whole = new Escape(new AfterRoute(level, world.changes), inventory, air).ticks(feet);
 		if (Math.abs(whole - ticks) > 0.01) {
-			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK way up from {}: {} brought up to date, {} made whole", feet.toShortString(), ticks, whole);
+			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK way up from {}: {} brought up to date, {} made whole, {} gone through with no box", feet.toShortString(), ticks, whole, tmpOpenWay(world, feet));
 		}
 	}
 
