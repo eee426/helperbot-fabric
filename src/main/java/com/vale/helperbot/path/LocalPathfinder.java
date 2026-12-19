@@ -70,8 +70,6 @@ public final class LocalPathfinder implements Planner {
 	public static final double ON_GROUND = 0.03;
 	/** Feet height above the cell bottom when floating at a water surface. */
 	public static final double SWIM_FLOOR = 0.1;
-	/** Air is tracked in steps of this many ticks: two routes to a cell differing by less are the same. */
-	private static final int AIR_BUCKET = 30;
 	/**
 	 * A {@link #reachOnly} search goes on from whatever has the most air left, a tick of air outweighing
 	 * any cost. So a cell first comes up with the best it will get, and is gone through once: going
@@ -108,7 +106,7 @@ public final class LocalPathfinder implements Planner {
 	private static final boolean CHECK_ESTIMATE = System.getenv("HELPERBOT_HCHECK") != null;
 
 	/**
-	 * One cell reached with a given air bucket. While it waits in the open set a cheaper way there
+	 * One way of reaching a cell (see {@link #arrive}). While it waits in the open set a cheaper way there
 	 * updates it in place (see {@link NodeHeap}); once expanded it is fixed, since later nodes
 	 * point back to it, and a cheaper way after that makes a new node.
 	 */
@@ -123,8 +121,15 @@ public final class LocalPathfinder implements Planner {
 		int air;
 		/** No longer than this back up to air from here: the soonest way, or the way it came (see {@link #wayBack}). */
 		double back;
+		/** With the head under: where this dive went under (null if the search set off under water), and the way since, in ticks as the way-up table has it. */
+		Node dive;
+		double since;
 		/** Real ticks of the step that led here. */
 		double ticks;
+		/** The next of its cell's (see {@link #kept}). */
+		Node also;
+		/** A better one came along: not gone on from. */
+		boolean dropped;
 		/** Position in the open set, or -1 when not in it. */
 		int heapIndex = -1;
 		/** Building blocks left when it gets here: a route can't lay more than it has. */
@@ -148,6 +153,18 @@ public final class LocalPathfinder implements Planner {
 			this.parent = parent;
 			this.step = step;
 			this.air = air;
+		}
+
+		/** The rest of what the step that led here makes of it. */
+		void after(Candidate c, AfterRoute world, int blocks, double back, double moved) {
+			this.ticks = c.ticks();
+			this.blocks = blocks;
+			this.changes = world.changes;
+			this.back = back;
+			boolean under = !Air.breathable(world, pos);
+			boolean sameDive = under && parent.back > 0;
+			this.dive = sameDive ? parent.dive : under ? this : null;
+			this.since = sameDive ? parent.since + moved : 0;
 		}
 	}
 
@@ -207,7 +224,6 @@ public final class LocalPathfinder implements Planner {
 	private final NodeHeap open = new NodeHeap();
 	private final Air.Profile air;
 	private Escape escape;
-	private final int buckets;
 	private final Node startNode;
 	private Node closest;
 	private double closestH;
@@ -246,7 +262,6 @@ public final class LocalPathfinder implements Planner {
 		this.favored = favored;
 		this.air = air;
 		this.escape = new Escape(level, inventory, air);
-		this.buckets = air.limited() ? Math.max(1, Math.min(air.full(), GameFacts.MAX_AIR * 4) / AIR_BUCKET + 1) : 1;
 		this.level = level;
 		this.inventory = inventory;
 		this.mode = mode;
@@ -274,9 +289,7 @@ public final class LocalPathfinder implements Planner {
 		startNode.blocks = BuildingBlocks.count(inventory);
 		startNode.back = Air.breathable(level, start) ? 0 : escape.ticks(start);
 		open.add(startNode);
-		Node[] first = cell(start);
-		first[cheapest(bucket(startAir))] = startNode;
-		first[mostAir(bucket(startAir))] = startNode;
+		keep(start, startNode);
 		closest = startNode;
 		java.util.Arrays.fill(bestPartial, startNode);
 	}
@@ -314,8 +327,8 @@ public final class LocalPathfinder implements Planner {
 				}
 				continue;
 			}
-			if (reachOnly && cell(node.pos)[cheapest(bucket(node.air))] != node) {
-				continue; // a route with more air came along while this one waited
+			if (node.dropped) {
+				continue;
 			}
 			if (goal.test(afterRoute(node), node.pos, node.floor) && airForWork(node)) {
 				// (The flood only asks if it can get there at all.)
@@ -384,65 +397,7 @@ public final class LocalPathfinder implements Planner {
 				}
 				long key = c.step().to().asLong();
 				double g = node.g + c.cost() * (favored.test(key) ? Budgets.Search.FAVOR_PREVIOUS : 1);
-				int b = bucket(airLeft);
-				Node[] nodes = cell(c.step().to());
-				if (reachOnly) {
-					if (lessAir(nodes, b, airLeft)) {
-						continue;
-					}
-					Node next = new Node(c.step().to(), c.floor(), g, heuristic(c.step().to()) * heuristicWeight, node, c.step(), airLeft);
-					next.ticks = c.ticks();
-					next.blocks = blocks;
-					next.changes = after.changes;
-					next.back = back;
-					next.f += (air.full() - airLeft) * MOST_AIR_FIRST;
-					nodes[b] = next;
-					open.add(next);
-					continue;
-				}
-				// Two kept for each step of air in a cell: the cheapest way there (for the best route)
-				// and the one with the most air (so a way that has enough is never lost). With only the
-				// cheapest, a cheaper way with up to 29 ticks less air pushed out the one that had
-				// enough, and whether it was found came down to which it met first: the same search said
-				// yes or no by how it was steered (W34: 21 steps by the straight-line estimate, "no way"
-				// by the trip estimate, the squid 17 ticks inside the margin).
-				if (dominated(nodes, b, g)) {
-					continue;
-				}
-				Node cheap = nodes[cheapest(b)], most = nodes[mostAir(b)];
-				boolean takeCheap = cheap == null || g < cheap.g;
-				boolean takeAir = most == null || airLeft > most.air;
-				if (!takeCheap && !takeAir) {
-					continue; // no cheaper than the cheapest, no more air than the most: nothing new
-				}
-				double toGoal = heuristic(c.step().to(), airLeft, after) * heuristicWeight;
-				Node next;
-				if (takeCheap && cheap != null && cheap.heapIndex >= 0 && (cheap != most || takeAir)) {
-					// Still waiting: just cheaper now (and not the most-air one losing air by it).
-					next = cheap;
-					next.set(c.floor(), g, toGoal, node, c.step(), airLeft);
-					next.ticks = c.ticks();
-					next.blocks = blocks;
-					next.changes = after.changes;
-					next.back = back;
-					open.decreased(next);
-				} else {
-					if (takeCheap && cheap != null && cheap.heapIndex < 0) {
-						reopened++; // gone through already, and now a cheaper way there
-					}
-					next = new Node(c.step().to(), c.floor(), g, toGoal, node, c.step(), airLeft);
-					next.ticks = c.ticks();
-					next.blocks = blocks;
-					next.changes = after.changes;
-					next.back = back;
-					open.add(next);
-				}
-				if (takeCheap) {
-					nodes[cheapest(b)] = next;
-				}
-				if (takeAir) {
-					nodes[mostAir(b)] = next;
-				}
+				arrive(node, c, after, g, airLeft, blocks, back);
 			}
 		}
 		Node end = partialEnd();
@@ -462,6 +417,9 @@ public final class LocalPathfinder implements Planner {
 			// or saying why (PP2, PP3).
 			result = Result.EMPTY;
 			progress = 0;
+		}
+		if (CHECK_ESTIMATE && !everyArrival) {
+			checkNothingMissed();
 		}
 		return true;
 	}
@@ -509,7 +467,7 @@ public final class LocalPathfinder implements Planner {
 	/**
 	 * For the record only (see Trace), null when none is kept: the cells it went through, and of the
 	 * nodes, how many with the head under water and how many got to by digging. The rest of the nodes
-	 * are the same cell again on another breath (see #buckets).
+	 * are the same cell again with more air (see #arrive).
 	 */
 	private final it.unimi.dsi.fastutil.longs.LongOpenHashSet traceCells = com.vale.helperbot.trace.Trace.on() ? new it.unimi.dsi.fastutil.longs.LongOpenHashSet() : null;
 	private int expandedWet, expandedDug;
@@ -759,15 +717,23 @@ public final class LocalPathfinder implements Planner {
 		if (Air.breathable(world, feet)) {
 			return 0;
 		}
-		if (waysUp.size() >= Budgets.Escape.ROUTES) {
-			waysUp.clear();
-		}
-		EscapeAfter out = waysUp.computeIfAbsent(world.changes, c -> new EscapeAfter(escape, world));
-		double ticks = out.ticks(feet);
+		double ticks = waysUpIn(world).ticks(feet);
 		if (CHECK_ESTIMATE && ++waysUpAsked % CHECK_WAY_UP == 0) {
 			checkWayUp(world, feet, ticks);
 		}
 		return ticks;
+	}
+
+	/** No way up is sooner than this (see EscapeAfter#atLeast): what it's asked for first, as it's to hand. */
+	private double wayUpAtLeast(AfterRoute world, BlockPos feet) {
+		return world.changes == null ? escape.ticks(feet) : waysUpIn(world).atLeast(feet);
+	}
+
+	private EscapeAfter waysUpIn(AfterRoute world) {
+		if (waysUp.size() >= Budgets.Escape.ROUTES) {
+			waysUp.clear();
+		}
+		return waysUp.computeIfAbsent(world.changes, c -> new EscapeAfter(escape, world));
 	}
 
 	/** Per route's changes (the very same ones: routes that go on without another share them): see {@link EscapeAfter}. */
@@ -775,26 +741,47 @@ public final class LocalPathfinder implements Planner {
 	private int waysUpAsked;
 	private static final int CHECK_WAY_UP = 4999;
 
-	/** With the estimate check on: the way up brought up to date, against one made whole for that world. */
+	/**
+	 * With the estimate check on: the way up brought up to date, against one made whole for that world (it
+	 * may be no longer), and against the water gone through from there, a block at a time (nor sooner: the
+	 * whole one sees no further than its box).
+	 */
 	private void checkWayUp(AfterRoute world, BlockPos feet, double ticks) {
 		double whole = new Escape(new AfterRoute(level, world.changes), inventory, air).ticks(feet);
-		if (Math.abs(whole - ticks) > 0.01) {
-			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK way up from {}: {} brought up to date, {} made whole", feet.toShortString(), ticks, whole);
+		double through = EscapeAfter.goneThrough(world, feet, air.sprintBlocks() > 0, ticks);
+		if (ticks > whole + 0.01 || ticks < through - 0.01) {
+			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK way up from {}: {} brought up to date, {} made whole, {} gone through", feet.toShortString(), ticks, whole, through);
 		}
 	}
 
 	/**
 	 * How long it takes at the most back up to air after {@code step}: the way it came, one move more than
-	 * from where it set off, at the plain speed (the food for a sprint may be gone by then). Infinite if
-	 * the step changed the world or isn't one that can be gone back. Enough breath for that is enough,
-	 * and the soonest way out needn't be looked for (a lid of ice over a whole sea: every hole dug in it
-	 * had the water round it gone through, as deep as each dive, W67).
+	 * from where it set off. Sprinted where it may be if the food lasts for any way a breath does, as the
+	 * table has it (see Escape#along), else at the plain speed. Infinite if the step isn't one that can be
+	 * gone back, or changed the world, but for an opening dug from where it can still breathe. Enough breath for that is enough, and the soonest way out needn't be
+	 * looked for (a lid of ice over a whole sea: every hole dug in it had the water round it gone through,
+	 * as deep as each dive, W67).
 	 */
-	private static double wayBack(Node from, PathStep step, AfterRoute after) {
+	private double wayBack(Node from, PathStep step, AfterRoute after) {
 		BlockPos a = step.from(), b = step.to();
 		int across = Math.abs(a.getX() - b.getX()) + Math.abs(a.getZ() - b.getZ()), up = Math.abs(a.getY() - b.getY());
-		boolean back = after.changes == from.changes && up <= 1 && roomToSwim(after, a) && roomToSwim(after, b);
-		return back ? from.back + Air.swimTicks(across, up, 0, false) : Double.POSITIVE_INFINITY;
+		boolean there = after.changes == from.changes || from.back == 0 && Air.breathable(after, a);
+		if (!there || !roomToSwim(after, a) || !roomToSwim(after, b) || up > 1 && (across > 0 || up > 2 || !roomToSwim(after, a.below()))) {
+			return Double.POSITIVE_INFINITY; // (two down: through the floor, see DigDownMove)
+		}
+		return from.back + byTable(step, after, air.sprintBlocks() >= air.full() * GameFacts.UNDER_WATER_TOP_SPEED);
+	}
+
+	/** Ticks of a step under water in the way-up table's moves (across a corner it goes one way, then the other), sprinted with the head in water at both ends. */
+	private static double byTable(PathStep step, AfterRoute world, boolean sprints) {
+		BlockPos a = step.from(), b = step.to();
+		boolean sprint = sprints && isWater(world, a.above()) && isWater(world, b.above());
+		int across = Math.abs(a.getX() - b.getX()) + Math.abs(a.getZ() - b.getZ()), up = Math.abs(a.getY() - b.getY());
+		double t = 0;
+		for (int i = 0; i < Math.max(across, up); i++) {
+			t += Air.swimTicks(i < across ? 1 : 0, i < up ? 1 : 0, 0, sprint);
+		}
+		return t;
 	}
 
 	private static boolean roomToSwim(BlockGetter world, BlockPos feet) {
@@ -827,7 +814,7 @@ public final class LocalPathfinder implements Planner {
 		// meanwhile, maybe further from air than where it ends up (a long dig down there ran out of
 		// breath half way through, by the start's reckoning, on a step that ended fine).
 		double way = after.changes == null ? Double.POSITIVE_INFINITY : wayBack(from, c.step(), after); // (the shared table's are to hand)
-		if (!Air.enough(left, way, Conduct.Diving.PLAN_SLACK)) {
+		if (!Air.enough(left, way, Conduct.Diving.PLAN_SLACK) && Air.enough(left, wayUpAtLeast(after, to), Conduct.Diving.PLAN_SLACK)) {
 			way = wayUp(after, to);
 		}
 		backAfter = way;
@@ -865,74 +852,125 @@ public final class LocalPathfinder implements Planner {
 				|| Air.enough(node.air, wayUp(worldAt(node), node.pos), air.workTicks() + Conduct.Diving.PLAN_SLACK);
 	}
 
-	private int bucket(int airLeft) {
-		return Math.min(buckets - 1, Math.max(0, airLeft) / AIR_BUCKET);
-	}
-
 	/**
-	 * Some route already reached this cell in a higher step of air at no more cost: more air and no
-	 * dearer, there's nothing this one could do better. (Within the same step, see the two kept.)
+	 * A way of reaching the cell step {@code c} ends in: gone on from, unless one there is already as soon and
+	 * has as much air, or it's of no use. It is if it's the soonest, or has the most air there is by the way it
+	 * went under (see {@link #mostThereIs}): where the soonest has the air to go on, it's the better, and where
+	 * it hasn't, the other has all that can be had. What's in between is never needed to get somewhere.
+	 * What can be lost is time (the most air may have been kept by going along the top, slower).
+	 *
+	 * <p>In water no route has touched that's two a cell; each opening a route has dug may add one. It used to
+	 * be two for each of 13 steps of air, and a cell of the open sea was gone through some 15 times: every
+	 * bit less time costs a bit more air there, sprinting under water, so each was the best of its step,
+	 * and a million nodes went on the top of the sea (SWIM_LIMIT 11.8).
 	 */
-	private boolean dominated(Node[] nodes, int b, double g) {
-		for (int i = b + 1; i < buckets; i++) {
-			Node n = nodes[cheapest(i)];
-			if (n != null && n.g <= g) {
-				return true;
+	private void arrive(Node from, Candidate c, AfterRoute after, double g, int airLeft, int blocks, double back) {
+		BlockPos to = c.step().to();
+		boolean soonest = true;
+		for (Node n = kept(to); n != null; n = n.also) {
+			// (The flood goes by the air alone: it only asks if it can get there.)
+			boolean asSoon = n.g <= g || reachOnly;
+			if (asSoon && n.air >= airLeft) {
+				return;
+			}
+			soonest &= !asSoon;
+		}
+		if (!soonest && !reachOnly && !everyArrival && !mostThereIs(from, c, after, airLeft)) {
+			return;
+		}
+		double moved = byTable(c.step(), after, air.sprintBlocks() > 0);
+		double toGoal = reachOnly ? heuristic(to) : heuristic(to, airLeft, after);
+		// Those it's better than: one still waiting is this one now, just cheaper.
+		Node next = null, left = null;
+		for (Node n = kept(to), also; n != null; n = also) {
+			also = n.also;
+			if (n.air > airLeft || n.g < g && !reachOnly) {
+				n.also = left;
+				left = n;
+			} else if (next == null && n.heapIndex >= 0 && !reachOnly && g + toGoal * heuristicWeight <= n.f) {
+				next = n;
+			} else {
+				n.dropped = true;
+				if (n.heapIndex < 0) {
+					reopened++; // gone through already, and now a better way there
+				}
 			}
 		}
-		return false;
-	}
-
-	/** Routes kept per step of air in a cell: the whole search keeps two (see where they're kept), the flood one. */
-	private int slots() {
-		return reachOnly ? 1 : 2;
-	}
-
-	/** Where in a cell's array the cheapest route with air in step {@code b} is kept. */
-	private int cheapest(int b) {
-		return b * slots();
-	}
-
-	/** And the one with the most air in that step (the same slot for the flood, which keeps one). */
-	private int mostAir(int b) {
-		return b * slots() + slots() - 1;
-	}
-
-	/**
-	 * For {@link #reachOnly}: some route already reached this cell in this step of air or a better one
-	 * (see {@link #AIR_BUCKET}), whatever it cost. By the step, like the whole search: going by the
-	 * tick, it kept a way that had a few ticks more air than the whole search's, and right at the edge
-	 * (a squid 20 down) the one said yes and the other no, to the same question. A dive that close
-	 * to the last of a breath was hardly worth it anyway.
-	 */
-	private static boolean lessAir(Node[] nodes, int b, int air) {
-		if (nodes[b] != null) {
-			return true;
-		}
-		for (int i = b + 1; i < nodes.length; i++) {
-			if (nodes[i] != null) {
-				return true;
+		if (next != null) {
+			next.set(c.floor(), g, toGoal * heuristicWeight, from, c.step(), airLeft);
+			next.after(c, after, blocks, back, moved);
+			open.decreased(next);
+		} else {
+			next = new Node(to, c.floor(), g, toGoal * heuristicWeight, from, c.step(), airLeft);
+			next.after(c, after, blocks, back, moved);
+			if (reachOnly) {
+				next.f += (air.full() - airLeft) * MOST_AIR_FIRST;
 			}
+			open.add(next);
 		}
-		return false;
+		next.also = left;
+		keep(to, next);
 	}
 
-	/**
-	 * The best node so far for each air bucket of this cell. A route to a cell is only worth
-	 * exploring if no other route got there at least as cheaply with at least as much air left.
-	 */
-	private Node[] cell(BlockPos pos) {
+	/** The ways of reaching a cell gone on from so far, one to the {@link Node#also next}; null for none. */
+	private Node kept(BlockPos pos) {
+		Node[] nodes = cells.at(pos).nodes;
+		return nodes == null ? null : nodes[Cells.index(pos)];
+	}
+
+	private void keep(BlockPos pos, Node first) {
 		Cells.Section s = cells.at(pos);
-		int i = Cells.index(pos);
 		if (s.nodes == null) {
-			s.nodes = new Node[Cells.SIZE][];
+			s.nodes = new Node[Cells.SIZE];
 		}
-		Node[] nodes = s.nodes[i];
-		if (nodes == null) {
-			nodes = new Node[buckets * slots()];
-			s.nodes[i] = nodes;
+		s.nodes[Cells.index(pos)] = first;
+	}
+
+	/**
+	 * Is this the most air anyone can have where the step ends? Head out, that's a full breath. Under water
+	 * nothing is dug, so the water a dive goes through is what it is, and each tick of it costs one of air:
+	 * the most is a full breath less the way from the nearest air, gone straight. In doubt it is: one gone
+	 * on from for nothing costs time, one left out may be the way.
+	 */
+	private boolean mostThereIs(Node from, Candidate c, AfterRoute after, int airLeft) {
+		BlockPos to = c.step().to();
+		if (Air.breathable(after, to)) {
+			return airLeft >= air.full();
 		}
-		return nodes;
+		if (from.back == 0) {
+			return from.air >= air.full(); // going under
+		}
+		Node dive = from.dive;
+		if (dive == null || dive.parent.air < air.full()) {
+			return false;
+		}
+		// Not if there's nearer air than it came from, by the table every route shares, nor, through an opening
+		// of the route's own (which that doesn't have), if it could have come straighter from where it went under.
+		double came = from.since + byTable(c.step(), after, air.sprintBlocks() > 0) - 0.01;
+		return came <= escape.ticks(to) - dive.back && (after.changes == null || came <= escape.straight(to, dive.pos));
+	}
+
+	/** Goes on from every way of reaching a cell that has more air than those before it: for {@link #checkNothingMissed}. */
+	private boolean everyArrival;
+
+	private static final int CHECK_AGAIN = 300_000;
+
+	/** With the estimate check on: a search that found no way, again with no way of reaching a cell left out for its air. */
+	private void checkNothingMissed() {
+		// (Not the largest: gone through twice, the hunt waiting for one gives up meanwhile, HU2.)
+		if (reachOnly || partial || expanded > CHECK_AGAIN || !air.limited() || airRejected == 0) {
+			return;
+		}
+		LocalPathfinder all = new LocalPathfinder(level, inventory, mode, maxDrop, origin, startNode.floor, goal, target, horizontalOnly, limits,
+				avoid, air, favored, whole, ahead, false);
+		all.everyArrival = true;
+		while (!all.step(Long.MAX_VALUE / 2)) {
+			// to the end
+		}
+		if (all.result.reachesGoal()) {
+			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK missed: no way from {} to {} in {} nodes, but one of {} steps, cost {}, going on from every way of reaching a cell",
+					origin.toShortString(), target.toShortString(), expanded, all.result.steps().size(), all.resultCost);
+		}
 	}
 
 	/**
@@ -955,7 +993,7 @@ public final class LocalPathfinder implements Planner {
 			long[] floor;
 			/** The cost map's estimate (see #heuristic), NaN until asked: it's asked many times a cell. */
 			double[] estimate;
-			Node[][] nodes;
+			Node[] nodes;
 		}
 
 		/** Stored for "may not be broken": distinct from any real tick count. */

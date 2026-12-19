@@ -53,11 +53,14 @@ public sealed class Escape permits EscapeAfter {
 
 	/**
 	 * The moves through the field, each next to its opposite (m ^ 1): across, up, down, and across
-	 * with a block up or down.
+	 * with a block up or down: those past the two corners they cut, as the swim itself (see SwimMove).
+	 * Without that it went through the edge of a rock: a way back from round one was said 3 ticks short.
 	 */
 	static final int[] DX = {1, -1, 0, 0, 1, -1, 1, -1, 0, 0, 0, 0, 0, 0};
 	static final int[] DY = {0, 0, 0, 0, 1, -1, -1, 1, 1, -1, -1, 1, 1, -1};
 	static final int[] DZ = {0, 0, 1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 0, 0};
+	/** The moves across with a block up or down, from here on. */
+	static final int SLANTED = 4;
 	/** {@link Box#next} of a cell the head is out of, or that goes straight up out of the box. */
 	static final byte OUT = -1;
 
@@ -74,8 +77,8 @@ public sealed class Escape permits EscapeAfter {
 	/** See {@link #fromAbove}. */
 	private boolean fromAbove;
 
-	/** One box's field: per cell the ticks to air and the move it goes on by ({@link #OUT} at the end). */
-	private record Box(int x0, int y0, int z0, float[] ticks, byte[] next, boolean[] wetHead) {
+	/** One box's field: per cell the ticks to air and the move it goes on by ({@link #OUT} at the end); whether the bot fits in, and its head's in water. */
+	private record Box(int x0, int y0, int z0, float[] ticks, byte[] next, boolean[] fits, boolean[] wetHead) {
 		int index(int x, int y, int z) {
 			return ((y - y0) * SIZE + (x - x0)) * SIZE + (z - z0);
 		}
@@ -209,7 +212,7 @@ public sealed class Escape permits EscapeAfter {
 			int i = b.index(x, y, z), m = b.next[i];
 			if (m == OUT) {
 				// Out there, or straight up from there (see #up).
-				return !world.changedColumn(p) || b.ticks[i] == 0 && Air.breathable(world, p);
+				return b.ticks[i] == 0 ? Air.breathable(world, p) : !world.changedNear(p, 0, MAX_UP + 2);
 			}
 			x += DX[m];
 			y += DY[m];
@@ -226,13 +229,80 @@ public sealed class Escape permits EscapeAfter {
 	private Box box(BlockPos cell) {
 		int tx = Math.floorDiv(cell.getX(), TILE), sy = Math.floorDiv(cell.getY(), TILE), tz = Math.floorDiv(cell.getZ(), TILE);
 		long key = BlockPos.asLong(tx, sy, tz);
+		if (last != null && key == lastKey) {
+			return last;
+		}
 		Box b = boxes.get(key);
 		if (b == null) {
 			int x0 = tx * TILE - MARGIN, y0 = sy * TILE - MARGIN, z0 = tz * TILE - MARGIN;
 			b = kept != null && !fromAbove ? keptBox(key, x0, y0, z0) : build(x0, y0, z0);
 			boxes.put(key, b);
 		}
+		lastKey = key;
+		last = b;
 		return b;
+	}
+
+	/** The box asked of last: most often the next one's too. */
+	private long lastKey;
+	private Box last;
+
+	/** Does the bot fit in {@code cell}, feet and head, as this table's world has it? */
+	final boolean fitsThere(BlockPos cell) {
+		Box b = box(cell);
+		return b.fits[b.index(cell.getX(), cell.getY(), cell.getZ())];
+	}
+
+	/**
+	 * Ticks between two cells under water by the straightest of the table's moves, the food lasting: across and
+	 * up or down at once, and what's left of either after that or before it. Infinite with something in the
+	 * way of both (another as short may be free: it's not looked for).
+	 */
+	final double straight(BlockPos from, BlockPos to) {
+		return Math.min(straight(from, to, true), straight(from, to, false));
+	}
+
+	private double straight(BlockPos from, BlockPos to, boolean slantFirst) {
+		int x = from.getX(), y = from.getY(), z = from.getZ();
+		BlockPos was = from;
+		double t = 0;
+		while (true) {
+			int across = Math.abs(to.getX() - x) + Math.abs(to.getZ() - z), up = Math.abs(to.getY() - y);
+			if (across + up == 0) {
+				return t;
+			}
+			boolean goAcross = across > 0 && (slantFirst || across >= up), goUp = up > 0 && (slantFirst || up >= across);
+			if (goAcross) {
+				int dx = Integer.signum(to.getX() - x);
+				x += dx;
+				z += dx != 0 ? 0 : Integer.signum(to.getZ() - z);
+			}
+			if (goUp) {
+				y += Integer.signum(to.getY() - y);
+			}
+			BlockPos now = new BlockPos(x, y, z);
+			if (!fitsThere(now) || goAcross && goUp && !(fitsThere(new BlockPos(x, was.getY(), z)) && fitsThere(new BlockPos(was.getX(), y, was.getZ())))) {
+				return Double.POSITIVE_INFINITY;
+			}
+			was = now;
+			t += Air.swimTicks(goAcross ? 1 : 0, goUp ? 1 : 0, 0, sprintBlocks > 0);
+		}
+	}
+
+	/** {@link #known}: the bot fits in there; its head's in water there. */
+	static final int FITS = 1, WET_HEAD = 2;
+
+	/** What this table has of {@code cell} without making a box for it: {@link #FITS}, {@link #WET_HEAD}, or -1 if it has none there. */
+	final int known(BlockPos cell) {
+		long key = BlockPos.asLong(Math.floorDiv(cell.getX(), TILE), Math.floorDiv(cell.getY(), TILE), Math.floorDiv(cell.getZ(), TILE));
+		Box b = last != null && key == lastKey ? last : boxes.get(key);
+		if (b == null) {
+			return -1;
+		}
+		lastKey = key;
+		last = b;
+		int i = b.index(cell.getX(), cell.getY(), cell.getZ());
+		return (b.fits[i] ? FITS : 0) | (b.wetHead[i] ? WET_HEAD : 0);
 	}
 
 	/**
@@ -285,14 +355,14 @@ public sealed class Escape permits EscapeAfter {
 		byte[] next = new byte[n];
 		boolean[] fits = new boolean[n];
 		boolean[] wetHead = new boolean[n];
-		Box b = new Box(x0, y0, z0, ticks, next, wetHead);
+		Box b = new Box(x0, y0, z0, ticks, next, fits, wetHead);
 		LongHeapPriorityQueue queue = new LongHeapPriorityQueue();
 		for (int i = 0; i < n; i++) {
+			wetHead[i] = water[i + LAYER]; // (whether it fits or not: a route may dig the cell out)
 			if (!open[i] || !open[i + LAYER]) {
 				continue;
 			}
 			fits[i] = true;
-			wetHead[i] = water[i + LAYER];
 			int y = i / LAYER;
 			double t;
 			if (airAt(i + LAYER, water, passable)) {
@@ -323,7 +393,7 @@ public sealed class Escape permits EscapeAfter {
 					continue;
 				}
 				int v = (vy * SIZE + vx) * SIZE + vz;
-				if (!fits[v]) {
+				if (!fits[v] || DY[m] != 0 && m >= SLANTED && !(open[(uy * SIZE + vx) * SIZE + vz] && open[(vy * SIZE + ux) * SIZE + uz])) {
 					continue;
 				}
 				// From v back to u: the opposite move, as long either way.

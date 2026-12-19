@@ -35,6 +35,8 @@ final class EscapeAfter extends Escape {
 	private final Long2ByteOpenHashMap next = new Long2ByteOpenHashMap();
 	/** Cells whose neighbours are still to be gone through, the soonest out first. */
 	private final ObjectHeapPriorityQueue<Entry> open = new ObjectHeapPriorityQueue<>();
+	/** The water it didn't touch that's a move from what the route opened: whatever way out it made is by one of these. */
+	private final java.util.List<BlockPos> gates = new java.util.ArrayList<>();
 	/** Some change may have taken a way out away. */
 	private boolean closes;
 
@@ -55,13 +57,19 @@ final class EscapeAfter extends Escape {
 			if (!fits(p)) {
 				continue;
 			}
-			if (Air.breathable(world, p)) {
+			for (int m = 0; m < DX.length; m++) {
+				BlockPos v = p.offset(DX[m], DY[m], DZ[m]);
+				if (!cells.contains(v.asLong()) && fits(v) && wetHead(v) && passes(p, m) && !gates.contains(v)) {
+					gates.add(v);
+				}
+			}
+			if (breath(p)) {
 				put(k, 0, OUT); // (air before too, maybe: it costs nothing)
 				continue;
 			}
 			for (int m = 0; m < DX.length; m++) {
 				BlockPos v = p.offset(DX[m], DY[m], DZ[m]);
-				if (fits(v)) {
+				if (fits(v) && passes(p, m)) {
 					float t = asBefore(v);
 					if (t < Float.POSITIVE_INFINITY) {
 						relax(p, k, t + move(p, v, m), (byte) m);
@@ -84,6 +92,57 @@ final class EscapeAfter extends Escape {
 		return false;
 	}
 
+	/**
+	 * In open water the way out is straight, to the surface or to what the route opened: then that's all
+	 * there is to it (a lid over a sea and a hole dug in it: all the water round each hole was gone through,
+	 * as deep as each dive, for what the straight way says to the tick). Else by the field.
+	 */
+	@Override
+	public double ticks(BlockPos feet) {
+		double before = this.before.ticks(feet), least = before;
+		BlockPos by = null;
+		if (world.changedNear(feet, 1, 1)) {
+			return super.ticks(feet);
+		}
+		for (BlockPos g : gates) {
+			double t = straightTo(feet, g);
+			if (t < least) {
+				least = t;
+				by = g;
+			}
+		}
+		boolean known = by == null ? !closes : sprintBlocks >= least * TOP_SPEED || sprintBlocks <= 0;
+		if (known && (by == null || this.before.straight(feet, by) + time(by) <= least + 0.001)) {
+			return least;
+		}
+		return super.ticks(feet);
+	}
+
+	/** No way out of {@code cell} is sooner than this, what's in between left out: to hand, where {@link #ticks} may not be. */
+	double atLeast(BlockPos cell) {
+		if (world.changedNear(cell, 1, 1)) {
+			return super.ticks(cell);
+		}
+		double t = before.ticks(cell);
+		for (BlockPos g : gates) {
+			t = Math.min(t, straightTo(cell, g));
+		}
+		return t;
+	}
+
+	/** Out of {@code cell} by the opening {@code gate}, with nothing in between. */
+	private double straightTo(BlockPos cell, BlockPos gate) {
+		int across = Math.abs(gate.getX() - cell.getX()) + Math.abs(gate.getZ() - cell.getZ()), up = Math.abs(gate.getY() - cell.getY());
+		return under(across, up) + time(gate);
+	}
+
+	/** Ticks by the table's moves through open water. */
+	private double under(int across, int up) {
+		boolean sprint = sprintBlocks > 0;
+		int both = Math.min(across, up);
+		return both * Air.swimTicks(1, 1, 0, sprint) + (across - both) * Air.swimTicks(1, 0, 0, sprint) + (up - both) * Air.swimTicks(0, 1, 0, sprint);
+	}
+
 	@Override
 	double along(BlockPos cell, double sprint) {
 		double t = time(cell);
@@ -102,7 +161,7 @@ final class EscapeAfter extends Escape {
 			sprint -= blocks;
 			cell = to;
 		}
-		return Air.breathable(world, cell) ? total : total + before.along(cell, Math.max(0, sprint)); // on by the table's way
+		return breath(cell) ? total : total + before.along(cell, Math.max(0, sprint)); // on by the table's way
 	}
 
 	/** Ticks out from a cell, the food lasting (see Escape#field). */
@@ -131,7 +190,7 @@ final class EscapeAfter extends Escape {
 			BlockPos v = u.offset(DX[m], DY[m], DZ[m]);
 			long k = v.asLong();
 			float t = e.ticks + move(v, u, m ^ 1);
-			if (t < sooner.get(k) && fits(v) && !Air.breathable(world, v)) {
+			if (t < sooner.get(k) && fits(v) && passes(u, m) && !breath(v)) {
 				relax(v, k, t, (byte) (m ^ 1));
 			}
 		}
@@ -154,7 +213,7 @@ final class EscapeAfter extends Escape {
 		if (!fits(cell)) {
 			return Float.POSITIVE_INFINITY;
 		}
-		if (Air.breathable(world, cell)) {
+		if (breath(cell)) {
 			return 0;
 		}
 		float t = before.field(cell);
@@ -181,7 +240,7 @@ final class EscapeAfter extends Escape {
 				continue;
 			}
 			BlockPos u = BlockPos.of(e.cell);
-			if (Air.breathable(world, u)) {
+			if (breath(u)) {
 				float t = 0;
 				byte on = OUT;
 				while (true) {
@@ -203,7 +262,7 @@ final class EscapeAfter extends Escape {
 				BlockPos v = u.offset(DX[m], DY[m], DZ[m]);
 				long k = v.asLong();
 				float t = e.ticks + move(u, v, m);
-				if (t < been.get(k) && Math.abs(v.getX() - from.getX()) <= REACH_SIDEWAYS && Math.abs(v.getZ() - from.getZ()) <= REACH_SIDEWAYS && fits(v)) {
+				if (t < been.get(k) && Math.abs(v.getX() - from.getX()) <= REACH_SIDEWAYS && Math.abs(v.getZ() - from.getZ()) <= REACH_SIDEWAYS && fits(v) && passes(u, m)) {
 					been.put(k, t);
 					by.put(k, (byte) m);
 					todo.enqueue(new Entry(t, k));
@@ -212,9 +271,53 @@ final class EscapeAfter extends Escape {
 		}
 	}
 
+	/** For the check (see LocalPathfinder#checkWayUp): the soonest way out, gone through from {@code from} with nothing known beforehand; infinite past {@code atMost}. */
+	static double goneThrough(AfterRoute world, BlockPos from, boolean sprints, double atMost) {
+		java.util.function.Predicate<BlockPos> open = p -> LocalPathfinder.isPassable(world, p) || LocalPathfinder.isOpenWater(world, p);
+		Long2FloatOpenHashMap been = new Long2FloatOpenHashMap();
+		been.defaultReturnValue(Float.POSITIVE_INFINITY);
+		ObjectHeapPriorityQueue<Entry> todo = new ObjectHeapPriorityQueue<>();
+		been.put(from.asLong(), 0);
+		todo.enqueue(new Entry(0, from.asLong()));
+		while (!todo.isEmpty() && todo.first().ticks <= atMost + 0.01) {
+			Entry e = todo.dequeue();
+			BlockPos u = BlockPos.of(e.cell);
+			if (e.ticks > been.get(e.cell)) {
+				continue;
+			}
+			if (Air.breathable(world, u)) {
+				return e.ticks;
+			}
+			for (int m = 0; m < DX.length; m++) {
+				BlockPos v = u.offset(DX[m], DY[m], DZ[m]);
+				if (!open.test(v) || !open.test(v.above()) || m >= SLANTED && !(open.test(u.offset(DX[m], 0, DZ[m])) && open.test(u.offset(0, DY[m], 0)))) {
+					continue;
+				}
+				float t = e.ticks + (float) swim(m, sprints && LocalPathfinder.isWater(world, u.above()) && LocalPathfinder.isWater(world, v.above()));
+				if (t < been.get(v.asLong())) {
+					been.put(v.asLong(), t);
+					todo.enqueue(new Entry(t, v.asLong()));
+				}
+			}
+		}
+		return Double.POSITIVE_INFINITY;
+	}
+
 	/** The bot fits in there, feet and head. */
 	private boolean fits(BlockPos cell) {
-		return open(cell) && open(cell.above());
+		// (Where the route changed nothing, as the table before has it, if it's been made there.)
+		int known = world.changedNear(cell, 1, 1) ? -1 : before.known(cell);
+		return known >= 0 ? (known & FITS) != 0 : open(cell) && open(cell.above());
+	}
+
+	/** Move {@code m} from there gets past the corners it cuts, if it does any. */
+	private boolean passes(BlockPos from, int m) {
+		return m < SLANTED || open(from.offset(DX[m], 0, DZ[m])) && open(from.offset(0, DY[m], 0));
+	}
+
+	/** The head can breathe there, the bot fitting in (see Air#breathable). */
+	private boolean breath(BlockPos cell) {
+		return !wetHead(cell) && Air.breathable(world, cell);
 	}
 
 	/** Ticks of move {@code m}, from {@code from} to {@code to}, sprinted where it may be, the food lasting. */
@@ -227,6 +330,7 @@ final class EscapeAfter extends Escape {
 	}
 
 	private boolean wetHead(BlockPos cell) {
-		return LocalPathfinder.isWater(world, cell.above());
+		int known = world.changedNear(cell, -1, 1) ? -1 : before.known(cell);
+		return known >= 0 ? (known & WET_HEAD) != 0 : LocalPathfinder.isWater(world, cell.above());
 	}
 }

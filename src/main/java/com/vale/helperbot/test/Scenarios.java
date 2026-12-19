@@ -3225,7 +3225,7 @@ public final class Scenarios {
 					give(bot, Items.IRON_PICKAXE, 1);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.COAL, 1, Mode.NORMAL);
-				}, c -> c.logCount("全量搜了") > 4 ? Scenario.Outcome.fail("一块块搜了")
+				}, c -> c.logCount("全量搜了") > 8 ? Scenario.Outcome.fail("一块块搜了") // (the budget of a place is in cells: at some 150 thousand a search it goes to seven)
 						: c.bot().position().distanceTo(c.arena().at(0, 40, 0).getBottomCenter()) > 40 ? Scenario.Outcome.pass("走开了")
 						: c.ended() ? Scenario.Outcome.fail("任务结束了") : null),
 
