@@ -1,0 +1,37 @@
+# Soak dive-glow24, 2026-12-19/20: seed 18049787748125, glow_ink_sac x24 30 min, 2 jobs at once, as corner-glow24; code of 5be9b50.
+# (Scenario runs went on beside it: times are some worse than by itself.)
+
+## Jobs                                              whole searches for one target ("locked")
+job        result               game min   real min   searches   at the limit (1M)   their seconds   all searches, seconds
+dive 01    done, 24             23.8       7.5        61         0                   0               277
+dive 02    drowned              3.9        2.1        5          0                   0               107
+before (the same seed, 12-08 to 12-13):
+swim1      done, 24             24.2       6.7        125        1                   24              238
+swim2 01   timed out, 3         30         18.2       87         32                  535             823
+swim2 02   timed out, 9         30         15.5       64         19                  324             597
+swim3 01   timed out, 8         30         21.5       43         5                   93              1142
+swim3 02   timed out, 16        30         14.4       92         29                  475             672
+corner 01  timed out, 10        30         14.5       58         0                   0               726
+corner 02  done, 24             23.8       9.2        53         8                   130             401
+corner 03  timed out, 7         30         16.8       81         38                  592             754
+corner 04  drowned              20.3       7.5        39         3                   56              265
+air 01     done, 24             16.0       5.8        83         9                   152             249
+
+## Microseconds a node, the map's time left out (searches of 2000 nodes and more)
+          searches   median   p90   most
+corner    371        12       28    88
+air       55         13       24    41
+dive      113        31       97    1443
+
+## The slowest replayed (SL1: 109, 11, 10 to x -32, z 0; +-16/8/16; 40,000 nodes, all of them, 16,229 steps turned down)
+in the soak 57.8 s; replayed 49.0 s, 47.1 s of it in EscapeAfter#lookFrom: 46,384 looks, 29.9 million cells; 45,426 ended "nothing sooner
+than by the route's own opening". With each cell looked up once, and led by the old table's time as a bound: 1.6 s, the same route,
+the same 16,229 turned down; RG, TE5, TE15 with -Hcheck: no report.
+
+## Land searches that found a way (corner-glow24: 45, 46 s): 36 s of it the cost map
+                                   now                                          without the useless ways
+LA1 -48,72,-106 to -30,17,-160     4.9 s, map 4.2, 20,056 nodes, 1.60M ways     3.6 s, map 3.0, 0.70M ways
+LA2 81,25,-40 to 62,-1,-95         2.9 s, map 1.0, 55,464 nodes, 0.19M          2.8 s, map 0.9, 0.09M
+LA3 RG9                            20.5 s, map 10.7, 416,575 nodes, 4.16M       17.4 s, map 7.6, 1.44M
+("Ways": BlockMap#offer. Of two ways of the same cost the one that holds for less long was kept: at one block 152.)
+Tried, no use: pricing the top of the sea as swum under; times under water in whole ticks, or by the cost.
