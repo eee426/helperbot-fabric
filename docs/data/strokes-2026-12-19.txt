@@ -1,0 +1,38 @@
+# One set of swimming moves (path/moves/Stroke) for the way-up table and the cost map's breath search, 2026-12-19.
+# before: d205c9e; step 1: 6351f35 (way-up table, way back); step 2: 6f42f48 (BlockMap#swimFromGoal).
+
+## All scenes                   passed      background search
+before                          202/203     263 s
+step 1                          203/204     258 s
+step 1, -Hcheck                 204/204     no report
+step 2                          203/204     256 s
+step 2, -Hcheck                 203/204     no report
+(W34 failed each time one did.)
+
+## KX1, KX2 (archive/2026-12-19-debug-kx1-dead-dives, without its counters); KY1, KY2: the same with food 6 (no sprint)
+        step 1                                                  step 2
+KX1     limit 1M, 451,860 turned down, 907.9, 29.5 s            limit 1M, 454,184, 907.9, 29.0 s
+KX2     8231, 160,035 nodes, estimate 282.1, 5.6 s              8231, 160,920, 282.1, 6.1 s
+KY1     limit 1M, 106,482, 1270.8, 28.3 s                       limit 1M, 100,862, 1270.8, 28.1 s
+KY2     8231, 163,760, 302.2, 5.5 s                             8231, 147,037, 1610.3, 5.4 s
+
+## RG8's first shape: sealed flat water, air at (0, 0), target at (d, d), step 1; the arena at x=1000
+d 1..16 reached (air 246 left at 16); 17 and on not: the target's tile in z (16..31) sees only from z=4, the air is at z=0
+
+## W34 from 8 starts (the scenes run before it), step 2 and before
+new S1 : ❌  120 秒 | 超时（120 秒游戏时间）；任务：获取 Glow Ink Sac ×1 → 打猎（Glow Ink Sac）：追击 Glow Squid；最后在 场景内 (2.50, 26.00,
+new C36 : ❌  103 秒 | 潜下去又上来（白跑）（被迫换气 2 次） |
+new C36,C37 : ❌  120 秒 | 超时（120 秒游戏时间）；任务：获取 Glow Ink Sac ×1 → 打猎（Glow Ink Sac）：追击 Glow Squid；最后在 场景内 (6.50, 2
+new C36,C37,C38,C39 : ✅  22 秒 | 够得着，去打到了（被迫换气 1 次） |
+new S1,C36 : ✅  22 秒 | 够得着，去打到了（被迫换气 1 次） |
+new S1,C36,C37,C38,C39 : ❌  78 秒 | 潜下去又上来（白跑）（被迫换气 2 次） |
+new S1,C36,C37 : ✅  79 秒 | 够得着，去打到了（被迫换气 1 次） |
+new DF1 : ❌  120 秒 | 超时（120 秒游戏时间）；任务：获取 Glow Ink Sac ×1 → 打猎（Glow Ink Sac）：追击 Glow Squid；最后在 场景内 (2.50, 25.00
+old S1 : ❌  120 秒 | 超时（120 秒游戏时间）；任务：获取 Glow Ink Sac ×1 → 打猎（Glow Ink Sac）：追击 Glow Squid；最后在 场景内 (2.50, 26.00,
+old C36 : ❌  100 秒 | 潜下去又上来（白跑）（被迫换气 2 次） |
+old C36,C37 : ❌  120 秒 | 超时（120 秒游戏时间）；任务：获取 Glow Ink Sac ×1 → 打猎（Glow Ink Sac）：追击 Glow Squid；最后在 场景内 (6.50, 2
+old C36,C37,C38,C39 : ✅  20 秒 | 够得着，去打到了 |
+old S1,C36 : ✅  20 秒 | 够得着，去打到了 |
+old S1,C36,C37,C38,C39 : ❌  120 秒 | 超时（120 秒游戏时间）；任务：获取 Glow Ink Sac ×1 → 打猎（Glow Ink Sac）：追击 Glow Squid；最后在 场
+old S1,C36,C37 : ✅  59 秒 | 够得着，去打到了 |
+old DF1 : ❌  120 秒 | 超时（120 秒游戏时间）；任务：获取 Glow Ink Sac ×1 → 打猎（Glow Ink Sac）：追击 Glow Squid；最后在 场景内 (16.50, 34.9
