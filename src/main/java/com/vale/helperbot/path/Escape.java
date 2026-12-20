@@ -191,6 +191,17 @@ public sealed class Escape permits EscapeAfter {
 		return b.ticks[b.index(cell.getX(), cell.getY(), cell.getZ())];
 	}
 
+	/**
+	 * No way out of {@code cell} is sooner than this, ones out past the box its field looks over included: by the
+	 * field, or at the least as far as the box's edge.
+	 */
+	final double fieldAtLeast(BlockPos cell) {
+		Box b = box(cell);
+		int x = cell.getX() - b.x0, y = cell.getY() - b.y0, z = cell.getZ() - b.z0;
+		int edge = Math.min(Math.min(Math.min(x, SIZE - 1 - x), Math.min(z, SIZE - 1 - z)), Math.min(y, SIZE - 1 - y)) + 1;
+		return Math.min(b.ticks[b.index(cell.getX(), cell.getY(), cell.getZ())], edge / TOP_SPEED);
+	}
+
 	/** Is the way its field has out from {@code cell} still one in {@code world}, with what a route has changed? */
 	final boolean stillOut(BlockPos cell, AfterRoute world) {
 		Box b = box(cell);

@@ -39,8 +39,14 @@ final class EscapeAfter extends Escape {
 	private final ObjectHeapPriorityQueue<Entry> open = new ObjectHeapPriorityQueue<>();
 	/** The water it didn't touch that's a move from what the route opened: whatever way out it made is by one of these. */
 	private final java.util.List<BlockPos> gates = new java.util.ArrayList<>();
+	/** With the feet or the head in what the route opened: a way out that wasn't there before goes by one of these, or past it as a corner. */
+	private final java.util.List<BlockPos> opened = new java.util.ArrayList<>();
 	/** Some change may have taken a way out away. */
 	private boolean closes;
+	/** Cells gone through from already (see {@link #lookFrom}): what that found is in {@link #sooner}, and nothing is if it found nothing. */
+	private final LongOpenHashSet looked = new LongOpenHashSet();
+	/** What looking from other cells, and finding nothing, says of the cells gone through: no way out of them is sooner (see {@link #learn}). */
+	private final Long2FloatOpenHashMap learnt = new Long2FloatOpenHashMap();
 
 	EscapeAfter(Escape before, AfterRoute world) {
 		super(world, before);
@@ -52,6 +58,10 @@ final class EscapeAfter extends Escape {
 			// With the feet in it, or the head.
 			cells.add(c.pos().asLong());
 			cells.add(c.pos().below().asLong());
+			if (open(c.pos())) {
+				opened.add(c.pos());
+				opened.add(c.pos().below());
+			}
 			closes |= !open(c.pos()) || LocalPathfinder.isWater(world, c.pos()) && fillsPocket(c.pos());
 		}
 		for (long k : cells) {
@@ -183,7 +193,7 @@ final class EscapeAfter extends Escape {
 		while (!open.isEmpty() && open.first().ticks < Math.min(same, sooner.get(k))) {
 			goOn(open.dequeue());
 		}
-		if (closes && same == Float.POSITIVE_INFINITY && before.field(cell) < Float.POSITIVE_INFINITY) {
+		if (closes && same == Float.POSITIVE_INFINITY && before.field(cell) < Float.POSITIVE_INFINITY && learnt.get(k) < sooner.get(k) && looked.add(k)) {
 			lookFrom(cell, sooner.get(k));
 		}
 		return Math.min(same, sooner.get(k));
@@ -231,7 +241,8 @@ final class EscapeAfter extends Escape {
 
 	/**
 	 * The soonest way out from {@code from}, gone through from there, if it's sooner than {@code atMost}; the
-	 * cells along it are known by it too. No further than the table itself looks to the side.
+	 * cells along it are known by it too. No further than the table itself looks to the side. An A*, by what's
+	 * left at the least ({@link #leftAtLeast}).
 	 */
 	private void lookFrom(BlockPos from, float atMost) {
 		Long2FloatOpenHashMap been = new Long2FloatOpenHashMap();
@@ -243,12 +254,13 @@ final class EscapeAfter extends Escape {
 		while (!todo.isEmpty()) {
 			Entry e = todo.dequeue();
 			if (e.ticks >= atMost) {
-				return;
-			}
-			if (e.ticks > been.get(e.cell)) {
-				continue;
+				break;
 			}
 			BlockPos u = BlockPos.of(e.cell);
+			float so = been.get(e.cell);
+			if (e.ticks > so + leftAtLeast(u)) {
+				continue; // since then it's got there sooner
+			}
 			if (breath(u)) {
 				float t = 0;
 				byte on = OUT;
@@ -270,14 +282,46 @@ final class EscapeAfter extends Escape {
 			for (Stroke m : Stroke.ALL) {
 				BlockPos v = m.from(u);
 				long k = v.asLong();
-				float t = e.ticks + move(u, v, m);
+				float t = so + move(u, v, m);
 				if (t < been.get(k) && Math.abs(v.getX() - from.getX()) <= REACH_SIDEWAYS && Math.abs(v.getZ() - from.getZ()) <= REACH_SIDEWAYS && fits(v) && m.pastCorners(u, this::open)) {
 					been.put(k, t);
 					by.put(k, (byte) m.index());
-					todo.enqueue(new Entry(t, k));
+					float least = t + leftAtLeast(v);
+					if (least < atMost) {
+						todo.enqueue(new Entry(least, k));
+					}
 				}
 			}
 		}
+		learn(from, atMost, been);
+	}
+
+	/**
+	 * No way out of {@code from} is sooner than {@code atMost}: so from a cell it got to on the way none is sooner
+	 * than that less the way there, but for ways out further off than it looked.
+	 */
+	private void learn(BlockPos from, float atMost, Long2FloatOpenHashMap been) {
+		for (var e : been.long2FloatEntrySet()) {
+			long k = e.getLongKey();
+			int off = Math.max(Math.abs(BlockPos.getX(k) - from.getX()), Math.abs(BlockPos.getZ(k) - from.getZ()));
+			float least = (float) Math.min(atMost - e.getFloatValue(), (REACH_SIDEWAYS + 1 - off) / TOP_SPEED);
+			if (least > learnt.get(k)) {
+				learnt.put(k, least);
+			}
+		}
+	}
+
+	/**
+	 * No way out of {@code cell} is sooner than this: one there was before, or to what the route opened with
+	 * nothing in between, or what looking from elsewhere said. (Not by the table alone: what the route opened
+	 * isn't in it, and a way by that would be missed.)
+	 */
+	private float leftAtLeast(BlockPos cell) {
+		double t = before.fieldAtLeast(cell);
+		for (int i = 0; i < opened.size() && t > 0; i++) {
+			t = Math.min(t, between(cell, opened.get(i)));
+		}
+		return Math.max((float) t, learnt.get(cell.asLong()));
 	}
 
 	/** For the check (see LocalPathfinder#checkWayUp): the soonest way out, gone through from {@code from} with nothing known beforehand; infinite past {@code atMost}. */

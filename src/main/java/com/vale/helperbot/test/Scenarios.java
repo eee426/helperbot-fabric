@@ -2553,6 +2553,29 @@ public final class Scenarios {
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步，" + Math.round(r.ticks().stream().mapToDouble(Double::doubleValue).sum()) + " 刻") : Scenario.Outcome.fail("没找到");
 				}),
 
+				new Scenario("RG10", "问寻路内核：真的海底（从实测存档复制，scenes/slow.bin，种子 18049787748125），路线自己挖过口子、又堵掉原来出路的水里，4 万格以内往远处去：20 秒以内想完（实测：从这种水里出去要多久，每问一次都从头找一遍，4.6 万次，想了 58 秒）", 120, (a, bot, me) -> {
+					int x = wholeTiles(a.origin.getX(), 109), z = wholeTiles(a.origin.getZ(), 10);
+					if (!a.paste("slow.bin", x, z, -10)) {
+						throw new IllegalStateException("没有地形文件 scenes/slow.bin");
+					}
+					teleport(bot, a, 109 - x, 1, 10 - z);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.COBBLESTONE, 120);
+					return null;
+				}, c -> {
+					BotPlayer bot = c.bot();
+					bot.setAirSupply(300);
+					BlockPos target = c.arena().at(-32 - wholeTiles(c.arena().origin.getX(), 109), 75, -wholeTiles(c.arena().origin.getZ(), 10));
+					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 16, 40_000);
+					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> Math.abs(p.getX() - target.getX()) <= 3 && Math.abs(p.getZ() - target.getZ()) <= 3, 3);
+					long start = System.nanoTime();
+					var search = searched(c, target, goal, true, limits, true);
+					double seconds = (System.nanoTime() - start) / 1e9;
+					String what = String.format(java.util.Locale.ROOT, "%.1f 秒，看了 %d 格，气不够不走的 %d 步，路线 %d 步，代价 %.1f", seconds, search.nodes(), search.airRejected(), search.result().steps().size(), search.cost());
+					return search.airRejected() < 1000 ? Scenario.Outcome.fail("没怎么碰到要查气的水，地形不对：" + what)
+							: seconds <= 20 ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail("想太久：" + what);
+				}),
+
 				new Scenario("W74", "石头里的一小格水，头顶一块石头，正东两格外有一列通到空气的水，中间隔着石头：挪不过去就挖头顶浮上去（实测淹死：贴着墙，“南北挪 0 格”当成挪成了，每刻都算在动，泡了 50 多秒也不挖）", MINUTE, (a, bot, me) -> {
 					a.fill(2, 35, -3, 10, 40, 3, Blocks.STONE);
 					a.fill(5, 38, 0, 5, 39, 0, Blocks.WATER);
@@ -3593,25 +3616,36 @@ public final class Scenarios {
 
 	/** The kernel's own search from the bot to one cell, in a window of its own, on this thread to the end. */
 	private static com.vale.helperbot.path.LocalPathfinder.Result searchFor(Scenario.Context c, BlockPos target, com.vale.helperbot.path.LocalPathfinder.Limits limits) {
-		BotPlayer bot = c.bot();
-		var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, bot.movement().headUnderwater());
-		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
 		com.vale.helperbot.path.PathGoal goal = (w, p, floor) -> p.equals(target);
+		return searched(c, target, goal, false, limits, c.bot().movement().headUnderwater()).result();
+	}
+
+	/** The kernel's own search from the bot, gone through on this thread to the end. */
+	private static com.vale.helperbot.path.LocalPathfinder searched(Scenario.Context c, BlockPos target, com.vale.helperbot.path.PathGoal goal, boolean horizontalOnly,
+			com.vale.helperbot.path.LocalPathfinder.Limits limits, boolean underwater) {
+		BotPlayer bot = c.bot();
+		var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, underwater);
+		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
 		var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
-				goal, target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+				goal, target, horizontalOnly, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
 		while (!search.step(1_000_000_000L)) {
 			// on this thread, to the end
 		}
-		return search.result();
+		return search;
 	}
 
-	/** Where RG9's sea is taken from, so that the shore lands by the arena, on whole tiles of 16 (as the way-up table has them). */
+	/** Where RG9's sea is taken from, so that the shore lands by the arena. */
 	private static int seaX(Arena a) {
-		return a.origin.getX() - Math.floorDiv(a.origin.getX() - 70, 16) * 16;
+		return wholeTiles(a.origin.getX(), 70);
 	}
 
 	private static int seaZ(Arena a) {
-		return a.origin.getZ() - Math.floorDiv(a.origin.getZ() + 106, 16) * 16;
+		return wholeTiles(a.origin.getZ(), -106);
+	}
+
+	/** Where in a capture the arena's middle goes, near {@code there}, the world's tiles of 16 falling where they did (the way-up table goes by them). */
+	private static int wholeTiles(int origin, int there) {
+		return origin - Math.floorDiv(origin - there, 16) * 16;
 	}
 
 	/** The kernel's own search from the bot for a place to mine {@code block} from, as gathering asks (see GatherTask#goNear). */
