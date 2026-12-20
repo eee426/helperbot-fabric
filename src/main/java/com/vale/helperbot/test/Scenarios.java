@@ -2553,6 +2553,21 @@ public final class Scenarios {
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步，" + Math.round(r.ticks().stream().mapToDouble(Double::doubleValue).sum()) + " 刻") : Scenario.Outcome.fail("没找到");
 				}),
 
+				new Scenario("W74", "石头里的一小格水，头顶一块石头，正东两格外有一列通到空气的水，中间隔着石头：挪不过去就挖头顶浮上去（实测淹死：贴着墙，“南北挪 0 格”当成挪成了，每刻都算在动，泡了 50 多秒也不挖）", MINUTE, (a, bot, me) -> {
+					a.fill(2, 35, -3, 10, 40, 3, Blocks.STONE);
+					a.fill(5, 38, 0, 5, 39, 0, Blocks.WATER);
+					a.fill(7, 38, 0, 7, 40, 0, Blocks.WATER);
+					teleport(bot, a, 5, 38, 0);
+					// As in W28: its breathing layer would plan a way out, and this is what's left when there's none.
+					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 20 * 600));
+					give(bot, Items.IRON_PICKAXE, 1);
+					give(bot, Items.BREAD, 16);
+					return null;
+				}, c -> {
+					c.bot().movement().hands().digOut(true); // as the breathing layer does for this (see BotPlayer#breathe)
+					return c.bot().movement().ascendStep() ? Scenario.Outcome.pass("挖开头顶，浮上来了") : null;
+				}),
+
 				new Scenario("W72", "基岩里封死的一池水，没有空气，玩家在里头 16 格远，机器人在旁边的干洞里，隔两格泥土：从侧面挖开，游到玩家身边，玩家回到干洞，它从自己挖开的口子回来，不淹死，不半路掉头（内核现在把侧口算作出口，见 RG7：在游戏里真回得来）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(-6, 14, -6, 24, 30, 6, Blocks.BEDROCK);
 					a.fill(-2, 20, 0, 0, 21, 0, Blocks.AIR);

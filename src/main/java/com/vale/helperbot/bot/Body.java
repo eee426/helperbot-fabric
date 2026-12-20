@@ -66,6 +66,15 @@ final class Body {
 	}
 
 	/**
+	 * Across, or along whichever axis is free if the whole move is blocked, like vanilla. False if it didn't
+	 * get anywhere: no way to go on an axis isn't a move made along it (swimming to a column straight
+	 * across, with rock between, it counted as one every tick: it never dug up instead, and drowned, W74).
+	 */
+	boolean slide(double dx, double dz) {
+		return tryMove(dx, 0, dz) || Math.abs(dx) > EPS && tryMove(dx, 0, 0) || Math.abs(dz) > EPS && tryMove(0, 0, dz);
+	}
+
+	/**
 	 * Would the body at {@code box} run into something? Like vanilla, a block the body is already
 	 * inside doesn't count: sand that fell onto its legs mustn't freeze it in place (it used to,
 	 * and it drowned there), it can still swim up out of it.
@@ -238,7 +247,7 @@ final class Body {
 			if (Math.abs(dx) > IN_COLUMN || Math.abs(dz) > IN_COLUMN) {
 				double s = Math.min(GameFacts.SWIM_SPEED, len);
 				// Can't get over there (something in between): dig up instead of trying forever.
-				if (tryMove(dx / len * s, 0, dz / len * s) || tryMove(dx / len * s, 0, 0) || tryMove(0, 0, dz / len * s)) {
+				if (slide(dx / len * s, dz / len * s)) {
 					return false;
 				}
 			}

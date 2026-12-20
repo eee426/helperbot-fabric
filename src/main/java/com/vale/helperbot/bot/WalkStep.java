@@ -71,7 +71,7 @@ final class WalkStep implements StepExecutor {
 			double mx = hx / horizontal * s, mz = hz / horizontal * s;
 			// Like vanilla collision: if the full move is blocked, slide along whichever axis is free
 			// (e.g. a block at head height brushing the side of the body when off-centre).
-			if (m.body.tryMove(mx, 0, mz) || (Math.abs(mx) > EPS && m.body.tryMove(mx, 0, 0)) || (Math.abs(mz) > EPS && m.body.tryMove(0, 0, mz))) {
+			if (m.body.slide(mx, mz)) {
 				// Vanilla hunger cost per block: 0.1 sprinting, 0.01 swimming, nothing for walking.
 				bot.causeFoodExhaustion((float) (s * (swimming ? 0.01 : sprint ? 0.1 : 0.0)));
 				m.blockedTicks = 0;

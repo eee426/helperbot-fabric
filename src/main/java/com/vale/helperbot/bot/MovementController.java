@@ -1404,8 +1404,7 @@ public final class MovementController {
 			if (!moved) {
 				boolean across = Math.abs(mx) > Body.EPS || Math.abs(mz) > Body.EPS;
 				moved |= Math.abs(my) > Body.EPS && body.tryMove(0, my, 0);
-				moved |= across && (body.tryMove(mx, 0, mz) || (Math.abs(mx) > Body.EPS && body.tryMove(mx, 0, 0))
-						|| (Math.abs(mz) > Body.EPS && body.tryMove(0, 0, mz)));
+				moved |= across && body.slide(mx, mz);
 			}
 			if (moved) {
 				blockedTicks = 0;
