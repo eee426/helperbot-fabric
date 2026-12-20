@@ -7,6 +7,7 @@ import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.moves.Least;
 import com.vale.helperbot.path.moves.MoveRules;
 import com.vale.helperbot.path.moves.Moves;
+import com.vale.helperbot.path.moves.Stroke;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
 import net.minecraft.core.BlockPos;
@@ -272,8 +273,8 @@ final class BlockMap {
 	 * search went through every block of the sea at every step of air before the way that digs down from
 	 * the land, a million nodes and nothing found (soak, seed 18049787748125).
 	 *
-	 * <p>Worked out from the goal through the water, timed at the fastest anything goes under water (see
-	 * {@link #UNDER_WATER_SPEED}), so no less than any way the search could take there: on the stretch to
+	 * <p>Worked out from the goal through the water, by steps some move makes (see {@link #goes}), timed at the
+	 * least any takes (see {@link #leastUnderWater}), so it's let through wherever the search could go: on the stretch to
 	 * the goal from the last breath, there and back within a breath (back the nearer of the way it came
 	 * and the goal's own nearest way up); on any stretch before it, between two breaths, within a breath
 	 * (it must be able to turn back or go on at every step). A breath: a block of water with the head out,
@@ -364,14 +365,16 @@ final class BlockMap {
 				int bx = x + dx, by = y + dy, bz = z + dz;
 				if ((dx | dy | dz) == 0 || bx < 0 || by < 0 || bz < 0 || bx >= nx || by >= ny || bz >= nz) continue;
 				int b = (bx * ny + by) * nz + bz;
-				double nd = d + Math.sqrt(dx * dx + dy * dy + dz * dz) / UNDER_WATER_SPEED;
-				if (swims(b)) {
-					if (nd < up.get(b)) {
-						up.put(b, nd);
-						q.enqueue(entry(nd, b, false));
-					}
-				} else if (standIn(b)) {
-					back = Math.min(back, nd);
+				boolean bWater = swims(b);
+				double nd = d + leastUnderWater(true, bWater, dx, dy, dz);
+				if (!(bWater ? nd < up.get(b) : nd < back && standIn(b)) || !goes(c, b, dx, dy, dz)) {
+					continue;
+				}
+				if (bWater) {
+					up.put(b, nd);
+					q.enqueue(entry(nd, b, false));
+				} else {
+					back = nd;
 				}
 			}
 		}
@@ -432,11 +435,18 @@ final class BlockMap {
 				if (!water && !bWater) {
 					continue; // out of the water to out of it: not a way only in the water
 				}
-				double nd = d + Math.sqrt(dx * dx + dy * dy + dz * dz) / UNDER_WATER_SPEED;
+				double nd = d + leastUnderWater(water, bWater, dx, dy, dz);
 				if (isBefore ? !fitsBefore(nd) : !fitsLast(nd, breath, Math.min(back, nd))) {
 					continue;
 				}
-				if (bWater ? headOut(b) : standIn(b)) {
+				boolean breathes = bWater ? headOut(b) : standIn(b);
+				if (breathes ? before.get(b) == 0 && (!bWater || ok[b]) : !bWater || nd >= (isBefore ? before : last).get(b)) {
+					continue; // nothing new there
+				}
+				if (!goes(c, b, dx, dy, dz)) {
+					continue;
+				}
+				if (breathes) {
 					if (before.get(b) > 0) {
 						before.put(b, 0);
 						q.enqueue(entry(0, b, true));
@@ -444,16 +454,41 @@ final class BlockMap {
 					if (bWater) {
 						ok[b] = true;
 					}
-				} else if (bWater) {
-					it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap m = isBefore ? before : last;
-					if (nd < m.get(b)) {
-						m.put(b, nd);
-						q.enqueue(entry(nd, b, isBefore));
-					}
+				} else {
+					(isBefore ? before : last).put(b, nd);
+					q.enqueue(entry(nd, b, isBefore));
 				}
 			}
 		}
 		return ok;
+	}
+
+	/**
+	 * Some move goes between blocks {@code a} and {@code b} next to it ({@code dx}, {@code dy}, {@code dz} from
+	 * a), one way or the other: the moves' own word, past the corners too, as {@link #expand} has it. (The
+	 * breath's searches went to any block of water next to another, through the edge of a rock as well.)
+	 * Either way, as the way back from the goal is reckoned by the way there.
+	 */
+	private boolean goes(int a, int b, int dx, int dy, int dz) {
+		return goesInto(a, b, dx, dy, dz) || goesInto(b, a, -dx, -dy, -dz);
+	}
+
+	private boolean goesInto(int from, int into, int dx, int dy, int dz) {
+		int layer = wet(from) ? WET : DRY, h = (dx & 1) + (dz & 1);
+		double[] e = entries(into);
+		if (step(dy < 0 && h == 0 ? downInto(into) : e, 1, layer, dx, dy, dz) == INF) {
+			return false;
+		}
+		return h < 2 || (into(e, layer, dy) & past(from + dx * nyz) & past(from + dz)) != 0;
+	}
+
+	/**
+	 * No move takes less time than this between two blocks next to each other, one or both water: in water the
+	 * swim's own (see Stroke), as slow as it is with no food to sprint on; into it or out of it the fastest
+	 * anything goes there (it may fall in).
+	 */
+	private double leastUnderWater(boolean aWater, boolean bWater, int dx, int dy, int dz) {
+		return aWater && bWater ? Stroke.between(dx, dy, dz, speeds.mayRun()) : Math.sqrt(dx * dx + dy * dy + dz * dz) / UNDER_WATER_SPEED;
 	}
 
 	/** Block {@code i} has water next to it. */
@@ -593,7 +628,7 @@ final class BlockMap {
 	/** See {@link #withAir}. */
 	private boolean canSwim(int i, int air) {
 		double before = swimBefore.get(i);
-		if (before < INF && air - (before - LAST_STEP) - Conduct.Diving.PLAN_SLACK >= Air.reserve(0)) {
+		if (before < INF && air - (before - lastStep()) - Conduct.Diving.PLAN_SLACK >= Air.reserve(0)) {
 			return true;
 		}
 		double last = swimLast.get(i);
@@ -620,11 +655,13 @@ final class BlockMap {
 	 * with the way up at least nothing (another breath may be nearer than either end).
 	 */
 	private boolean fitsBefore(double before) {
-		return breath - (before - LAST_STEP) - Conduct.Diving.PLAN_SLACK >= Air.reserve(0);
+		return breath - (before - lastStep()) - Conduct.Diving.PLAN_SLACK >= Air.reserve(0);
 	}
 
-	/** The longest one step under water takes at the fastest (across and up and down at once). */
-	private static final double LAST_STEP = Math.sqrt(3) / GameFacts.UNDER_WATER_TOP_SPEED;
+	/** The longest {@link #leastUnderWater} says of one step (across both ways and up or down at once: on foot, on floors less than a block apart). */
+	private double lastStep() {
+		return Stroke.between(1, 1, 1, speeds.mayRun());
+	}
 
 	/** Goes on with the cheapest ways out from where the goal may hold till block {@code goal}'s is known. */
 	private void settle(int goal) {
