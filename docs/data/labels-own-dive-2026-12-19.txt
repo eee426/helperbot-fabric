@@ -70,4 +70,4 @@ time for the last). HU4 1.4 -> 3.4 s. HU5 without checks: whole 8.0 ms a tick, a
 over land 994,41,-10 -> 916,48,23; down to a dry cave, 911,40,28 -> 912,-17,-5 -> 912,-29,-41 -> 966,-34,-70; up through its open air
 on the slant, no floor under it, 3.5 a block: 966,-34,-70 -> 978,-22,-70; into the lake from its side at 979,-21,-70 (116.3 left) and
 up the water to 980,-3,-72 (needs 350 of 380).
-At the limit: f 2427 and no way yet, so none is cheaper; cells gone through, head under 214 thousand, out of the water 427 thousand.
+At the limit: f 2427 and no way yet, so none is cheaper; cells gone through, head under 214 thousand, out of the water 395 thousand.
