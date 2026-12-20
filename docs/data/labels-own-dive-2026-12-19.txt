@@ -1,0 +1,67 @@
+# Prototype: the cost map's breath by label, with the way up known beforehand. 2026-12-19, on the commit after 6f42f48.
+# Code: archive/2026-12-19-proto-labels-own-dive (HELPERBOT_AIR_LABELS=1; "1whole": the map not cut short; "1near": no "there and back").
+# Labels as in archive/2026-12-13-proto-air-labels-step2 (docs/data/air-labels-step2-2026-12-13.txt); what's new is the way up.
+
+## The rule
+A dive goes under at p on at most a full breath. In a block c on it, t ticks on, the search wants (Air#enough, slack 20)
+  full - t > 1.25 * wayUp(c) + 40 + 20
+On a cheapest route wayUp(c) is no less than min(near(c), t): near(c) the nearest air there was before the route, t back to p.
+No other hole H of the route's own is nearer: it was at H before p, with its head out. From H straight to c it would have been
+there sooner and with more air (H to c is less than t; waiting at H for the air it had at p takes no longer than going on to p
+took, where air comes back no faster); blocks dug between H and p that the rest of the way goes through: start from the last of
+them dug instead, the same way. So block by block, with nothing of the route known:
+  t <= max(full - 60 - 1.25 * near(c), (full - 60) / 2.25)
+It says nothing against a way that's there; it's an argument, checked below, not a machine proof.
+
+## KX1, KX2 (fed), KY1 (food 6, no sprint), one kernel search each
+                   now                                  labels, whole map                    labels, as far as needed
+KX1                limit 1M, nothing, 29.2 s (map 7.5)  found, 215 steps, 1810, 416,177      the same, 416,055 nodes,
+                   start estimate 907.9                 nodes, 23.5-24.0 s (map 13), 1475.8  18.7 s (map 8.8)
+KX2                8231, 160,920 nodes, 282.1, 5.9 s    8231, 146,885, 710.8, 5.2 s          the same, 5.5 s
+KY1                limit 1M, nothing, 28.1 s, 1270.8    limit 1M, nothing, 33.5 s, 1511.3    -
+(Best way known to KX1 before: 1824.)
+Map, whole: ways up 2.2 s (700 thousand water blocks), 3.1M breaths, 3.6M labels in 690 thousand blocks (most 38 to 43 a block).
+As far as needed: 1.9M breaths, 2.0M labels.
+
+## 69 scenes (HU TE RG W5 W6 W7 WB SW IC), -Hcheck
+all passed both ways, no estimate over, nothing missed; no kernel route dearer.
+background search, checks on: now 234 s, whole 242, as far as needed 251 (the checks ask for the whole map at the end: not a fair
+time for the last). HU4 1.4 -> 3.4 s. HU5 without checks: whole 8.0 ms a tick, as far as needed 3.9.
+
+## KX1: the estimate along the way found (gap = really left - estimate), every 6th step
+998, 40, -10 start g 0 left 1810 h 1476 gap 334 air 380 under 0 ticks 0 dig 0
+992, 39, -10 WALK g 36 left 1774 h 1460 gap 314 air 339 under 26 ticks 5 dig 0
+986, 39, -14 WALK g 75 left 1735 h 1433 gap 303 air 295 under 65 ticks 7 dig 0
+980, 39, -20 WALK g 118 left 1692 h 1403 gap 289 air 247 under 108 ticks 7 dig 0
+974, 39, -21 WALK g 151 left 1659 h 1380 gap 280 air 209 under 141 ticks 5 dig 0
+968, 39, -21 WALK g 181 left 1629 h 1358 gap 270 air 173 under 171 ticks 5 dig 0
+962, 39, -21 WALK g 212 left 1598 h 1337 gap 261 air 137 under 202 ticks 5 dig 0
+956, 39, -24 WALK g 249 left 1561 h 1311 gap 250 air 95 under 239 ticks 7 dig 0
+950, 39, -25 WALK g 292 left 1518 h 1288 gap 230 air 98 under 0 ticks 10 dig 0
+944, 40, -25 WALK g 328 left 1483 h 1261 gap 221 air 108 under 272 ticks 10 dig 0
+938, 40, -26 WALK g 371 left 1440 h 1240 gap 199 air 111 under 269 ticks 10 dig 0
+933, 42, -27 WALK g 413 left 1398 h 1219 gap 179 air 277 under 103 ticks 4 dig 0
+927, 42, -27 WALK g 434 left 1376 h 1198 gap 179 air 361 under 19 ticks 4 dig 0
+921, 42, -29 WALK g 458 left 1352 h 1180 gap 172 air 380 under 0 ticks 5 dig 0
+917, 42, -35 WALK g 486 left 1325 h 1152 gap 172 air 380 under 0 ticks 5 dig 0
+916, 37, -36 DESCEND g 561 left 1249 h 1097 gap 152 air 380 under 0 ticks 12 dig 1
+916, 31, -36 DESCEND g 657 left 1154 h 1001 gap 152 air 380 under 0 ticks 12 dig 1
+916, 25, -36 DESCEND g 752 left 1058 h 906 gap 152 air 380 under 0 ticks 12 dig 1
+916, 19, -36 DESCEND g 847 left 963 h 811 gap 152 air 380 under 0 ticks 12 dig 1
+916, 13, -36 DESCEND g 942 left 868 h 715 gap 152 air 380 under 0 ticks 12 dig 1
+916, 7, -36 DESCEND g 1038 left 772 h 620 gap 152 air 380 under 0 ticks 12 dig 1
+916, 1, -36 DESCEND g 1127 left 683 h 531 gap 152 air 380 under 0 ticks 9 dig 1
+916, -3, -38 WALK g 1199 left 611 h 481 gap 130 air 380 under 0 ticks 10 dig 0
+917, -5, -44 WALK g 1253 left 557 h 454 gap 103 air 369 under 0 ticks 10 dig 0
+920, -5, -50 WALK g 1290 left 520 h 421 gap 99 air 327 under 37 ticks 7 dig 0
+926, -7, -53 WALK g 1331 left 479 h 383 gap 96 air 281 under 78 ticks 5 dig 0
+931, -3, -55 WALK g 1376 left 435 h 356 gap 78 air 283 under 97 ticks 10 dig 0
+936, -7, -57 WALK g 1432 left 378 h 318 gap 60 air 350 under 22 ticks 7 dig 0
+942, -7, -57 WALK g 1467 left 343 h 292 gap 51 air 310 under 56 ticks 5 dig 0
+948, -7, -63 WALK g 1510 left 300 h 249 gap 51 air 262 under 100 ticks 7 dig 0
+954, -7, -69 WALK g 1553 left 257 h 206 gap 51 air 214 under 143 ticks 7 dig 0
+955, -5, -75 WALK g 1590 left 220 h 169 gap 51 air 172 under 180 ticks 7 dig 0
+957, -5, -76 WALK g 1674 left 136 h 134 gap 2 air 366 under 7 ticks 7 dig 0
+963, -6, -72 WALK g 1715 left 95 h 93 gap 2 air 320 under 48 ticks 7 dig 0
+969, -5, -72 WALK g 1748 left 62 h 60 gap 2 air 282 under 81 ticks 5 dig 0
+975, -3, -72 WALK g 1783 left 28 h 26 gap 2 air 242 under 116 ticks 7 dig 0
