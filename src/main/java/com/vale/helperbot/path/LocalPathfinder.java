@@ -130,6 +130,8 @@ public final class LocalPathfinder implements Planner {
 		Node also;
 		/** A better one came along: not gone on from. */
 		boolean dropped;
+		/** What's left from here is only known to be no less than f says (see {@link #heuristic(BlockPos, double, double)}). */
+		boolean atLeast;
 		/** Position in the open set, or -1 when not in it. */
 		int heapIndex = -1;
 		/** Building blocks left when it gets here: a route can't lay more than it has. */
@@ -297,12 +299,16 @@ public final class LocalPathfinder implements Planner {
 	/** On the first step: the start's estimate, now there's a map for it (see {@link #map}). */
 	private void prime() {
 		double h = heuristic(origin);
-		startNode.f = heuristic(origin, startNode.air, before) * heuristicWeight;
+		startNode.f = heuristic(startNode) * heuristicWeight;
 		closestH = h;
 		java.util.Arrays.fill(bestPartialValue, closestH);
 	}
 
 	private boolean primed;
+	/** The most any node that came up was reckoned at: what a way has to be under to matter now. */
+	private double front;
+	/** How much further the map is worked out for a node that came up with only a least, ticks: a step or two. */
+	private static final double MORE = 10;
 
 	/** Runs the search for at most {@code budgetNanos}. Returns true once it has finished. */
 	public boolean step(long budgetNanos) {
@@ -330,6 +336,17 @@ public final class LocalPathfinder implements Planner {
 			if (node.dropped) {
 				continue;
 			}
+			// What's left from it was only known to be more than it took to wait: now a bit more of it.
+			front = Math.max(front, node.f);
+			if (node.atLeast) {
+				double left = heuristic(node.pos, under(node), (front - node.g) / heuristicWeight + MORE);
+				node.atLeast = atLeast;
+				if (node.g + left * heuristicWeight > node.f) {
+					node.f = node.g + left * heuristicWeight;
+					open.add(node);
+					continue;
+				}
+			}
 			if (goal.test(afterRoute(node), node.pos, node.floor) && airForWork(node)) {
 				// (The flood only asks if it can get there at all.)
 				double extra = reachOnly ? 0 : goal.extraWork(afterRoute(node), node.pos, node.floor);
@@ -348,7 +365,7 @@ public final class LocalPathfinder implements Planner {
 					expandedDug++;
 				}
 			}
-			double h = heuristic(node.pos);
+			double h = reachOnly ? heuristic(node.pos) : (node.f - node.g) / heuristicWeight;
 			if (h < closestH) {
 				closestH = h;
 				closest = node;
@@ -497,7 +514,6 @@ public final class LocalPathfinder implements Planner {
 			m.put("mapMs", map == null ? 0 : (map.nanos() - mapNanosBefore) / 1_000_000);
 			m.put("mapSettled", map == null ? 0 : map.settled - mapSettledBefore);
 			m.put("mapReused", mapReused);
-			m.put("tooLittleAir", tooLittleAir);
 		}
 		if (result != null) {
 			m.put("reaches", result.reachesGoal());
@@ -560,9 +576,9 @@ public final class LocalPathfinder implements Planner {
 		return heuristic(pos);
 	}
 
-	/** The start's estimate with the breath it sets off with (see #heuristic(BlockPos, int, AfterRoute)): for the ruler scenes (TE). */
+	/** The start's estimate with the breath it sets off with (see #heuristic(Node)): for the ruler scenes (TE). */
 	public double startEstimate() {
-		return heuristic(origin, startNode.air, before);
+		return heuristic(startNode);
 	}
 
 	/** How many blocks closer to the target the path found gets us. */
@@ -874,7 +890,10 @@ public final class LocalPathfinder implements Planner {
 			return;
 		}
 		double moved = byTable(c.step(), after, air.sprintBlocks() > 0);
-		double toGoal = reachOnly ? heuristic(to) : heuristic(to, airLeft, after);
+		// (As Node#after has it, and #under.)
+		double under = from.back == 0 || Air.breathable(after, to) ? 0 : from.dive != null ? from.since + moved : air.full() - airLeft;
+		double toGoal = heuristic(to, under, (front - g) / heuristicWeight);
+		boolean more = atLeast;
 		// Those it's better than: one still waiting is this one now, just cheaper.
 		Node next = null, left = null;
 		for (Node n = kept(to), also; n != null; n = also) {
@@ -903,6 +922,7 @@ public final class LocalPathfinder implements Planner {
 			}
 			open.add(next);
 		}
+		next.atLeast = more;
 		next.also = left;
 		keep(to, next);
 	}
@@ -986,8 +1006,6 @@ public final class LocalPathfinder implements Planner {
 			int[] breakTicks;
 			/** Floor height, stored as a bit pattern + 1 so that zero stays "unknown". */
 			long[] floor;
-			/** The cost map's estimate (see #heuristic), NaN until asked: it's asked many times a cell. */
-			double[] estimate;
 			Node[] nodes;
 		}
 
@@ -1108,31 +1126,32 @@ public final class LocalPathfinder implements Planner {
 		return BlockMap.leastAcross(mode);
 	}
 
-	/**
-	 * The estimate for a node at {@code pos} with {@code airLeft} ticks of breath: as {@link #heuristic(BlockPos)},
-	 * but where the least there is a way only in the water this breath can't swim, the least of the other
-	 * ways (see BlockMap#withAir). The block's own estimate is what a full breath could do there. Where the
-	 * goal holds under water, whether it's done is this node's own call, by its way up in the {@code world}
-	 * its route leaves (see #airForWork).
-	 */
-	private double heuristic(BlockPos pos, int airLeft, AfterRoute world) {
-		double h = heuristic(pos);
-		// (Even where it's 0: where the goal holds under water, the breath may not do the work and get back.)
-		if (map == null || ahead != null || reachOnly || !air.limited()) {
-			return h;
-		}
-		double other = map.withAir(pos, airLeft, map.holdsUnderWater(pos) ? wayUp(world, pos) : Double.NaN);
-		if (Double.isNaN(other)) {
-			return h;
-		}
-		tooLittleAir++;
-		return Math.min(other, goal.elsewhere(pos) * map.perBlock());
+	/** The estimate for a node: from its cell, by how long it has been under. */
+	private double heuristic(Node n) {
+		return heuristic(n.pos, under(n), Double.POSITIVE_INFINITY);
 	}
 
-	/** For the record: estimates of nodes whose breath couldn't swim the least way there (see {@link #heuristic(BlockPos, int, AfterRoute)}). */
-	private int tooLittleAir;
+	/** How long it has been under water at {@code n}, ticks, at the least (see Node#since); 0 with its head out. */
+	private double under(Node n) {
+		return n.back == 0 ? 0 : n.dive != null ? n.since : air.full() - n.air;
+	}
 
+	/**
+	 * The estimate for a cell, on a full breath where it went under. See {@link #heuristic(BlockPos, double, double)}.
+	 */
 	private double heuristic(BlockPos pos) {
+		return heuristic(pos, 0, Double.POSITIVE_INFINITY);
+	}
+
+	/** The last estimate was only a least (see BlockMap#atLeast). */
+	private boolean atLeast;
+
+	/**
+	 * What's left from a cell for a node that's been under water {@code under} ticks there. Over {@code enough}
+	 * it need only be a least ({@link #atLeast}): the node is asked about again when it comes up.
+	 */
+	private double heuristic(BlockPos pos, double under, double enough) {
+		atLeast = false;
 		if (ahead != null) {
 			return ahead.applyAsDouble(pos);
 		}
@@ -1148,8 +1167,8 @@ public final class LocalPathfinder implements Planner {
 			int x0 = origin.getX() - limits.radiusXZ(), y0 = origin.getY() - limits.down(), z0 = origin.getZ() - limits.radiusXZ();
 			int x1 = origin.getX() + limits.radiusXZ(), y1 = origin.getY() + limits.up(), z1 = origin.getZ() + limits.radiusXZ();
 			double favor = favored == NO_ROUTE ? 1 : Budgets.Search.FAVOR_PREVIOUS;
-			// The most it may be under water on a breath, as this search has it (see BlockMap#swimOk).
-			double breath = air.limited() ? air.full() : Double.POSITIVE_INFINITY;
+			// The most it may be under water on a breath, as this search has it (see BlockMap#offer).
+			double breath = air.limited() && air.full() < Air.UNLIMITED ? air.full() : Double.POSITIVE_INFINITY;
 			if (keptMaps != null && level instanceof Snapshot world) {
 				mapKey = new KeptMaps.Key(origin, x0, y0, z0, x1, y1, z1, target, horizontalOnly, goal.places(), mode,
 						sprintSwim(), maxDrop, canBuild, favor, breath, Math.max(0, air.workTicks()));
@@ -1164,18 +1183,9 @@ public final class LocalPathfinder implements Planner {
 						favored, favor, maxDrop, canBuild, breath, Math.max(0, air.workTicks()));
 			}
 		}
-		Cells.Section s = cells.at(pos);
-		if (s.estimate == null) {
-			s.estimate = new double[Cells.SIZE];
-			java.util.Arrays.fill(s.estimate, Double.NaN);
-		}
-		int i = Cells.index(pos);
-		double h = s.estimate[i];
-		if (Double.isNaN(h)) {
-			h = Math.min(map.ticks(pos), elsewhere * map.perBlock());
-			s.estimate[i] = h;
-		}
-		return h;
+		double h = map.ticks(pos, under, enough), other = elsewhere * map.perBlock();
+		atLeast = map.atLeast && h < other;
+		return Math.min(h, other);
 	}
 
 	/**
@@ -1195,9 +1205,9 @@ public final class LocalPathfinder implements Planner {
 		BlockPos where = null;
 		// Past a stop on the way (see PathGoal#done), the rest as the estimate says there: it's what the
 		// estimate before it has to be no more than.
-		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos, end.air, worldAt(end));
+		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end);
 		for (Node n = end; n != null; n = n.parent) {
-			double l = end.g - n.g + past, h = heuristic(n.pos, n.air, worldAt(n));
+			double l = end.g - n.g + past, h = heuristic(n);
 			if (h > l * (1 + 1e-6) + 1e-6 && h - l > worst) {
 				worst = h - l;
 				where = n.pos;

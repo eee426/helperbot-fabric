@@ -23,7 +23,7 @@
 | `archive/2026-12-13-proto-air-labels-step2` | 原型：方案 3 第 2 步，接进搜索（开关 `HELPERBOT_AIR_LABELS`，实验开关 `HELPERBOT_AIR_ESCAPE`），KX1、KX2 场景 | TE15 节点少一半多；KX1、深水池几乎不动（临界线、路线自己的洞） | `docs/data/air-labels-step2-2026-12-13.txt`，`SWIM_LIMIT` 第 10 节 |
 | `archive/2026-12-19-debug-kx1-dead-dives` | 调试：统一世界以后的 KX1、KX2 场景，统计水下节点有多少没换到气、每格搜了几次；对照实验 KY1、KY2（跳过到不了新地方的深潜） | 量撞上限用；对照实验没用，还是撞 | `docs/data/kx1-after-one-world-2026-12-19.txt`，`SWIM_LIMIT` 11.7 |
 | `archive/2026-12-19-proto-most-air-here` | 原型：同一格只留“最快的”和“气最多的”两种到法（`HELPERBOT_TWO`），代价图不从一口气过不去的水里走（`HELPERBOT_MASK`）；KX1、KX2 | 两个一起 KX1 找到路，格数少；用时还太长，没进代码 | `docs/data/most-air-here-2026-12-19.txt`，`SWIM_LIMIT` 11.8 |
-| `archive/2026-12-19-proto-labels-own-dive` | 原型：代价图按“这口气用了多久”分记录，回空气只认原有的空气和这次下水的地方（`HELPERBOT_AIR_LABELS=1`），图只算到用得着的地方；KX1、KX2 和饿着的 KY1、KY2 | KX1 找到路，18.7 秒；平常的场景没变快，目标在窗口外时还走老办法，没进代码 | `docs/data/labels-own-dive-2026-12-19.txt`，`SWIM_LIMIT` 11.12 |
+| `archive/2026-12-19-proto-labels-own-dive` | 原型：代价图按“这口气用了多久”分记录，回空气只认原有的空气和这次下水的地方（`HELPERBOT_AIR_LABELS=1`），图只算到用得着的地方；KX1、KX2 和饿着的 KY1、KY2 | KX1 找到路，18.7 秒；平常的场景没变快，目标在窗口外时还走老办法。12-19 重写后进了代码（SWIM_LIMIT 11.13） | `docs/data/labels-own-dive-2026-12-19.txt`，`SWIM_LIMIT` 11.12 |
 
 更早撤回的改动用标签留着：`te11-halves-patch`（2026-12-01，TE11 那次只盖住症状的改法，见 `DEV_GUIDELINES` 第 3 节）。
 

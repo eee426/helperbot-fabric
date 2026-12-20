@@ -9,6 +9,7 @@ net.minecraft.core.QuartPos
 net.minecraft.core.SectionPos
 net.minecraft.core.particles.ParticleTypes
 net.minecraft.core.registries.BuiltInRegistries
+net.minecraft.core.Vec3i
 net.minecraft.network.chat.Component
 net.minecraft.network.chat.MutableComponent
 net.minecraft.resources.Identifier

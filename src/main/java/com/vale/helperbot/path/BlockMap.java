@@ -5,7 +5,6 @@ import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.moves.Least;
-import com.vale.helperbot.path.moves.MoveRules;
 import com.vale.helperbot.path.moves.Moves;
 import com.vale.helperbot.path.moves.Stroke;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -49,8 +48,9 @@ import java.util.function.LongPredicate;
  * a block across costs, which no step goes under (across a block at least that, on the diagonal the root
  * of 2 of it, up and down only add), so a block settled has the figure plain Dijkstra would give it.
  *
- * <p>It doesn't know the breath, the blocks laid or dug on the way, or the water let in: the search
- * checks those step by step, the map only says where to look first.
+ * <p>Where the head's under water a block has more than one figure, by how long the bot has been under when
+ * it gets there (see {@link #offer}). It doesn't know the blocks laid or dug on the way, or the water let
+ * in: the search checks those step by step, the map only says where to look first.
  */
 final class BlockMap {
 	private static final double INF = Double.POSITIVE_INFINITY;
@@ -72,12 +72,12 @@ final class BlockMap {
 	private final TravelEstimate beyond;
 	private final int minX, minY, minZ, maxX, maxY, maxZ;
 	private final int nx, ny, nz;
-	/** Per block: the cheapest way to where the goal may hold from it, as far as known. */
+	/** Per block with the head out (see {@link #headOut}): the cheapest way to where the goal may hold from it, as far as known. */
 	private final double[] dist;
 	private final byte[] state;
 	/**
-	 * Per block: 0 till it's read, then its kind's place in {@link #kinds} plus one, times four, plus two
-	 * if the head's under water there, plus one if it's on the previous route (see {@link #favored}).
+	 * Per block: 0 till it's read, then its kind's place in {@link #kinds} plus one, above four bits of what
+	 * it is (see {@link #entries(int)}).
 	 */
 	private final int[] kind;
 	/** Per block: a face of the window, in the queue at the least the trip estimate can say, not yet asked. */
@@ -129,7 +129,7 @@ final class BlockMap {
 	 * @param maxDrop the highest drop onto something hard it may take now (see Least.Speeds)
 	 * @param canBuild it may lay blocks (see Least.Speeds)
 	 * @param breath the most ticks it may be under water on a breath as the search has it (Air.Profile#full),
-	 *               infinite if its breath isn't limited (see {@link #swimOk})
+	 *               infinite if its breath isn't limited
 	 * @param work   what it will do at the goal, ticks under water (see Air.Profile#workTicks)
 	 */
 	BlockMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond, BlockPos from,
@@ -216,28 +216,16 @@ final class BlockMap {
 		beyondOthers = others.toArray(new double[0][]);
 		boolean inside = tx >= minX && tx <= maxX && tz >= minZ && tz <= maxZ && (horizontalOnly || (ty >= minY && ty <= maxY));
 		targetBeyond = !inside;
-		// With the goal in the window and the breath limited: which water it can be swum to from (see #swimOk).
 		this.breath = breath;
 		this.work = work;
-		swimOk = anyInside && breath < INF ? swimFromGoal(seeds, breath) : null;
-		if (swimOk != null) {
-			distA = new double[(int) n];
-			Arrays.fill(distA, INF);
-			stateA = new byte[(int) n];
-			slotA = new int[(int) n];
-		}
-		keyShift = swimOk != null ? 25 : 24;
 		for (int k = 0; k < seeds.size(); k++) {
 			int i = seeds.getInt(k);
-			if (swimOk != null) {
-				// A way of none: in the water on a breath, as far as it goes.
-				distA[i] = 0;
-				stateA[i] = OPEN;
-				enqueue(i, 0, true);
-			} else {
+			if (headOut(i)) {
 				dist[i] = 0;
 				state[i] = OPEN;
-				push(i);
+				enqueue(i, 0);
+			} else {
+				offer(i, 0, mostUnder(i, work));
 			}
 		}
 		if (!inside || beyondOthers.length > 0) {
@@ -250,7 +238,7 @@ final class BlockMap {
 					for (int lz = 0; lz < nz; lz++) {
 						if (lx == 0 || ly == 0 || lz == 0 || lx == nx - 1 || ly == ny - 1 || lz == nz - 1) {
 							int i = index(lx, ly, lz);
-							if (state[i] == NEW) {
+							if (!seeded.get(i)) {
 								face[i] = true;
 								at.set(minX + lx, minY + ly, minZ + lz);
 								enqueue(i, Math.min(targetBeyond ? beyond.leastTicks(at) : INF, toOthers(at)));
@@ -263,211 +251,228 @@ final class BlockMap {
 		nanos += System.nanoTime() - t0;
 	}
 
-	/**
-	 * Per block, with the goal in the window and the breath limited: whether from this block of water
-	 * (see {@link #swims}) a way to where the goal may hold could be swum on a breath as the search has
-	 * it; null when not asked. A way only in the water, but for single blocks out of it to breathe in
-	 * (see {@link #expand}), holds only through these: the rest of the water it can't be swum through to
-	 * the goal and back. Without it, water connected to the goal that no breath reaches through priced
-	 * as a swim: a squid in a cave under the sea bed, the sea over it all a few hundred ticks off, and the
-	 * search went through every block of the sea at every step of air before the way that digs down from
-	 * the land, a million nodes and nothing found (soak, seed 18049787748125).
-	 *
-	 * <p>Worked out from the goal through the water, by steps some move makes (see {@link #goes}), timed at the
-	 * least any takes (see {@link #leastUnderWater}), so it's let through wherever the search could go: on the stretch to
-	 * the goal from the last breath, there and back within a breath (back the nearer of the way it came
-	 * and the goal's own nearest way up); on any stretch before it, between two breaths, within a breath
-	 * (it must be able to turn back or go on at every step). A breath: a block of water with the head out,
-	 * or a block out of the water it can be in. Only where it is now: a hole dug on the way is out of the
-	 * water, and a way through it is not only in the water.
-	 */
-	private boolean[] swimOk;
-	/**
-	 * What the breath pass found (see {@link #swimFromGoal}), by block of water it can be swum through:
-	 * the least ticks under water from there to the next breath on a way to the goal ("before"), and to
-	 * where the goal may hold with no breath on the way ("last"); and the least back up from the goal.
-	 * For {@link #withAir}: a block only tells what a full breath could do; what the search's node has is
-	 * the node's.
-	 */
-	private it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap swimBefore, swimLast;
-	private double swimBack, breath;
-	/** What it will do at the goal, ticks under water (see Air.Profile#workTicks): left for it on arrival. */
-	private double work;
-	/** The second figure of each block (see {@link #expand}), with {@link #swimOk}: what a way only in the water says. */
-	private double[] distA;
-	private byte[] stateA;
-	private int[] slotA;
-	/** In a queue entry with {@link #swimOk}, the bit over the index: a way only in the water (see {@link #expand}); without it, a bit of the figure. */
-	private static final long TYPE_A = 1L << 24;
-	/** The low bits of a queue entry that aren't its figure: the index, and with {@link #swimOk} the type. */
-	private final int keyShift;
+	/** The most it may be under water on a breath, and what it will do at the goal, ticks under water (see the constructor). */
+	private final double breath, work;
 	/** The fastest anything goes under water (see GameFacts#UNDER_WATER_TOP_SPEED). */
 	private static final double UNDER_WATER_SPEED = GameFacts.UNDER_WATER_TOP_SPEED;
 
-	/** Water as the rule of a breath (see {@link #swimOk}) has it, block {@code i}: see {@link #water}. */
-	private boolean swims(int i) {
-		return water(i);
-	}
-
-	/** Block {@code i}, water, with the head out of it: a breath, as the search has one (see Air#breathable). */
+	/**
+	 * In block {@code i}, as a route leaves it, the head's in air that lasts (see Air#breathable): the way on
+	 * from there is on a full breath, so it has one figure. (Everywhere, if the breath isn't limited.)
+	 */
 	private boolean headOut(int i) {
-		return headOf(i).open && !coming(i);
+		return breath == INF || !wet(i) && !coming(i);
 	}
 
-	/** Block {@code i}, out of the water, one it can be in: a breath, as the search has one (see Air#breathable). */
-	private boolean standIn(int i) {
-		return feetOf(i).open && headOf(i).open && !coming(i);
-	}
+	/**
+	 * The ways on from the blocks where the head's under (see {@link #offer}), one a slot: what it costs, the
+	 * most ticks it may have been under on getting there, and the next of its block's, a slot plus one (0:
+	 * none). Slots let go of are used again, from {@link #freeWays}.
+	 */
+	private double[] wayCost;
+	private float[] wayUnder;
+	private int[] wayNext;
+	private int ways, freeWays;
+	/** Per block: its first way, and the last of those gone on from; a slot plus one, 0 for none. Made when the first is. */
+	private int[] first, gone;
 
-	private Least.Cell feetOf(int i) {
-		return cellKinds.get(cellKind((i / nyz * cy + (i / nz) % ny) * nz + i % nz));
-	}
-
-	private Least.Cell headOf(int i) {
-		return cellKinds.get(cellKind((i / nyz * cy + (i / nz) % ny + 1) * nz + i % nz));
-	}
-
-	/** See {@link #swimOk}; null if no water touches where the goal may hold. */
-	private boolean[] swimFromGoal(it.unimi.dsi.fastutil.ints.IntArrayList seeds, double breath) {
-		boolean any = false;
-		for (int k = 0; k < seeds.size() && !any; k++) {
-			int i = seeds.getInt(k);
-			any = swims(i) || touches(i);
+	/**
+	 * A way on from block {@code i}, where the head's under, at {@code cost}, for a bot that has been under no
+	 * more than {@code under} ticks when it gets there. The search holds every step of a dive to what's left of
+	 * the breath (see LocalPathfinder#airAfter), so a way that swims on to the goal, or to the next air, is one
+	 * only for who gets there early enough: each step of it is at the most as long after going under as
+	 * {@link #mostUnder} says of the block it goes into. A cheaper way may hold for less long: both are kept,
+	 * the cheapest first, each holding for longer than those before it. (Two figures a block used to do: a way
+	 * only in the water, checked for one breath, and any other, not checked at all, as it had been out for air
+	 * some time. So a pocket of air by the goal made the whole sea over it a way there, a dive of two breaths,
+	 * and a million nodes went on it: SWIM_LIMIT 11.12.)
+	 */
+	private void offer(int i, double cost, double under) {
+		if (under < 0) {
+			return;
 		}
-		if (!any) {
-			return null;
+		if (first == null) {
+			first = new int[dist.length];
+			gone = new int[dist.length];
+			wayCost = new double[1024];
+			wayUnder = new float[1024];
+			wayNext = new int[1024];
 		}
-		// The goal's own nearest way up: from where it may hold in the water to a breath.
-		double back = INF;
-		it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap up = new it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap();
-		up.defaultReturnValue(INF);
-		LongHeapPriorityQueue q = new LongHeapPriorityQueue();
-		for (int k = 0; k < seeds.size(); k++) {
-			int i = seeds.getInt(k);
-			if (swims(i)) {
-				up.put(i, 0);
-				q.enqueue(entry(0, i, false));
+		int last = gone[i], before = last;
+		if (last != 0 && wayUnder[last - 1] >= under - SAME) {
+			return;
+		}
+		int w = last == 0 ? first[i] : wayNext[last - 1];
+		while (w != 0 && wayCost[w - 1] <= cost) {
+			if (wayUnder[w - 1] >= under - SAME) {
+				return;
+			}
+			before = w;
+			w = wayNext[w - 1];
+		}
+		while (w != 0 && wayUnder[w - 1] <= under) { // dearer, and for no longer
+			int next = wayNext[w - 1];
+			wayNext[w - 1] = freeWays;
+			freeWays = w;
+			w = next;
+		}
+		int slot = freeWays;
+		if (slot != 0) {
+			freeWays = wayNext[slot - 1];
+		} else {
+			if (ways == wayCost.length) {
+				wayCost = Arrays.copyOf(wayCost, ways * 2);
+				wayUnder = Arrays.copyOf(wayUnder, ways * 2);
+				wayNext = Arrays.copyOf(wayNext, ways * 2);
+			}
+			slot = ++ways;
+		}
+		wayCost[slot - 1] = cost;
+		wayUnder[slot - 1] = (float) under;
+		wayNext[slot - 1] = w;
+		if (before == 0) {
+			first[i] = slot;
+		} else {
+			wayNext[before - 1] = slot;
+		}
+		if (before == last) {
+			enqueue(i, cost); // the cheapest not gone on from
+		}
+	}
+
+	/** The cheapest way of block {@code i} not gone on from yet, a slot plus one; 0 for none. */
+	private int waiting(int i) {
+		return first == null ? 0 : gone[i] == 0 ? first[i] : wayNext[gone[i] - 1];
+	}
+
+	/**
+	 * The most ticks it may have been under on arriving in block {@code i}, with {@code toDo} ticks of work there:
+	 * the search's rule (see Air#enough), what's left of a full breath against the way up from there. That's
+	 * the nearer of the air there is now ({@link #near}) and where it went under, no further back than it's been
+	 * under. It isn't another hole the route dug before, so the map needn't know of those: the route was at that
+	 * hole with its head out, and straight from there it's here sooner, on more air, than round by where it went
+	 * under (in full: SWIM_LIMIT 11.12).
+	 */
+	private double mostUnder(int i, double toDo) {
+		double left = breath - toDo - Conduct.Diving.PLAN_SLACK;
+		return Math.max(left - Air.reserve(near(i)), thereAndBack(left));
+	}
+
+	/** The most ticks out that leave enough of {@code left} to go back the same way. */
+	private static double thereAndBack(double left) {
+		return (left - Air.reserve(0)) / (1 + Air.reserve(1) - Air.reserve(0));
+	}
+
+	/**
+	 * Per block of water the head's under in, the least ticks up to air as it is now, before any route: no more
+	 * than the search's (see Escape). Infinite where that's further than {@link #thereAndBack}, which then says
+	 * more. At the window's faces 0: what's beyond isn't known. Worked out from the air of a tile of columns at a
+	 * time ({@link #TILE} a side), those near enough to the blocks asked about: most of a sea never is.
+	 */
+	private float[] near;
+	private static final int TILE = 16;
+	/** Per tile: its air is in {@link #near}; all the air that may matter to its own blocks is. */
+	private java.util.BitSet airOf, nearIn;
+
+	private double near(int i) {
+		if (!swum(i)) {
+			return 0; // (not swum from there as it is, a block to dig say: the least)
+		}
+		int tiles = (nz + TILE - 1) / TILE, tx = i / nyz / TILE, tz = i % nz / TILE;
+		if (near == null) {
+			near = new float[dist.length];
+			Arrays.fill(near, Float.POSITIVE_INFINITY);
+			airOf = new java.util.BitSet();
+			nearIn = new java.util.BitSet();
+		}
+		if (!nearIn.get(tx * tiles + tz)) {
+			nearIn.set(tx * tiles + tz);
+			double most = thereAndBack(breath - Conduct.Diving.PLAN_SLACK);
+			int far = (int) Math.ceil(most * UNDER_WATER_SPEED / TILE);
+			LongHeapPriorityQueue q = new LongHeapPriorityQueue();
+			for (int x = Math.max(0, tx - far); x <= Math.min((nx - 1) / TILE, tx + far); x++) {
+				for (int z = Math.max(0, tz - far); z <= Math.min(tiles - 1, tz + far); z++) {
+					if (!airOf.get(x * tiles + z)) {
+						airOf.set(x * tiles + z);
+						besideAir(x * TILE, z * TILE, q);
+					}
+				}
+			}
+			spread(q, most);
+		}
+		return near[i];
+	}
+
+	/** The water of a tile, from the column at ({@code x0}, {@code z0}), that's a step from air: into {@link #near} and {@code q}. */
+	private void besideAir(int x0, int z0, LongHeapPriorityQueue q) {
+		for (int x = x0; x < Math.min(nx, x0 + TILE); x++) {
+			for (int y = 0; y < ny; y++) {
+				for (int z = z0; z < Math.min(nz, z0 + TILE); z++) {
+					int b = index(x, y, z);
+					if (!swum(b) || headOut(b)) {
+						continue;
+					}
+					float least = Float.POSITIVE_INFINITY;
+					if (x == 0 || y == 0 || z == 0 || x == nx - 1 || y == ny - 1 || z == nz - 1) {
+						least = 0;
+					} else {
+						for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+							int a = index(x + dx, y + dy, z + dz);
+							if (a != b && canBeIn(a) && headOut(a) && goes(b, a, dx, dy, dz)) {
+								least = (float) Math.min(least, leastUnderWater(true, swum(a), dx, dy, dz));
+							}
+						}
+					}
+					if (least < near[b]) {
+						near[b] = least;
+						q.enqueue((long) Float.floatToIntBits(least) << 32 | b);
+					}
+				}
 			}
 		}
+	}
+
+	/** Block {@code i} is water to swim as it is now, or of the sea, dug with the head under (see Guard#ofTheSea). */
+	private boolean swum(int i) {
+		Least.Cell feet = cellKinds.get(cellKind((i / nyz * cy + (i / nz) % ny) * nz + i % nz));
+		return feet.water || feet.sea && feet.dig < INF;
+	}
+
+	/** On from the blocks in {@code q} through the water, the nearest to air first, {@code most} ticks at the most. */
+	private void spread(LongHeapPriorityQueue q, double most) {
 		while (!q.isEmpty()) {
 			long top = q.dequeueLong();
 			int c = (int) (top & INDEX);
-			double d = up.get(c);
-			if (d >= back || d > breath) {
-				break;
-			}
-			if (headOut(c)) {
-				back = d;
-				break;
+			float d = Float.intBitsToFloat((int) (top >>> 32));
+			if (d > near[c]) {
+				continue;
 			}
 			int x = c / nyz, y = (c / nz) % ny, z = c % nz;
 			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
 				int bx = x + dx, by = y + dy, bz = z + dz;
 				if ((dx | dy | dz) == 0 || bx < 0 || by < 0 || bz < 0 || bx >= nx || by >= ny || bz >= nz) continue;
-				int b = (bx * ny + by) * nz + bz;
-				boolean bWater = swims(b);
-				double nd = d + leastUnderWater(true, bWater, dx, dy, dz);
-				if (!(bWater ? nd < up.get(b) : nd < back && standIn(b)) || !goes(c, b, dx, dy, dz)) {
+				int b = index(bx, by, bz);
+				if (near[b] <= d || !swum(b) || headOut(b)) {
 					continue;
 				}
-				if (bWater) {
-					up.put(b, nd);
-					q.enqueue(entry(nd, b, false));
-				} else {
-					back = nd;
+				float nd = (float) (d + leastUnderWater(true, true, dx, dy, dz));
+				if (nd < near[b] && nd <= most && goes(c, b, dx, dy, dz)) {
+					near[b] = nd;
+					q.enqueue((long) Float.floatToIntBits(nd) << 32 | b);
 				}
 			}
 		}
-		// Out from the goal. A stretch to the goal ("last"): there and back. A stretch before a breath
-		// ("before"): within a breath. A breath starts a stretch before, at 0. The way back from the goal on
-		// a stretch to it: the nearer of the goal's own way up and the way it came, to the breath it set
-		// off from (so a sealed pool, no way up of its own, still has its water near enough; see canSwim).
-		// The way it came stands for the hole a route may have dug in: the hole is where that stretch set off.
-		// Every hole a route might dig counted as a way out instead, the sea's bottom over a cave by the goal
-		// was a way up for a route down from the sea's top, all of which then fitted a breath (HU5: no way
-		// in a million nodes).
-		it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap last = new it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap(), before = new it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap();
-		last.defaultReturnValue(INF);
-		before.defaultReturnValue(INF);
-		q.clear();
-		for (int k = 0; k < seeds.size(); k++) {
-			int i = seeds.getInt(k);
-			if (swims(i) && !headOut(i)) {
-				last.put(i, 0);
-				q.enqueue(entry(0, i, false));
-			} else if (swims(i) || standIn(i)) {
-				before.put(i, 0); // the head out, or out of the water where it can be: a breath
-				q.enqueue(entry(0, i, true));
-			} else {
-				// A block to dig to be there: from the water only with the head out (see Guard#ofTheSea),
-				// so from those next to it, each a breath; a block it can't be in now is no breath.
-				int x = i / nyz, y = (i / nz) % ny, z = i % nz;
-				for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
-					int bx = x + dx, by = y + dy, bz = z + dz;
-					if ((dx | dy | dz) == 0 || bx < 0 || by < 0 || bz < 0 || bx >= nx || by >= ny || bz >= nz) continue;
-					int b = (bx * ny + by) * nz + bz;
-					if (swims(b) && headOut(b) && before.get(b) > 0) {
-						before.put(b, 0);
-						q.enqueue(entry(0, b, true));
-					}
-				}
-			}
-		}
-		boolean[] ok = new boolean[dist.length];
-		swimBefore = before;
-		swimLast = last;
-		swimBack = back;
-		while (!q.isEmpty()) {
-			long top = q.dequeueLong();
-			int c = (int) (top & INDEX);
-			boolean isBefore = (top & TYPE_A) != 0;
-			double d = isBefore ? before.get(c) : last.get(c);
-			boolean water = swims(c);
-			if (water) {
-				ok[c] = true;
-			}
-			int x = c / nyz, y = (c / nz) % ny, z = c % nz;
-			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
-				int bx = x + dx, by = y + dy, bz = z + dz;
-				if ((dx | dy | dz) == 0 || bx < 0 || by < 0 || bz < 0 || bx >= nx || by >= ny || bz >= nz) continue;
-				int b = (bx * ny + by) * nz + bz;
-				boolean bWater = swims(b);
-				if (!water && !bWater) {
-					continue; // out of the water to out of it: not a way only in the water
-				}
-				double nd = d + leastUnderWater(water, bWater, dx, dy, dz);
-				if (isBefore ? !fitsBefore(nd) : !fitsLast(nd, breath, Math.min(back, nd))) {
-					continue;
-				}
-				boolean breathes = bWater ? headOut(b) : standIn(b);
-				if (breathes ? before.get(b) == 0 && (!bWater || ok[b]) : !bWater || nd >= (isBefore ? before : last).get(b)) {
-					continue; // nothing new there
-				}
-				if (!goes(c, b, dx, dy, dz)) {
-					continue;
-				}
-				if (breathes) {
-					if (before.get(b) > 0) {
-						before.put(b, 0);
-						q.enqueue(entry(0, b, true));
-					}
-					if (bWater) {
-						ok[b] = true;
-					}
-				} else {
-					(isBefore ? before : last).put(b, nd);
-					q.enqueue(entry(nd, b, isBefore));
-				}
-			}
-		}
-		return ok;
+	}
+
+	/** Block {@code i} has room for the bot as it is now, nothing dug: open or water, feet and head. */
+	private boolean canBeIn(int i) {
+		int c = (i / nyz * cy + (i / nz) % ny) * nz + i % nz;
+		return cellKinds.get(cellKind(c)).clear() && cellKinds.get(cellKind(c + nz)).clear();
 	}
 
 	/**
 	 * Some move goes between blocks {@code a} and {@code b} next to it ({@code dx}, {@code dy}, {@code dz} from
-	 * a), one way or the other: the moves' own word, past the corners too, as {@link #expand} has it. (The
-	 * breath's searches went to any block of water next to another, through the edge of a rock as well.)
-	 * Either way, as the way back from the goal is reckoned by the way there.
+	 * a), one way or the other: the moves' own word, past the corners too, as {@link #expand} has it.
 	 */
 	private boolean goes(int a, int b, int dx, int dy, int dz) {
 		return goesInto(a, b, dx, dy, dz) || goesInto(b, a, -dx, -dy, -dz);
@@ -489,24 +494,6 @@ final class BlockMap {
 	 */
 	private double leastUnderWater(boolean aWater, boolean bWater, int dx, int dy, int dz) {
 		return aWater && bWater ? Stroke.between(dx, dy, dz, speeds.mayRun()) : Math.sqrt(dx * dx + dy * dy + dz * dz) / UNDER_WATER_SPEED;
-	}
-
-	/** Block {@code i} has water next to it. */
-	private boolean touches(int i) {
-		int x = i / nyz, y = (i / nz) % ny, z = i % nz;
-		for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
-			int bx = x + dx, by = y + dy, bz = z + dz;
-			if ((dx | dy | dz) == 0 || bx < 0 || by < 0 || bz < 0 || bx >= nx || by >= ny || bz >= nz) continue;
-			if (swims((bx * ny + by) * nz + bz)) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/** A queue entry for the breath's own searches (see {@link #swimFromGoal}): the figure, a flag, the index. */
-	private static long entry(double d, int i, boolean flag) {
-		return ((long) Float.floatToIntBits((float) d) << 25) | (flag ? TYPE_A : 0) | i;
 	}
 
 	/** The target is beyond the window: its faces start at what the trip estimate says (see {@link #beyond}). */
@@ -550,159 +537,101 @@ final class BlockMap {
 		return nanos;
 	}
 
-	/** What's left from here at the least. */
-	double ticks(BlockPos pos) {
-		long t0 = System.nanoTime();
+	/** The last {@link #ticks} was only a least: more is left than was asked about (see there). */
+	boolean atLeast;
+
+	/**
+	 * What's left from here at the least, for a bot that (with its head under here) has been under {@code under}
+	 * ticks. Over {@code enough}, only that it's no less than what's said: the map is worked out no further
+	 * ({@link #atLeast}). (A block where it has been under too long for any way on had the whole window gone
+	 * through for one: that was half of the map's time in a sea.)
+	 */
+	double ticks(BlockPos pos, double under, double enough) {
+		atLeast = false;
 		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ;
+		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) {
+			return beyond.ticks(pos); // (outside the window: no step ends there, see LocalPathfinder#step)
+		}
+		long t0 = System.nanoTime();
+		int i = index(lx, ly, lz);
 		double d;
-		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) {
-			d = beyond.ticks(pos); // (outside the window: no step ends there, see LocalPathfinder#step)
-		} else {
-			int i = index(lx, ly, lz);
-			settle(i);
-			d = Math.min(state[i] == SETTLED ? dist[i] : INF, stateA != null && stateA[i] == SETTLED ? distA[i] : INF);
+		while (Double.isNaN(d = known(i, under))) {
+			if (heapSize == 0) {
+				d = FAR + beyond.straight(pos);
+				break;
+			}
+			double least = Double.longBitsToDouble(heap[0] & ~INDEX) - steer(i);
+			if (least > enough) {
+				atLeast = true;
+				d = least;
+				break;
+			}
+			settleNext();
 		}
 		nanos += System.nanoTime() - t0;
-		return d == INF ? FAR + beyond.straight(pos) : d;
+		return d;
 	}
 
-	/**
-	 * What's left from here at the least for a node that has {@code air} ticks of breath left, if that's
-	 * more than {@link #ticks} says: where its least is a way only in the water (see {@link #expand}) that
-	 * this much breath can't swim, the least of any other way; NaN where it's the same. A way only in the
-	 * water from block c with air a holds only if a reaches the next breath on it, or the goal and back:
-	 * back the nearer of the goal's own way up and the last breath, and the last breath is no further
-	 * behind than the breath used since (at the fastest under water, see GameFacts#UNDER_WATER_TOP_SPEED),
-	 * so back there is at least the way to the goal less that. At the goal itself that's 0, and a node too
-	 * short of air to do the work and get back was told it had arrived (SWIM_LIMIT ③): there it's the
-	 * search's own call, by its own way up ({@code wayUpHere}). The search would turn down every step of
-	 * such a way; what a full breath could swim from a block (see {@link #swimOk}) a node that dived there
-	 * from far may not (a sea over a shaft down to the goal: the sea's bottom by the shaft swum to the
-	 * goal on a full breath, but not by one that swam down to it from the top).
-	 */
-	double withAir(BlockPos pos, int air, double wayUpHere) {
-		if (swimOk == null) {
+	/** What's left from block {@code i} (see {@link #ticks}), if that's known for good; else NaN. */
+	private double known(int i, double under) {
+		if (headOut(i)) {
+			return state[i] == SETTLED ? dist[i] : Double.NaN;
+		}
+		if (first == null || gone[i] == 0 || wayUnder[gone[i] - 1] < under - ROUNDING) {
 			return Double.NaN;
 		}
-		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ;
-		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) {
-			return Double.NaN;
+		int w = first[i];
+		while (wayUnder[w - 1] < under - ROUNDING) {
+			w = wayNext[w - 1];
 		}
-		int i = index(lx, ly, lz);
-		if (work > 0 && swimLast.get(i) == 0 && (wet(i) || coming(i))) {
-			// Where the goal holds with the head under water and there's work to do, the way there is none: done here only if the work leaves
-			// enough to get back, the search's own call (see LocalPathfinder#airForWork), with its own way up for the
-			// node ({@code wayUpHere}). If not, it gets a breath first, or goes another way.
-			if (fitsLast(0, air, Double.isNaN(wayUpHere) ? swimBack : wayUpHere)) {
-				return Double.NaN;
-			}
-			return Math.min(swimBefore.get(i), otherWay(i, pos));
-		}
-		if (stateA[i] != SETTLED || (state[i] == SETTLED && dist[i] <= distA[i]) || !water(i) || canSwim(i, air)) {
-			return Double.NaN;
-		}
-		return otherWay(i, pos);
-	}
-
-	/** Block {@code pos} is where the goal holds with the head under water (see {@link #withAir}): the search's own way up is asked there. */
-	boolean holdsUnderWater(BlockPos pos) {
-		if (swimLast == null) {
-			return false;
-		}
-		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ;
-		if (lx < 0 || ly < 0 || lz < 0 || lx >= nx || ly >= ny || lz >= nz) {
-			return false;
-		}
-		int i = index(lx, ly, lz);
-		return swimLast.get(i) == 0 && (wet(i) || coming(i));
-	}
-
-	/** The least of the ways from block {@code i} other than one only in the water (see {@link #withAir}). */
-	private double otherWay(int i, BlockPos pos) {
-		long t0 = System.nanoTime();
-		settle(i, true);
-		nanos += System.nanoTime() - t0;
-		return state[i] == SETTLED ? dist[i] : FAR + beyond.straight(pos);
-	}
-
-	/** See {@link #withAir}. */
-	private boolean canSwim(int i, int air) {
-		double before = swimBefore.get(i);
-		if (before < INF && air - (before - lastStep()) - Conduct.Diving.PLAN_SLACK >= Air.reserve(0)) {
-			return true;
-		}
-		double last = swimLast.get(i);
-		if (last == INF) {
-			return false;
-		}
-		return fitsLast(last, air, Math.min(swimBack, Math.max(0, last - (breath - air))));
+		return wayCost[w - 1];
 	}
 
 	/**
-	 * The search's rule of enough (see Air#enough, LocalPathfinder#airAfter, #airForWork), on a stretch
-	 * with no breath to the goal {@code last} ticks off at the least, with {@code air} on setting off
-	 * and the way back up from the goal {@code back} at the least: there with no less than that gone,
-	 * what's left less the work there and the slack must be more than the reserve for the way back.
-	 * With the least, it says no where the search would, and maybe yes where it wouldn't.
+	 * Times under water come to the same by different sums: as long within {@link #SAME} of each other (the same
+	 * way over and over was a new one each time, a hair longer), and over a dive within {@link #ROUNDING}. The
+	 * search's own ticks are whole ones, rounded up a step.
 	 */
-	private boolean fitsLast(double last, double air, double back) {
-		return air - last - work - Conduct.Diving.PLAN_SLACK >= Air.reserve(back);
-	}
+	private static final double SAME = 1e-3, ROUNDING = 0.1;
 
-	/**
-	 * The same on a stretch to a breath {@code before} ticks off, setting off with a full breath: all of
-	 * it gone with no breath on the way, and every step but the last into the breath kept to the rule
-	 * with the way up at least nothing (another breath may be nearer than either end).
-	 */
-	private boolean fitsBefore(double before) {
-		return breath - (before - lastStep()) - Conduct.Diving.PLAN_SLACK >= Air.reserve(0);
-	}
-
-	/** The longest {@link #leastUnderWater} says of one step (across both ways and up or down at once: on foot, on floors less than a block apart). */
-	private double lastStep() {
-		return Stroke.between(1, 1, 1, speeds.mayRun());
-	}
-
-	/** Goes on with the cheapest ways out from where the goal may hold till block {@code goal}'s is known. */
-	private void settle(int goal) {
-		settle(goal, false);
-	}
-
-	/**
-	 * As {@link #settle(int)}; with {@code other}, till the figure of any other way than one only in the
-	 * water is known (see {@link #withAir}).
-	 */
-	private void settle(int goal, boolean other) {
-		while (state[goal] != SETTLED && (other || stateA == null || stateA[goal] != SETTLED) && heapSize > 0) {
-			long top = pop();
-			int n = (int) (top & INDEX);
-			if (stateA != null && (top & TYPE_A) != 0) {
-				stateA[n] = SETTLED;
-				settled++;
-				// (A way only in the water no dearer than another kind: the other goes wherever it goes.)
-				if (!(state[n] == SETTLED && dist[n] <= distA[n])) {
-					expand(n, true);
+	/** Goes on from the block in the queue with the cheapest way out from where the goal may hold. */
+	private void settleNext() {
+		int n = (int) (pop() & INDEX);
+		if (face[n]) {
+			// A face of the window come up at the least it could be: now what the trip estimate says.
+			face[n] = false;
+			at.set(minX + n / nyz, minY + (n / nz) % ny, minZ + n % nz);
+			double d = Math.min(targetBeyond ? beyond.ticks(at) : INF, toOthers(at));
+			if (!headOut(n)) {
+				if (d < INF) {
+					offer(n, d, mostUnder(n, 0));
 				}
-				continue;
+				if (waiting(n) != 0) {
+					enqueue(n, wayCost[waiting(n) - 1]);
+				}
+				return;
 			}
-			if (face[n]) {
-				// A face of the window come up at the least it could be: now what the trip estimate says.
-				face[n] = false;
-				at.set(minX + n / nyz, minY + (n / nz) % ny, minZ + n % nz);
-				double d = Math.min(targetBeyond ? beyond.ticks(at) : INF, toOthers(at));
-				if (d < dist[n]) {
-					dist[n] = d;
-				}
-				if (dist[n] < INF) {
-					state[n] = OPEN;
-					push(n);
-				}
-				continue;
+			if (d < dist[n]) {
+				dist[n] = d;
 			}
+			if (dist[n] < INF) {
+				state[n] = OPEN;
+				enqueue(n, dist[n]);
+			}
+			return;
+		}
+		settled++;
+		if (headOut(n)) {
 			state[n] = SETTLED;
-			settled++;
-			expand(n, false);
+			expand(n, dist[n], INF);
+			return;
 		}
+		int w = waiting(n);
+		gone[n] = w;
+		if (wayNext[w - 1] != 0) {
+			enqueue(n, wayCost[wayNext[w - 1] - 1]);
+		}
+		expand(n, wayCost[w - 1], Math.min(wayUnder[w - 1], mostUnder(n, 0)));
 	}
 
 	/**
@@ -712,13 +641,10 @@ final class BlockMap {
 	private final double[] steps = new double[2 * 3 * 3];
 
 	/**
-	 * Every block a step goes into {@code n} from, at what the step costs (going into n). With
-	 * {@link #swimOk}, each block has two figures: a way only in the water ({@code typeA}: none of its steps
-	 * from out of the water to out of it), which holds only through the water it can be swum through to
-	 * the goal (see {@link #swimOk}), and any other way. A step from out of the water to out of it makes
-	 * a way only in the water another.
+	 * Every block a step goes into {@code n} from, at what the step costs (going into n), with {@code here}
+	 * left from n for a bot that has been under no more than {@code under} ticks there (any, with the head out).
 	 */
-	private void expand(int n, boolean typeA) {
+	private void expand(int n, double here, double under) {
 		double[] e = entries(n);
 		double f = (kind[n] & 1) != 0 ? favor : 1;
 		for (int layer = DRY; layer <= WET; layer++) {
@@ -729,8 +655,6 @@ final class BlockMap {
 			}
 		}
 		int x = n / nyz, y = (n / nz) % ny, z = n % nz;
-		double here = typeA ? distA[n] : dist[n];
-		boolean nWater = swimOk != null && water(n);
 		for (int dx = -1; dx <= 1; dx++) {
 			int bx = x - dx;
 			if (bx < 0 || bx >= nx) {
@@ -747,16 +671,16 @@ final class BlockMap {
 						continue;
 					}
 					int b = (bx * ny + by) * nz + bz;
-					boolean toA = false;
-					if (typeA) {
-						boolean bWater = water(b);
-						if (bWater && !swimOk[b]) {
-							continue; // the goal can't be swum to and back from there on a breath
-						}
-						toA = bWater || nWater;
-					}
-					if (toA ? stateA[b] == SETTLED : state[b] == SETTLED) {
+					boolean bOut = headOut(b);
+					if (bOut && state[b] == SETTLED) {
 						continue;
+					}
+					double then = INF;
+					if (under < INF) {
+						then = under - leastUnderWater(water(b), water(n), dx, dy, dz);
+						if (then < 0) {
+							continue;
+						}
 					}
 					int layer = wet(b) ? WET : DRY;
 					int h = (dx & 1) + (dz & 1);
@@ -772,16 +696,12 @@ final class BlockMap {
 						continue;
 					}
 					double nd = here + c;
-					if (toA) {
-						if (nd < distA[b] && !(nd >= dist[b])) {
-							distA[b] = nd;
-							stateA[b] = OPEN;
-							enqueue(b, nd, true);
-						}
+					if (!bOut) {
+						offer(b, nd, then);
 					} else if (nd < dist[b]) {
 						dist[b] = nd;
 						state[b] = OPEN;
-						push(b);
+						enqueue(b, nd);
 					}
 				}
 			}
@@ -1193,23 +1113,14 @@ final class BlockMap {
 		return least == INF ? 0 : least;
 	}
 
-	private void push(int i) {
-		enqueue(i, dist[i]);
-	}
-
 	/**
 	 * In the queue at {@code d} and the least left from the bot to there (see the class's doc); the index in
 	 * the low bits. A block already in it moves up if this is less, and stays as it is if not: what it's in
-	 * at then is a face's least (see {@link #settle}), which comes up first, and the way found is still there.
+	 * at then is a face's least (see {@link #settleNext}), which comes up first, and the way found is still there.
 	 */
 	private void enqueue(int i, double d) {
-		enqueue(i, d, false);
-	}
-
-	/** As {@link #enqueue(int, double)}, the figure of a way only in the water if {@code typeA} (see {@link #expand}). */
-	private void enqueue(int i, double d, boolean typeA) {
-		long entry = (Double.doubleToLongBits(d + steer(i)) >>> keyShift << keyShift) | (typeA ? TYPE_A : 0) | i;
-		int s = (typeA ? slotA : slot)[i] - 1;
+		long entry = Double.doubleToLongBits(d + steer(i)) & ~INDEX | i;
+		int s = slot[i] - 1;
 		if (s < 0) {
 			if (heapSize == heap.length) {
 				heap = Arrays.copyOf(heap, heapSize * 2);
@@ -1272,7 +1183,7 @@ final class BlockMap {
 
 	/** Records where {@code entry} is in the heap, plus one (0: out of it). */
 	private void place(long entry, int s) {
-		(slotA != null && (entry & TYPE_A) != 0 ? slotA : slot)[(int) (entry & INDEX)] = s;
+		slot[(int) (entry & INDEX)] = s;
 	}
 
 	/** The least from where the search sets off to block {@code i}: the straight line across at {@link #perBlock}. */

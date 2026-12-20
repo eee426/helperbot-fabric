@@ -2539,6 +2539,20 @@ public final class Scenarios {
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步") : Scenario.Outcome.fail("内核说到不了");
 				}),
 
+				new Scenario("RG9", "问寻路内核：一片真的海（从实测存档复制，scenes/kind2-big.bin，种子 18049787748125），从岸上去 42 格深、鱿鱼待的水洞：直着潜下去一口气不够，能从另一头挖下去、游进去，100 万格以内要找到（以前代价图说“直着潜下去就到”，在海里试满上限，什么也没找到：实测里撞上限的大头）", 60, (a, bot, me) -> {
+					if (!a.paste("kind2-big.bin", seaX(a), seaZ(a), WB5_DY)) {
+						throw new IllegalStateException("没有地形文件 scenes/kind2-big.bin");
+					}
+					teleport(bot, a, 70 - seaX(a), 62 + WB5_DY, -106 - seaZ(a));
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.DIRT, 52);
+					give(bot, Items.COBBLESTONE, 8);
+					return null;
+				}, c -> {
+					var r = searchFor(c, c.arena().at(52 - seaX(c.arena()), 20 + WB5_DY, -168 - seaZ(c.arena())), new com.vale.helperbot.path.LocalPathfinder.Limits(94, 32, 74, 1_000_000));
+					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步，" + Math.round(r.ticks().stream().mapToDouble(Double::doubleValue).sum()) + " 刻") : Scenario.Outcome.fail("没找到");
+				}),
+
 				new Scenario("W72", "基岩里封死的一池水，没有空气，玩家在里头 16 格远，机器人在旁边的干洞里，隔两格泥土：从侧面挖开，游到玩家身边，玩家回到干洞，它从自己挖开的口子回来，不淹死，不半路掉头（内核现在把侧口算作出口，见 RG7：在游戏里真回得来）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(-6, 14, -6, 24, 30, 6, Blocks.BEDROCK);
 					a.fill(-2, 20, 0, 0, 21, 0, Blocks.AIR);
@@ -3574,6 +3588,15 @@ public final class Scenarios {
 			// on this thread, to the end
 		}
 		return search.result();
+	}
+
+	/** Where RG9's sea is taken from, so that the shore lands by the arena, on whole tiles of 16 (as the way-up table has them). */
+	private static int seaX(Arena a) {
+		return a.origin.getX() - Math.floorDiv(a.origin.getX() - 70, 16) * 16;
+	}
+
+	private static int seaZ(Arena a) {
+		return a.origin.getZ() - Math.floorDiv(a.origin.getZ() + 106, 16) * 16;
 	}
 
 	/** The kernel's own search from the bot for a place to mine {@code block} from, as gathering asks (see GatherTask#goNear). */
