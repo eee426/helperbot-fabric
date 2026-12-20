@@ -282,7 +282,8 @@ final class BlockMap {
 	 * the breath (see LocalPathfinder#airAfter), so a way that swims on to the goal, or to the next air, is one
 	 * only for who gets there early enough: each step of it is at the most as long after going under as
 	 * {@link #mostUnder} says of the block it goes into. A cheaper way may hold for less long: both are kept,
-	 * the cheapest first, each holding for longer than those before it. (Two figures a block used to do: a way
+	 * the cheapest first, each dearer and holding for longer than the one before it: of two at the same cost
+	 * ({@link #SAME_COST}) only the one that holds for longer is any use. (Two figures a block used to do: a way
 	 * only in the water, checked for one breath, and any other, not checked at all, as it had been out for air
 	 * some time. So a pocket of air by the goal made the whole sea over it a way there, a dive of two breaths,
 	 * and a million nodes went on it: SWIM_LIMIT 11.12.)
@@ -303,9 +304,12 @@ final class BlockMap {
 			return;
 		}
 		int w = last == 0 ? first[i] : wayNext[last - 1];
-		while (w != 0 && wayCost[w - 1] <= cost) {
+		while (w != 0 && wayCost[w - 1] <= cost + SAME_COST) {
 			if (wayUnder[w - 1] >= under - SAME) {
 				return;
+			}
+			if (wayCost[w - 1] >= cost - SAME_COST) {
+				break; // as dear, for less long: it goes
 			}
 			before = w;
 			w = wayNext[w - 1];
@@ -532,6 +536,11 @@ final class BlockMap {
 	/** Blocks whose figure it has settled so far (for the record, see Trace). */
 	int settled;
 
+	/** Ways it kept at once at the most, where the head's under (for the RG scenes, see {@link #offer}). */
+	int ways() {
+		return ways;
+	}
+
 	/** Time it took so far (for the TE scenes). */
 	long nanos() {
 		return nanos;
@@ -593,6 +602,8 @@ final class BlockMap {
 	 * search's own ticks are whole ones, rounded up a step.
 	 */
 	private static final double SAME = 1e-3, ROUNDING = 0.1;
+	/** Costs that came to the same by adding the same steps up in another order. */
+	private static final double SAME_COST = 1e-6;
 
 	/** Goes on from the block in the queue with the cheapest way out from where the goal may hold. */
 	private void settleNext() {

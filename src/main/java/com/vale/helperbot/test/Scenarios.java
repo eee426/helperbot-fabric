@@ -2576,6 +2576,26 @@ public final class Scenarios {
 							: seconds <= 20 ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail("想太久：" + what);
 				}),
 
+				new Scenario("RG11", "问寻路内核：真的海（同 RG9），从岸上去旁边 55 格深的地底：找得到，代价图在水下不留没用的记录（一样近、憋气撑得更短的那些；以前留着，160 万条，海边找陆地的路大半时间花在这）", 60, (a, bot, me) -> {
+					if (!a.paste("kind2-big.bin", seaX(a), seaZ(a), WB5_DY)) {
+						throw new IllegalStateException("没有地形文件 scenes/kind2-big.bin");
+					}
+					teleport(bot, a, -48 - seaX(a), 72 + WB5_DY, -106 - seaZ(a));
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.DIRT, 60);
+					return null;
+				}, c -> {
+					BotPlayer bot = c.bot();
+					BlockPos target = c.arena().at(-30 - seaX(c.arena()), 17 + WB5_DY, -160 - seaZ(c.arena()));
+					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(86, 32, 87, 1_000_000);
+					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(target) <= 9, 3);
+					var search = searched(c, target, goal, false, limits, true);
+					var r = search.result();
+					String what = String.format(java.util.Locale.ROOT, "%d 步，代价 %.1f，看了 %d 格，图里 %d 条，画图 %.1f 秒", r.steps().size(), search.cost(), search.nodes(), search.mapWays(), search.mapMillis() / 1000);
+					return !r.reachesGoal() ? Scenario.Outcome.fail("没找到：" + what)
+							: search.mapWays() > 1_000_000 ? Scenario.Outcome.fail("图里没用的记录太多：" + what) : Scenario.Outcome.pass(what);
+				}),
+
 				new Scenario("W74", "石头里的一小格水，头顶一块石头，正东两格外有一列通到空气的水，中间隔着石头：挪不过去就挖头顶浮上去（实测淹死：贴着墙，“南北挪 0 格”当成挪成了，每刻都算在动，泡了 50 多秒也不挖）", MINUTE, (a, bot, me) -> {
 					a.fill(2, 35, -3, 10, 40, 3, Blocks.STONE);
 					a.fill(5, 38, 0, 5, 39, 0, Blocks.WATER);

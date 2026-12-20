@@ -1233,6 +1233,11 @@ public final class LocalPathfinder implements Planner {
 
 	private int reopened;
 
+	/** Ways the cost map kept for the blocks under water (for the RG scenes); 0 if there's none. */
+	public int mapWays() {
+		return map == null ? 0 : map.ways();
+	}
+
 	/** Time the cost map took, in ms (for the TE scenes); 0 if there's none. */
 	public double mapMillis() {
 		return map == null ? 0 : (map.nanos() - mapNanosBefore) / 1e6;
