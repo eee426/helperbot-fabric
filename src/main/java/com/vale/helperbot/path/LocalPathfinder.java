@@ -772,16 +772,11 @@ public final class LocalPathfinder implements Planner {
 		return from.back + byTable(step, after, air.sprintBlocks() >= air.full() * GameFacts.UNDER_WATER_TOP_SPEED);
 	}
 
-	/** Ticks of a step under water in the way-up table's moves (across a corner it goes one way, then the other), sprinted with the head in water at both ends. */
+	/** Ticks of a step under water by the swim's moves, as the way-up table has them (see Stroke), sprinted with the head in water at both ends. */
 	private static double byTable(PathStep step, AfterRoute world, boolean sprints) {
 		BlockPos a = step.from(), b = step.to();
-		boolean sprint = sprints && isWater(world, a.above()) && isWater(world, b.above());
-		int across = Math.abs(a.getX() - b.getX()) + Math.abs(a.getZ() - b.getZ()), up = Math.abs(a.getY() - b.getY());
-		double t = 0;
-		for (int i = 0; i < Math.max(across, up); i++) {
-			t += Air.swimTicks(i < across ? 1 : 0, i < up ? 1 : 0, 0, sprint);
-		}
-		return t;
+		return com.vale.helperbot.path.moves.Stroke.between(a.getX() - b.getX(), a.getY() - b.getY(), a.getZ() - b.getZ(),
+				sprints && isWater(world, a.above()) && isWater(world, b.above()));
 	}
 
 	private static boolean roomToSwim(BlockGetter world, BlockPos feet) {

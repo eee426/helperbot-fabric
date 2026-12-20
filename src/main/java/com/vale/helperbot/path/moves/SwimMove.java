@@ -6,11 +6,11 @@ import com.vale.helperbot.path.PathStep;
 import net.minecraft.core.BlockPos;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * From water, swim to any neighbouring water cell: level, diving down, or rising, and across the
- * diagonal on the level. Not both at once (across the diagonal and up or down): one more kind of
- * corner to check, for little.
+ * diagonal on the level (see {@link Stroke}).
  */
 final class SwimMove implements Move {
 	@Override
@@ -21,36 +21,18 @@ final class SwimMove implements Move {
 		if (!pf.water(p) && !pf.water(p.above())) {
 			return;
 		}
-		for (int dx = -1; dx <= 1; dx++) {
-			for (int dy = -1; dy <= 1; dy++) {
-				for (int dz = -1; dz <= 1; dz++) {
-					if ((dx == 0 && dy == 0 && dz == 0) || (dx != 0 && dz != 0 && dy != 0)) {
-						continue;
-					}
-					BlockPos c = p.offset(dx, dy, dz);
-					if (!pf.water(c)) {
-						continue;
-					}
-					// Across the diagonal: both cells it cuts the corner of must be open, as high as it is
-					// (two, like any cell it swims into), or it scrapes along a corner of the wall. It
-					// only went straight across for that once, and swam a zigzag over open sea.
-					if (dx != 0 && dz != 0 && !(open(pf, p.offset(dx, 0, 0)) && open(pf, p.offset(0, 0, dz)))) {
-						continue;
-					}
-					// Moving up/down and sideways at once: both corner cells must be open too.
-					if (dy != 0 && (dx != 0 || dz != 0)
-							&& !(pf.swimmable(p.offset(dx, 0, dz)) && pf.swimmable(p.offset(0, dy, 0)))) {
-						continue;
-					}
-					double f = pf.floor(c);
-					if (Double.isNaN(f)) {
-						continue;
-					}
-					boolean sprint = MoveRules.sprintSwims(pf.sprintSwim(), Air.submerged(pf.world(), p), Air.submerged(pf.world(), c));
-					double ticks = Air.swimTicks(dx, dy, dz, sprint);
-					out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, c, List.of()), f, ticks));
-				}
+		Predicate<BlockPos> open = pf::swimmable;
+		for (Stroke s : Stroke.ALL) {
+			BlockPos c = s.from(p);
+			if (!pf.water(c) || !s.pastCorners(p, open)) {
+				continue;
 			}
+			double f = pf.floor(c);
+			if (Double.isNaN(f)) {
+				continue;
+			}
+			boolean sprint = MoveRules.sprintSwims(pf.sprintSwim(), Air.submerged(pf.world(), p), Air.submerged(pf.world(), c));
+			out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, c, List.of()), f, s.ticks(sprint)));
 		}
 	}
 
@@ -80,16 +62,11 @@ final class SwimMove implements Move {
 		};
 	}
 
-	/** On the diagonal, past a corner: the column it cuts, room to swim through (see {@link #open}). */
+	/** On the diagonal, past a corner: the column it cuts, room to swim through (see {@link Stroke#corners}). */
 	@Override
 	public boolean pastCorner(Least.Cell feet, Least.Cell head) {
 		// Least.Cell#clear: open (LocalPathfinder#isPassable) or open water (#isOpenWater), as
 		// Planner#swimmable asks it but for the blocks the search keeps away from for now (see Avoided).
 		return feet.clear() && head.clear();
-	}
-
-	/** Room to swim through: this cell and the one over it. */
-	private static boolean open(Planner pf, BlockPos q) {
-		return pf.swimmable(q) && pf.swimmable(q.above());
 	}
 }

@@ -2527,6 +2527,18 @@ public final class Scenarios {
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步") : Scenario.Outcome.fail("内核说到不了");
 				}),
 
+				new Scenario("RG8", "问寻路内核：基岩封顶的一片水，两格高，只有一角露天，目标在斜对角 16×16 格外：斜着游过去，也斜着游得回来，能到（以前换气表不会水平斜着游，回来按拐直角算，多四成，说到不了）", 20, (a, bot, me) -> {
+					a.fill(-20, 18, -20, 2, 24, 2, Blocks.BEDROCK);
+					a.fill(-18, 20, -18, 0, 21, 0, Blocks.WATER);
+					a.fill(0, 22, 0, 0, 24, 0, Blocks.AIR);
+					teleport(bot, a, 0, 21, 0);
+					return null;
+				}, c -> {
+					// (That way and no further: the way-up table sees 12 blocks past a tile's edge, see Escape.)
+					var r = searchFor(c, c.arena().at(-16, 20, -16), new com.vale.helperbot.path.LocalPathfinder.Limits(20, 4, 4, 1_000_000));
+					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步") : Scenario.Outcome.fail("内核说到不了");
+				}),
+
 				new Scenario("W72", "基岩里封死的一池水，没有空气，玩家在里头 16 格远，机器人在旁边的干洞里，隔两格泥土：从侧面挖开，游到玩家身边，玩家回到干洞，它从自己挖开的口子回来，不淹死，不半路掉头（内核现在把侧口算作出口，见 RG7：在游戏里真回得来）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(-6, 14, -6, 24, 30, 6, Blocks.BEDROCK);
 					a.fill(-2, 20, 0, 0, 21, 0, Blocks.AIR);

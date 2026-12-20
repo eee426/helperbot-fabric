@@ -4,7 +4,9 @@ import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectHeapPriorityQueue;
+import com.vale.helperbot.path.moves.Stroke;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 
 /**
  * {@link Escape} in the world a route leaves ({@link AfterRoute}): the table of the world before, which
@@ -30,7 +32,7 @@ final class EscapeAfter extends Escape {
 
 	private final Escape before;
 	private final AfterRoute world;
-	/** Ticks out of the cells that are out sooner than before, and the move each goes on by. */
+	/** Ticks out of the cells that are out sooner than before, and the stroke each goes on by. */
 	private final Long2FloatOpenHashMap sooner = new Long2FloatOpenHashMap();
 	private final Long2ByteOpenHashMap next = new Long2ByteOpenHashMap();
 	/** Cells whose neighbours are still to be gone through, the soonest out first. */
@@ -57,9 +59,9 @@ final class EscapeAfter extends Escape {
 			if (!fits(p)) {
 				continue;
 			}
-			for (int m = 0; m < DX.length; m++) {
-				BlockPos v = p.offset(DX[m], DY[m], DZ[m]);
-				if (!cells.contains(v.asLong()) && fits(v) && wetHead(v) && passes(p, m) && !gates.contains(v)) {
+			for (Stroke m : Stroke.ALL) {
+				BlockPos v = m.from(p);
+				if (!cells.contains(v.asLong()) && fits(v) && wetHead(v) && m.pastCorners(p, this::open) && !gates.contains(v)) {
 					gates.add(v);
 				}
 			}
@@ -67,14 +69,29 @@ final class EscapeAfter extends Escape {
 				put(k, 0, OUT); // (air before too, maybe: it costs nothing)
 				continue;
 			}
-			for (int m = 0; m < DX.length; m++) {
-				BlockPos v = p.offset(DX[m], DY[m], DZ[m]);
-				if (fits(v) && passes(p, m)) {
-					float t = asBefore(v);
-					if (t < Float.POSITIVE_INFINITY) {
-						relax(p, k, t + move(p, v, m), (byte) m);
+			for (Stroke m : Stroke.ALL) {
+				byBefore(p, m);
+			}
+		}
+		// Between cells it left as they were, past a corner it cleared.
+		for (Changes c = world.changes; c != null; c = c.next()) {
+			if (open(c.pos())) {
+				for (Stroke m : Stroke.ALL) {
+					for (Vec3i corner : m.corners()) {
+						byBefore(c.pos().subtract(corner), m);
 					}
 				}
+			}
+		}
+	}
+
+	/** On from {@code p} by {@code m}, and out from there as before. */
+	private void byBefore(BlockPos p, Stroke m) {
+		BlockPos v = m.from(p);
+		if (fits(p) && fits(v) && m.pastCorners(p, this::open)) {
+			float t = asBefore(v);
+			if (t < Float.POSITIVE_INFINITY) {
+				relax(p, p.asLong(), t + move(p, v, m), (byte) m.index());
 			}
 		}
 	}
@@ -132,15 +149,7 @@ final class EscapeAfter extends Escape {
 
 	/** Out of {@code cell} by the opening {@code gate}, with nothing in between. */
 	private double straightTo(BlockPos cell, BlockPos gate) {
-		int across = Math.abs(gate.getX() - cell.getX()) + Math.abs(gate.getZ() - cell.getZ()), up = Math.abs(gate.getY() - cell.getY());
-		return under(across, up) + time(gate);
-	}
-
-	/** Ticks by the table's moves through open water. */
-	private double under(int across, int up) {
-		boolean sprint = sprintBlocks > 0;
-		int both = Math.min(across, up);
-		return both * Air.swimTicks(1, 1, 0, sprint) + (across - both) * Air.swimTicks(1, 0, 0, sprint) + (up - both) * Air.swimTicks(0, 1, 0, sprint);
+		return between(cell, gate) + time(gate);
 	}
 
 	@Override
@@ -151,14 +160,14 @@ final class EscapeAfter extends Escape {
 		}
 		double total = 0;
 		while (time(cell) < asBefore(cell)) {
-			int m = next.get(cell.asLong());
-			if (m == OUT) {
+			byte by = next.get(cell.asLong());
+			if (by == OUT) {
 				return total;
 			}
-			BlockPos to = cell.offset(DX[m], DY[m], DZ[m]);
-			double blocks = Math.sqrt(DX[m] * DX[m] + DY[m] * DY[m] + DZ[m] * DZ[m]);
-			total += swim(m, sprint >= blocks && wetHead(cell) && wetHead(to));
-			sprint -= blocks;
+			Stroke m = Stroke.ALL.get(by);
+			BlockPos to = m.from(cell);
+			total += m.ticks(sprint >= m.blocks() && wetHead(cell) && wetHead(to));
+			sprint -= m.blocks();
 			cell = to;
 		}
 		return breath(cell) ? total : total + before.along(cell, Math.max(0, sprint)); // on by the table's way
@@ -186,12 +195,12 @@ final class EscapeAfter extends Escape {
 			return; // since then it's got sooner still
 		}
 		BlockPos u = BlockPos.of(e.cell);
-		for (int m = 0; m < DX.length; m++) {
-			BlockPos v = u.offset(DX[m], DY[m], DZ[m]);
+		for (Stroke m : Stroke.ALL) {
+			BlockPos v = m.from(u);
 			long k = v.asLong();
-			float t = e.ticks + move(v, u, m ^ 1);
-			if (t < sooner.get(k) && fits(v) && passes(u, m) && !breath(v)) {
-				relax(v, k, t, (byte) (m ^ 1));
+			float t = e.ticks + move(v, u, m.back());
+			if (t < sooner.get(k) && fits(v) && m.pastCorners(u, this::open) && !breath(v)) {
+				relax(v, k, t, (byte) m.back().index());
 			}
 		}
 	}
@@ -251,20 +260,20 @@ final class EscapeAfter extends Escape {
 					if (u.equals(from)) {
 						return;
 					}
-					byte m = by.get(k);
-					BlockPos back = u.offset(-DX[m], -DY[m], -DZ[m]);
+					Stroke m = Stroke.ALL.get(by.get(k));
+					BlockPos back = m.back().from(u);
 					t += move(back, u, m);
-					on = m;
+					on = (byte) m.index();
 					u = back;
 				}
 			}
-			for (int m = 0; m < DX.length; m++) {
-				BlockPos v = u.offset(DX[m], DY[m], DZ[m]);
+			for (Stroke m : Stroke.ALL) {
+				BlockPos v = m.from(u);
 				long k = v.asLong();
 				float t = e.ticks + move(u, v, m);
-				if (t < been.get(k) && Math.abs(v.getX() - from.getX()) <= REACH_SIDEWAYS && Math.abs(v.getZ() - from.getZ()) <= REACH_SIDEWAYS && fits(v) && passes(u, m)) {
+				if (t < been.get(k) && Math.abs(v.getX() - from.getX()) <= REACH_SIDEWAYS && Math.abs(v.getZ() - from.getZ()) <= REACH_SIDEWAYS && fits(v) && m.pastCorners(u, this::open)) {
 					been.put(k, t);
-					by.put(k, (byte) m);
+					by.put(k, (byte) m.index());
 					todo.enqueue(new Entry(t, k));
 				}
 			}
@@ -288,12 +297,12 @@ final class EscapeAfter extends Escape {
 			if (Air.breathable(world, u)) {
 				return e.ticks;
 			}
-			for (int m = 0; m < DX.length; m++) {
-				BlockPos v = u.offset(DX[m], DY[m], DZ[m]);
-				if (!open.test(v) || !open.test(v.above()) || m >= SLANTED && !(open.test(u.offset(DX[m], 0, DZ[m])) && open.test(u.offset(0, DY[m], 0)))) {
+			for (Stroke m : Stroke.ALL) {
+				BlockPos v = m.from(u);
+				if (!open.test(v) || !open.test(v.above()) || !m.pastCorners(u, open)) {
 					continue;
 				}
-				float t = e.ticks + (float) swim(m, sprints && LocalPathfinder.isWater(world, u.above()) && LocalPathfinder.isWater(world, v.above()));
+				float t = e.ticks + (float) m.ticks(sprints && LocalPathfinder.isWater(world, u.above()) && LocalPathfinder.isWater(world, v.above()));
 				if (t < been.get(v.asLong())) {
 					been.put(v.asLong(), t);
 					todo.enqueue(new Entry(t, v.asLong()));
@@ -310,23 +319,14 @@ final class EscapeAfter extends Escape {
 		return known >= 0 ? (known & FITS) != 0 : open(cell) && open(cell.above());
 	}
 
-	/** Move {@code m} from there gets past the corners it cuts, if it does any. */
-	private boolean passes(BlockPos from, int m) {
-		return m < SLANTED || open(from.offset(DX[m], 0, DZ[m])) && open(from.offset(0, DY[m], 0));
-	}
-
 	/** The head can breathe there, the bot fitting in (see Air#breathable). */
 	private boolean breath(BlockPos cell) {
 		return !wetHead(cell) && Air.breathable(world, cell);
 	}
 
-	/** Ticks of move {@code m}, from {@code from} to {@code to}, sprinted where it may be, the food lasting. */
-	private float move(BlockPos from, BlockPos to, int m) {
-		return (float) swim(m, sprintBlocks > 0 && wetHead(from) && wetHead(to));
-	}
-
-	private static double swim(int m, boolean sprint) {
-		return Air.swimTicks(Math.abs(DX[m]) + Math.abs(DZ[m]), Math.abs(DY[m]), 0, sprint);
+	/** Ticks of {@code m}, from {@code from} to {@code to}, sprinted where it may be, the food lasting. */
+	private float move(BlockPos from, BlockPos to, Stroke m) {
+		return (float) m.ticks(sprintBlocks > 0 && wetHead(from) && wetHead(to));
 	}
 
 	private boolean wetHead(BlockPos cell) {

@@ -7,12 +7,15 @@ import com.vale.helperbot.guard.Guard;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
+import com.vale.helperbot.path.moves.Stroke;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * How long from a spot under water until the head is out, swimming. With nothing but a ceiling there
@@ -21,8 +24,8 @@ import java.util.Arrays;
  *
  * <p>One answer for every shape of way: a shortest-time field over a box of cells (a tile of 16 by 16
  * columns and 16 layers, and 12 more each way, so ways out just past its edges count too), spread out
- * from every place the head is out at once, through every cell the bot fits in: across, up and down,
- * and across with a block up or down (a stairway dug at a slant). Above the box only the column
+ * from every place the head is out at once, through every cell the bot fits in, by the swim's own moves
+ * (see {@link Stroke}). Above the box only the column
  * straight up is looked at. Each cell keeps its time and which way it goes on: the way out from
  * anywhere in the box is known once the box is, and asking about any number of cells is cheap (the
  * planner does).
@@ -51,16 +54,6 @@ public sealed class Escape permits EscapeAfter {
 	/** The fastest it swims any way, blocks a tick: a time is at least so many blocks of way (see {@link #along}). */
 	static final double TOP_SPEED = GameFacts.UNDER_WATER_TOP_SPEED;
 
-	/**
-	 * The moves through the field, each next to its opposite (m ^ 1): across, up, down, and across
-	 * with a block up or down: those past the two corners they cut, as the swim itself (see SwimMove).
-	 * Without that it went through the edge of a rock: a way back from round one was said 3 ticks short.
-	 */
-	static final int[] DX = {1, -1, 0, 0, 1, -1, 1, -1, 0, 0, 0, 0, 0, 0};
-	static final int[] DY = {0, 0, 0, 0, 1, -1, -1, 1, 1, -1, -1, 1, 1, -1};
-	static final int[] DZ = {0, 0, 1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 0, 0};
-	/** The moves across with a block up or down, from here on. */
-	static final int SLANTED = 4;
 	/** {@link Box#next} of a cell the head is out of, or that goes straight up out of the box. */
 	static final byte OUT = -1;
 
@@ -77,7 +70,7 @@ public sealed class Escape permits EscapeAfter {
 	/** See {@link #fromAbove}. */
 	private boolean fromAbove;
 
-	/** One box's field: per cell the ticks to air and the move it goes on by ({@link #OUT} at the end); whether the bot fits in, and its head's in water. */
+	/** One box's field: per cell the ticks to air and the stroke it goes on by (its {@link Stroke#index}, {@link #OUT} at the end); whether the bot fits in, and its head's in water. */
 	private record Box(int x0, int y0, int z0, float[] ticks, byte[] next, boolean[] fits, boolean[] wetHead) {
 		int index(int x, int y, int z) {
 			return ((y - y0) * SIZE + (x - x0)) * SIZE + (z - z0);
@@ -179,12 +172,11 @@ public sealed class Escape permits EscapeAfter {
 		int x = cell.getX(), y = cell.getY(), z = cell.getZ();
 		double total = 0;
 		while (b.next[i] != OUT) {
-			int m = b.next[i];
-			int nx = x + DX[m], ny = y + DY[m], nz = z + DZ[m];
+			Stroke m = Stroke.ALL.get(b.next[i]);
+			int nx = x + m.dx(), ny = y + m.dy(), nz = z + m.dz();
 			int j = b.index(nx, ny, nz);
-			double blocks = Math.sqrt(DX[m] * DX[m] + DY[m] * DY[m] + DZ[m] * DZ[m]);
-			total += Air.swimTicks(Math.abs(DX[m]) + Math.abs(DZ[m]), Math.abs(DY[m]), 0, sprint >= blocks && b.wetHead[i] && b.wetHead[j]);
-			sprint -= blocks;
+			total += m.ticks(sprint >= m.blocks() && b.wetHead[i] && b.wetHead[j]);
+			sprint -= m.blocks();
 			x = nx;
 			y = ny;
 			z = nz;
@@ -202,22 +194,27 @@ public sealed class Escape permits EscapeAfter {
 	/** Is the way its field has out from {@code cell} still one in {@code world}, with what a route has changed? */
 	final boolean stillOut(BlockPos cell, AfterRoute world) {
 		Box b = box(cell);
-		int x = cell.getX(), y = cell.getY(), z = cell.getZ();
+		BlockPos p = cell;
 		while (true) {
-			BlockPos p = new BlockPos(x, y, z);
-			if (world.changedNear(p, 0, 1) && !(LocalPathfinder.isOpenWater(world, p) || LocalPathfinder.isPassable(world, p))
-					|| world.changedNear(p.above(), 1, 0) && !(LocalPathfinder.isOpenWater(world, p.above()) || LocalPathfinder.isPassable(world, p.above()))) {
+			if (shut(world, p) || shut(world, p.above())) {
 				return false;
 			}
-			int i = b.index(x, y, z), m = b.next[i];
-			if (m == OUT) {
+			int i = b.index(p.getX(), p.getY(), p.getZ());
+			if (b.next[i] == OUT) {
 				// Out there, or straight up from there (see #up).
 				return b.ticks[i] == 0 ? Air.breathable(world, p) : !world.changedNear(p, 0, MAX_UP + 2);
 			}
-			x += DX[m];
-			y += DY[m];
-			z += DZ[m];
+			Stroke m = Stroke.ALL.get(b.next[i]);
+			if (!m.pastCorners(p, q -> !shut(world, q))) {
+				return false;
+			}
+			p = m.from(p);
 		}
+	}
+
+	/** Changed by the route, and not open now. */
+	private static boolean shut(AfterRoute world, BlockPos pos) {
+		return world.changedNear(pos, 0, 0) && !(LocalPathfinder.isOpenWater(world, pos) || LocalPathfinder.isPassable(world, pos));
 	}
 
 	/** May the move between these two cells be sprinted: the head under water at both ends, and food. */
@@ -253,40 +250,50 @@ public sealed class Escape permits EscapeAfter {
 		return b.fits[b.index(cell.getX(), cell.getY(), cell.getZ())];
 	}
 
-	/**
-	 * Ticks between two cells under water by the straightest of the table's moves, the food lasting: across and
-	 * up or down at once, and what's left of either after that or before it. Infinite with something in the
-	 * way of both (another as short may be free: it's not looked for).
-	 */
-	final double straight(BlockPos from, BlockPos to) {
-		return Math.min(straight(from, to, true), straight(from, to, false));
+	/** Is {@code cell} open, as this table's world has it: to hand where the bot fits in it, feet or head. */
+	private boolean openThere(BlockPos cell) {
+		return fitsThere(cell) || open(cell);
 	}
 
-	private double straight(BlockPos from, BlockPos to, boolean slantFirst) {
-		int x = from.getX(), y = from.getY(), z = from.getZ();
-		BlockPos was = from;
-		double t = 0;
-		while (true) {
-			int across = Math.abs(to.getX() - x) + Math.abs(to.getZ() - z), up = Math.abs(to.getY() - y);
-			if (across + up == 0) {
-				return t;
+	/**
+	 * Ticks between two cells under water by the straightest way there is ({@link Stroke#between}), the food
+	 * lasting. Infinite with something in the way both going two ways at once first and last (another as short
+	 * may be free: it's not looked for).
+	 */
+	final double straight(BlockPos from, BlockPos to) {
+		return free(from, to, true) || free(from, to, false) ? between(from, to) : Double.POSITIVE_INFINITY;
+	}
+
+	/** Ticks by the swim's moves from one cell to the other, the food lasting, with nothing between. */
+	final double between(BlockPos from, BlockPos to) {
+		return Stroke.between(to.getX() - from.getX(), to.getY() - from.getY(), to.getZ() - from.getZ(), sprintBlocks > 0);
+	}
+
+	/** Gone stroke by stroke, each the longest (or the shortest) that's on a straightest way and has room. */
+	private boolean free(BlockPos from, BlockPos to, boolean longest) {
+		BlockPos at = from;
+		double left = between(at, to);
+		while (!at.equals(to)) {
+			Stroke on = null;
+			double after = 0;
+			for (Stroke s : Stroke.ALL) {
+				if (s.dx() * (to.getX() - at.getX()) < Math.abs(s.dx()) || s.dy() * (to.getY() - at.getY()) < Math.abs(s.dy())
+						|| s.dz() * (to.getZ() - at.getZ()) < Math.abs(s.dz()) || on != null && longest == s.blocks() <= on.blocks()) {
+					continue; // (not towards it, or no better than the one found)
+				}
+				double then = Stroke.between(to.getX() - at.getX() - s.dx(), to.getY() - at.getY() - s.dy(), to.getZ() - at.getZ() - s.dz(), sprintBlocks > 0);
+				if (s.ticks(sprintBlocks > 0) + then <= left + 1e-6 && fitsThere(s.from(at)) && s.pastCorners(at, this::openThere)) {
+					on = s;
+					after = then;
+				}
 			}
-			boolean goAcross = across > 0 && (slantFirst || across >= up), goUp = up > 0 && (slantFirst || up >= across);
-			if (goAcross) {
-				int dx = Integer.signum(to.getX() - x);
-				x += dx;
-				z += dx != 0 ? 0 : Integer.signum(to.getZ() - z);
+			if (on == null) {
+				return false;
 			}
-			if (goUp) {
-				y += Integer.signum(to.getY() - y);
-			}
-			BlockPos now = new BlockPos(x, y, z);
-			if (!fitsThere(now) || goAcross && goUp && !(fitsThere(new BlockPos(x, was.getY(), z)) && fitsThere(new BlockPos(was.getX(), y, was.getZ())))) {
-				return Double.POSITIVE_INFINITY;
-			}
-			was = now;
-			t += Air.swimTicks(goAcross ? 1 : 0, goUp ? 1 : 0, 0, sprintBlocks > 0);
+			at = on.from(at);
+			left = after;
 		}
+		return true;
 	}
 
 	/** {@link #known}: the bot fits in there; its head's in water there. */
@@ -387,25 +394,37 @@ public sealed class Escape permits EscapeAfter {
 				continue;
 			}
 			int uy = u / LAYER, ux = u / SIZE % SIZE, uz = u % SIZE;
-			for (int m = 0; m < DX.length; m++) {
-				int vx = ux + DX[m], vy = uy + DY[m], vz = uz + DZ[m];
+			for (Stroke m : Stroke.ALL) {
+				int vx = ux + m.dx(), vy = uy + m.dy(), vz = uz + m.dz();
 				if (vx < 0 || vx >= SIZE || vy < 0 || vy >= height || vz < 0 || vz >= SIZE) {
 					continue;
 				}
 				int v = (vy * SIZE + vx) * SIZE + vz;
-				if (!fits[v] || DY[m] != 0 && m >= SLANTED && !(open[(uy * SIZE + vx) * SIZE + vz] && open[(vy * SIZE + ux) * SIZE + uz])) {
+				if (!fits[v]) {
 					continue;
 				}
-				// From v back to u: the opposite move, as long either way.
-				float tv = (float) (tu + Air.swimTicks(Math.abs(DX[m]) + Math.abs(DZ[m]), Math.abs(DY[m]), 0, sprints(b, v, u)));
-				if (tv < ticks[v]) {
+				// From v to u: the same stroke back.
+				float tv = (float) (tu + m.ticks(sprints(b, v, u)));
+				if (tv < ticks[v] && pastCorners(m, u, open)) {
 					ticks[v] = tv;
-					next[v] = (byte) (m ^ 1);
+					next[v] = (byte) m.back().index();
 					queue.enqueue(entry(tv, v));
 				}
 			}
 		}
 		return b;
+	}
+
+	/** {@link Stroke#pastCorners} from what {@link #build} read. */
+	private static boolean pastCorners(Stroke m, int from, boolean[] open) {
+		List<Vec3i> corners = m.corners();
+		for (int k = 0; k < corners.size(); k++) {
+			Vec3i c = corners.get(k);
+			if (!open[from + (c.getY() * SIZE + c.getX()) * SIZE + c.getZ()]) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
