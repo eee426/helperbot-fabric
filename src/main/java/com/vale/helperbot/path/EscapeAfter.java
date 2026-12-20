@@ -183,7 +183,7 @@ final class EscapeAfter extends Escape {
 		while (!open.isEmpty() && open.first().ticks < Math.min(same, sooner.get(k))) {
 			goOn(open.dequeue());
 		}
-		if (closes && same == Float.POSITIVE_INFINITY && before.field(cell) < Float.POSITIVE_INFINITY) {
+		if (closes && same == Float.POSITIVE_INFINITY && before.field(cell) < Float.POSITIVE_INFINITY && looked.add(k)) {
 			lookFrom(cell, sooner.get(k));
 		}
 		return Math.min(same, sooner.get(k));
@@ -191,6 +191,7 @@ final class EscapeAfter extends Escape {
 
 	/** The neighbours of a cell just settled: which of them get out sooner by it. */
 	private void goOn(Entry e) {
+		N_GO++;
 		if (e.ticks > sooner.get(e.cell)) {
 			return; // since then it's got sooner still
 		}
@@ -233,23 +234,35 @@ final class EscapeAfter extends Escape {
 	 * The soonest way out from {@code from}, gone through from there, if it's sooner than {@code atMost}; the
 	 * cells along it are known by it too. No further than the table itself looks to the side.
 	 */
+	private final LongOpenHashSet looked = new LongOpenHashSet();
+	static long N_LOOK, T_LOOK, N_CELLS, N_GO;
+
 	private void lookFrom(BlockPos from, float atMost) {
+		long t = System.nanoTime();
+		lookFrom0(from, atMost);
+		T_LOOK += System.nanoTime() - t;
+		N_LOOK++;
+	}
+
+static int[] OUT3 = new int[3];
+	private void lookFrom0(BlockPos from, float atMost) {
 		Long2FloatOpenHashMap been = new Long2FloatOpenHashMap();
 		been.defaultReturnValue(Float.POSITIVE_INFINITY);
 		Long2ByteOpenHashMap by = new Long2ByteOpenHashMap();
 		ObjectHeapPriorityQueue<Entry> todo = new ObjectHeapPriorityQueue<>();
 		been.put(from.asLong(), 0);
-		todo.enqueue(new Entry(0, from.asLong()));
+		todo.enqueue(new Entry(before.field(from), from.asLong()));
 		while (!todo.isEmpty()) {
-			Entry e = todo.dequeue();
-			if (e.ticks >= atMost) {
+			Entry e = todo.dequeue(); N_CELLS++;
+			if (e.ticks >= atMost) { OUT3[0]++;
 				return;
 			}
-			if (e.ticks > been.get(e.cell)) {
+			BlockPos u = BlockPos.of(e.cell);
+			float gone = been.get(e.cell);
+			if (e.ticks > gone + before.field(u)) {
 				continue;
 			}
-			BlockPos u = BlockPos.of(e.cell);
-			if (breath(u)) {
+			if (breath(u)) { OUT3[1]++;
 				float t = 0;
 				byte on = OUT;
 				while (true) {
@@ -270,14 +283,18 @@ final class EscapeAfter extends Escape {
 			for (Stroke m : Stroke.ALL) {
 				BlockPos v = m.from(u);
 				long k = v.asLong();
-				float t = e.ticks + move(u, v, m);
+				float t = gone + move(u, v, m);
 				if (t < been.get(k) && Math.abs(v.getX() - from.getX()) <= REACH_SIDEWAYS && Math.abs(v.getZ() - from.getZ()) <= REACH_SIDEWAYS && fits(v) && m.pastCorners(u, this::open)) {
 					been.put(k, t);
 					by.put(k, (byte) m.index());
-					todo.enqueue(new Entry(t, k));
+					float least = t + before.field(v);
+					if (least < atMost) {
+						todo.enqueue(new Entry(least, k));
+					}
 				}
 			}
 		}
+		OUT3[2]++;
 	}
 
 	/** For the check (see LocalPathfinder#checkWayUp): the soonest way out, gone through from {@code from} with nothing known beforehand; infinite past {@code atMost}. */

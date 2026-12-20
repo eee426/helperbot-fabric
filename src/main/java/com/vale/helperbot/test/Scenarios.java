@@ -2553,6 +2553,168 @@ public final class Scenarios {
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步，" + Math.round(r.ticks().stream().mapToDouble(Double::doubleValue).sum()) + " 刻") : Scenario.Outcome.fail("没找到");
 				}),
 
+				new Scenario("SL1", "临时", 120, (a, bot, me) -> {
+					int ax = (a.origin.getX() - Math.floorDiv(a.origin.getX() - 109, 16) * 16), az = (a.origin.getZ() - Math.floorDiv(a.origin.getZ() - 10, 16) * 16);
+					a.paste("slow.bin", ax, az, -10);
+					teleport(bot, a, 109 - ax, 11 - 10, 10 - az);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.COBBLESTONE, 120);
+					return null;
+				}, c -> {
+					var a = c.arena();
+					int ax = (a.origin.getX() - Math.floorDiv(a.origin.getX() - 109, 16) * 16), az = (a.origin.getZ() - Math.floorDiv(a.origin.getZ() - 10, 16) * 16);
+					for (int k = 0; k < 2; k++) {
+						BotPlayer bot = c.bot();
+						bot.setAirSupply(300);
+						var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 16, 40_000);
+						BlockPos target = a.at(-32 - ax, 85 - 10, 0 - az);
+						var world = com.vale.helperbot.path.Snapshot.around(a.level, bot.blockPosition(), limits, true);
+						long t1 = System.nanoTime();
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> Math.abs(p.getX() - target.getX()) <= 3 && Math.abs(p.getZ() - target.getZ()) <= 3, 3);
+						var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+								goal, target, true, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+						while (!search.step(1_000_000_000L)) {
+						}
+						var r = search.result();
+						com.vale.helperbot.HelperBot.LOGGER.info(String.format("SCENARIO STAT SL1 from %s reach %s steps %d cost %.0f nodes %d total %.0f ms map %.0f rej %d %s", bot.blockPosition(), r.reachesGoal(), r.steps().size(), search.cost(), search.nodes(), (System.nanoTime() - t1) / 1e6, search.mapMillis(), search.airRejected(), com.vale.helperbot.path.LocalPathfinder.tmpStats()));
+					}
+					return Scenario.Outcome.pass("");
+				}),
+
+				new Scenario("SL2", "临时", 120, (a, bot, me) -> {
+					int ax = (a.origin.getX() - Math.floorDiv(a.origin.getX() - 95, 16) * 16), az = (a.origin.getZ() - Math.floorDiv(a.origin.getZ() - -51, 16) * 16);
+					a.paste("slow.bin", ax, az, -10);
+					teleport(bot, a, 95 - ax, 2 - 10, -51 - az);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.COBBLESTONE, 120);
+					return null;
+				}, c -> {
+					var a = c.arena();
+					int ax = (a.origin.getX() - Math.floorDiv(a.origin.getX() - 95, 16) * 16), az = (a.origin.getZ() - Math.floorDiv(a.origin.getZ() - -51, 16) * 16);
+					for (int k = 0; k < 2; k++) {
+						BotPlayer bot = c.bot();
+						bot.setAirSupply(300);
+						var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 16, 40_000);
+						BlockPos target = a.at(80 - ax, -1 - 10, -61 - az);
+						var world = com.vale.helperbot.path.Snapshot.around(a.level, bot.blockPosition(), limits, true);
+						long t1 = System.nanoTime();
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(target) <= 9, 3);
+						var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+								goal, target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+						while (!search.step(1_000_000_000L)) {
+						}
+						var r = search.result();
+						com.vale.helperbot.HelperBot.LOGGER.info(String.format("SCENARIO STAT SL2 from %s reach %s steps %d cost %.0f nodes %d total %.0f ms map %.0f rej %d %s", bot.blockPosition(), r.reachesGoal(), r.steps().size(), search.cost(), search.nodes(), (System.nanoTime() - t1) / 1e6, search.mapMillis(), search.airRejected(), com.vale.helperbot.path.LocalPathfinder.tmpStats()));
+					}
+					return Scenario.Outcome.pass("");
+				}),
+
+				new Scenario("SL3", "临时", 120, (a, bot, me) -> {
+					int ax = (a.origin.getX() - Math.floorDiv(a.origin.getX() - 72, 16) * 16), az = (a.origin.getZ() - Math.floorDiv(a.origin.getZ() - -18, 16) * 16);
+					a.paste("slow.bin", ax, az, -10);
+					teleport(bot, a, 72 - ax, 21 - 10, -18 - az);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.COBBLESTONE, 120);
+					return null;
+				}, c -> {
+					var a = c.arena();
+					int ax = (a.origin.getX() - Math.floorDiv(a.origin.getX() - 72, 16) * 16), az = (a.origin.getZ() - Math.floorDiv(a.origin.getZ() - -18, 16) * 16);
+					for (int k = 0; k < 2; k++) {
+						BotPlayer bot = c.bot();
+						bot.setAirSupply(300);
+						var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 40_000);
+						BlockPos target = a.at(87 - ax, 20 - 10, -17 - az);
+						var world = com.vale.helperbot.path.Snapshot.around(a.level, bot.blockPosition(), limits, true);
+						long t1 = System.nanoTime();
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(target) <= 9, 3);
+						var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+								goal, target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+						while (!search.step(1_000_000_000L)) {
+						}
+						var r = search.result();
+						com.vale.helperbot.HelperBot.LOGGER.info(String.format("SCENARIO STAT SL3 from %s reach %s steps %d cost %.0f nodes %d total %.0f ms map %.0f rej %d %s", bot.blockPosition(), r.reachesGoal(), r.steps().size(), search.cost(), search.nodes(), (System.nanoTime() - t1) / 1e6, search.mapMillis(), search.airRejected(), com.vale.helperbot.path.LocalPathfinder.tmpStats()));
+					}
+					return Scenario.Outcome.pass("");
+				}),
+
+				new Scenario("LA1", "临时", 120, (a, bot, me) -> {
+					a.paste("kind2-big.bin", seaX(a), seaZ(a), WB5_DY);
+					teleport(bot, a, -48 - seaX(a), 72 + WB5_DY, -106 - seaZ(a));
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.DIRT, 60);
+					return null;
+				}, c -> {
+					for (int k = 0; k < 2; k++) {
+						BotPlayer bot = c.bot();
+						var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(86, 32, 87, 1_000_000);
+						BlockPos target = c.arena().at(-30 - seaX(c.arena()), 17 + WB5_DY, -160 - seaZ(c.arena()));
+						var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, true);
+						long t1 = System.nanoTime();
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(target) <= 9, 3);
+						var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+								goal, target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+						while (!search.step(1_000_000_000L)) {
+						}
+						var r = search.result();
+						com.vale.helperbot.HelperBot.LOGGER.info(String.format("SCENARIO STAT LA1 %s steps %d cost %.1f start %.1f nodes %d total %.0f ms map %.0f ms %s", r.reachesGoal(), r.steps().size(), search.cost(), search.startEstimate(), search.nodes(), (System.nanoTime() - t1) / 1e6, search.mapMillis(), search.mapStats()));
+					}
+					return Scenario.Outcome.pass("");
+				}),
+
+				new Scenario("LA2", "临时", 120, (a, bot, me) -> {
+					a.paste("kind2-big.bin", seaX(a), seaZ(a), WB5_DY);
+					teleport(bot, a, 81 - seaX(a), 25 + WB5_DY, -40 - seaZ(a));
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.DIRT, 60);
+					return null;
+				}, c -> {
+					for (int k = 0; k < 2; k++) {
+						BotPlayer bot = c.bot();
+						var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(87, 32, 58, 1_000_000);
+						BlockPos target = c.arena().at(62 - seaX(c.arena()), -1 + WB5_DY, -95 - seaZ(c.arena()));
+						var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, true);
+						long t1 = System.nanoTime();
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(target) <= 9, 3);
+						var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+								goal, target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+						while (!search.step(1_000_000_000L)) {
+						}
+						var r = search.result();
+						com.vale.helperbot.HelperBot.LOGGER.info(String.format("SCENARIO STAT LA2 %s steps %d cost %.1f start %.1f nodes %d total %.0f ms map %.0f ms %s", r.reachesGoal(), r.steps().size(), search.cost(), search.startEstimate(), search.nodes(), (System.nanoTime() - t1) / 1e6, search.mapMillis(), search.mapStats()));
+					}
+					return Scenario.Outcome.pass("");
+				}),
+
+				new Scenario("LA3", "临时", 120, (a, bot, me) -> {
+					a.paste("kind2-big.bin", seaX(a), seaZ(a), WB5_DY);
+					teleport(bot, a, 70 - seaX(a), 62 + WB5_DY, -106 - seaZ(a));
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.DIRT, 60);
+					return null;
+				}, c -> {
+					for (int k = 0; k < 2; k++) {
+						BotPlayer bot = c.bot();
+						var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(94, 32, 74, 1_000_000);
+						BlockPos target = c.arena().at(52 - seaX(c.arena()), 20 + WB5_DY, -168 - seaZ(c.arena()));
+						var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, true);
+						long t1 = System.nanoTime();
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(target) <= 0, 0);
+						var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+								goal, target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+						while (!search.step(1_000_000_000L)) {
+						}
+						var r = search.result();
+						com.vale.helperbot.HelperBot.LOGGER.info(String.format("SCENARIO STAT LA3 %s steps %d cost %.1f start %.1f nodes %d total %.0f ms map %.0f ms %s", r.reachesGoal(), r.steps().size(), search.cost(), search.startEstimate(), search.nodes(), (System.nanoTime() - t1) / 1e6, search.mapMillis(), search.mapStats()));
+					}
+					return Scenario.Outcome.pass("");
+				}),
+
 				new Scenario("W72", "基岩里封死的一池水，没有空气，玩家在里头 16 格远，机器人在旁边的干洞里，隔两格泥土：从侧面挖开，游到玩家身边，玩家回到干洞，它从自己挖开的口子回来，不淹死，不半路掉头（内核现在把侧口算作出口，见 RG7：在游戏里真回得来）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(-6, 14, -6, 24, 30, 6, Blocks.BEDROCK);
 					a.fill(-2, 20, 0, 0, 21, 0, Blocks.AIR);

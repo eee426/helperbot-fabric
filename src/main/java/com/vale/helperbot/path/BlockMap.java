@@ -303,9 +303,12 @@ final class BlockMap {
 			return;
 		}
 		int w = last == 0 ? first[i] : wayNext[last - 1];
-		while (w != 0 && wayCost[w - 1] <= cost) {
+		while (w != 0 && wayCost[w - 1] <= cost + EPS) {
 			if (wayUnder[w - 1] >= under - SAME) {
 				return;
+			}
+			if (wayCost[w - 1] >= cost - EPS) {
+				break;
 			}
 			before = w;
 			w = wayNext[w - 1];
@@ -532,6 +535,9 @@ final class BlockMap {
 	/** Blocks whose figure it has settled so far (for the record, see Trace). */
 	int settled;
 
+	private static final double EPS = String.valueOf(System.getenv("HELPERBOT_M")).contains("e") ? 1e-6 : 0;
+	private static final String MODE = String.valueOf(System.getenv("HELPERBOT_M"));
+	String stats() { return "settled " + settled + " ways " + ways; }
 	/** Time it took so far (for the TE scenes). */
 	long nanos() {
 		return nanos;
@@ -654,6 +660,7 @@ final class BlockMap {
 				}
 			}
 		}
+		boolean clearN = under < INF && canBeIn(n);
 		int x = n / nyz, y = (n / nz) % ny, z = n % nz;
 		for (int dx = -1; dx <= 1; dx++) {
 			int bx = x - dx;
@@ -675,13 +682,6 @@ final class BlockMap {
 					if (bOut && state[b] == SETTLED) {
 						continue;
 					}
-					double then = INF;
-					if (under < INF) {
-						then = under - leastUnderWater(water(b), water(n), dx, dy, dz);
-						if (then < 0) {
-							continue;
-						}
-					}
 					int layer = wet(b) ? WET : DRY;
 					int h = (dx & 1) + (dz & 1);
 					// Straight down, the head goes into the block it sets off from: it's in it, so it's clear
@@ -694,6 +694,16 @@ final class BlockMap {
 					// move that goes into n so too (see Move#pastCorner).
 					if (h == 2 && (into(e, layer, dy) & past((x * ny + by) * nz + bz) & past((bx * ny + by) * nz + z)) == 0) {
 						continue;
+					}
+					double then = INF;
+					if (under < INF) {
+						double took = leastUnderWater(water(b), water(n), dx, dy, dz);
+						if (MODE.contains("a") && clearN) took = Math.max(took, c / f);
+						if (MODE.contains("i")) took = Math.ceil(took - 1e-6);
+						then = under - took;
+						if (then < 0) {
+							continue;
+						}
 					}
 					double nd = here + c;
 					if (!bOut) {

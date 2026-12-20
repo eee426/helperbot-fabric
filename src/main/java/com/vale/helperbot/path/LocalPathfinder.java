@@ -733,7 +733,8 @@ public final class LocalPathfinder implements Planner {
 		if (Air.breathable(world, feet)) {
 			return 0;
 		}
-		double ticks = waysUpIn(world).ticks(feet);
+		EscapeAfter tmp = waysUpIn(world); long t0 = System.nanoTime();
+		double ticks = tmp.ticks(feet); T_TICKS += System.nanoTime() - t0; N_TICKS++;
 		if (CHECK_ESTIMATE && ++waysUpAsked % CHECK_WAY_UP == 0) {
 			checkWayUp(world, feet, ticks);
 		}
@@ -742,14 +743,22 @@ public final class LocalPathfinder implements Planner {
 
 	/** No way up is sooner than this (see EscapeAfter#atLeast): what it's asked for first, as it's to hand. */
 	private double wayUpAtLeast(AfterRoute world, BlockPos feet) {
-		return world.changes == null ? escape.ticks(feet) : waysUpIn(world).atLeast(feet);
+		if (world.changes == null) return escape.ticks(feet); EscapeAfter tmp = waysUpIn(world); long t0 = System.nanoTime(); double r = tmp.atLeast(feet); T_LEAST += System.nanoTime() - t0; N_LEAST++; return r;
+	}
+
+	static long T_MAKE, T_TICKS, N_MAKE, N_TICKS, T_LEAST, N_LEAST, T_STRAIGHT;
+	public static String tmpStats() {
+		String s = String.format("made %d in %.0f ms; ticks %d in %.0f ms; least %d in %.0f ms; look %d in %.0f ms, cells %d; goOn %d; mostStraight %.0f ms", N_MAKE, T_MAKE / 1e6, N_TICKS, T_TICKS / 1e6, N_LEAST, T_LEAST / 1e6, EscapeAfter.N_LOOK, EscapeAfter.T_LOOK / 1e6, EscapeAfter.N_CELLS, EscapeAfter.N_GO, T_STRAIGHT / 1e6);
+		s += " atMost/found/none " + java.util.Arrays.toString(EscapeAfter.OUT3); EscapeAfter.OUT3 = new int[3];
+		T_MAKE = T_TICKS = N_MAKE = N_TICKS = T_LEAST = N_LEAST = T_STRAIGHT = EscapeAfter.N_LOOK = EscapeAfter.T_LOOK = EscapeAfter.N_CELLS = EscapeAfter.N_GO = 0;
+		return s;
 	}
 
 	private EscapeAfter waysUpIn(AfterRoute world) {
 		if (waysUp.size() >= Budgets.Escape.ROUTES) {
 			waysUp.clear();
 		}
-		return waysUp.computeIfAbsent(world.changes, c -> new EscapeAfter(escape, world));
+		return waysUp.computeIfAbsent(world.changes, c -> { long t = System.nanoTime(); var e = new EscapeAfter(escape, world); T_MAKE += System.nanoTime() - t; N_MAKE++; return e; });
 	}
 
 	/** Per route's changes (the very same ones: routes that go on without another share them): see {@link EscapeAfter}. */
@@ -1234,6 +1243,10 @@ public final class LocalPathfinder implements Planner {
 	private int reopened;
 
 	/** Time the cost map took, in ms (for the TE scenes); 0 if there's none. */
+	public String mapStats() {
+		return map == null ? "" : map.stats();
+	}
+
 	public double mapMillis() {
 		return map == null ? 0 : (map.nanos() - mapNanosBefore) / 1e6;
 	}
