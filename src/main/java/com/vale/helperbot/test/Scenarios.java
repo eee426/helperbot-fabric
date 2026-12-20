@@ -2527,6 +2527,126 @@ public final class Scenarios {
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步") : Scenario.Outcome.fail("内核说到不了");
 				}),
 
+				new Scenario("KX1", "临时：实测 corner-glow24/03 那片海（scenes/kind2-big.bin，种子 18049787748125），从岸上 70, 62, -106 去 52, 20, -168 的鱿鱼，全量搜索照实测的窗口和上限", 60, (a, bot, me) -> {
+					int ax = a.origin.getX() - Math.floorDiv(a.origin.getX() - 70, 16) * 16, az = a.origin.getZ() - Math.floorDiv(a.origin.getZ() + 106, 16) * 16;
+					if (!a.paste("kind2-big.bin", ax, az, WB5_DY)) {
+						throw new IllegalStateException("没有地形文件 scenes/kind2-big.bin");
+					}
+					teleport(bot, a, 70 - ax, 62 + WB5_DY, -106 - az);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.NETHERITE_SWORD, 1);
+					give(bot, Items.DIRT, 52);
+					give(bot, Items.COBBLESTONE, 8);
+					return null;
+				}, c -> {
+					BotPlayer bot = c.bot();
+					var o = c.arena().origin;
+					int ax = o.getX() - Math.floorDiv(o.getX() - 70, 16) * 16, az = o.getZ() - Math.floorDiv(o.getZ() + 106, 16) * 16;
+					BlockPos target = c.arena().at(52 - ax, 20 + WB5_DY, -168 - az);
+					BlockPos from = bot.blockPosition();
+					int across = Math.max(Math.abs(target.getX() - from.getX()), Math.abs(target.getZ() - from.getZ()));
+					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(across + 32, Math.max(0, target.getY() - from.getY()) + 32, Math.max(0, from.getY() - target.getY()) + 32, 1_000_000);
+					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, true);
+					var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+					long started = System.nanoTime();
+					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), from, bot.getY(),
+							(w, p, floor) -> p.equals(target), target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+					while (!search.step(1_000_000_000L)) {
+						// on this thread, to the end
+					}
+					var r = search.result();
+					if (System.getenv("HELPERBOT_AIR_LABELS") != null) com.vale.helperbot.HelperBot.LOGGER.info("SCENARIO STATS {}", search.labelStats());
+					return Scenario.Outcome.pass(String.format(java.util.Locale.ROOT, "窗口 %d/%d/%d；%s；看了 %d 格，到上限 %s，因为气不够排除 %d 步，起点估计 %.1f，%.0f 毫秒（代价图 %.0f）",
+							limits.radiusXZ(), limits.up(), limits.down(),
+							r.reachesGoal() ? String.format(java.util.Locale.ROOT, "找到 %d 步，代价 %.0f", r.steps().size(), search.cost()) : "没找到",
+							search.nodes(), search.hitNodeLimit(), search.airRejected(), search.startEstimate(), (System.nanoTime() - started) / 1e6, search.mapMillis()));
+				}),
+
+				new Scenario("KX2", "临时：W34 的池子（水 x 4～14、y 16～40、z -6～6，顶上 41 通天），机器人在岸上 (1, 41, 0)，铁剑、没有镐，目标在 (9, 16, 0) 3 格内，到了要干 80 刻；窗口 40/32/53（深水池，docs/data/deep-pool-2026-12-13.txt）", 60, (a, bot, me) -> {
+					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					return null;
+				}, c -> {
+					BotPlayer bot = c.bot();
+					BlockPos t = c.arena().at(9, 16, 0);
+					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(40, 32, 53, 1_000_000);
+					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, false);
+					var air = com.vale.helperbot.path.Air.profile(bot, true, 80, com.vale.helperbot.path.Air.sprintBlocks(bot));
+					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(t) <= 9, 3);
+					long t0 = System.nanoTime();
+					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+							goal, t, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+					while (!search.step(1_000_000_000L)) {
+						// on this thread, to the end
+					}
+					var r = search.result();
+					return Scenario.Outcome.pass(String.format(java.util.Locale.ROOT, "%s；看了 %d 格，到上限 %s，因为气不够排除 %d 步，起点估计 %.1f，%.0f 毫秒（代价图 %.0f）",
+							r.reachesGoal() ? String.format(java.util.Locale.ROOT, "找到 %d 步，代价 %.0f", r.steps().size(), search.cost()) : "没找到",
+							search.nodes(), search.hitNodeLimit(), search.airRejected(), search.startEstimate(), (System.nanoTime() - t0) / 1e6, search.mapMillis()));
+				}),
+
+				new Scenario("KY1", "临时：实测 corner-glow24/03 那片海（scenes/kind2-big.bin，种子 18049787748125），从岸上 70, 62, -106 去 52, 20, -168 的鱿鱼，全量搜索照实测的窗口和上限", 60, (a, bot, me) -> {
+					int ax = a.origin.getX() - Math.floorDiv(a.origin.getX() - 70, 16) * 16, az = a.origin.getZ() - Math.floorDiv(a.origin.getZ() + 106, 16) * 16;
+					if (!a.paste("kind2-big.bin", ax, az, WB5_DY)) {
+						throw new IllegalStateException("没有地形文件 scenes/kind2-big.bin");
+					}
+					teleport(bot, a, 70 - ax, 62 + WB5_DY, -106 - az);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.NETHERITE_SWORD, 1);
+					give(bot, Items.DIRT, 52);
+					give(bot, Items.COBBLESTONE, 8);
+					bot.getFoodData().setFoodLevel(6);
+					return null;
+				}, c -> {
+					BotPlayer bot = c.bot();
+					var o = c.arena().origin;
+					int ax = o.getX() - Math.floorDiv(o.getX() - 70, 16) * 16, az = o.getZ() - Math.floorDiv(o.getZ() + 106, 16) * 16;
+					BlockPos target = c.arena().at(52 - ax, 20 + WB5_DY, -168 - az);
+					BlockPos from = bot.blockPosition();
+					int across = Math.max(Math.abs(target.getX() - from.getX()), Math.abs(target.getZ() - from.getZ()));
+					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(across + 32, Math.max(0, target.getY() - from.getY()) + 32, Math.max(0, from.getY() - target.getY()) + 32, 1_000_000);
+					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, true);
+					var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+					long started = System.nanoTime();
+					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), from, bot.getY(),
+							(w, p, floor) -> p.equals(target), target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+					while (!search.step(1_000_000_000L)) {
+						// on this thread, to the end
+					}
+					var r = search.result();
+					if (System.getenv("HELPERBOT_AIR_LABELS") != null) com.vale.helperbot.HelperBot.LOGGER.info("SCENARIO STATS {}", search.labelStats());
+					return Scenario.Outcome.pass(String.format(java.util.Locale.ROOT, "窗口 %d/%d/%d；%s；看了 %d 格，到上限 %s，因为气不够排除 %d 步，起点估计 %.1f，%.0f 毫秒（代价图 %.0f）",
+							limits.radiusXZ(), limits.up(), limits.down(),
+							r.reachesGoal() ? String.format(java.util.Locale.ROOT, "找到 %d 步，代价 %.0f", r.steps().size(), search.cost()) : "没找到",
+							search.nodes(), search.hitNodeLimit(), search.airRejected(), search.startEstimate(), (System.nanoTime() - started) / 1e6, search.mapMillis()));
+				}),
+
+				new Scenario("KY2", "临时：W34 的池子（水 x 4～14、y 16～40、z -6～6，顶上 41 通天），机器人在岸上 (1, 41, 0)，铁剑、没有镐，目标在 (9, 16, 0) 3 格内，到了要干 80 刻；窗口 40/32/53（深水池，docs/data/deep-pool-2026-12-13.txt）", 60, (a, bot, me) -> {
+					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					bot.getFoodData().setFoodLevel(6);
+					return null;
+				}, c -> {
+					BotPlayer bot = c.bot();
+					BlockPos t = c.arena().at(9, 16, 0);
+					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(40, 32, 53, 1_000_000);
+					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, false);
+					var air = com.vale.helperbot.path.Air.profile(bot, true, 80, com.vale.helperbot.path.Air.sprintBlocks(bot));
+					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(t) <= 9, 3);
+					long t0 = System.nanoTime();
+					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+							goal, t, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+					while (!search.step(1_000_000_000L)) {
+						// on this thread, to the end
+					}
+					var r = search.result();
+					return Scenario.Outcome.pass(String.format(java.util.Locale.ROOT, "%s；看了 %d 格，到上限 %s，因为气不够排除 %d 步，起点估计 %.1f，%.0f 毫秒（代价图 %.0f）",
+							r.reachesGoal() ? String.format(java.util.Locale.ROOT, "找到 %d 步，代价 %.0f", r.steps().size(), search.cost()) : "没找到",
+							search.nodes(), search.hitNodeLimit(), search.airRejected(), search.startEstimate(), (System.nanoTime() - t0) / 1e6, search.mapMillis()));
+				}),
+
 				new Scenario("RG8", "问寻路内核：基岩封顶的一片水，两格高，只有一角露天，目标在斜对角 16×16 格外：斜着游过去，也斜着游得回来，能到（以前换气表不会水平斜着游，回来按拐直角算，多四成，说到不了）", 20, (a, bot, me) -> {
 					a.fill(-20, 18, -20, 2, 24, 2, Blocks.BEDROCK);
 					a.fill(-18, 20, -18, 0, 21, 0, Blocks.WATER);

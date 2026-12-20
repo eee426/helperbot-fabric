@@ -130,6 +130,7 @@ public final class LocalPathfinder implements Planner {
 		Node also;
 		/** A better one came along: not gone on from. */
 		boolean dropped;
+		boolean guess;
 		/** Position in the open set, or -1 when not in it. */
 		int heapIndex = -1;
 		/** Building blocks left when it gets here: a route can't lay more than it has. */
@@ -297,7 +298,7 @@ public final class LocalPathfinder implements Planner {
 	/** On the first step: the start's estimate, now there's a map for it (see {@link #map}). */
 	private void prime() {
 		double h = heuristic(origin);
-		startNode.f = heuristic(origin, startNode.air, before) * heuristicWeight;
+		startNode.f = heuristic(origin, startNode.air, air.full() - startNode.air, before) * heuristicWeight;
 		closestH = h;
 		java.util.Arrays.fill(bestPartialValue, closestH);
 	}
@@ -330,6 +331,19 @@ public final class LocalPathfinder implements Planner {
 			if (node.dropped) {
 				continue;
 			}
+			frontF = Math.max(frontF, node.f);
+			if (node.guess) {
+				enoughH = node.f - node.g + 10;
+				double h = heuristic(node.pos, node.air, under(node), worldAt(node));
+				enoughH = Double.POSITIVE_INFINITY;
+				node.guess = guessed;
+				if (node.g + h > node.f + 1e-6) {
+					node.f = node.g + h;
+					again++;
+					open.add(node);
+					continue;
+				}
+			}
 			if (goal.test(afterRoute(node), node.pos, node.floor) && airForWork(node)) {
 				// (The flood only asks if it can get there at all.)
 				double extra = reachOnly ? 0 : goal.extraWork(afterRoute(node), node.pos, node.floor);
@@ -348,7 +362,7 @@ public final class LocalPathfinder implements Planner {
 					expandedDug++;
 				}
 			}
-			double h = heuristic(node.pos);
+			double h = map != null && map.labelled() ? node.f - node.g : heuristic(node.pos);
 			if (h < closestH) {
 				closestH = h;
 				closest = node;
@@ -562,7 +576,7 @@ public final class LocalPathfinder implements Planner {
 
 	/** The start's estimate with the breath it sets off with (see #heuristic(BlockPos, int, AfterRoute)): for the ruler scenes (TE). */
 	public double startEstimate() {
-		return heuristic(origin, startNode.air, before);
+		return heuristic(origin, startNode.air, air.full() - startNode.air, before);
 	}
 
 	/** How many blocks closer to the target the path found gets us. */
@@ -874,7 +888,10 @@ public final class LocalPathfinder implements Planner {
 			return;
 		}
 		double moved = byTable(c.step(), after, air.sprintBlocks() > 0);
-		double toGoal = reachOnly ? heuristic(to) : heuristic(to, airLeft, after);
+		enoughH = LAZY ? frontF - g + 1 : Double.POSITIVE_INFINITY;
+		double toGoal = reachOnly ? heuristic(to) : heuristic(to, airLeft, from.back > 0 && from.dive != null ? from.since + moved : from.back > 0 ? air.full() - airLeft : 0, after);
+		enoughH = Double.POSITIVE_INFINITY;
+		boolean guess = guessed && !reachOnly;
 		// Those it's better than: one still waiting is this one now, just cheaper.
 		Node next = null, left = null;
 		for (Node n = kept(to), also; n != null; n = also) {
@@ -903,6 +920,7 @@ public final class LocalPathfinder implements Planner {
 			}
 			open.add(next);
 		}
+		next.guess = guess;
 		next.also = left;
 		keep(to, next);
 	}
@@ -1115,18 +1133,41 @@ public final class LocalPathfinder implements Planner {
 	 * goal holds under water, whether it's done is this node's own call, by its way up in the {@code world}
 	 * its route leaves (see #airForWork).
 	 */
-	private double heuristic(BlockPos pos, int airLeft, AfterRoute world) {
+	private double heuristic(BlockPos pos, int airLeft, double sinceUnder, AfterRoute world) {
+		guessed = false;
+		if (map != null && map.labelled() && ahead == null && !reachOnly && air.limited()) {
+			double elsewhere = goal.elsewhere(pos) * map.perBlock();
+			map.enough = enoughH;
+			double d = elsewhere == 0 ? 0 : map.breathAt(pos) ? map.ticks(pos) : map.withAir(pos, airLeft, sinceUnder, map.holdsUnderWater(pos) ? wayUp(world, pos) : Double.NaN);
+			map.enough = Double.POSITIVE_INFINITY;
+			guessed = map.guessed && d < elsewhere;
+			return Math.min(d, elsewhere);
+		}
 		double h = heuristic(pos);
 		// (Even where it's 0: where the goal holds under water, the breath may not do the work and get back.)
 		if (map == null || ahead != null || reachOnly || !air.limited()) {
 			return h;
 		}
-		double other = map.withAir(pos, airLeft, map.holdsUnderWater(pos) ? wayUp(world, pos) : Double.NaN);
+		double other = map.withAir(pos, airLeft, sinceUnder, map.holdsUnderWater(pos) ? wayUp(world, pos) : Double.NaN);
 		if (Double.isNaN(other)) {
 			return h;
 		}
 		tooLittleAir++;
 		return Math.min(other, goal.elsewhere(pos) * map.perBlock());
+	}
+
+	public String labelStats() {
+		return map == null ? "" : map.labelStats() + " again " + again;
+	}
+
+	/** On trial: an estimate over this is enough, and the last one was only a least. */
+	private double enoughH = Double.POSITIVE_INFINITY, frontF;
+	private boolean guessed;
+	private static final boolean LAZY = !String.valueOf(System.getenv("HELPERBOT_AIR_LABELS")).contains("whole");
+	private int again;
+
+	private double under(Node n) {
+		return n.dive != null ? n.since : air.full() - n.air;
 	}
 
 	/** For the record: estimates of nodes whose breath couldn't swim the least way there (see {@link #heuristic(BlockPos, int, AfterRoute)}). */
@@ -1195,9 +1236,12 @@ public final class LocalPathfinder implements Planner {
 		BlockPos where = null;
 		// Past a stop on the way (see PathGoal#done), the rest as the estimate says there: it's what the
 		// estimate before it has to be no more than.
-		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos, end.air, worldAt(end));
+		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end.pos, end.air, under(end), worldAt(end));
 		for (Node n = end; n != null; n = n.parent) {
-			double l = end.g - n.g + past, h = heuristic(n.pos, n.air, worldAt(n));
+			double l = end.g - n.g + past, h = heuristic(n.pos, n.air, under(n), worldAt(n));
+			if (System.getenv("HELPERBOT_WAY") != null) {
+				com.vale.helperbot.HelperBot.LOGGER.info("SCENARIO WAY {} {} g {} left {} h {} gap {} air {} under {} ticks {} dig {}", n.pos.toShortString(), n.step == null ? "start" : n.step.type(), Math.round(n.g), Math.round(l), Math.round(h), Math.round(l - h), n.air, Math.round(under(n)), Math.round(n.ticks), n.step == null ? 0 : n.step.toBreak().size());
+			}
 			if (h > l * (1 + 1e-6) + 1e-6 && h - l > worst) {
 				worst = h - l;
 				where = n.pos;

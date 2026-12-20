@@ -219,7 +219,12 @@ final class BlockMap {
 		// With the goal in the window and the breath limited: which water it can be swum to from (see #swimOk).
 		this.breath = breath;
 		this.work = work;
-		swimOk = anyInside && breath < INF ? swimFromGoal(seeds, breath) : null;
+		labelled = LABELS && anyInside && inside && beyondOthers.length == 0 && breath < INF;
+		if (labelled) {
+			startLabels(seeds);
+			seeds = new it.unimi.dsi.fastutil.ints.IntArrayList();
+		}
+		swimOk = !labelled && anyInside && breath < INF ? swimFromGoal(seeds, breath) : null;
 		if (swimOk != null) {
 			distA = new double[(int) n];
 			Arrays.fill(distA, INF);
@@ -559,8 +564,12 @@ final class BlockMap {
 			d = beyond.ticks(pos); // (outside the window: no step ends there, see LocalPathfinder#step)
 		} else {
 			int i = index(lx, ly, lz);
-			settle(i);
-			d = Math.min(state[i] == SETTLED ? dist[i] : INF, stateA != null && stateA[i] == SETTLED ? distA[i] : INF);
+			if (labelled) {
+				d = labelTicks(i, breath, Double.NaN);
+			} else {
+				settle(i);
+				d = Math.min(state[i] == SETTLED ? dist[i] : INF, stateA != null && stateA[i] == SETTLED ? distA[i] : INF);
+			}
 		}
 		nanos += System.nanoTime() - t0;
 		return d == INF ? FAR + beyond.straight(pos) : d;
@@ -580,7 +589,19 @@ final class BlockMap {
 	 * from far may not (a sea over a shaft down to the goal: the sea's bottom by the shaft swum to the
 	 * goal on a full breath, but not by one that swam down to it from the top).
 	 */
-	double withAir(BlockPos pos, int air, double wayUpHere) {
+	/** On trial: {@code air} and, for the labels, a full breath less the time since it went under. */
+	double withAir(BlockPos pos, int air, double sinceUnder, double wayUpHere) {
+		if (labelled) {
+			int i = index(pos.getX() - minX, pos.getY() - minY, pos.getZ() - minZ);
+			if (pos.getX() < minX || pos.getY() < minY || pos.getZ() < minZ || pos.getX() - minX >= nx || pos.getY() - minY >= ny || pos.getZ() - minZ >= nz || breathIn(i)) {
+				return Double.NaN;
+			}
+			long t0 = System.nanoTime();
+			realAir = air;
+			double d = labelTicks(i, breath - sinceUnder, wayUpHere);
+			nanos += System.nanoTime() - t0;
+			return d == INF ? FAR + beyond.straight(pos) : d;
+		}
 		if (swimOk == null) {
 			return Double.NaN;
 		}
@@ -606,7 +627,7 @@ final class BlockMap {
 
 	/** Block {@code pos} is where the goal holds with the head under water (see {@link #withAir}): the search's own way up is asked there. */
 	boolean holdsUnderWater(BlockPos pos) {
-		if (swimLast == null) {
+		if (swimLast == null && !labelled) {
 			return false;
 		}
 		int lx = pos.getX() - minX, ly = pos.getY() - minY, lz = pos.getZ() - minZ;
@@ -614,8 +635,13 @@ final class BlockMap {
 			return false;
 		}
 		int i = index(lx, ly, lz);
+		if (labelled) {
+			return goalHere.get(i) && !breathIn(i);
+		}
 		return swimLast.get(i) == 0 && (wet(i) || coming(i));
 	}
+
+	private double realAir;
 
 	/** The least of the ways from block {@code i} other than one only in the water (see {@link #withAir}). */
 	private double otherWay(int i, BlockPos pos) {
@@ -1191,6 +1217,413 @@ final class BlockMap {
 			least = Math.min(least, com.vale.helperbot.path.moves.Moves.least(Least.Way.ACROSS, feet, head, (kind & 4) != 0, v));
 		}
 		return least == INF ? 0 : least;
+	}
+
+	// ---- The breath by label (on trial, HELPERBOT_AIR_LABELS; see docs/data/air-labels-proto-2026-12-13.txt) ----
+
+	/** On trial: the breath by label (see {@link #labelled}) instead of the two figures of {@link #swimOk}. */
+	private static final boolean LABELS = System.getenv("HELPERBOT_AIR_LABELS") != null;
+
+	/**
+	 * With the breath limited and the goal in the window: what's left from a block for a node with so much
+	 * breath, by the search's own rule of air on every step of the way, not only up to the first breath
+	 * (see LocalPathfinder#airAfter, #airForWork). Worked back from where the goal holds as the rest of
+	 * the map, the same steps, but a block where the head is under holds labels, not one figure: what's
+	 * left from there (cost) and the breath the way on from there takes before its next breath (need).
+	 * One way from a block may be cheaper and another need less: both are kept, as the search keeps a
+	 * cheaper node and one with more air (see LocalPathfinder#dominated); a label goes on only if it
+	 * needs less than every label of that block gone on before, which cost no more. Each label is the
+	 * figure of a way, never two ways' put together: rounded or merged at each block, it added up to
+	 * nothing over a way of a hundred blocks (the proto's two wrong tries). A block with a breath has one
+	 * figure: the way on from there sets off with a full breath.
+	 *
+	 * <p>A label's need is the breath a node must have there for the way on, by the search's rule at each
+	 * step (see LocalPathfinder#airAfter): into a breath none (it comes back there); into a block where
+	 * the head's under, the step's time at the fastest anything goes under water ({@link #UNDER_WATER_SPEED},
+	 * never more than it takes) and, on arriving, enough for the reserve for the way up from there (see
+	 * Air#enough) and for the rest. The way up at its least (see {@link #leastWayUp}). At the goal: the work
+	 * there too (see LocalPathfinder#airForWork); at the goal's own block, the search's own way up (see
+	 * {@link #labelTicks}). So it says no only where the search would.
+	 */
+	private final boolean labelled;
+	/** Per block with a breath: its figure, and whether it's known for good. */
+	private float[] breathCost;
+	private java.util.BitSet breathDone;
+	/** Per block where the head's under: the least need of its labels gone on (see {@link #labelled}). */
+	private float[] leastNeed;
+	/** Per block where the head's under: its labels gone on, the cheapest first (index into the lists below, -1: none). */
+	private int[] firstLabel;
+	private it.unimi.dsi.fastutil.floats.FloatArrayList labelNeed, labelCost;
+	private it.unimi.dsi.fastutil.ints.IntArrayList labelNext;
+	/** Labels waiting in {@link #labelQueue}: block, cost, need; slots let go of are used again. */
+	private it.unimi.dsi.fastutil.ints.IntArrayList waitBlock, freeWaits;
+	private it.unimi.dsi.fastutil.floats.FloatArrayList waitCost, waitNeed;
+	/** The order labels go on in: cost and the least left to the bot (see {@link #steer}); a breath's block or a waiting label. */
+	private LongHeapPriorityQueue labelQueue;
+	/** Where the goal holds (see the constructor's seeds). */
+	private java.util.BitSet goalHere;
+
+	/** A breath as the search has one (see Air#breathable), in block {@code i} as a route leaves it: the head out, or dry once dug. */
+	private boolean breathIn(int i) {
+		return !wet(i) && !coming(i);
+	}
+
+	/** A need a full breath has. */
+	private boolean fits(double need) {
+		return need <= breath;
+	}
+
+	/**
+	 * What a full breath less the time under must be at block {@code i}, with {@code work} to do there: the search's
+	 * rule, the way up the nearer of the air there is and where this dive went under (no other hole of the route's own:
+	 * it was there before, and from there is sooner). For that last one: gone there and back.
+	 */
+	private static final String MODE = String.valueOf(System.getenv("HELPERBOT_AIR_LABELS"));
+
+	private double onArriving(int i, double work) {
+		double slack = Conduct.Diving.PLAN_SLACK + work;
+		double near = slack + Air.reserve(swims(i) ? leastWayUp[i] : 0);
+		if (MODE.contains("near")) {
+			return near;
+		}
+		double there = (breath - slack - Air.reserve(0)) / (1 + Air.reserve(1) - Air.reserve(0));
+		return Math.min(near, breath - there);
+	}
+
+	/**
+	 * Per block where the head's under, the least the way up from there takes, as the search has a way up
+	 * (LocalPathfinder#wayUp): the way out as things stand, swum (see Escape), or up to the hole its route
+	 * dug, a floor over the water dropped through (see LocalPathfinder#holeAfter). Swum through the water
+	 * any of the 26 ways at the fastest under water, to a block where the head's out as things stand or
+	 * to a block over the water that's dry once dug: no more than either. Not to one dug from the side
+	 * (the head under, no digging) or that the water fills.
+	 */
+	private float[] leastWayUp;
+
+	private void startWaysUp() {
+		int n = dist.length;
+		leastWayUp = new float[n];
+		Arrays.fill(leastWayUp, Float.POSITIVE_INFINITY);
+		LongHeapPriorityQueue q = new LongHeapPriorityQueue();
+		for (int i = 0; i < n; i++) {
+			if (!swims(i)) {
+				continue;
+			}
+			int x = i / nyz, y = (i / nz) % ny, z = i % nz;
+			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+				int bx = x + dx, by = y + dy, bz = z + dz;
+				if ((dx | dy | dz) == 0 || bx < 0 || by < 0 || bz < 0 || bx >= nx || by >= ny || bz >= nz) continue;
+				int b = (bx * ny + by) * nz + bz;
+				boolean out = swims(b) ? headOut(b) : standIn(b) || MODE.contains("old") && dx == 0 && dz == 0 && dy == 1 && breathIn(b);
+				if (out && (MODE.contains("old") || goes(i, b, dx, dy, dz))) {
+					leastWayUp[i] = (float) Math.min(leastWayUp[i], Math.sqrt(dx * dx + dy * dy + dz * dz) / UNDER_WATER_SPEED);
+				}
+			}
+			if (headOut(i)) {
+				leastWayUp[i] = 0;
+			}
+			if (leastWayUp[i] < Float.POSITIVE_INFINITY) {
+				q.enqueue(entry(leastWayUp[i], i, false));
+			}
+		}
+		while (!q.isEmpty()) {
+			long top = q.dequeueLong();
+			int c = (int) (top & INDEX);
+			float d = Float.intBitsToFloat((int) (top >>> 25));
+			if (d > leastWayUp[c]) {
+				continue;
+			}
+			int x = c / nyz, y = (c / nz) % ny, z = c % nz;
+			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+				int bx = x + dx, by = y + dy, bz = z + dz;
+				if ((dx | dy | dz) == 0 || bx < 0 || by < 0 || bz < 0 || bx >= nx || by >= ny || bz >= nz) continue;
+				int b = (bx * ny + by) * nz + bz;
+				if (!swims(b)) continue;
+				float nd = (float) (d + leastUnderWater(true, true, dx, dy, dz));
+				if (nd < leastWayUp[b] && goes(c, b, dx, dy, dz)) {
+					leastWayUp[b] = nd;
+					q.enqueue(entry(nd, b, false));
+				}
+			}
+		}
+	}
+
+	double waysUpMs;
+	int offered, offeredStale, breaths;
+	String labelStats() {
+		int water = 0, withLabels = 0, most = 0;
+		for (int i = 0; i < firstLabel.length; i++) {
+			if (leastWayUp[i] < Float.POSITIVE_INFINITY) water++;
+			int k = 0;
+			for (int l = firstLabel[i]; l >= 0; l = labelNext.getInt(l)) k++;
+			if (k > 0) withLabels++;
+			most = Math.max(most, k);
+		}
+		return String.format(java.util.Locale.ROOT, "ways up %.0f ms (%d water cells); breaths gone on %d, labels %d in %d cells (most %d), offered %d, stale %d, window %d", waysUpMs, water, breathDone.cardinality(), labelNeed.size(), withLabels, most, offered, offeredStale, firstLabel.length);
+	}
+
+	private void startLabels(it.unimi.dsi.fastutil.ints.IntArrayList seeds) {
+		int n = dist.length;
+		breathCost = new float[n];
+		Arrays.fill(breathCost, Float.POSITIVE_INFINITY);
+		breathDone = new java.util.BitSet(n);
+		leastNeed = new float[n];
+		Arrays.fill(leastNeed, Float.POSITIVE_INFINITY);
+		firstLabel = new int[n];
+		Arrays.fill(firstLabel, -1);
+		labelNeed = new it.unimi.dsi.fastutil.floats.FloatArrayList();
+		labelCost = new it.unimi.dsi.fastutil.floats.FloatArrayList();
+		labelNext = new it.unimi.dsi.fastutil.ints.IntArrayList();
+		waitBlock = new it.unimi.dsi.fastutil.ints.IntArrayList();
+		freeWaits = new it.unimi.dsi.fastutil.ints.IntArrayList();
+		waitCost = new it.unimi.dsi.fastutil.floats.FloatArrayList();
+		waitNeed = new it.unimi.dsi.fastutil.floats.FloatArrayList();
+		labelQueue = new LongHeapPriorityQueue();
+		goalHere = new java.util.BitSet(n);
+		long w0 = System.nanoTime();
+		startWaysUp();
+		waysUpMs = (System.nanoTime() - w0) / 1e6;
+		for (int k = 0; k < seeds.size(); k++) {
+			int i = seeds.getInt(k);
+			goalHere.set(i);
+			double need = onArriving(i, work); // the work there takes breath too (see LocalPathfinder#airForWork)
+			if (breathIn(i)) {
+				offerBreath(i, 0);
+			} else if (fits(need)) {
+				offerLabel(i, 0, (float) need);
+			}
+		}
+	}
+
+	private void offerBreath(int i, float cost) {
+		if (!breathDone.get(i) && cost < breathCost[i]) {
+			breathCost[i] = cost;
+			labelQueue.enqueue(labelKey(i, cost, i << 1));
+		}
+	}
+
+	private void offerLabel(int i, float cost, float need) {
+		offered++;
+		if (need >= leastNeed[i]) {
+			offeredStale++;
+			return; // one gone on already needs no more and costs no more
+		}
+		int w;
+		if (freeWaits.isEmpty()) {
+			w = waitBlock.size();
+			waitBlock.add(i);
+			waitCost.add(cost);
+			waitNeed.add(need);
+		} else {
+			w = freeWaits.popInt();
+			waitBlock.set(w, i);
+			waitCost.set(w, cost);
+			waitNeed.set(w, need);
+		}
+		labelQueue.enqueue(labelKey(i, cost, (w << 1) | 1));
+	}
+
+	/** A queue entry: cost and the least left to the bot, then a breath's block (even) or a waiting label (odd). */
+	private long labelKey(int i, float cost, int what) {
+		return ((long) Float.floatToIntBits((float) (cost + steer(i))) << 32) | (what & 0xFFFFFFFFL);
+	}
+
+	/** One off the label queue, gone on with (see {@link #labelled}); the block it was of, -1 if it was out of date. */
+	private int nextLabel() {
+		int what = (int) labelQueue.dequeueLong();
+		int i;
+		float cost, need;
+		boolean isBreath = (what & 1) == 0;
+		if (isBreath) {
+			i = what >>> 1;
+			if (breathDone.get(i)) {
+				return -1;
+			}
+			breathDone.set(i);
+			cost = breathCost[i];
+			need = 0;
+		} else {
+			int w = what >>> 1;
+			i = waitBlock.getInt(w);
+			cost = waitCost.getFloat(w);
+			need = waitNeed.getFloat(w);
+			freeWaits.add(w);
+			if (need >= leastNeed[i]) {
+				return -1;
+			}
+			leastNeed[i] = need;
+			int l = labelNeed.size();
+			labelNeed.add(need);
+			labelCost.add(cost);
+			labelNext.add(-1);
+			// (Labels of a block go on cheapest first: this one goes last.)
+			if (firstLabel[i] < 0) {
+				firstLabel[i] = l;
+			} else {
+				int last = firstLabel[i];
+				while (labelNext.getInt(last) >= 0) {
+					last = labelNext.getInt(last);
+				}
+				labelNext.set(last, l);
+			}
+		}
+		settled++;
+		goOnFrom(i, cost, isBreath ? 0 : need);
+		return i;
+	}
+
+	/** Every block a step goes into {@code n} from (as {@link #expand}), at what it costs and the breath it takes. */
+	private void goOnFrom(int n, float cost, float need) {
+		double[] e = entries(n);
+		double f = (kind[n] & 1) != 0 ? favor : 1;
+		for (int layer = DRY; layer <= WET; layer++) {
+			for (int h = 0; h <= 2; h++) {
+				for (int v = 0; v <= 2; v++) {
+					steps[(layer * 3 + h) * 3 + v] = step(e, f, layer, h, v - 1, 0);
+				}
+			}
+		}
+		boolean intoBreath = breathIn(n);
+		int x = n / nyz, y = (n / nz) % ny, z = n % nz;
+		for (int dx = -1; dx <= 1; dx++) {
+			int bx = x - dx;
+			if (bx < 0 || bx >= nx) {
+				continue;
+			}
+			for (int dy = -1; dy <= 1; dy++) {
+				int by = y - dy;
+				if (by < 0 || by >= ny) {
+					continue;
+				}
+				for (int dz = -1; dz <= 1; dz++) {
+					int bz = z - dz;
+					if ((dx | dy | dz) == 0 || bz < 0 || bz >= nz) {
+						continue;
+					}
+					int b = (bx * ny + by) * nz + bz;
+					int layer = wet(b) ? WET : DRY;
+					int h = (dx & 1) + (dz & 1);
+					double c = dy < 0 && h == 0 ? step(downInto(n), f, layer, 0, dy, 0) : steps[(layer * 3 + h) * 3 + dy + 1];
+					if (c == INF) {
+						continue;
+					}
+					if (h == 2 && (into(e, layer, dy) & past((x * ny + by) * nz + bz) & past((bx * ny + by) * nz + z)) == 0) {
+						continue;
+					}
+					// Into a breath, none; into the head under, the time at the fastest under water and, there, the
+					// reserve for the way up or the rest, whichever's more.
+					double needHere = intoBreath ? 0 : leastUnderWater(swims(b), swims(n), dx, dy, dz) + Math.max(onArriving(n, 0), need);
+					if (!fits(needHere)) {
+						continue;
+					}
+					float nc = (float) (cost + c);
+					if (breathIn(b)) {
+						offerBreath(b, nc);
+					} else {
+						offerLabel(b, nc, (float) needHere);
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * What's left from block {@code i} for a node with {@code air} (see {@link #labelled}): the cheapest
+	 * label there whose need this breath has; where the goal holds with the head under, its own label is
+	 * the search's own call there, by its own way up ({@code wayUpHere}, NaN: the least, 0). Infinite if
+	 * none.
+	 */
+	/** More than this left is enough to know (see LocalPathfinder#heuristic): the labels go on no further for it. */
+	double enough = INF;
+	/** The last answer was only a least: the labels hadn't got there. */
+	boolean guessed;
+
+	boolean labelled() {
+		return labelled;
+	}
+
+	boolean breathAt(BlockPos pos) {
+		return breathIn(index(pos.getX() - minX, pos.getY() - minY, pos.getZ() - minZ));
+	}
+
+	private float front() {
+		return Float.intBitsToFloat((int) (labelQueue.firstLong() >>> 32));
+	}
+
+	private boolean stop(int i) {
+		return labelQueue.isEmpty() || front() > enough + steer(i);
+	}
+
+	private double labelTicks(int i, double air, double wayUpHere) {
+		double d = INF;
+		guessed = false;
+		if (breathIn(i)) {
+			while (!breathDone.get(i) && !stop(i)) {
+				nextLabel();
+			}
+			d = breathDone.get(i) ? breathCost[i] : INF;
+		} else {
+			int seen = -1;
+			while (true) {
+				int l = seen < 0 ? firstLabel[i] : labelNext.getInt(seen);
+				for (; l >= 0; l = labelNext.getInt(l)) {
+					seen = l;
+					if (has(i, l, air, wayUpHere)) {
+						return labelCost.getFloat(l);
+					}
+				}
+				if (stop(i)) {
+					break;
+				}
+				while (!stop(i) && nextLabel() != i) {
+					// on till another label of this block goes on
+				}
+			}
+		}
+		if (d == INF && !labelQueue.isEmpty()) {
+			guessed = true;
+			return Math.max(0, front() - steer(i));
+		}
+		return d;
+	}
+
+	private double labelTicksWhole(int i, double air, double wayUpHere) {
+		double d = INF;
+		if (breathIn(i)) {
+			while (!breathDone.get(i) && !labelQueue.isEmpty()) {
+				nextLabel();
+			}
+			d = breathDone.get(i) ? breathCost[i] : INF;
+		} else {
+			// The labels gone on, then more till one this breath has.
+			int seen = -1;
+			while (true) {
+				int l = seen < 0 ? firstLabel[i] : labelNext.getInt(seen);
+				for (; l >= 0; l = labelNext.getInt(l)) {
+					seen = l;
+					if (has(i, l, air, wayUpHere)) {
+						d = labelCost.getFloat(l);
+						break;
+					}
+				}
+				if (d < INF || labelQueue.isEmpty()) {
+					break;
+				}
+				while (!labelQueue.isEmpty() && nextLabel() != i) {
+					// on till another label of this block goes on
+				}
+			}
+		}
+		return d;
+	}
+
+	/** Whether a node with {@code air} at block {@code i} can go the way of its label {@code l}: the search's rule there. */
+	private boolean has(int i, int l, double air, double wayUpHere) {
+		if (labelCost.getFloat(l) == 0 && goalHere.get(i)) {
+			// The goal's own label: done here (see LocalPathfinder#airForWork).
+			return Double.isNaN(wayUpHere) || Air.enough(realAir, wayUpHere, work + Conduct.Diving.PLAN_SLACK);
+		}
+		return air >= labelNeed.getFloat(l);
 	}
 
 	private void push(int i) {
