@@ -74,6 +74,7 @@ public class HelperBot implements ModInitializer {
 			com.vale.helperbot.test.ScenarioRunner.startIfRequested(server);
 			com.vale.helperbot.test.SoakRunner.startIfRequested(server);
 			com.vale.helperbot.test.SceneExport.startIfRequested(server);
+			com.vale.helperbot.test.Replay.startIfRequested(server);
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> BotManager.remove(server, "服务器关闭，机器人下线。"));
 		// Nobody logs in under the bot's name (any case): in offline mode the name is the account,

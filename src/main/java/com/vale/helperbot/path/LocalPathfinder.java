@@ -1201,6 +1201,30 @@ public final class LocalPathfinder implements Planner {
 		if (ahead != null || reachOnly || map == null) {
 			return;
 		}
+		{
+			java.util.Map<String, double[]> by = new java.util.TreeMap<>();
+			StringBuilder big = new StringBuilder();
+			java.util.ArrayDeque<Node> way = new java.util.ArrayDeque<>();
+			for (Node n = end; n != null; n = n.parent) way.push(n);
+			Node p = null; double run = 0; BlockPos since = origin; int i = 0;
+			for (Node n : way) {
+				if (p != null) {
+					double loss = (n.g - p.g) - (heuristic(p) - heuristic(n));
+					boolean wet = isWater(worldAt(n), n.pos.above()), feet = isWater(worldAt(n), n.pos);
+					String k = n.step.type() == PathStep.Type.WAIT ? "wait" : !n.step.toBreak().isEmpty() ? (wet ? "digwet" : "dig") + n.step.toBreak().size() : wet ? "dive" : feet ? "surface" : n.step.type().name();
+					double[] v = by.computeIfAbsent(k, x -> new double[3]);
+					v[0]++; v[1] += n.g - p.g; v[2] += loss; run += loss;
+				}
+				if (++i % 10 == 0 || n == end) {
+					if (Math.abs(run) > 15) big.append(since.toShortString().replace(" ", "")).append(">").append(n.pos.toShortString().replace(" ", "")).append(":").append(Math.round(run)).append(" ");
+					run = 0; since = n.pos;
+				}
+				p = n;
+			}
+			StringBuilder t = new StringBuilder();
+			by.forEach((k, v) -> t.append(k).append(" n").append((int) v[0]).append(" cost").append(Math.round(v[1])).append(" short").append(Math.round(v[2])).append("; "));
+			com.vale.helperbot.HelperBot.LOGGER.info("REPLAY gap {} || {}", t, big);
+		}
 		double worst = 0, said = 0, left = 0;
 		BlockPos where = null;
 		// Past a stop on the way (see PathGoal#done), the rest as the estimate says there: it's what the

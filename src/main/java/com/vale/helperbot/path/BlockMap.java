@@ -469,6 +469,15 @@ final class BlockMap {
 	}
 
 	/** Block {@code i} has room for the bot as it is now, nothing dug: open or water, feet and head. */
+	private static final boolean NO_AIR_WALK = System.getenv("HELPERBOT_AIRWALK") != null;
+
+	/** Open, with no floor under it (air, or the water's top): no walking on from there. */
+	private boolean overNothing(int i) {
+		int c = (i / nyz * cy + (i / nz) % ny) * nz + i % nz;
+		Least.Cell k = cellKinds.get(cellKind(c));
+		return k.open && (k.drop > 0 || k.landing != Least.Landing.HARD);
+	}
+
 	private boolean canBeIn(int i) {
 		int c = (i / nyz * cy + (i / nz) % ny) * nz + i % nz;
 		return cellKinds.get(cellKind(c)).clear() && cellKinds.get(cellKind(c + nz)).clear();
@@ -705,6 +714,12 @@ final class BlockMap {
 					// move that goes into n so too (see Move#pastCorner).
 					if (h == 2 && (into(e, layer, dy) & past((x * ny + by) * nz + bz) & past((bx * ny + by) * nz + z)) == 0) {
 						continue;
+					}
+					if (NO_AIR_WALK && h != 0 && dy >= 0 && layer == DRY && overNothing(b)) {
+						if (!speeds.canBuild()) {
+							continue;
+						}
+						c += com.vale.helperbot.rules.Estimates.Moves.PLACE_COST;
 					}
 					double nd = here + c;
 					if (!bOut) {
