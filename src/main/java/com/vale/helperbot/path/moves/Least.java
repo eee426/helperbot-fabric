@@ -56,6 +56,15 @@ public final class Least {
 		public int drop;
 		public Landing landing = Landing.UNKNOWN;
 
+		/**
+		 * Open, with nothing to stand on under it: the block under is open too, or water. A step on foot never
+		 * ends there (it lands on what's under, see WalkMove); laying a block there first, or falling through,
+		 * does. Not where what's under isn't known, or is anything else (half a block, a ladder): there it may.
+		 */
+		public boolean overNothing() {
+			return open && (drop > 0 || landing == Landing.WATER);
+		}
+
 		/** Open or water: nothing to dig. */
 		public boolean clear() {
 			return open || water;

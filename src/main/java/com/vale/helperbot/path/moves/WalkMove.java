@@ -98,6 +98,14 @@ final class WalkMove implements Move {
 			return Least.NONE;
 		}
 		double across = MoveRules.acrossOnFoot(feet.water, v.walk());
+		// Across or up, on foot it ends on a floor (see walkInto): into a block with nothing under it, it's a
+		// bridge laid (BuildMoves.Bridge) or a fall (down). It said it could walk on: over the sea, at a walk
+		// for what's a swim, and in caves on through the air; the searches that ran out of nodes were short of
+		// a way by that, among other things (SWIM_LIMIT 11.15). Straight up is still a walk: the trip estimate
+		// climbs a column by it (see TravelEstimate#rise), where it means a level gone up some way or other.
+		if (feet.overNothing() && way != Least.Way.UP && way != Least.Way.DOWN && way != Least.Way.ACROSS_DOWN && way != Least.Way.DIAGONAL_DOWN) {
+			return Least.NONE;
+		}
 		return switch (way) {
 			// (Up: a level of the way up out of a hole, as the trip estimate climbs a column; see TravelEstimate#rise.)
 			case ACROSS, UP -> price(across, false, 0, 0);
