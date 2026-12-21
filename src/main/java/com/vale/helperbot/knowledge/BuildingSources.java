@@ -2,7 +2,6 @@ package com.vale.helperbot.knowledge;
 
 import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.game.DropAnalysis;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -10,9 +9,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.HashMap;
@@ -95,13 +92,8 @@ public final class BuildingSources {
 		sourcesOf = Map.copyOf(frozen);
 	}
 
-	/** A whole block that doesn't fall and holds nothing. */
+	/** A block it can lay (see BuildingBlocks#layable). */
 	private static boolean layable(Item item) {
-		if (!(item instanceof BlockItem blockItem)) {
-			return false;
-		}
-		BlockState state = blockItem.getBlock().defaultBlockState();
-		return !(blockItem.getBlock() instanceof FallingBlock) && !state.hasBlockEntity()
-				&& state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+		return item instanceof BlockItem blockItem && com.vale.helperbot.path.BuildingBlocks.layable(blockItem.getBlock());
 	}
 }

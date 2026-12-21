@@ -176,7 +176,7 @@ final class EscapeAfter extends Escape {
 			}
 			Stroke m = Stroke.ALL.get(by);
 			BlockPos to = m.from(cell);
-			total += m.ticks(sprint >= m.blocks() && wetHead(cell) && wetHead(to));
+			total += m.ticks(sprint >= m.blocks() && under(cell) && under(to));
 			sprint -= m.blocks();
 			cell = to;
 		}
@@ -346,7 +346,7 @@ final class EscapeAfter extends Escape {
 				if (!open.test(v) || !open.test(v.above()) || !m.pastCorners(u, open)) {
 					continue;
 				}
-				float t = e.ticks + (float) m.ticks(sprints && LocalPathfinder.isWater(world, u.above()) && LocalPathfinder.isWater(world, v.above()));
+				float t = e.ticks + (float) m.ticks(sprints && Air.submerged(world, u) && Air.submerged(world, v));
 				if (t < been.get(v.asLong())) {
 					been.put(v.asLong(), t);
 					todo.enqueue(new Entry(t, v.asLong()));
@@ -370,11 +370,17 @@ final class EscapeAfter extends Escape {
 
 	/** Ticks of {@code m}, from {@code from} to {@code to}, sprinted where it may be, the food lasting. */
 	private float move(BlockPos from, BlockPos to, Stroke m) {
-		return (float) m.ticks(sprintBlocks > 0 && wetHead(from) && wetHead(to));
+		return (float) m.ticks(sprintBlocks > 0 && under(from) && under(to));
 	}
 
 	private boolean wetHead(BlockPos cell) {
 		int known = world.changedNear(cell, -1, 1) ? -1 : before.known(cell);
-		return known >= 0 ? (known & WET_HEAD) != 0 : LocalPathfinder.isWater(world, cell.above());
+		return known >= 0 ? (known & WET_HEAD) != 0 : Air.headUnder(world, cell);
+	}
+
+	/** Fully under water (see Air#submerged), as {@link #wetHead}. */
+	private boolean under(BlockPos cell) {
+		int known = world.changedNear(cell, 0, 1) ? -1 : before.known(cell);
+		return known >= 0 ? (known & UNDER) != 0 : Air.submerged(world, cell);
 	}
 }

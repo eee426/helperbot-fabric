@@ -60,7 +60,7 @@ final class WalkStep implements StepExecutor {
 			// Vanilla: no sprinting with 3 drumsticks (6 food) or less.
 			// Vanilla: no sprinting while eating either, and eating slows you to a fifth.
 			boolean eating = bot.isUsingItem();
-			boolean sprint = !swimming && !eating && m.mode.sprint && bot.getFoodData().getFoodLevel() > 6;
+			boolean sprint = !swimming && m.mode.runs(bot);
 			bot.setSprinting(sprint);
 			double speed = swimming ? GameFacts.SWIM_SPEED : sprint ? GameFacts.SPRINT_SPEED : GameFacts.WALK_SPEED;
 			if (eating) {

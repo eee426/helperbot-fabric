@@ -258,7 +258,7 @@ final class ScoopStep {
 		var reach = MineSpot.reachGoal(t, MineSpot.reach(bot), MineSpot.standing(bot).eyeHeight(), true, true, 0);
 		bot.movement().goTo(PathGoal.and(reach, (w, p, floor) -> !at.contains(w.getBlockState(p).getBlock()) && !at.contains(w.getBlockState(p.below()).getBlock())
 				&& !w.getFluidState(p).is(net.minecraft.tags.FluidTags.LAVA) && !w.getFluidState(p.below()).is(net.minecraft.tags.FluidTags.LAVA)
-				&& !LocalPathfinder.isWater(w, p.above())), t, mode);
+				&& !com.vale.helperbot.path.Air.headUnder(w, p)), t, mode);
 		stage = Stage.GOTO;
 	}
 

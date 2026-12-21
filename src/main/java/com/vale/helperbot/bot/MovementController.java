@@ -6,26 +6,18 @@ import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.guard.Placement;
-import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.guard.ZoneExit;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Escape;
 import com.vale.helperbot.path.BuildingBlocks;
 import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.PathGoal;
-import com.vale.helperbot.path.Snapshot;
-import com.vale.helperbot.path.PathJob;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathStep;
 import com.vale.helperbot.path.TravelEstimate;
-import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.FluidTags;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.block.FallingBlock;
@@ -35,7 +27,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
 
 /**
  * Follows paths from {@link LocalPathfinder} by setting the bot's exact position every tick.
@@ -746,16 +737,16 @@ public final class MovementController {
 	ZoneExit leaving;
 
 	public Air.Profile airProfile() {
-		return Air.profile(bot, !ignoreAir, engaged ? 0 : goalWork, mode.sprint && !bot.isUsingItem() ? Air.sprintBlocks(bot) : 0);
+		return Air.profile(bot, !ignoreAir, engaged ? 0 : goalWork, mode.runs(bot) ? Air.sprintBlocks(bot) : 0);
 	}
 
-	/** Sprinting is allowed (vanilla: more than 6 food, not eating) and this mode sprints. */
+	/** It may sprint now (see Mode#runs). */
 	private boolean canSprintSwim() {
-		return mode.sprint && bot.getFoodData().getFoodLevel() > 6 && !bot.isUsingItem();
+		return mode.runs(bot);
 	}
 
 	public boolean headUnderwater() {
-		return bot.isEyeInFluid(FluidTags.WATER);
+		return Air.eyesUnder(bot);
 	}
 
 	/** The last search that found nothing turned steps down for want of air (see onNoPath). */

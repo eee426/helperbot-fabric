@@ -284,7 +284,7 @@ public final class LocalPathfinder implements Planner {
 		this.horizontalOnly = horizontalOnly;
 		this.limits = limits;
 		this.goal = goal;
-		this.walkCost = 1.0 / mode.speed();
+		this.walkCost = 1.0 / mode.speed(air.sprintBlocks());
 		this.before = new AfterRoute(level, null);
 		this.here = before;
 		this.laid = BuildingBlocks.next(inventory);
@@ -803,7 +803,7 @@ public final class LocalPathfinder implements Planner {
 	private static double byTable(PathStep step, AfterRoute world, boolean sprints) {
 		BlockPos a = step.from(), b = step.to();
 		return com.vale.helperbot.path.moves.Stroke.between(a.getX() - b.getX(), a.getY() - b.getY(), a.getZ() - b.getZ(),
-				sprints && isWater(world, a.above()) && isWater(world, b.above()));
+				sprints && Air.submerged(world, a) && Air.submerged(world, b));
 	}
 
 	private static boolean roomToSwim(BlockGetter world, BlockPos feet) {
@@ -1331,7 +1331,7 @@ public final class LocalPathfinder implements Planner {
 		BlockPos p = node.pos;
 		double cur = node.floor;
 		boolean feetWet = isWater(here, p);
-		boolean headWet = isWater(here, p.above());
+		boolean headWet = Air.headUnder(here, p);
 		// In a protected chunk it's a ghost: it can pass through, but not dig or build from there.
 		// Digging and building assume we stand on a full block (or hold still in water).
 		// (On top of a fence it's standing too, half a block up: from there digging may be the only way off.)
@@ -1533,7 +1533,7 @@ public final class LocalPathfinder implements Planner {
 			if (BlockTable.dangerous(state)) {
 				return Double.NaN;
 			}
-			if (isWater(level, c.above())) {
+			if (Air.headUnder(level, c)) {
 				// Fully under water. How deep it may go is up to its air (see Air), not a fixed limit.
 				return isOpenWater(level, c.above()) ? c.getY() : Double.NaN;
 			}
@@ -1574,7 +1574,7 @@ public final class LocalPathfinder implements Planner {
 
 	/** Feet height when swimming in water cell {@code c}: at the surface, or fully under. */
 	public static double swimHeight(BlockGetter level, BlockPos c) {
-		return isWater(level, c.above()) ? c.getY() : surfaceFeet(level, c);
+		return Air.headUnder(level, c) ? c.getY() : surfaceFeet(level, c);
 	}
 
 	/**

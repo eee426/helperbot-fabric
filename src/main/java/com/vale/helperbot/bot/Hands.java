@@ -9,7 +9,6 @@ import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -48,7 +47,7 @@ public final class Hands {
 	}
 
 	private boolean headUnderwater() {
-		return bot.isEyeInFluid(FluidTags.WATER);
+		return com.vale.helperbot.path.Air.eyesUnder(bot);
 	}
 
 	/** No way out by swimming: the one time it may dig with its head under water. */
@@ -262,7 +261,7 @@ public final class Hands {
 	/** Places a building block at {@code pos} through the normal survival "use item on block" flow. */
 	Placement.Refusal placeBlock(BlockPos pos) {
 		ServerLevel level = bot.level();
-		if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) {
+		if (!com.vale.helperbot.path.BlockTable.empty(level.getBlockState(pos), level, pos)) {
 			return null; // something solid is there already: what the step wanted
 		}
 		Placement.Refusal refused = Placement.check(level, pos, Placement.Kind.BUILD);
@@ -312,7 +311,7 @@ public final class Hands {
 		Direction[] order = {Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.UP};
 		for (Direction dir : order) {
 			BlockPos against = pos.relative(dir);
-			if (level.getBlockState(against).getCollisionShape(level, against).isEmpty()) {
+			if (com.vale.helperbot.path.BlockTable.empty(level.getBlockState(against), level, against)) {
 				continue;
 			}
 			Direction face = dir.getOpposite();
@@ -324,7 +323,7 @@ public final class Hands {
 			Hand.useOn(bot, against, face, hit);
 			bot.setShiftKeyDown(false);
 			bot.swing(InteractionHand.MAIN_HAND);
-			if (level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) {
+			if (com.vale.helperbot.path.BlockTable.empty(level.getBlockState(pos), level, pos)) {
 				return Placement.Refusal.NOT_PLACED;
 			}
 			laid.add(pos.asLong());

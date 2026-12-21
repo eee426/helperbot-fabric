@@ -3,10 +3,8 @@ package com.vale.helperbot.bot;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.LocalPathfinder;
-import com.vale.helperbot.path.Mode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -215,7 +213,7 @@ final class Body {
 	 */
 	boolean ascendStep(boolean canSprint, Hands hands) {
 		ServerLevel level = bot.level();
-		if (!bot.isEyeInFluid(FluidTags.WATER)) {
+		if (!Air.eyesUnder(bot)) {
 			fall(false);
 			return true;
 		}

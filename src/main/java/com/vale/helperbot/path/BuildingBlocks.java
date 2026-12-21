@@ -38,12 +38,19 @@ public final class BuildingBlocks {
 		if (com.vale.helperbot.guard.Restrictions.isBlocked(block)) {
 			return -1;
 		}
-		BlockState state = block.defaultBlockState();
-		if (block instanceof FallingBlock || state.hasBlockEntity()
-				|| !state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) {
+		if (!layable(block)) {
 			return -1;
 		}
-		return ground.contains(item) ? 0 : state.is(BlockTags.PLANKS) ? 1 : -1;
+		return ground.contains(item) ? 0 : block.defaultBlockState().is(BlockTags.PLANKS) ? 1 : -1;
+	}
+
+	/**
+	 * A block that can go into a bridge or a pillar: a whole block, that doesn't fall and holds nothing. The one
+	 * place that says so: what it lays (here) and where to get more (BuildingSources) both ask it.
+	 */
+	public static boolean layable(Block block) {
+		BlockState state = block.defaultBlockState();
+		return !(block instanceof FallingBlock) && !state.hasBlockEntity() && state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
 	}
 
 	public static boolean isBuildingBlock(ItemStack stack) {

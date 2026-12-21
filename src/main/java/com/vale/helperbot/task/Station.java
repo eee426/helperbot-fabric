@@ -242,7 +242,7 @@ final class Station {
 	 * puts it goes by the world: that block is really going there, it needs something under it now.
 	 */
 	private static boolean roomBeside(BlockGetter level, BlockPos q, double floor) {
-		if (LocalPathfinder.isWater(level, q) || LocalPathfinder.isWater(level, q.above())
+		if (LocalPathfinder.isWater(level, q) || com.vale.helperbot.path.Air.headUnder(level, q)
 				|| Double.isNaN(com.vale.helperbot.path.PathGoal.floorAt(level, q, floor))) {
 			return false;
 		}

@@ -108,9 +108,26 @@ public final class Air {
 		return Math.max(0, exhaustion) / GameFacts.SWIM_EXHAUSTION_PER_BLOCK;
 	}
 
-	/** Fully under water: feet and head cells both water (where it may sprint-swim). */
+	/**
+	 * With the feet in {@code feet}, the head's in water: the one place a cell is asked that (digging with the
+	 * head under is the gate's to say, see Guard#ofTheSea; breathing there is {@link #breathable}'s).
+	 */
+	public static boolean headUnder(BlockGetter level, BlockPos feet) {
+		return LocalPathfinder.isWater(level, feet.above());
+	}
+
+	/** The bot's own eyes are in water now: the one place the live body is asked that. */
+	public static boolean eyesUnder(net.minecraft.world.entity.LivingEntity e) {
+		return e.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
+	}
+
+	/**
+	 * Fully under water: feet and head cells both water. Where it may sprint-swim, at both ends of a stroke:
+	 * the search, the way-up table, the way back and the swim itself all go by this (the table and the way
+	 * back went by the head alone).
+	 */
 	public static boolean submerged(BlockGetter level, BlockPos feet) {
-		return LocalPathfinder.isWater(level, feet) && LocalPathfinder.isWater(level, feet.above());
+		return LocalPathfinder.isWater(level, feet) && headUnder(level, feet);
 	}
 
 	/**

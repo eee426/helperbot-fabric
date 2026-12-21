@@ -71,7 +71,7 @@ public sealed class Escape permits EscapeAfter {
 	private boolean fromAbove;
 
 	/** One box's field: per cell the ticks to air and the stroke it goes on by (its {@link Stroke#index}, {@link #OUT} at the end); whether the bot fits in, and its head's in water. */
-	private record Box(int x0, int y0, int z0, float[] ticks, byte[] next, boolean[] fits, boolean[] wetHead) {
+	private record Box(int x0, int y0, int z0, float[] ticks, byte[] next, boolean[] fits, boolean[] wetHead, boolean[] under) {
 		int index(int x, int y, int z) {
 			return ((y - y0) * SIZE + (x - x0)) * SIZE + (z - z0);
 		}
@@ -148,7 +148,7 @@ public sealed class Escape permits EscapeAfter {
 			best = along(feet, sprintBlocks);
 			for (Direction dir : Direction.Plane.HORIZONTAL) {
 				BlockPos n = feet.relative(dir);
-				boolean sprint = sprintBlocks >= 1 && LocalPathfinder.isWater(level, feet.above()) && LocalPathfinder.isWater(level, n.above());
+				boolean sprint = sprintBlocks >= 1 && Air.submerged(level, feet) && Air.submerged(level, n);
 				best = Math.min(best, Air.swimTicks(1, 0, 0, sprint) + along(n, sprintBlocks - 1));
 			}
 		}
@@ -175,7 +175,7 @@ public sealed class Escape permits EscapeAfter {
 			Stroke m = Stroke.ALL.get(b.next[i]);
 			int nx = x + m.dx(), ny = y + m.dy(), nz = z + m.dz();
 			int j = b.index(nx, ny, nz);
-			total += m.ticks(sprint >= m.blocks() && b.wetHead[i] && b.wetHead[j]);
+			total += m.ticks(sprint >= m.blocks() && b.under[i] && b.under[j]);
 			sprint -= m.blocks();
 			x = nx;
 			y = ny;
@@ -228,9 +228,9 @@ public sealed class Escape permits EscapeAfter {
 		return world.changedNear(pos, 0, 0) && !(LocalPathfinder.isOpenWater(world, pos) || LocalPathfinder.isPassable(world, pos));
 	}
 
-	/** May the move between these two cells be sprinted: the head under water at both ends, and food. */
+	/** May the move between these two cells be sprinted: fully under water at both ends (see Air#submerged), and food. */
 	private boolean sprints(Box b, int from, int to) {
-		return sprintBlocks > 0 && b.wetHead[from] && b.wetHead[to];
+		return sprintBlocks > 0 && b.under[from] && b.under[to];
 	}
 
 	/** The field of the box {@code cell} is in (see the class comment), made the first time it's asked for. */
@@ -308,7 +308,7 @@ public sealed class Escape permits EscapeAfter {
 	}
 
 	/** {@link #known}: the bot fits in there; its head's in water there. */
-	static final int FITS = 1, WET_HEAD = 2;
+	static final int FITS = 1, WET_HEAD = 2, UNDER = 4;
 
 	/** What this table has of {@code cell} without making a box for it: {@link #FITS}, {@link #WET_HEAD}, or -1 if it has none there. */
 	final int known(BlockPos cell) {
@@ -320,7 +320,7 @@ public sealed class Escape permits EscapeAfter {
 		lastKey = key;
 		last = b;
 		int i = b.index(cell.getX(), cell.getY(), cell.getZ());
-		return (b.fits[i] ? FITS : 0) | (b.wetHead[i] ? WET_HEAD : 0);
+		return (b.fits[i] ? FITS : 0) | (b.wetHead[i] ? WET_HEAD : 0) | (b.under[i] ? UNDER : 0);
 	}
 
 	/**
@@ -372,11 +372,12 @@ public sealed class Escape permits EscapeAfter {
 		Arrays.fill(ticks, Float.POSITIVE_INFINITY);
 		byte[] next = new byte[n];
 		boolean[] fits = new boolean[n];
-		boolean[] wetHead = new boolean[n];
-		Box b = new Box(x0, y0, z0, ticks, next, fits, wetHead);
+		boolean[] wetHead = new boolean[n], under = new boolean[n];
+		Box b = new Box(x0, y0, z0, ticks, next, fits, wetHead, under);
 		LongHeapPriorityQueue queue = new LongHeapPriorityQueue();
 		for (int i = 0; i < n; i++) {
 			wetHead[i] = water[i + LAYER]; // (whether it fits or not: a route may dig the cell out)
+			under[i] = water[i] && water[i + LAYER]; // (Air#submerged, from what was read)
 			if (!open[i] || !open[i + LAYER]) {
 				continue;
 			}

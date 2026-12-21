@@ -33,9 +33,26 @@ public enum Mode {
 	public static final Mode DEFAULT = AGGRESSIVE;
 
 
-	/** Ground speed used for planning (the bot drops to walking when it's too hungry to sprint). */
+	/**
+	 * The most it goes on the ground in this mode: for estimates, which may say less than a way takes, never
+	 * more (hungry, it walks: see {@link #speed(double)}).
+	 */
 	public double speed() {
 		return sprint ? GameFacts.SPRINT_SPEED : GameFacts.WALK_SPEED;
+	}
+
+	/** On the ground, with {@code sprintBlocks} of sprinting on its food (see Air#sprintBlocks, and {@link #runs}): as fast as it really goes. */
+	public double speed(double sprintBlocks) {
+		return sprint && sprintBlocks > 0 ? GameFacts.SPRINT_SPEED : GameFacts.WALK_SPEED;
+	}
+
+	/**
+	 * May it sprint now: this mode sprints, more than {@link GameFacts#SPRINT_FOOD} food, not eating (vanilla).
+	 * The one place the three are put together: walking, swimming and the plans all ask it (each used to put
+	 * them together itself, some leaving one out).
+	 */
+	public boolean runs(net.minecraft.world.entity.player.Player p) {
+		return sprint && p.getFoodData().getFoodLevel() > GameFacts.SPRINT_FOOD && !p.isUsingItem();
 	}
 
 	/**

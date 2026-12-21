@@ -678,7 +678,7 @@ public class BotPlayer extends ServerPlayer {
 				smallestValue = value;
 			}
 		}
-		return bestSlot >= 0 ? bestSlot : food <= 6 ? smallestSlot : -1;
+		return bestSlot >= 0 ? bestSlot : food <= com.vale.helperbot.rules.GameFacts.SPRINT_FOOD ? smallestSlot : -1;
 	}
 
 	/** Vanilla physics is replaced by {@link MovementController}. */

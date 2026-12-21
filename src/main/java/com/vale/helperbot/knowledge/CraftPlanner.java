@@ -785,7 +785,7 @@ public final class CraftPlanner {
 			long started = System.nanoTime();
 			// What each costs once there. Under water that's much more than the walk: it goes last
 			// even if it's nearest, and if it can't be done on a breath it isn't a source at all.
-			Air.Profile air = Air.profile((LivingEntity) breaker, true, 0, breaker instanceof Player p ? Air.sprintBlocks(p) : 0);
+			Air.Profile air = Air.profile((LivingEntity) breaker, true, 0, breaker instanceof Player p && mode.runs(p) ? Air.sprintBlocks(p) : 0);
 			Escape escape = new Escape(level, realInventory, air).fromAbove();
 			Map<BlockPos, Double> work = new HashMap<>();
 			Map<BlockPos, Double> digDown = new HashMap<>();
@@ -881,7 +881,7 @@ public final class CraftPlanner {
 		for (int y = p.getY() + 1; y < surface && solid < 80; y++) {
 			q.set(p.getX(), y, p.getZ());
 			BlockState state = level.getBlockState(q);
-			if (!state.getCollisionShape(level, q).isEmpty() && !sources.contains(state.getBlock())) {
+			if (!com.vale.helperbot.path.BlockTable.empty(state, level, q) && !sources.contains(state.getBlock())) {
 				solid++;
 				double dig = breakTicks(item, q, state);
 				ticks += (Double.isInfinite(dig) ? 0 : dig) + ticks(1);
@@ -1716,7 +1716,7 @@ public final class CraftPlanner {
 		for (int y = p.getY() + 1; y < surface && solid < 80; y++) {
 			q.set(p.getX(), y, p.getZ());
 			BlockState state = level.getBlockState(q);
-			if (!state.getCollisionShape(level, q).isEmpty()) {
+			if (!com.vale.helperbot.path.BlockTable.empty(state, level, q)) {
 				solid++;
 				int dig = BreakTimes.estimateTicks(realInventory, level, q, state);
 				ticks += (dig == Integer.MAX_VALUE ? 0 : dig + Estimates.Moves.BREAK_OVERHEAD) + ticks(1);

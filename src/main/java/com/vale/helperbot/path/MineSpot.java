@@ -78,7 +78,7 @@ public final class MineSpot {
 
 	/** In or under water (as opposed to on dry land, or at the water's edge from the shore). */
 	public static boolean inWater(ServerLevel level, BlockPos p) {
-		return LocalPathfinder.isWater(level, p) || LocalPathfinder.isWater(level, p.above());
+		return LocalPathfinder.isWater(level, p) || Air.headUnder(level, p);
 	}
 
 	public static boolean nearWater(ServerLevel level, BlockPos p) {
