@@ -952,11 +952,13 @@ public final class MovementController {
 	}
 
 	void nextStep() {
+		String off = checkStep();
 		if (com.vale.helperbot.trace.Trace.on() && path != null && index < path.size()) {
 			PathStep st = path.get(index);
 			com.vale.helperbot.trace.Trace.event(bot, "move.step", "i", index, "step", st.type(), "to", st.to(), "took", bot.tickCount - stepBegan,
 					"planned", pathTicks != null && index < pathTicks.size() ? pathTicks.get(index) : null,
-					"broke", st.toBreak().size(), "placed", st.place());
+					"broke", st.toBreak().size(), "placed", st.place(),
+					"air", Air.budget(bot), "airPlanned", index < pathAir.size() ? pathAir.get(index) : null, "off", off);
 		}
 		stepBegan = bot.tickCount;
 		index++;
@@ -988,6 +990,37 @@ public final class MovementController {
 
 	/** When the current step began (for planAirNote). */
 	private int stepBegan;
+
+	/** What the plan takes the world to be after each step of the route in hand (see LocalPathfinder.Expect). */
+	private List<LocalPathfinder.Expect> pathExpect = List.of();
+
+	/**
+	 * The step just done, held against what the plan took the world to be after it: the head out of the water
+	 * where it said so, the blocks it dug dry where it said so. Says how they differ, for the record (the log and
+	 * the trace), or null; does nothing about it (the breathing layer and the next steps see to the bot).
+	 */
+	private String checkStep() {
+		if (path == null || index >= path.size() || index >= pathExpect.size()) {
+			return null;
+		}
+		LocalPathfinder.Expect expect = pathExpect.get(index);
+		PathStep st = path.get(index);
+		ServerLevel level = bot.level();
+		StringBuilder off = new StringBuilder();
+		if (expect.headOut() && !Air.breathable(level, st.to())) {
+			off.append("计划说头在水外，实际在水里");
+		}
+		for (BlockPos b : expect.dry()) {
+			if (LocalPathfinder.isWater(level, b)) {
+				off.append(off.isEmpty() ? "" : "；").append("计划说 ").append(b.toShortString()).append(" 挖开是干的，实际进了水");
+			}
+		}
+		if (off.isEmpty()) {
+			return null;
+		}
+		bot.log("和计划不一样（第 " + (index + 1) + "/" + path.size() + " 步 " + st.type() + "）：" + off);
+		return off.toString();
+	}
 	/** Cells of the most recent path towards the current goal: favoured when planning again. */
 	final it.unimi.dsi.fastutil.longs.LongOpenHashSet lastPath = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
 	/** Ticks spent on the current step. */
@@ -1006,6 +1039,7 @@ public final class MovementController {
 		work = result.work();
 		pathTicks = result.ticks();
 		pathAir = result.air();
+		pathExpect = result.expect();
 		stepBegan = bot.tickCount;
 		pathReachesGoal = result.reachesGoal();
 		pathGoal = goal; // (a goal changed since the search began cancels it: see retarget, replan)

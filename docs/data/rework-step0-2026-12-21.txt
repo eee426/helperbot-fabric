@@ -1,0 +1,29 @@
+# Step 0 of the rework (docs/REWORK_2026-12.md), 2026-12-21.
+
+## Planned against real ticks per step, 39 soaks (all of soak/), 59426 steps (trace move.step: took, planned = Candidate#ticks)
+kind              n     took(med)  planned(med)  took p25..p75   planned p25..p75
+WALK     dig0      48206      6.0       5.10    5..8      5.0..7.2
+ASCEND   dig0       2830      6.0       7.56    6..6      7.6..7.6
+DESCEND  dig0       2597      7.0       8.56    7..8      8.6..10.6
+DESCEND  dig1       1437      9.0      12.00    9..9      12.0..12.0
+WALK     dig2       1339     10.0      17.56    10..10      17.6..17.6
+WALK     dig0 lay   1215      5.0       9.56    5..5      9.6..9.6
+PILLAR   dig0 lay    764      8.0      10.00    8..8      10.0..10.0
+ASCEND   dig3        299     15.0      28.56    15..15      28.6..28.6
+DESCEND  dig3        273     16.0      29.56    16..16      29.6..29.6
+WAIT     dig0        107     51.0      47.00    33..66      34.0..62.0
+Plain steps by what was planned: 7.22 -> 8, 3.56 -> 4, 5.1 -> 6, 5.04 -> 6, 5.26 -> 6 (each step ends on a whole tick; breath is
+counted with the step's ticks rounded up, so it's the same there).
+Why: digging time leaves out enchantments and effects (BreakTimes#estimateTicks; the soak kit's pick is Efficiency V; Hands mines
+by the game's own getDestroyProgress, so two answers); a block laid is 6 (USE_INTERVAL 4, which a bridge never waits for, a step
+apart, plus 2 for using a block up, a preference in what are meant to be ticks); a jump up is 4 over walking (Estimates.Moves.
+ASCEND_EXTRA, not from the game's physics), about 2.5 really.
+
+## The new check (MovementController#checkStep), all scenes once (207/208, W34): 11,625 steps
+Head out where the plan said so, blocks dug dry where it said so: no difference anywhere (no scene has gravel with the sea on it).
+Breath (budget, planned against real, under water): 11,553 steps, 22 short by more than 20 ticks:
+- WB7: the search ran 17 ticks (814 ms) with the bot under water; the plan's breath is from when it set off: every step after 15
+  short. A long search under water would be hundreds of ticks.
+- W50, W61, W69, WB6: the step coming up out of the water: the plan has the breath coming back all through the step, really only
+  at its end; the breath after it waits the rest (WAIT 44 for 37 planned). No harm.
+- WB1: the scene hurt it (budget counts health), not the plan.

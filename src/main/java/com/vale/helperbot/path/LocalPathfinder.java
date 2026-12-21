@@ -88,9 +88,20 @@ public final class LocalPathfinder implements Planner {
 	 * {@code end}: the world as the route leaves it where it ends (see AfterRoute), what the goal held
 	 * on; null for the world as it is. Whoever asks again which goal it reaches asks it of this: asked
 	 * of the world as it was, the ice it dug through on the way was still there (W41).
+	 * {@code expect}: what the plan takes the world to be at the end of each step (see {@link Expect}).
 	 */
-	public record Result(List<PathStep> steps, boolean reachesGoal, List<Double> ticks, List<Integer> air, List<BlockPos> work, BlockGetter end) {
-		static final Result EMPTY = new Result(List.of(), false, List.of(), List.of(), null, null);
+	public record Result(List<PathStep> steps, boolean reachesGoal, List<Double> ticks, List<Integer> air, List<BlockPos> work, BlockGetter end,
+						 List<Expect> expect) {
+		static final Result EMPTY = new Result(List.of(), false, List.of(), List.of(), null, null, List.of());
+	}
+
+	/**
+	 * What the plan takes the world to be once a step is done, as the route has changed it (see AfterRoute): the
+	 * head out of the water there or not (Air#breathable), and the blocks it dug that it takes to be dry. For
+	 * the movement to hold against what it finds (see MovementController#checkStep): where the two differ, the
+	 * plan didn't know the world, as when it dug into gravel with the sea over it.
+	 */
+	public record Expect(boolean headOut, List<BlockPos> dry) {
 	}
 
 	/**
@@ -1256,32 +1267,44 @@ public final class LocalPathfinder implements Planner {
 		for (int i = 0; i < partial.steps().size(); i++) {
 			if (partial.steps().get(i).place() != null) {
 				return i == 0 ? Result.EMPTY : new Result(new ArrayList<>(partial.steps().subList(0, i)), false,
-						new ArrayList<>(partial.ticks().subList(0, i)), new ArrayList<>(partial.air().subList(0, i)), null, null);
+						new ArrayList<>(partial.ticks().subList(0, i)), new ArrayList<>(partial.air().subList(0, i)), null, null,
+						new ArrayList<>(partial.expect().subList(0, i)));
 			}
 		}
 		return partial;
 	}
 
-	private static Result reconstruct(Node node, boolean reachesGoal, BlockGetter end) {
+	private Result reconstruct(Node node, boolean reachesGoal, BlockGetter end) {
 		List<BlockPos> work = node.work;
 		List<PathStep> steps = new ArrayList<>();
 		List<Double> ticks = new ArrayList<>();
 		List<Integer> air = new ArrayList<>();
+		List<Expect> expect = new ArrayList<>();
 		for (Node n = node; n.step != null; n = n.parent) {
 			steps.add(n.step);
 			ticks.add(n.ticks);
 			air.add(n.air);
+			AfterRoute world = worldAt(n);
+			List<BlockPos> dry = new ArrayList<>(n.step.toBreak().size());
+			for (BlockPos b : n.step.toBreak()) {
+				if (!isWater(world, b)) {
+					dry.add(b);
+				}
+			}
+			expect.add(new Expect(Air.breathable(world, n.pos), dry));
 		}
 		Collections.reverse(steps);
 		Collections.reverse(ticks);
 		Collections.reverse(air);
+		Collections.reverse(expect);
 		if (!reachesGoal && steps.size() >= Budgets.Search.CUTOFF_MIN_STEPS) {
 			int keep = (int) (steps.size() * Budgets.Search.CUTOFF_KEEP);
 			steps = new ArrayList<>(steps.subList(0, keep));
 			ticks = new ArrayList<>(ticks.subList(0, keep));
 			air = new ArrayList<>(air.subList(0, keep));
+			expect = new ArrayList<>(expect.subList(0, keep));
 		}
-		return new Result(steps, reachesGoal, ticks, air, work, reachesGoal ? end : null);
+		return new Result(steps, reachesGoal, ticks, air, work, reachesGoal ? end : null, expect);
 	}
 
 	// ---- neighbours ---------------------------------------------------------------------
