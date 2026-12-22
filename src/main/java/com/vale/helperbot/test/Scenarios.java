@@ -2490,6 +2490,19 @@ public final class Scenarios {
 					return there ? Scenario.Outcome.pass("到了，" + c.ticks() + " 刻，重新规划 " + c.logCount("重新规划") + " 次") : c.ended() ? Scenario.Outcome.fail("没走到") : null;
 				}),
 
+				// 2026-12-20 (soak dive-glow24, drowned): what the world is once a block is dug. Each has a dry way round, longer.
+				digUp("DW1", "从干洞里挖台阶往上，上面两格沙砾，沙砾上面是海，另有一条远一点的干路：规划以为的世界和挖开以后的一样，不挖到一半被水灌进来困住（实测淹死：以为挖开是干的，沙砾掉下来，海跟着进来）", Items.IRON_PICKAXE, a -> {
+					a.fill(1, 25, 0, 1, 27, 0, Blocks.WATER);
+					a.fill(1, 23, 0, 1, 24, 0, Blocks.GRAVEL);
+				}, false),
+				digUp("DW2", "从干洞里挖台阶往上要挖三块，第一块（头顶那块）旁边就是水，没有沙砾，另有一条远一点的干路：第一块挖开水就进来，头在水里，后两块不许挖，规划要知道", Items.STONE_PICKAXE, a -> {
+					a.fill(-3, 22, 0, -1, 23, 0, Blocks.WATER);
+				}, false),
+				digUp("DW3", "同 DW1，但沙砾和海之间隔着一块基岩：沙砾掉下来，水进不来，照样从这里挖上去，不绕远（防误判）", Items.IRON_PICKAXE, a -> {
+					a.fill(1, 26, 0, 1, 28, 0, Blocks.WATER);
+					a.fill(1, 23, 0, 1, 24, 0, Blocks.GRAVEL);
+				}, true),
+
 				new Scenario("RG6", "问寻路内核：从上面挖穿一格泥土，掉进基岩里灌满水的弯弯曲曲的水道（上下两层来回绕），目标在下层的尽头，就在挖开的口子正下方 5 格，游过去要绕 36 格：到了就回不来，判到不了（以前回口子按直线算，不管中间的基岩）", 20, (a, bot, me) -> {
 					a.fill(-4, 12, -4, 8, 30, 8, Blocks.BEDROCK);
 					a.fill(0, 24, 0, 0, 26, 0, Blocks.AIR);
@@ -3634,6 +3647,65 @@ public final class Scenarios {
 		return verdict == null ? Scenario.Outcome.pass(said.toString()) : Scenario.Outcome.fail(verdict + "：" + said);
 	}
 
+	/**
+	 * DW: a dry cell in bedrock, the player in a dry room a step up beside it. Up to the room by a stair dug
+	 * through three blocks of stone ({@code over}: what's over or beside them), or 80 blocks round by a tunnel
+	 * that's open all the way. Passes when it got there and nothing came out other than planned: no dig refused
+	 * half way through a step, no step ending in another world than the plan's (see MovementController#checkStep).
+	 *
+	 * @param dug it must have gone by the stair (else either way will do)
+	 */
+	private static Scenario digUp(String id, String title, Item pickaxe, java.util.function.Consumer<Arena> over, boolean dug) {
+		return new Scenario(id, title, MINUTE, (a, bot, me) -> {
+			a.fill(-6, 10, -18, 15, 32, 4, Blocks.BEDROCK);
+			a.fill(0, 20, -15, 0, 21, 0, Blocks.AIR); // where it stands, and the way round: up and down six lanes
+			for (int x = 2; x <= 10; x += 2) {
+				a.fill(x, 20, -15, x, 21, x == 10 ? 0 : -5, Blocks.AIR);
+				a.fill(x - 1, 20, x % 4 == 2 ? -15 : -5, x - 1, 21, x % 4 == 2 ? -15 : -5, Blocks.AIR);
+			}
+			a.fill(2, 20, 0, 10, 20, 0, Blocks.BEDROCK);
+			a.fill(2, 21, 0, 10, 22, 0, Blocks.AIR); // the room
+			a.fill(10, 22, -1, 10, 23, -1, Blocks.AIR); // (the head, jumping up into it: a third block over the floor, see WalkMove)
+			a.fill(1, 21, 0, 1, 22, 0, Blocks.STONE);
+			a.set(0, 22, 0, Blocks.STONE);
+			over.accept(a);
+			teleport(bot, a, 0, 20, 0);
+			me.teleportTo(a.level, a.origin.getX() + 5.5, 21, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+			give(bot, pickaxe, 1);
+			give(bot, Items.BREAD, 16);
+			DW_PLAN[0] = null;
+			return new ComeTask(me, Mode.NORMAL);
+		}, c -> {
+			if (DW_PLAN[0] == null) {
+				DW_PLAN[0] = digsPlanned(c, c.arena().at(5, 21, 0));
+			}
+			if (!c.ended()) {
+				return null;
+			}
+			boolean there = c.bot().position().distanceTo(c.arena().at(5, 21, 0).getBottomCenter()) <= 3.5;
+			boolean stair = !c.arena().level.getBlockState(c.arena().at(0, 22, 0)).is(Blocks.STONE);
+			int refused = c.logCount("挖不动"), off = c.logCount("和计划不一样");
+			String what = (there ? "到了" : "没到") + (stair ? "，挖了台阶" : "，绕过去的") + "，" + c.ticks() + " 刻，挖到一半不许挖 " + refused + " 次，和计划对不上 "
+					+ off + " 次；开头的规划：" + DW_PLAN[0];
+			return there && refused == 0 && off == 0 && (stair || !dug) ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
+		});
+	}
+
+	/** What the first plan digs to get to {@code target}, and what it takes the world to be after each such step (see LocalPathfinder.Expect). */
+	private static String digsPlanned(Scenario.Context c, BlockPos target) {
+		var r = searchFor(c, target, com.vale.helperbot.path.LocalPathfinder.LEVELS[0]);
+		StringBuilder s = new StringBuilder(r.reachesGoal() ? r.steps().size() + " 步" : "到不了");
+		for (int i = 0; i < r.steps().size(); i++) {
+			var st = r.steps().get(i);
+			if (!st.toBreak().isEmpty()) {
+				var expect = r.expect().get(i);
+				s.append("，第 ").append(i + 1).append(" 步挖 ").append(st.toBreak().size()).append(" 块，说 ").append(expect.dry().size())
+						.append(" 块挖开是干的、头在水").append(expect.headOut() ? "外" : "里");
+			}
+		}
+		return s.toString();
+	}
+
 	/** The kernel's own search from the bot to one cell, in a window of its own, on this thread to the end. */
 	private static com.vale.helperbot.path.LocalPathfinder.Result searchFor(Scenario.Context c, BlockPos target, com.vale.helperbot.path.LocalPathfinder.Limits limits) {
 		com.vale.helperbot.path.PathGoal goal = (w, p, floor) -> p.equals(target);
@@ -3754,6 +3826,8 @@ public final class Scenarios {
 	/** W70's far squid (see there). */
 	private static final net.minecraft.world.entity.Entity[] W70_FAR = {null};
 	private static final int[] POKED = {-1};
+	/** DW: what the first plan said. */
+	private static final String[] DW_PLAN = {null};
 	/** RG3: the water it put on the bot's head last tick, taken away the next. */
 	private static final BlockPos[] RG3_WATER = {null};
 	/** WB10's stage: 0 to borrow the movement, 1 waiting for its route, 2 the air lowered. */
