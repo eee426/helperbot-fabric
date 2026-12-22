@@ -2,12 +2,10 @@ package com.vale.helperbot.path.moves;
 
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Candidate;
-import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.PathStep;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /** Moves that need mining first, standing: tunnel forward, dig a step up, dig a stair down (4 directions). */
@@ -18,7 +16,7 @@ final class DigMove implements Move {
 			return;
 		}
 		for (Direction d : Direction.Plane.HORIZONTAL) {
-			digInto(pf, p, d, from.digPenalty(), out);
+			digInto(pf, p, d, out);
 		}
 		digOutUnder(pf, p, out);
 	}
@@ -32,7 +30,7 @@ final class DigMove implements Move {
 	private static void digOutUnder(Planner pf, BlockPos p, List<Candidate> out) {
 		BlockPos head = p.above(), roof = head.above();
 		if (!pf.water(head) && pf.water(roof.above()) && !pf.water(roof) && !pf.nearLava(roof) && !pf.givenUp(roof)) {
-			pf.recipe().dig(head).dig(roof).awaitWater().swimUp(roof).add(PathStep.Type.WALK, out);
+			pf.recipe().dig(head).dig(roof).awaitWater().swim(roof).addDug(PathStep.Type.WALK, out);
 		}
 	}
 
@@ -60,7 +58,7 @@ final class DigMove implements Move {
 				double f = Least.dig(feet, under), h = Least.dig(head, under);
 				yield f + h == 0 ? Least.NONE : stairUp(v.walk(), f + h);
 			}
-			// A stair down is a block of tunnel and a block dug down (see stairDown): the estimate goes through
+			// A stair down is a block of tunnel and a block dug down (the tunnel's, then one dug down): the estimate goes through
 			// the block between, where it sees all three blocks. Straight down is DigDownMove's.
 			case DOWN, ACROSS_DOWN, DIAGONAL_UP, DIAGONAL_DOWN -> Least.NONE;
 			case UP -> {
@@ -79,30 +77,19 @@ final class DigMove implements Move {
 		};
 	}
 
-	private static void digInto(Planner pf, BlockPos p, Direction d, double pen, List<Candidate> out) {
-		BlockPos t = p.relative(d);
-		double walk = pf.walkCost();
+	private static void digInto(Planner pf, BlockPos p, Direction d, List<Candidate> out) {
+		BlockPos t = p.relative(d), up = t.above(), down = t.below();
 		// Tunnel forward.
 		if (mayEndIn(pf, t)) {
-			pf.recipe().dig(t).dig(t.above()).across(t).add(PathStep.Type.WALK, out);
+			pf.recipe().dig(t).dig(t.above()).walk(t, t.getY()).addDug(PathStep.Type.WALK, out);
 		}
 		// Dig out a step and climb onto it.
-		BlockPos up = t.above();
 		if (mayEndIn(pf, up)) {
-			pf.recipe().dig(p.above(2)).dig(up).dig(up.above()).up(up).add(PathStep.Type.ASCEND, out);
+			pf.recipe().dig(p.above(2)).dig(up).dig(up.above()).walk(up, up.getY()).addDug(PathStep.Type.ASCEND, out);
 		}
-
 		// Dig a stair down.
-		BlockPos down = t.below();
 		if (mayEndIn(pf, down) && !pf.givenUp(t)) {
-			List<BlockPos> breaks = new ArrayList<>(3);
-			double dig = pf.clearCost(t.above(), breaks, pen) + pf.clearCost(t, breaks, pen) + pf.clearCost(down, breaks, pen);
-			if (dig >= 0 && !breaks.isEmpty()) {
-				double under = pf.water(p) ? Air.swimTicks(0, 1, 0) : MoveTimes.off(1, walk);
-				out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, down, breaks), down.getY(),
-						stairDown(walk, under, dig), stairDown(walk, under, pf.dugTicks())));
-			}
-			pf.newStep();
+			pf.recipe().dig(t.above()).dig(t).dig(down).walk(down, down.getY()).addDug(PathStep.Type.DESCEND, out);
 		}
 	}
 
@@ -123,15 +110,5 @@ final class DigMove implements Move {
 	/** A step dug up: across, a jump, and what's dug (the block over the head and the next cell's feet and head). For the estimate, as {@link #tunnel}. */
 	static double stairUp(double walk, double dug) {
 		return walk + MoveTimes.up(1, walk) + dug;
-	}
-
-	/**
-	 * A stair dug down: across, down a block ({@code down}: off the edge, or swum), and what's dug (the next
-	 * column's three blocks, from the head's height down). The estimate has it as a block of tunnel and a block
-	 * dug down, one after the other, through the block between, with every block it digs seen (see {@link #least};
-	 * down, by the quicker of a stair's and a shaft's: DigDownMove#least).
-	 */
-	static double stairDown(double walk, double down, double dug) {
-		return walk + down + dug;
 	}
 }

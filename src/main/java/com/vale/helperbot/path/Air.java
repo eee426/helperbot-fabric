@@ -179,12 +179,18 @@ public final class Air {
 	 * see Guard#ofTheSea.)
 	 */
 	public static double digPenalty(BlockGetter level, BlockPos feet) {
+		return digPenalty(level, feet, Double.NaN);
+	}
+
+	/** The same with the feet at that height in the cell: over the bottom, not on it, it's afloat (NaN: on it, if there is one). */
+	static double digPenalty(BlockGetter level, BlockPos feet, double floor) {
 		if (!LocalPathfinder.isWater(level, feet)) {
 			return 1;
 		}
 		BlockState in = level.getBlockState(feet);
-		boolean onBlock = !BlockTable.empty(in, level, feet) && LocalPathfinder.ground(in);
-		return onBlock || !Double.isNaN(LocalPathfinder.groundUnder(level, feet)) ? 1 : 5;
+		double ground = !BlockTable.empty(in, level, feet) && LocalPathfinder.ground(in) ? feet.getY() + BlockTable.top(in, level, feet)
+				: LocalPathfinder.groundUnder(level, feet);
+		return ground == ground && !(Math.abs(floor - ground) >= LocalPathfinder.ON_GROUND) ? 1 : GameFacts.DIGS_SLOWER_AFLOAT;
 	}
 
 	/** With feet in this cell (standing, or floating at the surface), is the head out of the water? */

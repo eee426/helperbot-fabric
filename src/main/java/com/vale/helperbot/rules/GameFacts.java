@@ -105,6 +105,9 @@ public final class GameFacts {
 	/** Ticks water takes to run on a block, down or along (WaterFluid#getTickDelay). */
 	public static final int WATER_FLOWS = 5;
 
+	/** Digging not standing on anything goes this much slower (Player#getDestroySpeed). */
+	public static final double DIGS_SLOWER_AFLOAT = 5;
+
 	// ---- Breath
 
 	/** Vanilla air supply. */

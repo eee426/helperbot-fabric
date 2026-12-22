@@ -42,7 +42,7 @@ public final class Guard {
 	/**
 	 * Only the sea has it, and it takes no time to break: what comes with water in it (kelp, sea
 	 * grass, sea pickles, coral). The one thing the bot mines with its head under water: that's the
-	 * gate, for what the plan may ask and for the hand alike (LocalPathfinder#clearCost,
+	 * gate, for what the plan may ask and for the hand alike (LocalPathfinder.Doings,
 	 * MovementController#mine). Mining there is 5 to 25 times slower than on shore, and each block
 	 * gone changes the water around it: anything else it gets with its head out.
 	 */

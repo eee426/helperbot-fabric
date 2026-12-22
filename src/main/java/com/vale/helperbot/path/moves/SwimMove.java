@@ -31,8 +31,7 @@ final class SwimMove implements Move {
 			if (Double.isNaN(f)) {
 				continue;
 			}
-			boolean sprint = MoveRules.sprintSwims(pf.sprintSwim(), Air.submerged(pf.world(), p), Air.submerged(pf.world(), c));
-			out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, c, List.of()), f, s.ticks(sprint)));
+			pf.recipe().swim(c, f).add(PathStep.Type.WALK, out);
 		}
 	}
 
@@ -56,7 +55,10 @@ final class SwimMove implements Move {
 		// As its steps are timed (Air#swimTicks), across and up or down at once too; never on the diagonal and up or down.
 		return switch (way) {
 			case ACROSS -> Air.swimTicks(1, 0, 0, sprint);
-			case UP, DOWN -> Air.swimTicks(0, 1, 0, sprint);
+			case UP -> Air.swimTicks(0, 1, 0, sprint);
+			// (With the head out it may be off its feet yet, dropping in from the block over it, its floor dug out:
+			// there once it's in, see DigDownMove. That block's down is all but the rest of this.)
+			case DOWN -> wet ? Air.swimTicks(0, 1, 0, sprint) : Math.min(Air.swimTicks(0, 1, 0, sprint), MoveTimes.down(1) - MoveTimes.off(1, v.walk()));
 			case ACROSS_UP, ACROSS_DOWN -> Air.swimTicks(1, 1, 0, sprint);
 			case DIAGONAL_UP, DIAGONAL_DOWN -> Least.NONE;
 		};

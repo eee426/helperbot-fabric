@@ -2,12 +2,10 @@ package com.vale.helperbot.path.moves;
 
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.path.Candidate;
-import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.PathStep;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /** Moves that place a block: bridge forward, pillar up. Open rules and blocks in the bag only. */
@@ -34,7 +32,7 @@ final class BuildMoves {
 						|| !pf.canPlace(under) || pf.nearLava(t)) {
 					continue;
 				}
-				out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, List.of(), under), t.getY(), price(pf.walkCost()), pf.walkCost() + MoveTimes.LAY));
+				pf.recipe().lay(under).walk(t, t.getY()).add(PathStep.Type.WALK, out);
 			}
 		}
 
@@ -45,7 +43,7 @@ final class BuildMoves {
 					? price(v.walk()) : Least.NONE;
 		}
 
-		/** Across, a block laid first, and what the block is worth: the one price, planned and estimated. */
+		/** Across, a block laid first, and what the block is worth: for the estimate. */
 		static double price(double walk) {
 			return walk + MoveTimes.LAY + Estimates.Moves.BLOCK_USED;
 		}
@@ -62,13 +60,8 @@ final class BuildMoves {
 			// (passable: not where it's steering round either. A player standing in it, which no plan
 			// sees, refused the block every time; the step went on the list after three, and the next
 			// plan, not looking, put it there again: it jumped on the spot till the player moved.)
-			if (!pf.passable(up) || !pf.canPlace(p) || !MoveRules.mayBuild(pf.canBuild(), pf.water(p))) {
-				return;
-			}
-			List<BlockPos> breaks = new ArrayList<>(1);
-			double dig = pf.clearCost(p.above(2), breaks, from.digPenalty());
-			if (dig >= 0 && !pf.nearLava(up) && !pf.water(p)) { // (nor with the water that let in under it by then)
-				out.add(new Candidate(new PathStep(PathStep.Type.PILLAR, p, up, breaks, p), up.getY(), price(dig), MoveTimes.PILLAR + pf.dugTicks()));
+			if (pf.passable(up) && pf.canPlace(p) && !pf.nearLava(up)) {
+				pf.recipe().dig(p.above(2)).pillar().add(PathStep.Type.PILLAR, out);
 			}
 		}
 
@@ -79,7 +72,7 @@ final class BuildMoves {
 					? price(Least.dig(head, false)) : Least.NONE;
 		}
 
-		/** A jump, a block laid under it and what that is worth, and what's dug over the head: the one price, planned and estimated. */
+		/** A jump, a block laid under it and what that is worth, and what's dug over the head: for the estimate. */
 		static double price(double dug) {
 			return MoveTimes.PILLAR + Estimates.Moves.BLOCK_USED + dug;
 		}

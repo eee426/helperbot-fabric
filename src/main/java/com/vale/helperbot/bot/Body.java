@@ -262,7 +262,7 @@ final class Body {
 	}
 
 	private static boolean swimmable(ServerLevel level, BlockPos pos) {
-		return LocalPathfinder.isOpenWater(level, pos) || LocalPathfinder.isPassable(level, pos);
+		return LocalPathfinder.canBeIn(level, pos);
 	}
 
 	void settleToGround() {

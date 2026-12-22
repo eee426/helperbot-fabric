@@ -1405,7 +1405,8 @@ public final class Scenarios {
 
 				new Scenario("X1", "挖圆石时被两只尸壳打（打完接着挖，不来回抢控制权）", 6 * MINUTE, (a, bot, me) -> {
 					for (int i = 0; i < 2; i++) {
-						net.minecraft.world.entity.monster.zombie.Husk husk = a.spawn(EntityType.HUSK, 6 + i, Arena.SURFACE, 3);
+						// (Not as nature spawns them, Arena#spawn: now and then one brings an archer on a camel, Husk#finalizeSpawn.)
+						net.minecraft.world.entity.monster.zombie.Husk husk = EntityType.HUSK.spawn(a.level, a.at(6 + i, Arena.SURFACE, 3), net.minecraft.world.entity.EntitySpawnReason.SPAWNER);
 						if (husk != null) {
 							husk.setTarget(bot);
 						}
@@ -2573,6 +2574,21 @@ public final class Scenarios {
 					timeSteps(a, st -> false);
 					return new ComeTask(me, Mode.NORMAL);
 				}, dugOnTime(5, 28, 1)),
+
+				new Scenario("RC4", "站在地板上，底下是水：挖穿地板掉进水里，游到旁边的竖井上去：挖穿那步和实际差不到 1 刻", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 10, -3, 9, 36, 3, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 2, 21, 0, Blocks.AIR);
+					a.set(2, 19, 0, Blocks.STONE);
+					a.fill(2, 16, 0, 5, 18, 0, Blocks.WATER);
+					a.fill(5, 19, 0, 5, 23, 0, Blocks.WATER); // and up a shaft
+					a.fill(5, 24, 0, 8, 26, 0, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					me.teleportTo(a.level, a.origin.getX() + 8.5, 24, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					bot.getInventory().add(efficient(a, Items.DIAMOND_PICKAXE, 5));
+					give(bot, Items.BREAD, 16);
+					timeSteps(a, st -> !st.toBreak().isEmpty());
+					return new ComeTask(me, Mode.NORMAL);
+				}, dugOnTime(8, 24, 1)),
 
 				new Scenario("RG6", "问寻路内核：从上面挖穿一格泥土，掉进基岩里灌满水的弯弯曲曲的水道（上下两层来回绕），目标在下层的尽头，就在挖开的口子正下方 5 格，游过去要绕 36 格：到了就回不来，判到不了（以前回口子按直线算，不管中间的基岩）", 20, (a, bot, me) -> {
 					a.fill(-4, 12, -4, 8, 30, 8, Blocks.BEDROCK);

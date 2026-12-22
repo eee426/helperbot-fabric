@@ -1094,7 +1094,7 @@ final class BlockMap {
 				cost = INF; // lava, fire, a fence's top: nothing to dig
 			} else {
 				int ticks = BreakTimes.ticks(inventory, level, at, state);
-				// The wear as the search charges it for every block it digs (see LocalPathfinder#clearCost):
+				// The wear as the search charges it for every block it digs (see LocalPathfinder.Doings):
 				// with it left out, a block of rock was 12% under in the cost map (iron pickaxe, TE2).
 				cost = ticks == Integer.MAX_VALUE ? INF
 						: ticks * mode.digCostFactor + BreakTimes.wearCost(inventory, state);

@@ -225,7 +225,7 @@ public sealed class Escape permits EscapeAfter {
 
 	/** Changed by the route, and not open now. */
 	private static boolean shut(AfterRoute world, BlockPos pos) {
-		return world.changedNear(pos, 0, 0) && !(LocalPathfinder.isOpenWater(world, pos) || LocalPathfinder.isPassable(world, pos));
+		return world.changedNear(pos, 0, 0) && !LocalPathfinder.canBeIn(world, pos);
 	}
 
 	/** May the move between these two cells be sprinted: fully under water at both ends (see Air#submerged), and food. */
@@ -512,7 +512,7 @@ public sealed class Escape permits EscapeAfter {
 	}
 
 	final boolean open(BlockPos pos) {
-		return LocalPathfinder.isOpenWater(level, pos) || LocalPathfinder.isPassable(level, pos);
+		return LocalPathfinder.canBeIn(level, pos);
 	}
 
 	/** Ticks to dig this cell with the best tool (no penalties), or -1 if it can't or mustn't. */

@@ -1267,7 +1267,7 @@ public final class MovementController {
 			return;
 		}
 		if (!stepStarted && !placed && step.toBreak().subList(0, breakIndex).stream().anyMatch(pos -> !open(level, pos))) {
-			breakIndex = 0; // sand came down into one it had dug: that too (the plan has the time for it, see LocalPathfinder#clearCost)
+			breakIndex = 0; // sand came down into one it had dug: that too (the plan has the time for it, see LocalPathfinder.Doings)
 		}
 		while (breakIndex < step.toBreak().size()) {
 			BlockPos pos = step.toBreak().get(breakIndex);
@@ -1305,7 +1305,7 @@ public final class MovementController {
 	}
 
 	private static boolean open(ServerLevel level, BlockPos pos) {
-		return LocalPathfinder.isPassable(level, pos) || LocalPathfinder.isOpenWater(level, pos);
+		return LocalPathfinder.canBeIn(level, pos);
 	}
 
 	/**

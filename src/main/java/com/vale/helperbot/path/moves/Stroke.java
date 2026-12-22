@@ -64,6 +64,26 @@ public record Stroke(int index, int dx, int dy, int dz, List<Vec3i> corners, dou
 		return sprint ? sprinted : plain;
 	}
 
+	/** Ticks to swim so far: a stroke's to hand, further worked out. */
+	public static double ticks(int dx, int dy, int dz, boolean sprint) {
+		if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && Math.abs(dz) <= 1) {
+			Stroke s = BY_WAY[(dx + 1) * 9 + (dy + 1) * 3 + dz + 1];
+			if (s != null) {
+				return s.ticks(sprint);
+			}
+		}
+		return Air.swimTicks(dx, dy, dz, sprint);
+	}
+
+	/** {@link #ALL} by where they go. */
+	private static final Stroke[] BY_WAY = new Stroke[27];
+
+	static {
+		for (Stroke s : ALL) {
+			BY_WAY[(s.dx + 1) * 9 + (s.dy + 1) * 3 + s.dz + 1] = s;
+		}
+	}
+
 	/** Setting off from {@code feet}, it gets past the corners it cuts. */
 	public boolean pastCorners(BlockPos feet, Predicate<BlockPos> open) {
 		for (int i = 0; i < corners.size(); i++) {

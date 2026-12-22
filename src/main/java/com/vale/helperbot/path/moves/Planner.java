@@ -5,8 +5,6 @@ import com.vale.helperbot.path.LocalPathfinder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 
-import java.util.List;
-
 /**
  * What a {@link Move} may ask of the search it plans for: the world as the search sees it (a copy
  * when it runs in the background), the search window, and the per-search memory of each cell
@@ -46,31 +44,12 @@ public interface Planner {
 	/** May the bot put a block here (rules, protection)? */
 	boolean canPlace(BlockPos pos);
 
-	/**
-	 * Cost to clear this cell: 0 if already open, negative if it may not be cleared. Cells to mine
-	 * are added to {@code breaks}; the real mining time adds up in {@link #dugTicks()}. Asked in the order
-	 * they're mined: everything asked after it is of the world with that dug, whatever fell or ran in with
-	 * it (see AfterRoute#dug), the next to clear too, until {@link #newStep}.
-	 */
-	double clearCost(BlockPos pos, List<BlockPos> breaks, double penalty);
-
-	/** Tell it a step from here, one thing after another (see Recipe). Till it's added, what's asked is of the world as far as it's been told. */
+	/** Tell it a step from here, one thing after another (see Recipe). What's asked in the methods here is always of the world as it is before that. */
 	Recipe recipe();
-
-	/** Another step from the same place: nothing dug yet, no mining time (see {@link #clearCost}). */
-	void newStep();
-
-	double dugTicks();
-
-	/** Ticks per block walking, at this mode's speed. */
-	double walkCost();
 
 	/** Highest drop onto solid ground allowed now (limited by health). */
 	int maxDrop();
 
 	/** Open rules and something to build with: bridges and pillars are possible. */
 	boolean canBuild();
-
-	/** It may sprint-swim where fully under water (see GameFacts#SPRINT_SWIM_SPEED): food enough, a mode that sprints. */
-	boolean sprintSwim();
 }

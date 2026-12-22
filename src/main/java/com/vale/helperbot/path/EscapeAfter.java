@@ -326,7 +326,7 @@ final class EscapeAfter extends Escape {
 
 	/** For the check (see LocalPathfinder#checkWayUp): the soonest way out, gone through from {@code from} with nothing known beforehand; infinite past {@code atMost}. */
 	static double goneThrough(AfterRoute world, BlockPos from, boolean sprints, double atMost) {
-		java.util.function.Predicate<BlockPos> open = p -> LocalPathfinder.isPassable(world, p) || LocalPathfinder.isOpenWater(world, p);
+		java.util.function.Predicate<BlockPos> open = p -> LocalPathfinder.canBeIn(world, p);
 		Long2FloatOpenHashMap been = new Long2FloatOpenHashMap();
 		been.defaultReturnValue(Float.POSITIVE_INFINITY);
 		ObjectHeapPriorityQueue<Entry> todo = new ObjectHeapPriorityQueue<>();

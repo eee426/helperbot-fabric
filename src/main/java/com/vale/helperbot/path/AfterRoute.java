@@ -15,7 +15,7 @@ import net.minecraft.world.level.material.FluidState;
 /**
  * The world as a route leaves it where it is by then: what it dug is open, or water where that came in,
  * and what it laid is there. Asked like any other world, a block at a time. The moves go on from this
- * (see LocalPathfinder#worldAfter), and what's judged at a route's end (the goal: in reach, in sight, the
+ * (see LocalPathfinder.Doings), and what's judged at a route's end (the goal: in reach, in sight, the
  * head out of the water) is judged on it. The route is those changes: walked, they're done, or it fails
  * there and is planned again from the world as it is.
  *

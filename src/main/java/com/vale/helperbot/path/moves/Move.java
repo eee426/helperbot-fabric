@@ -11,7 +11,7 @@ import java.util.List;
  * about every cell it expands; carrying a step out is up to the executor of its
  * {@link com.vale.helperbot.path.PathStep.Type} in the movement controller.
  * <p>
- * To add a move, one class here and one entry in {@link Moves#ALL}: its steps ({@link #addSteps}) and
+ * To add a move, one class here and one entry in {@link Moves#ALL}: its steps ({@link #addSteps}, told as a Recipe) and
  * the least they can cost ({@link #least}), and if they go on the diagonal, the corners they get past
  * ({@link #pastCorner}): all the search's estimate knows of it (see BlockMap). If no existing step type
  * moves the bot the right way, a new step type with its executor (see bot/StepExecutor): a step type with none stops the server as it starts, so it can't be missed.
@@ -29,9 +29,9 @@ public interface Move {
 	 * The least a step of this move can cost going into a block {@code way}, with these feet and head
 	 * cells, with the head under water when it sets off ({@code wet}) or not; {@link Least#NONE} if it
 	 * can't go so. For the search's estimate, which takes the least of all moves (see {@link Least}):
-	 * it may be less than any step {@link #addSteps} makes, never more. Worked out by the same function as
-	 * {@link #addSteps} prices its steps with, from what the estimate sees of the block; less only by what
-	 * it can't see (the floors' heights, the blocks round it), and each move says where. Two ways of
+	 * it may be less than any step {@link #addSteps} makes, never more. From the same figures as its
+	 * recipe is summed by (MoveTimes, the digging's), and what the estimate sees of the block; less only by
+	 * what it can't see (the floors' heights, the blocks round it), and each move says where. Two ways of
 	 * pricing one step drift apart: a stair down was a fall of a block where planned, a long fall's least
 	 * a block where estimated.
 	 */
@@ -62,12 +62,11 @@ public interface Move {
 	}
 
 	/**
-	 * @param digPenalty how much slower mining is from here (head under water, floating)
 	 * @param canAct     not in a protected chunk: it may dig and build (there it's a ghost)
 	 * @param standing   on a floor: building and digging down assume a firm stand
 	 * @param afloat     in the water: it can dig sideways (the gate only asks where the
-	 *                   head is, see Guard#ofTheSea), at digPenalty, but not build
+	 *                   head is, see Guard#ofTheSea), slower, but not build
 	 */
-	record From(double digPenalty, boolean canAct, boolean standing, boolean afloat) {
+	record From(boolean canAct, boolean standing, boolean afloat) {
 	}
 }
