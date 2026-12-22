@@ -196,9 +196,21 @@ public final class Air {
 	/**
 	 * Would this cell be water once it's dug out: water pouring in from above or beside, or ice,
 	 * which turns into water when broken over anything solid or liquid (vanilla). Ice over a pond
-	 * dug from below used to count as "head in the air"; it drowned digging it, floating.
+	 * dug from below used to count as "head in the air"; it drowned digging it, floating. What stands
+	 * on it and falls comes down with it (see AfterRoute#topFalling), and the water round that after it.
 	 */
 	public static boolean floodsWhenDug(BlockGetter level, BlockPos pos) {
+		BlockPos top = AfterRoute.topFalling(level, pos);
+		for (BlockPos c = pos; c.getY() <= top.getY(); c = c.above()) {
+			if (floodsOpen(level, c)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** The same of this one block, whatever stands on it: open, is it water? */
+	static boolean floodsOpen(BlockGetter level, BlockPos pos) {
 		// Water right above, or above an air pocket over it (see Air#waterComing).
 		if (LocalPathfinder.isWater(level, pos.above()) || waterComing(level, pos)) {
 			return true;

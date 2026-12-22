@@ -13,7 +13,6 @@ import com.vale.helperbot.path.moves.Move;
 import com.vale.helperbot.path.moves.Moves;
 import com.vale.helperbot.path.moves.Planner;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
@@ -181,7 +180,7 @@ public final class LocalPathfinder implements Planner {
 		}
 	}
 
-	/** Real ticks of the digging priced by the {@link #clearCost} calls since it was last reset. */
+	/** Real ticks of the digging priced by the {@link #clearCost} calls since {@link #newStep}. */
 	private double digTicks;
 
 	private final BlockGetter level;
@@ -685,13 +684,11 @@ public final class LocalPathfinder implements Planner {
 	 * The world once {@code step} is taken from {@code from}: what it digs dug, what it lays laid. The moves
 	 * used to go on from the world as it was, all but the water a dig had let in under the bot's own feet:
 	 * a floor the route had dug out was still there to stand on, its own tunnel was rock to dig again, and
-	 * the block it had laid wasn't there.
+	 * the block it had laid wasn't there. What it digs is as the step itself found it, block by block (see
+	 * {@link #clearCost}): {@code step} is one of the {@link #neighbours} last asked for, those of {@code from}.
 	 */
 	private AfterRoute worldAfter(Node from, PathStep step) {
-		AfterRoute world = worldAt(from);
-		for (BlockPos b : step.toBreak()) {
-			world = world.dug(b);
-		}
+		AfterRoute world = step.toBreak().isEmpty() ? worldAt(from) : dug.get(step.toBreak());
 		return step.place() == null ? world : world.with(step.place(), laid);
 	}
 
@@ -1309,29 +1306,40 @@ public final class LocalPathfinder implements Planner {
 
 	// ---- neighbours ---------------------------------------------------------------------
 
-	/** The head is out of the water where the cell being gone through would dig from (see {@link #clearCost}). */
-	private boolean digsDry;
+	/** The node whose steps are being worked out, and the world there: where it digs from (see {@link #clearCost}). */
+	private Node at;
+	private AfterRoute there;
+	/** The head is out of the water there, as the step sets off and for the next block it digs. */
+	private boolean dryThere, digsDry;
+	/** Some block of the step can't be cleared: the rest needn't be looked at. */
+	private boolean refused;
+	/** The world once each of its steps has dug what it digs, by the step's own list of it (see {@link #worldAfter}). */
+	private final java.util.Map<List<BlockPos>, AfterRoute> dug = new java.util.IdentityHashMap<>();
 
 	/** Every step out of {@code node}: each move the bot knows adds its own (see {@link Moves}). */
 	private List<Candidate> neighbours(Node node) {
 		List<Candidate> out = new ArrayList<>(16);
-		here = worldAt(node);
+		dug.clear();
 		Move.From from = stance(node);
 		for (Move move : Moves.ALL) {
 			move.addSteps(this, node.pos, node.floor, from, out);
+			newStep();
 		}
 		return out;
 	}
 
 	/**
-	 * What it can do from {@code node}, standing or afloat there: dig (and how fast), build. Sets
-	 * {@link #digsDry} for it.
+	 * What it can do from {@code node}, standing or afloat there: dig (and how fast), build. What's asked
+	 * from now on is of the world there (see {@link #newStep}).
 	 */
 	private Move.From stance(Node node) {
+		at = node;
+		there = worldAt(node);
+		dryThere = !Air.headUnder(there, node.pos);
+		newStep();
 		BlockPos p = node.pos;
 		double cur = node.floor;
 		boolean feetWet = isWater(here, p);
-		boolean headWet = Air.headUnder(here, p);
 		// In a protected chunk it's a ghost: it can pass through, but not dig or build from there.
 		// Digging and building assume we stand on a full block (or hold still in water).
 		// (On top of a fence it's standing too, half a block up: from there digging may be the only way off.)
@@ -1351,7 +1359,6 @@ public final class LocalPathfinder implements Planner {
 			double top = BlockTable.empty(under, here, p.below()) || climbable(under) ? 0 : BlockTable.top(under, here, p.below());
 			standing = top >= 1 - 1e-3 || (!feetWet && top > 1 + 1e-6);
 		}
-		digsDry = !headWet;
 		// Still in the water where it is, it may dig sideways as it always could from there (what
 		// it may mine is the hand's gate's to say: see Guard); only building and digging down need the floor.
 		// Mining in the water is five times slower unless it stands on something (vanilla).
@@ -1360,8 +1367,8 @@ public final class LocalPathfinder implements Planner {
 
 	/**
 	 * The goal's work in place from {@code node} (see PathGoal#toClear), held to every rule a dig on
-	 * the way is: allowed, not by lava, with the head out of the water when each block is mined (what's
-	 * dug before it may have let the water in: see AfterRoute#dug), and in one breath. Not its own floor: digging
+	 * the way is ({@link #clearCost}): allowed, not by lava, with the head out of the water when each block
+	 * is mined, and in one breath. Not its own floor: digging
 	 * that out is a way down (DigDownMove), and it would no longer stand where it reckoned to mine
 	 * from. If it holds, a node for "there, with that done" goes in the open set at what it all costs,
 	 * and reaching it ends the search; the route ends where it stands, and the work goes with it
@@ -1381,13 +1388,11 @@ public final class LocalPathfinder implements Planner {
 		BlockPos p = node.pos;
 		BlockPos head = p.above();
 		List<BlockPos> breaks = new ArrayList<>(clear.size() + 2);
-		resetDig();
 		double cost = 0;
 		for (BlockPos b : clear) {
 			if (b.equals(p.below()) || b.equals(p) || b.equals(head) || nearLava(b)) {
 				return;
 			}
-			digsDry = !isWater(here, head);
 			if (passable(b)) {
 				// A flower, tall grass: nothing to walking, but in the way of the eye. Gone at a touch.
 				BlockState state = here.getBlockState(b);
@@ -1397,20 +1402,11 @@ public final class LocalPathfinder implements Planner {
 				breaks.add(b);
 				continue;
 			}
-			int before = breaks.size();
 			double c = clearCost(b, breaks, from.digPenalty());
 			if (c < 0) {
 				return;
 			}
 			cost += c;
-			for (int i = before; i < breaks.size(); i++) {
-				BlockPos x = breaks.get(i);
-				here = here.dug(x);
-				// Water spreads into the open cell of the head beside it, and falls into it from above.
-				if (isWater(here, x) && (x.equals(head.above()) || x.getY() == head.getY() && x.distManhattan(head) == 1)) {
-					here = here.flooded(head);
-				}
-			}
 		}
 		if (breaks.isEmpty()) {
 			return;
@@ -1461,7 +1457,10 @@ public final class LocalPathfinder implements Planner {
 	}
 
 	@Override
-	public void resetDig() {
+	public void newStep() {
+		here = there;
+		digsDry = dryThere;
+		refused = false;
 		digTicks = 0;
 	}
 
@@ -1710,35 +1709,41 @@ public final class LocalPathfinder implements Planner {
 	/**
 	 * Ticks (scaled by mode) to clear this cell, 0 if already open, or a large negative
 	 * number if it may not be cleared. Adds the cell to {@code breaks} when mining is needed.
+	 *
+	 * <p>Dug, it's dug in the world the step goes on in ({@link #here}): the next one is judged by that. A
+	 * step's blocks used to be judged all by where it stood before the first, and with the water let in by
+	 * that one, the rest were refused half way (DW2).
 	 */
 	@Override
 	public double clearCost(BlockPos pos, List<BlockPos> breaks, double penalty) {
-		if (passable(pos)) {
-			return 0;
+		if (refused) {
+			return -1e9;
+		}
+		if (passable(pos) || here != there && isWater(here, pos) && !isWater(there, pos)) {
+			return 0; // (open, or was before this step let the water in)
 		}
 		// The gate (see Guard#ofTheSea): a route never digs with its head under water, whatever for.
-		if (!MoveRules.mayDig(!digsDry, Guard.ofTheSea(here.getBlockState(pos)))) {
-			return -1e9;
-		}
-		if (reachOnly) {
-			return -1e9;
-		}
-		int ticks = breakTicks(pos);
-		if (ticks < 0) {
+		int ticks = reachOnly || !MoveRules.mayDig(!digsDry, Guard.ofTheSea(here.getBlockState(pos))) ? -1 : breakTicks(pos);
+		BlockPos top = ticks < 0 ? pos : AfterRoute.topFalling(here, pos);
+		if (ticks < 0 || !top.equals(pos) && here.floodedBefore(pos, at.pos)) {
+			refused = true; // (or the rest of what comes down would be dug with the head under)
 			return -1e9;
 		}
 		breaks.add(pos);
 		// Sand or gravel overhead falls into the gap, one block after another: each must be dug too.
-		double fallers = 0;
-		BlockPos above = pos.above();
-		for (int i = 0; i < 16 && here.getBlockState(above).getBlock() instanceof FallingBlock; i++) {
-			int t = BreakTimes.estimateTicks(inventory, here, above, here.getBlockState(above));
+		double fallers = 0, wear = wear(pos);
+		for (BlockPos c = pos.above(); c.getY() <= top.getY(); c = c.above()) {
+			int t = BreakTimes.estimateTicks(inventory, here, c, here.getBlockState(c));
 			fallers += t == Integer.MAX_VALUE ? 0 : t + Estimates.Moves.BREAK_OVERHEAD;
-			above = above.above();
+			wear += wear(c);
 		}
 		double real = (ticks + Estimates.Moves.BREAK_OVERHEAD + fallers) * penalty;
 		digTicks += real;
-		return real * mode.digCostFactor + wear(pos) + Guard.breakRiskCost(here, pos);
+		double risk = Guard.breakRiskCost(here, pos);
+		here = here.dug(pos, top, at.pos);
+		digsDry = !Air.headUnder(here, at.pos);
+		dug.put(breaks, here);
+		return real * mode.digCostFactor + wear + risk;
 	}
 
 	/** Ticks to mine this cell's block with the best tool, or -1 if it may not be. */

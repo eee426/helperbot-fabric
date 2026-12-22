@@ -48,12 +48,14 @@ public interface Planner {
 
 	/**
 	 * Cost to clear this cell: 0 if already open, negative if it may not be cleared. Cells to mine
-	 * are added to {@code breaks}; the real mining time adds up in {@link #dugTicks()}.
+	 * are added to {@code breaks}; the real mining time adds up in {@link #dugTicks()}. Asked in the order
+	 * they're mined: everything asked after it is of the world with that dug, whatever fell or ran in with
+	 * it (see AfterRoute#dug), the next to clear too, until {@link #newStep}.
 	 */
 	double clearCost(BlockPos pos, List<BlockPos> breaks, double penalty);
 
-	/** Starts counting real mining time for a new step (see {@link #clearCost}). */
-	void resetDig();
+	/** Another step from the same place: nothing dug yet, no mining time (see {@link #clearCost}). */
+	void newStep();
 
 	double dugTicks();
 

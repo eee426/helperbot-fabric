@@ -62,7 +62,6 @@ final class DigDownMove implements Move {
 			return; // (given up: a step down into it just kept failing, see Planner#givenUp)
 		}
 		List<BlockPos> breaks = new ArrayList<>(1);
-		pf.resetDig();
 		double dig = pf.clearCost(below, breaks, from.digPenalty());
 		if (dig <= 0 || pf.nearLava(below)) {
 			return;
@@ -74,7 +73,7 @@ final class DigDownMove implements Move {
 		} else if (pf.water(under) && !pf.givenUp(under)) {
 			// Through the floor, into the water two down. Ice turns to water when broken, so the head
 			// is under; other blocks (packed ice) leave a hole, and it floats with its head in that.
-			double f = com.vale.helperbot.path.Air.floodsWhenDug(pf.world(), below) ? under.getY() : LocalPathfinder.swimHeight(pf.world(), under);
+			double f = pf.water(below) ? under.getY() : LocalPathfinder.swimHeight(pf.world(), under);
 			double ticks = down(pf, p) + Air.swimTicks(0, 1, 0);
 			out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, under, breaks), f, ticks + dig, ticks + pf.dugTicks()));
 		}

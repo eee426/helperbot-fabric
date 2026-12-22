@@ -32,11 +32,11 @@ final class DigMove implements Move {
 	 */
 	private static void digOutUnder(Planner pf, BlockPos p, double pen, List<Candidate> out) {
 		BlockPos head = p.above(), roof = head.above();
+		pf.newStep();
 		if (pf.water(head) || !pf.water(roof.above()) || pf.water(roof) || pf.nearLava(roof) || pf.givenUp(roof)) {
 			return;
 		}
 		List<BlockPos> breaks = new ArrayList<>(2);
-		pf.resetDig();
 		double dig = pf.clearCost(head, breaks, pen) + pf.clearCost(roof, breaks, pen);
 		if (dig >= 0 && !breaks.isEmpty()) {
 			double swim = Air.swimTicks(0, 2, 0, false); // (the same as least says for it: see there)
@@ -92,32 +92,39 @@ final class DigMove implements Move {
 		double walk = pf.walkCost();
 		// (Not into a cell a step into it was just given up on, see Planner#givenUp: only the cell it
 		// ends in, or goes through on the way down; sand that falls in after is dug as ever.)
+		// (What it ends on, and lava by it, first: they're to hand, and what a dig makes of the world isn't.)
 		// Tunnel forward.
-		List<BlockPos> breaks = new ArrayList<>(2);
-		pf.resetDig();
-		double dig = pf.clearCost(t, breaks, pen) + pf.clearCost(t.above(), breaks, pen);
-		if (dig >= 0 && !breaks.isEmpty() && pf.support(t.below()) && !pf.nearLava(t) && !pf.givenUp(t)) {
-			out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, breaks), t.getY(), tunnel(walk, dig), tunnel(walk, pf.dugTicks())));
+		pf.newStep();
+		if (pf.support(t.below()) && !pf.nearLava(t) && !pf.givenUp(t)) {
+			List<BlockPos> breaks = new ArrayList<>(2);
+			double dig = pf.clearCost(t, breaks, pen) + pf.clearCost(t.above(), breaks, pen);
+			if (dig >= 0 && !breaks.isEmpty()) {
+				out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, breaks), t.getY(), tunnel(walk, dig), tunnel(walk, pf.dugTicks())));
+			}
 		}
 
 		// Dig out a step and climb onto it.
 		BlockPos up = t.above();
-		breaks = new ArrayList<>(3);
-		pf.resetDig();
-		dig = pf.clearCost(p.above(2), breaks, pen) + pf.clearCost(up, breaks, pen) + pf.clearCost(up.above(), breaks, pen);
-		if (dig >= 0 && !breaks.isEmpty() && pf.support(t) && !pf.nearLava(up) && !pf.givenUp(up)) {
-			out.add(new Candidate(new PathStep(PathStep.Type.ASCEND, p, up, breaks), up.getY(),
-					stairUp(walk, dig), stairUp(walk, pf.dugTicks())));
+		pf.newStep();
+		if (pf.support(t) && !pf.nearLava(up) && !pf.givenUp(up)) {
+			List<BlockPos> breaks = new ArrayList<>(3);
+			double dig = pf.clearCost(p.above(2), breaks, pen) + pf.clearCost(up, breaks, pen) + pf.clearCost(up.above(), breaks, pen);
+			if (dig >= 0 && !breaks.isEmpty()) {
+				out.add(new Candidate(new PathStep(PathStep.Type.ASCEND, p, up, breaks), up.getY(),
+						stairUp(walk, dig), stairUp(walk, pf.dugTicks())));
+			}
 		}
 
 		// Dig a stair down.
 		BlockPos down = t.below();
-		breaks = new ArrayList<>(3);
-		pf.resetDig();
-		dig = pf.clearCost(t.above(), breaks, pen) + pf.clearCost(t, breaks, pen) + pf.clearCost(down, breaks, pen);
-		if (dig >= 0 && !breaks.isEmpty() && pf.support(down.below()) && !pf.nearLava(down) && !pf.givenUp(down) && !pf.givenUp(t)) {
-			out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, down, breaks), down.getY(),
-					stairDown(walk, DigDownMove.down(pf, p), dig), stairDown(walk, DigDownMove.down(pf, p), pf.dugTicks())));
+		pf.newStep();
+		if (pf.support(down.below()) && !pf.nearLava(down) && !pf.givenUp(down) && !pf.givenUp(t)) {
+			List<BlockPos> breaks = new ArrayList<>(3);
+			double dig = pf.clearCost(t.above(), breaks, pen) + pf.clearCost(t, breaks, pen) + pf.clearCost(down, breaks, pen);
+			if (dig >= 0 && !breaks.isEmpty()) {
+				out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, down, breaks), down.getY(),
+						stairDown(walk, DigDownMove.down(pf, p), dig), stairDown(walk, DigDownMove.down(pf, p), pf.dugTicks())));
+			}
 		}
 	}
 

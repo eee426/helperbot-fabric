@@ -3651,7 +3651,8 @@ public final class Scenarios {
 	 * DW: a dry cell in bedrock, the player in a dry room a step up beside it. Up to the room by a stair dug
 	 * through three blocks of stone ({@code over}: what's over or beside them), or 80 blocks round by a tunnel
 	 * that's open all the way. Passes when it got there and nothing came out other than planned: no dig refused
-	 * half way through a step, no step ending in another world than the plan's (see MovementController#checkStep).
+	 * half way through a step, no step ending in another world than the plan's (see MovementController#checkStep),
+	 * never with the head in what came down.
 	 *
 	 * @param dug it must have gone by the stair (else either way will do)
 	 */
@@ -3674,11 +3675,13 @@ public final class Scenarios {
 			give(bot, pickaxe, 1);
 			give(bot, Items.BREAD, 16);
 			DW_PLAN[0] = null;
+			DW_BURIED[0] = 0;
 			return new ComeTask(me, Mode.NORMAL);
 		}, c -> {
 			if (DW_PLAN[0] == null) {
 				DW_PLAN[0] = digsPlanned(c, c.arena().at(5, 21, 0));
 			}
+			DW_BURIED[0] += c.bot().isInWall() ? 1 : 0;
 			if (!c.ended()) {
 				return null;
 			}
@@ -3686,8 +3689,8 @@ public final class Scenarios {
 			boolean stair = !c.arena().level.getBlockState(c.arena().at(0, 22, 0)).is(Blocks.STONE);
 			int refused = c.logCount("挖不动"), off = c.logCount("和计划不一样");
 			String what = (there ? "到了" : "没到") + (stair ? "，挖了台阶" : "，绕过去的") + "，" + c.ticks() + " 刻，挖到一半不许挖 " + refused + " 次，和计划对不上 "
-					+ off + " 次；开头的规划：" + DW_PLAN[0];
-			return there && refused == 0 && off == 0 && (stair || !dug) ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
+					+ off + " 次，头埋住 " + DW_BURIED[0] + " 刻；开头的规划：" + DW_PLAN[0];
+			return there && refused == 0 && off == 0 && DW_BURIED[0] == 0 && (stair || !dug) ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
 		});
 	}
 
@@ -3828,6 +3831,8 @@ public final class Scenarios {
 	private static final int[] POKED = {-1};
 	/** DW: what the first plan said. */
 	private static final String[] DW_PLAN = {null};
+	/** DW: ticks with the head in a block. */
+	private static final int[] DW_BURIED = {0};
 	/** RG3: the water it put on the bot's head last tick, taken away the next. */
 	private static final BlockPos[] RG3_WATER = {null};
 	/** WB10's stage: 0 to borrow the movement, 1 waiting for its route, 2 the air lowered. */

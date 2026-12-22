@@ -66,9 +66,8 @@ final class BuildMoves {
 				return;
 			}
 			List<BlockPos> breaks = new ArrayList<>(1);
-			pf.resetDig();
 			double dig = pf.clearCost(p.above(2), breaks, from.digPenalty());
-			if (dig >= 0 && !pf.nearLava(up)) {
+			if (dig >= 0 && !pf.nearLava(up) && !pf.water(p)) { // (nor with the water that let in under it by then)
 				out.add(new Candidate(new PathStep(PathStep.Type.PILLAR, p, up, breaks, p), up.getY(), price(dig), price(pf.dugTicks())));
 			}
 		}
