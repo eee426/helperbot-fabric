@@ -54,6 +54,9 @@ public interface Planner {
 	 */
 	double clearCost(BlockPos pos, List<BlockPos> breaks, double penalty);
 
+	/** Tell it a step from here, one thing after another (see Recipe). Till it's added, what's asked is of the world as far as it's been told. */
+	Recipe recipe();
+
 	/** Another step from the same place: nothing dug yet, no mining time (see {@link #clearCost}). */
 	void newStep();
 

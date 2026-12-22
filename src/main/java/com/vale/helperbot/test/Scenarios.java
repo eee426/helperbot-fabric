@@ -2533,27 +2533,46 @@ public final class Scenarios {
 					bot.getInventory().add(efficient(a, Items.DIAMOND_PICKAXE, 5));
 					give(bot, Items.COBBLESTONE, 64);
 					give(bot, Items.BREAD, 16);
-					MT1_KINDS.clear();
-					MT1_OFF.setLength(0);
-					com.vale.helperbot.bot.MovementController.stepTap = (step, planned, took) -> {
-						MT1_KINDS.add(step.type() + (step.toBreak().isEmpty() ? "" : " 挖" + step.toBreak().size()) + (step.place() == null ? "" : " 放"));
-						if (Math.abs(took - planned) >= 1) {
-							MT1_OFF.append(String.format(java.util.Locale.ROOT, "；%s 到 %d, %d 计划 %.1f 实际 %d", MT1_KINDS.get(MT1_KINDS.size() - 1),
-									step.to().getX() - a.origin.getX(), step.to().getY(), planned, took));
-						}
-					};
+					timeSteps(a, st -> true);
 					return new ComeTask(me, Mode.NORMAL);
 				}, c -> {
 					if (!c.ended()) {
 						return null;
 					}
-					com.vale.helperbot.bot.MovementController.stepTap = null;
 					var kinds = new java.util.TreeSet<>(MT1_KINDS);
 					String what = MT1_KINDS.size() + " 步，" + kinds.size() + " 种 " + kinds;
 					return c.bot().position().distanceTo(c.arena().at(29, 21, 0).getBottomCenter()) > 3.5 ? Scenario.Outcome.fail("没走到：" + what)
 							: !MT1_OFF.isEmpty() ? Scenario.Outcome.fail("和计划差 1 刻以上" + MT1_OFF)
 							: kinds.size() < 8 ? Scenario.Outcome.fail("有的走法没走到：" + what) : Scenario.Outcome.pass(what);
 				}),
+
+				// A step's doings one after another, each by the world the one before left: the time, the breath (REWORK 3A).
+				new Scenario("RC1", "从矿洞里挖穿头顶，游进上面的海：计划里算上等水落下来的那十几刻，和实际差不到 1 刻（实测 times-1222：计划 14 刻，实际 28）", MINUTE, (a, bot, me) -> {
+					underTheSea(a, bot, me, Blocks.STONE);
+					bot.getInventory().add(efficient(a, Items.DIAMOND_PICKAXE, 5));
+					timeSteps(a, st -> !st.toBreak().isEmpty());
+					return new ComeTask(me, Mode.NORMAL);
+				}, dugOnTime(5, 28, 1)),
+
+				new Scenario("RC2", "挖隧道，半路旁边有水灌进脚下那格：走进去、走出来按水里的速度算，和实际差不到 1 刻（实测 times-1222：计划 6.6 刻，实际 11～14）", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 14, -3, 14, 30, 3, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 2, 21, 0, Blocks.AIR);
+					a.fill(3, 20, 0, 7, 21, 0, Blocks.STONE);
+					a.set(4, 20, 1, Blocks.WATER); // comes in at the feet, never at the head
+					a.fill(8, 20, 0, 12, 21, 0, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					me.teleportTo(a.level, a.origin.getX() + 12.5, 20, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					bot.getInventory().add(efficient(a, Items.DIAMOND_PICKAXE, 5));
+					give(bot, Items.BREAD, 16);
+					timeSteps(a, st -> !st.toBreak().isEmpty());
+					return new ComeTask(me, Mode.NORMAL);
+				}, dugOnTime(12, 20, 5)),
+
+				new Scenario("RC3", "同 RC1，头顶是深板岩，空着手，挖一块要 15 秒：露着头挖不费气，挖穿以后一口气够游上去，能到（以前挖的时间也算憋着气，说到不了）", 2 * MINUTE, (a, bot, me) -> {
+					underTheSea(a, bot, me, Blocks.DEEPSLATE);
+					timeSteps(a, st -> false);
+					return new ComeTask(me, Mode.NORMAL);
+				}, dugOnTime(5, 28, 1)),
 
 				new Scenario("RG6", "问寻路内核：从上面挖穿一格泥土，掉进基岩里灌满水的弯弯曲曲的水道（上下两层来回绕），目标在下层的尽头，就在挖开的口子正下方 5 格，游过去要绕 36 格：到了就回不来，判到不了（以前回口子按直线算，不管中间的基岩）", 20, (a, bot, me) -> {
 					a.fill(-4, 12, -4, 8, 30, 8, Blocks.BEDROCK);
@@ -3738,6 +3757,45 @@ public final class Scenarios {
 					+ off + " 次，头埋住 " + DW_BURIED[0] + " 刻；开头的规划：" + DW_PLAN[0];
 			return there && refused == 0 && off == 0 && DW_BURIED[0] == 0 && (stair || !dug) ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
 		});
+	}
+
+	/** RC: a dry cell in bedrock, {@code roof} over it, five blocks of water on that, a dry ledge beside the top, the player on it. */
+	private static void underTheSea(Arena a, BotPlayer bot, net.minecraft.server.level.ServerPlayer me, net.minecraft.world.level.block.Block roof) {
+		a.fill(-3, 14, -3, 9, 36, 3, Blocks.BEDROCK);
+		a.fill(0, 20, 0, 2, 21, 0, Blocks.AIR);
+		a.set(2, 22, 0, roof);
+		a.fill(2, 23, 0, 2, 27, 0, Blocks.WATER);
+		a.fill(2, 28, 0, 5, 31, 0, Blocks.AIR);
+		teleport(bot, a, 0, 20, 0);
+		me.teleportTo(a.level, a.origin.getX() + 5.5, 28, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+		give(bot, Items.BREAD, 16);
+	}
+
+	/** MT, RC: from now on takes down each step done, and those of {@code which} that took a tick or more off their plan. */
+	private static void timeSteps(Arena a, java.util.function.Predicate<com.vale.helperbot.path.PathStep> which) {
+		MT1_KINDS.clear();
+		MT1_OFF.setLength(0);
+		com.vale.helperbot.bot.MovementController.stepTap = (step, planned, took) -> {
+			MT1_KINDS.add(step.type() + (step.toBreak().isEmpty() ? "" : " 挖" + step.toBreak().size()) + (step.place() == null ? "" : " 放"));
+			if (which.test(step) && Math.abs(took - planned) >= 1) {
+				MT1_OFF.append(String.format(java.util.Locale.ROOT, "；%s 到 %d, %d 计划 %.1f 实际 %d", MT1_KINDS.get(MT1_KINDS.size() - 1),
+						step.to().getX() - a.origin.getX(), step.to().getY(), planned, took));
+			}
+		};
+	}
+
+	/** RC: got to {@code end} on time ({@link #timeSteps}, the steps that dig), unhurt, having dug {@code digs} steps at least. */
+	private static Scenario.Check dugOnTime(int x, int y, int digs) {
+		return c -> {
+			if (!c.ended()) {
+				return null;
+			}
+			long dug = MT1_KINDS.stream().filter(k -> k.contains("挖")).count();
+			String what = MT1_KINDS.size() + " 步，挖了 " + dug + " 步，血 " + Math.round(c.bot().getHealth());
+			return c.bot().position().distanceTo(c.arena().at(x, y, 0).getBottomCenter()) > 3.5 ? Scenario.Outcome.fail("没走到：" + what)
+					: !MT1_OFF.isEmpty() ? Scenario.Outcome.fail("和计划差 1 刻以上" + MT1_OFF)
+					: dug < digs || c.bot().getHealth() < 20 ? Scenario.Outcome.fail(what) : Scenario.Outcome.pass(what);
+		};
 	}
 
 	private static ItemStack efficient(Arena a, Item tool, int level) {

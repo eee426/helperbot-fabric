@@ -20,7 +20,7 @@ final class DigMove implements Move {
 		for (Direction d : Direction.Plane.HORIZONTAL) {
 			digInto(pf, p, d, from.digPenalty(), out);
 		}
-		digOutUnder(pf, p, from.digPenalty(), out);
+		digOutUnder(pf, p, out);
 	}
 
 	/**
@@ -29,17 +29,10 @@ final class DigMove implements Move {
 	 * roof's cell: that's water by then, as the world it plans on doesn't show, with water overhead
 	 * it goes on from there as from any other (see SwimMove).
 	 */
-	private static void digOutUnder(Planner pf, BlockPos p, double pen, List<Candidate> out) {
+	private static void digOutUnder(Planner pf, BlockPos p, List<Candidate> out) {
 		BlockPos head = p.above(), roof = head.above();
-		pf.newStep();
-		if (pf.water(head) || !pf.water(roof.above()) || pf.water(roof) || pf.nearLava(roof) || pf.givenUp(roof)) {
-			return;
-		}
-		List<BlockPos> breaks = new ArrayList<>(2);
-		double dig = pf.clearCost(head, breaks, pen) + pf.clearCost(roof, breaks, pen);
-		if (dig >= 0 && !breaks.isEmpty()) {
-			double swim = Air.swimTicks(0, 2, 0, false); // (the same as least says for it: see there)
-			out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, roof, breaks), roof.getY(), swim + dig, swim + pf.dugTicks()));
+		if (!pf.water(head) && pf.water(roof.above()) && !pf.water(roof) && !pf.nearLava(roof) && !pf.givenUp(roof)) {
+			pf.recipe().dig(head).dig(roof).awaitWater().swimUp(roof).add(PathStep.Type.WALK, out);
 		}
 	}
 
@@ -89,35 +82,19 @@ final class DigMove implements Move {
 	private static void digInto(Planner pf, BlockPos p, Direction d, double pen, List<Candidate> out) {
 		BlockPos t = p.relative(d);
 		double walk = pf.walkCost();
-		// (Not into a cell a step into it was just given up on, see Planner#givenUp: only the cell it
-		// ends in, or goes through on the way down; sand that falls in after is dug as ever.)
-		// (What it ends on, and lava by it, first: they're to hand, and what a dig makes of the world isn't.)
 		// Tunnel forward.
-		pf.newStep();
-		if (pf.support(t.below()) && !pf.nearLava(t) && !pf.givenUp(t)) {
-			List<BlockPos> breaks = new ArrayList<>(2);
-			double dig = pf.clearCost(t, breaks, pen) + pf.clearCost(t.above(), breaks, pen);
-			if (dig >= 0 && !breaks.isEmpty()) {
-				out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, breaks), t.getY(), tunnel(walk, dig), tunnel(walk, pf.dugTicks())));
-			}
+		if (mayEndIn(pf, t)) {
+			pf.recipe().dig(t).dig(t.above()).across(t).add(PathStep.Type.WALK, out);
 		}
-
 		// Dig out a step and climb onto it.
 		BlockPos up = t.above();
-		pf.newStep();
-		if (pf.support(t) && !pf.nearLava(up) && !pf.givenUp(up)) {
-			List<BlockPos> breaks = new ArrayList<>(3);
-			double dig = pf.clearCost(p.above(2), breaks, pen) + pf.clearCost(up, breaks, pen) + pf.clearCost(up.above(), breaks, pen);
-			if (dig >= 0 && !breaks.isEmpty()) {
-				out.add(new Candidate(new PathStep(PathStep.Type.ASCEND, p, up, breaks), up.getY(),
-						stairUp(walk, dig), stairUp(walk, pf.dugTicks())));
-			}
+		if (mayEndIn(pf, up)) {
+			pf.recipe().dig(p.above(2)).dig(up).dig(up.above()).up(up).add(PathStep.Type.ASCEND, out);
 		}
 
 		// Dig a stair down.
 		BlockPos down = t.below();
-		pf.newStep();
-		if (pf.support(down.below()) && !pf.nearLava(down) && !pf.givenUp(down) && !pf.givenUp(t)) {
+		if (mayEndIn(pf, down) && !pf.givenUp(t)) {
 			List<BlockPos> breaks = new ArrayList<>(3);
 			double dig = pf.clearCost(t.above(), breaks, pen) + pf.clearCost(t, breaks, pen) + pf.clearCost(down, breaks, pen);
 			if (dig >= 0 && !breaks.isEmpty()) {
@@ -125,15 +102,25 @@ final class DigMove implements Move {
 				out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, down, breaks), down.getY(),
 						stairDown(walk, under, dig), stairDown(walk, under, pf.dugTicks())));
 			}
+			pf.newStep();
 		}
 	}
 
-	/** A block of tunnel: across, and what's dug (the feet's and the head's blocks). The one price, planned and estimated. */
+	/**
+	 * Something to stand on, no lava by it, and not a cell a step into it was just given up on (see
+	 * Planner#givenUp): only the cell it ends in, or goes through on the way down; sand that falls in after is
+	 * dug as ever. First, as these are to hand and what a dig makes of the world isn't.
+	 */
+	private static boolean mayEndIn(Planner pf, BlockPos cell) {
+		return pf.support(cell.below()) && !pf.nearLava(cell) && !pf.givenUp(cell);
+	}
+
+	/** A block of tunnel: across, and what's dug (the feet's and the head's blocks). For the estimate, and never more than the step's own, that goes by its recipe (see addSteps). */
 	static double tunnel(double walk, double dug) {
 		return walk + dug;
 	}
 
-	/** A step dug up: across, a jump, and what's dug (the block over the head and the next cell's feet and head). */
+	/** A step dug up: across, a jump, and what's dug (the block over the head and the next cell's feet and head). For the estimate, as {@link #tunnel}. */
 	static double stairUp(double walk, double dug) {
 		return walk + MoveTimes.up(1, walk) + dug;
 	}

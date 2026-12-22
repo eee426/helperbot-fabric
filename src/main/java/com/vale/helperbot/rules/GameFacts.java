@@ -102,6 +102,9 @@ public final class GameFacts {
 	 */
 	public static final double UNDER_WATER_TOP_SPEED = Math.max(SPRINT_SWIM_SPEED, Math.max(SPRINT_SWIM_UP_SPEED, SWIM_UP_SPEED));
 
+	/** Ticks water takes to run on a block, down or along (WaterFluid#getTickDelay). */
+	public static final int WATER_FLOWS = 5;
+
 	// ---- Breath
 
 	/** Vanilla air supply. */

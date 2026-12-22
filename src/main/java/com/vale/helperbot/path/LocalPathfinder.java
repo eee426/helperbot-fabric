@@ -5,6 +5,7 @@ import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.moves.MoveRules;
+import com.vale.helperbot.path.moves.MoveTimes;
 import net.minecraft.world.level.BlockGetter;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.guard.Placement;
@@ -12,6 +13,7 @@ import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.path.moves.Move;
 import com.vale.helperbot.path.moves.Moves;
 import com.vale.helperbot.path.moves.Planner;
+import com.vale.helperbot.path.moves.Recipe;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -823,12 +825,14 @@ public final class LocalPathfinder implements Planner {
 			return 0;
 		}
 		backAfter = 0;
+		// (What it does first where it stands has its own breath: see Doings.)
+		double had = c.inPlace() > 0 ? c.breath() : from.air, going = c.ticks() - c.inPlace();
 		if (Air.breathable(after, to)) {
 			// Head out of the water: the breath comes back as it goes, at vanilla's pace, not all at once.
-			return (int) Math.min(air.full(), Math.max(0, from.air) + air.refill() * c.ticks());
+			return (int) Math.min(air.full(), Math.max(0, had) + air.refill() * going);
 		}
 		// Charged with the real time the step takes, not its cost (which includes preferences).
-		int left = from.air - (int) Math.ceil(c.ticks());
+		int left = (int) (had - Math.ceil(going));
 		// Kept all through the step, not just at its end: mining first, it stays where it set off
 		// meanwhile, maybe further from air than where it ends up (a long dig down there ran out of
 		// breath half way through, by the start's reckoning, on a step that ended fine).
@@ -1328,6 +1332,96 @@ public final class LocalPathfinder implements Planner {
 		return out;
 	}
 
+	/** A step's doings gone through in order: the one place that has the sum of them (see Recipe). One, used again for each. */
+	private final class Doings implements Recipe {
+		private List<BlockPos> breaks;
+		private BlockPos to;
+		private double cost, ticks, inPlace, breath;
+
+		private Doings start() {
+			newStep();
+			breaks = new ArrayList<>(3);
+			to = at.pos;
+			cost = ticks = inPlace = 0;
+			breath = Math.max(0, at.air);
+			return this;
+		}
+
+		/** So long where it stands, with its head out of the water or not. */
+		private void stay(double t, boolean dry) {
+			ticks += t;
+			breath = dry ? Math.min(air.full(), breath + air.refill() * t) : breath - t;
+			inPlace = ticks;
+		}
+
+		private Recipe go(BlockPos there, double t) {
+			to = there;
+			cost += t;
+			ticks += t;
+			return this;
+		}
+
+		@Override
+		public Recipe dig(BlockPos pos) {
+			boolean dry = at.back == 0 && digsDry;
+			double before = digTicks;
+			cost += clearCost(pos, breaks, slower);
+			stay(digTicks - before, dry);
+			return this;
+		}
+
+		@Override
+		public Recipe awaitWater() {
+			if (!isWater(there, at.pos)) {
+				// Into the cell dug over the head, the head's, the feet's; it moves the tick it's there.
+				double toHead = 2 * GameFacts.WATER_FLOWS - 1;
+				stay(toHead, true);
+				stay(GameFacts.WATER_FLOWS, false);
+				cost += toHead + GameFacts.WATER_FLOWS;
+			}
+			return this;
+		}
+
+		@Override
+		public Recipe across(BlockPos next) {
+			return go(next, onFoot(next));
+		}
+
+		/** Half the way with the feet in this cell, half in the next. */
+		private double onFoot(BlockPos next) {
+			return (MoveRules.acrossOnFoot(isWater(here, at.pos), walkCost) + MoveRules.acrossOnFoot(isWater(here, next), walkCost)) / 2;
+		}
+
+		@Override
+		public Recipe up(BlockPos next) {
+			double across = onFoot(next);
+			return go(next, across + MoveTimes.up(1, across));
+		}
+
+		@Override
+		public Recipe swimUp(BlockPos next) {
+			boolean sprint = MoveRules.sprintSwims(sprintSwim(), Air.submerged(here, at.pos), Air.submerged(here, next));
+			return go(next, Air.swimTicks(0, next.getY() - at.pos.getY(), 0, sprint));
+		}
+
+		@Override
+		public void add(PathStep.Type type, List<Candidate> out) {
+			if (!refused && !breaks.isEmpty()) {
+				out.add(new Candidate(new PathStep(type, at.pos, to, breaks), to.getY(), cost, ticks, inPlace, breath));
+			}
+			newStep();
+		}
+	}
+
+	private final Doings doings = new Doings();
+	/** How much slower it digs from there (see {@link #stance}). */
+	private double slower;
+
+	@Override
+	public Recipe recipe() {
+		return doings.start();
+	}
+
 	/**
 	 * What it can do from {@code node}, standing or afloat there: dig (and how fast), build. What's asked
 	 * from now on is of the world there (see {@link #newStep}).
@@ -1362,7 +1456,8 @@ public final class LocalPathfinder implements Planner {
 		// Still in the water where it is, it may dig sideways as it always could from there (what
 		// it may mine is the hand's gate's to say: see Guard); only building and digging down need the floor.
 		// Mining in the water is five times slower unless it stands on something (vanilla).
-		return new Move.From(feetWet && !standing ? 5 : 1, !ProtectionZones.isProtected(level, p), standing, feetWet);
+		slower = feetWet && !standing ? 5 : 1;
+		return new Move.From(slower, !ProtectionZones.isProtected(level, p), standing, feetWet);
 	}
 
 	/**
