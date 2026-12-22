@@ -76,6 +76,11 @@ public final class MoveTimes {
 		return Math.max(Math.ceil(across), Math.ceil(PAST_EDGE * across) - 1 + first(FALLEN, blocks)) - across;
 	}
 
+	/** What a height {@code up} (down below 0) adds to going {@code across}: a jump, a fall off the edge; nothing for a half step. */
+	public static double rise(double up, double across) {
+		return up > GameFacts.STEP_HEIGHT ? up(up, across) : up < -GameFacts.STEP_HEIGHT ? off(-up, across) : 0;
+	}
+
 	/** Straight down {@code blocks} (its floor dug out): the fall, and the tick it finds itself there. */
 	public static double down(double blocks) {
 		return first(FALLEN, blocks) + 1;

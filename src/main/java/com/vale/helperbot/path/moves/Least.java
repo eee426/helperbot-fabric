@@ -1,12 +1,10 @@
 package com.vale.helperbot.path.moves;
 
 /**
- * What a move says of itself for the search's estimate (see Move#least, BlockMap): the least a step of
- * it can cost going into a block, by what's in that block and the one over it. Each move says it for
- * itself, next to the steps it plans, so a new move is known to the estimate by being in
- * {@link Moves#ALL}, with nothing to write anywhere else. It may say less than any real step costs,
- * never more: a move faster than the estimate knows (a boat, say) would steer the search off ways
- * that are there, as the old trip estimate did under water.
+ * What the search's estimate sees of a step (see Moves#least, BlockMap): the way it goes into a block, what's
+ * in that block and the one over it, what this search's moves may do. The least a step can cost, by these, is
+ * read off the moves' own recipes (see {@link AtLeast}), so a new move is known to the estimate by being in
+ * {@link Moves#ALL}, with nothing to write anywhere else.
  */
 public final class Least {
 	/** Can't be done. */
@@ -55,10 +53,12 @@ public final class Least {
 		 */
 		public int drop;
 		public Landing landing = Landing.UNKNOWN;
+		/** A block with water right over it: dug out from under, that comes in, and it's swum up through (see DigMove). */
+		public boolean underWater;
 
 		/**
 		 * Open, with nothing to stand on under it: the block under is open too, or water. A step on foot never
-		 * ends there (it lands on what's under, see WalkMove); laying a block there first, or falling through,
+		 * ends there (it lands on what's under, see AtLeast#onFoot); laying a block there first, or falling through,
 		 * does. Not where what's under isn't known, or is anything else (half a block, a ladder): there it may.
 		 */
 		public boolean overNothing() {
@@ -76,16 +76,16 @@ public final class Least {
 		}
 	}
 
-	/** What a fall ends on: water (any height will do), something hard, or not known (the end of what's copied). */
+	/** What a fall ends on: water (any height will do), something hard, or not known (the end of what's copied), or either (a slab in the water). */
 	public enum Landing {
 		WATER, HARD, UNKNOWN
 	}
 
 	/**
 	 * What this search's moves may do: walking speed (path cost a block), whether it may sprint-swim on the
-	 * food it has (see Planner#sprintSwim), the least a block of a long fall costs (see BlockMap), the
-	 * highest drop onto something hard it may take now (see Planner#maxDrop), whether it may lay blocks
-	 * (see Planner#canBuild), and whether the blocks round a cell are taken for rock (where none are seen,
+	 * food it has (see Air#sprintBlocks), the least a block of a long fall costs (see BlockMap), the
+	 * highest drop onto something hard it may take now (see Mode#maxDropFor), whether it may lay blocks
+	 * (rules and blocks for it), and whether the blocks round a cell are taken for rock (where none are seen,
 	 * as beyond a search's window, see TravelEstimate) or not known (the cost map, which reads a cell's
 	 * own blocks but not its neighbours').
 	 */

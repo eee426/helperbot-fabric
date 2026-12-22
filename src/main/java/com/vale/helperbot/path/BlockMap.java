@@ -22,8 +22,8 @@ import java.util.function.LongPredicate;
 
 /**
  * What's left from a block to the target, block by block: the cheapest way there through the blocks of
- * the window, each step at the least the moves say going into the block it goes into costs (see
- * Move#least). No coarse cells, only the blocks and the steps between them, so it can only ever say
+ * the window, each step at the least the moves' steps cost going into the block it goes into (see
+ * Moves#least). No coarse cells, only the blocks and the steps between them, so it can only ever say
  * less than a way through them costs, and says as much as the moves let it. (It took the place of a map of coarse cells, 4 blocks a side, each
  * with a figure for crossing it, and ways between their middles: a block's way went by a middle that
  * wasn't on it, and where a cell was half rock, half sea, from under the sea bed into the sea was no
@@ -34,9 +34,9 @@ import java.util.function.LongPredicate;
  * <p>A step goes from a block into one of the 26 round it. Across (x or z) it costs what going into the
  * block across costs; on the diagonal, that times the root of 2 (as a walk on the diagonal is charged),
  * and only where a move that goes on the diagonal can go into it and past the two corners it cuts (see
- * Move#diagonal, Move#pastCorner: it went past corners of rock no move gets by); up or down, what
+ * Moves#diagonalInto, Moves#pastCorner: it went past corners of rock no move gets by); up or down, what
  * going into it up or down costs; up or down and across at once (a stair, a jump onto a ledge, off one),
- * what the move that makes such a step says it costs (see Least.Way): no rule of the map's own, so it
+ * what the step of a move that goes so costs (see Least.Way): no rule of the map's own, so it
  * can't say less than the moves do by more than what it can't see. A fall goes through the blocks under it one at
  * a time, each at the least a block of a long fall costs. Wet or dry, setting off: the head under water
  * in the block it sets off from or not (see Guard#ofTheSea: wet, only what's of the sea is dug), which
@@ -122,7 +122,7 @@ final class BlockMap {
 	/**
 	 * @param from where the search sets off (the map is worked out towards it, see {@link #steer})
 	 * @param minX the window, inclusive, in blocks; {@code target} may be anywhere
-	 * @param sprintSwim it may sprint-swim on the food it has (see Planner#sprintSwim)
+	 * @param sprintSwim it may sprint-swim on the food it has (see Air#sprintBlocks)
 	 * @param places where the goal holds round (see PathGoal#places): within each one's reach of where it's
 	 *               measured from, the target's cell where that's null
 	 * @param favored blocks of the previous route, charged {@code favor} of the cost (see {@link #favored})
@@ -702,7 +702,7 @@ final class BlockMap {
 						continue;
 					}
 					// On the diagonal, past the two corners it cuts, at the height it sets off from (b's): by a
-					// move that goes into n so too (see Move#pastCorner).
+					// step that goes into n so too (see Moves#pastCorner).
 					if (h == 2 && (into(e, layer, dy) & past((x * ny + by) * nz + bz) & past((bx * ny + by) * nz + z)) == 0) {
 						continue;
 					}
@@ -717,6 +717,21 @@ final class BlockMap {
 				}
 			}
 		}
+	}
+
+	/**
+	 * What it says a step from {@code a} into {@code b} next to it costs, as {@link #expand} has it (the previous
+	 * route's share left out); NaN if either is out of the window. For the check of each step against it.
+	 */
+	double step(BlockPos a, BlockPos b) {
+		int ax = a.getX() - minX, ay = a.getY() - minY, az = a.getZ() - minZ, bx = b.getX() - minX, by = b.getY() - minY, bz = b.getZ() - minZ;
+		if (Math.min(Math.min(ax, ay), Math.min(az, Math.min(bx, Math.min(by, bz)))) < 0
+				|| Math.max(ax, bx) >= nx || Math.max(ay, by) >= ny || Math.max(az, bz) >= nz) {
+			return Double.NaN;
+		}
+		int from = index(ax, ay, az), into = index(bx, by, bz), dx = bx - ax, dy = by - ay, dz = bz - az;
+		return goesInto(from, into, dx, dy, dz)
+				? step(dy < 0 && dx == 0 && dz == 0 ? downInto(into) : entries(into), 1, wet(from) ? WET : DRY, dx, dy, dz) : INF;
 	}
 
 	/** Whether the head's under water in block {@code i}, or will be once it's dug (see {@link #entries(int)}): read on first ask. */
@@ -902,6 +917,7 @@ final class BlockMap {
 			copy.sea = feetCell.sea;
 			copy.drop = feetCell.drop;
 			copy.landing = feetCell.landing;
+			copy.underWater = feetCell.underWater;
 			id = cellKinds.size();
 			cellKinds.add(copy);
 			cellIds.put(key, id);
@@ -912,13 +928,13 @@ final class BlockMap {
 
 	/**
 	 * All a move is told of a block, in one number: what digging it costs (but for the last bits of it),
-	 * whether it's open, water, of the sea, and the fall under it (deeper than any drop it may take is
-	 * all the same).
+	 * whether it's open, water, of the sea, under water, and the fall under it (deeper than any drop it may
+	 * take is all the same).
 	 */
 	private long kind(Least.Cell c) {
 		long drop = Math.min(c.drop, speeds.maxDrop() + 1);
 		return (Double.doubleToLongBits(c.dig) & ~0xFFFL) | (c.open ? 1 : 0) | (c.water ? 2 : 0) | (c.sea ? 4 : 0)
-				| (long) c.landing.ordinal() << 3 | drop << 5;
+				| (long) c.landing.ordinal() << 3 | (c.underWater ? 32 : 0) | drop << 6;
 	}
 
 	/**
@@ -983,9 +999,11 @@ final class BlockMap {
 				depth = 0;
 				under = Least.Landing.UNKNOWN;
 			} else if (BlockTable.water(s)) {
-				what = BlockTable.empty(s, level, at) && !BlockTable.dangerous(s) ? OPEN_WATER : WATER;
+				boolean empty = BlockTable.empty(s, level, at);
+				what = empty && !BlockTable.dangerous(s) ? OPEN_WATER : WATER;
 				depth = 0;
-				under = Least.Landing.WATER;
+				// (A slab or stairs in the water is stood on, and a fall onto it is into water.)
+				under = empty ? Least.Landing.WATER : Least.Landing.UNKNOWN;
 			} else if (passable(s, last)) {
 				what = PASSABLE;
 				depth++;
@@ -1024,6 +1042,7 @@ final class BlockMap {
 		c.water = false;
 		c.dig = INF;
 		c.sea = false;
+		c.underWater = false;
 		fallUnder(x, y, z, c);
 		int lx = x - minX + 1, lz = z - minZ + 1, h = y - minY;
 		if (lx < 0 || lz < 0 || lx >= nx + 2 || lz >= nz + 2 || h < 0 || h > maxY + 2 - minY) {
@@ -1057,12 +1076,14 @@ final class BlockMap {
 		at.set(x, y, z);
 		c.sea = com.vale.helperbot.guard.Guard.ofTheSea(state);
 		c.dig = dig(level, at, state, inventory, mode, digs);
+		int over = y <= maxY + 1 ? falls[lx * (nz + 2) + lz][(h + 1) * 3 + 2] : NOTHING;
+		c.underWater = over == WATER || over == OPEN_WATER;
 	}
 
 	/**
 	 * A block as the moves see it (see Least.Cell): open, water to swim, or a block and what digging it
 	 * costs as the search prices it (its time with the best tool, the mode's reluctance, the tool's wear).
-	 * For the cost map and the trip estimate alike. The fall under it is the caller's.
+	 * For the cost map and the trip estimate alike. The fall under it, and water over it, are the caller's.
 	 */
 	static void read(BlockGetter level, BlockPos at, BlockState state, Inventory inventory, Mode mode,
 					 IdentityHashMap<BlockState, Double> digs, Least.Cell c) {
@@ -1108,7 +1129,7 @@ final class BlockMap {
 	/**
 	 * Per block across, the least any move says, over every kind of block there is to go into: open or
 	 * water, under open or water, the head under or not. A block to dig only adds to what going into it
-	 * costs (see Move#least), so those can only be dearer.
+	 * costs, so those can only be dearer.
 	 */
 	private static double leastAcross(Least.Speeds v) {
 		double least = INF;

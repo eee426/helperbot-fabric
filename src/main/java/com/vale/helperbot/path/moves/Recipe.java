@@ -1,23 +1,68 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.path.Candidate;
 import com.vale.helperbot.path.PathStep;
 import net.minecraft.core.BlockPos;
 
-import java.util.List;
-
 /**
- * A step told as what's done in it, one thing after another, from where the search stands (see
- * Planner#recipe). The move says only that; whoever it's told to goes through it in that order, each
- * thing in the world the one before left, and has the sum: may it be done, how long it takes, what it's
- * worth, the breath left, the world after. A move used to add up its own time and hand on one number, and
- * what came in which order was lost: digging with the head out went for breath held, and nobody waited for
- * the water to come down (RC1, RC2, RC3).
+ * A step told as what must be so and what's done in it, one thing after another, from where the bot stands.
+ * The move says only that, once (see Move#tell), and it's read two ways:
+ * <ul>
+ * <li>by the search ({@code LocalPathfinder.Doings}), in the world as it is there: each thing in the world the
+ * one before left; may it be done, how long it takes, what it's worth, the breath left, the world after;</li>
+ * <li>by the search's estimate ({@link AtLeast}), which sees no more than the block a step goes into and the
+ * one over it: what it sees as it is, what it doesn't at the best it can be.</li>
+ * </ul>
+ * A move used to add up its own time and hand on one number, and what came in which order was lost: digging
+ * with the head out went for breath held, and nobody waited for the water to come down (RC1, RC2, RC3). And it
+ * told the estimate the least it cost a second time, by hand: through a floor into water was a block's swim
+ * less once told as what's done, and the other had to be put right after it (RC4).
  *
- * <p>To add something the body can do (climb, say), a word for it here, and what it takes where the rest is
- * gone through (LocalPathfinder.Doings); then any move can have it in its recipe.
+ * <p>To add something the body can do (climb, say), a word for it here, and what it takes in each of the two;
+ * then any move can have it.
  */
 public interface Recipe {
+	// ---- where it stands: asked once, before any step (the estimate doesn't know: it may be)
+
+	/** It may dig from here: firm on its feet or afloat, and not in a protected chunk (there it's a ghost). */
+	boolean mayDig();
+
+	/** It may dig out its own floor from here: firm on its feet. */
+	boolean mayDigDown();
+
+	/** It may lay a block to go on: firm on its feet, with blocks it may use. */
+	boolean mayBuild();
+
+	/** Its feet or its head is in water. */
+	boolean inWater();
+
+	// ---- a step: what must be so, before anything is done
+
+	/** A step of its own, from where it stands: the first word of each. */
+	Recipe step();
+
+	/** Nothing in it. */
+	Recipe open(BlockPos cell);
+
+	/** Water in it. */
+	Recipe water(BlockPos cell);
+
+	/** No water in it. */
+	Recipe noWater(BlockPos cell);
+
+	/** It can stand in it as it is. */
+	Recipe floor(BlockPos cell);
+
+	/** Nothing to stand on in it as it is. */
+	Recipe noFloor(BlockPos cell);
+
+	/** No lava by it. (Nor does a step go through or end in a cell one into it was just given up on, see Avoided: that needn't be said.) */
+	Recipe safe(BlockPos cell);
+
+	/** Safe, and a full block under it: somewhere to end, whatever's in it now. */
+	Recipe onto(BlockPos cell);
+
+	// ---- what's done, in order
+
 	/** Mine this block, from where the step sets off; nothing if it's open. */
 	Recipe dig(BlockPos pos);
 
@@ -27,27 +72,38 @@ public interface Recipe {
 	/** Stay till the water let in overhead has come down to the feet, to swim up it. */
 	Recipe awaitWater();
 
-	/** On foot into a column beside, onto the {@code floor} there: level, up a stair or a jump, or off the edge and down. */
-	Recipe walk(BlockPos to, double floor);
+	/**
+	 * The way on goes through this cell, next to the one before: nothing done, but the estimate goes a cell at a
+	 * time, and a step more than one long is so many of its. What's told before it is done by then.
+	 */
+	Recipe through(BlockPos cell);
 
-	/** Swim there, one block on (any way) or straight up: afloat or fully under, as it is by then. */
-	Recipe swim(BlockPos to);
+	/**
+	 * On foot into the column next to it ({@code dx}, {@code dz}), nothing dug or laid: onto the first floor down
+	 * it, no higher than a jump, no further down than it may drop. On the diagonal past both columns beside.
+	 */
+	Recipe onFoot(int dx, int dz);
 
-	/** The same, its feet's height there known. */
-	Recipe swim(BlockPos to, double floor);
+	/** On foot onto the bottom of a cell beside: level, up a jump, or off the edge and down a block. */
+	Recipe walk(BlockPos to);
 
-	/** Straight down onto the {@code floor} there: the one it stood on is gone. */
-	Recipe fall(BlockPos to, double floor);
+	/** Swim that stroke, past its corners (see Stroke). */
+	Recipe swim(Stroke s);
 
-	/** The same into water: down to where it floats, or under. */
+	/** Swim straight up there: afloat or fully under, as it is by then. */
+	Recipe swimUp(BlockPos to);
+
+	/** Straight down to the bottom of that cell, or into the water in it: the floor it stood on is gone. */
 	Recipe fall(BlockPos to);
 
 	/** Jump, and lay a block under itself to land on: a block up. Not in water. */
 	Recipe pillar();
 
-	/** That's the step, if it can be done. */
-	void add(PathStep.Type type, List<Candidate> out);
+	// ---- that's the step
 
-	/** That's the step, if it can be done and there was something to dig (else it's another move's). */
-	void addDug(PathStep.Type type, List<Candidate> out);
+	/** If it can be done; carried out as {@code type} (null: as its word says, see {@link #onFoot}). */
+	void add(PathStep.Type type);
+
+	/** If it can be done and there was something to dig (else it's another move's). */
+	void addDug(PathStep.Type type);
 }

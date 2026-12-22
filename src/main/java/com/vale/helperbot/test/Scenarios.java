@@ -2354,6 +2354,16 @@ public final class Scenarios {
 					return null;
 				}, c -> ruler(c, c.arena().at(12, 20, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 8, 1_000_000))),
 
+				// What the estimate was told of digging down, by hand, was that water at the feet is the head under: from
+				// water a block deep, where the head is out, it had no way down through the bottom.
+				new Scenario("TE17", "尺子：站在一格深、四十格宽的水里（头露着），去脚底下那一格：挖开就到，起点估计不能当成挖不动、绕到岸上再挖过来（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-20, Arena.SURFACE - 1, -20, 20, Arena.SURFACE - 1, 20, Blocks.WATER);
+					a.fill(-20, Arena.SURFACE - 4, -20, 20, Arena.SURFACE - 2, 20, Blocks.STONE);
+					teleport(bot, a, 0, Arena.SURFACE - 1, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(0, Arena.SURFACE - 2, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 8, 8, 1_000_000))),
+
 				new Scenario("RG0", "问寻路内核：基岩里一片一格宽的石头，基岩墙正好高到窗口顶（出发 y=20，窗口往上 8 格到 28），墙那边是竖井、井底有水，目标在水里：每一步都落在窗口里（只有挖台阶爬到 29 才过得去，窗口里没路）", 20, (a, bot, me) -> {
 					a.fill(-10, 16, -1, 8, 34, 1, Blocks.BEDROCK);
 					a.fill(-8, 19, 0, 2, 31, 0, Blocks.STONE); // to dig a stair up through
@@ -3747,7 +3757,7 @@ public final class Scenarios {
 			}
 			a.fill(2, 20, 0, 10, 20, 0, Blocks.BEDROCK);
 			a.fill(2, 21, 0, 10, 22, 0, Blocks.AIR); // the room
-			a.fill(10, 22, -1, 10, 23, -1, Blocks.AIR); // (the head, jumping up into it: a third block over the floor, see WalkMove)
+			a.fill(10, 22, -1, 10, 23, -1, Blocks.AIR); // (the head, jumping up into it: a third block over the floor, see Recipe#onFoot)
 			a.fill(1, 21, 0, 1, 22, 0, Blocks.STONE);
 			a.set(0, 22, 0, Blocks.STONE);
 			over.accept(a);

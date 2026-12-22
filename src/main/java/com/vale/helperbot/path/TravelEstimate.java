@@ -24,7 +24,7 @@ import java.util.IdentityHashMap;
  * blocks are the ones there where they're known; where they aren't (beyond a search's copy, a chunk not
  * loaded) water down to world generation's sea bed and rock below it. And the blocks round each are
  * taken for rock (see Least.Speeds#rockAround): going up through rock without blocks to lay is then a
- * stair, two blocks dug a level (see MoveRules#upThrough). (It used to have its own: three blocks a
+ * stair, two blocks dug a level (see AtLeast#levelUp). (It used to have its own: three blocks a
  * level, a jump, two blocks a block of tunnel, the tool's wear on top (the wear is the moves' now, in what
  * digging a block costs, see BlockMap#read); and before that it took the sea
  * for rock, 21 blocks down in a pool some 10000 ticks off, not 140: TE4.)
@@ -216,11 +216,14 @@ public final class TravelEstimate {
 			}
 			c.drop = depth;
 			c.landing = under;
+			if (i > 0) {
+				cells[i - 1].underWater = cells[i - 1].solid() && c.water;
+			}
 			if (c.open) {
 				depth++;
 			} else {
 				depth = 0;
-				under = c.water ? Least.Landing.WATER : Least.Landing.HARD;
+				under = c.water ? Least.Landing.WATER : state != null && BlockTable.water(state) ? Least.Landing.UNKNOWN : Least.Landing.HARD;
 			}
 			cells[i] = c;
 		}

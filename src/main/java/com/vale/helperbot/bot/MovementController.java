@@ -1335,7 +1335,7 @@ public final class MovementController {
 	 * up), move horizontally, then come down onto the target floor.
 	 */
 	private void move(PathStep step) {
-		// Up through a roof into the water (see DigMove#digOutUnder): the way on is the water that's
+		// Up through a roof into the water (see DigMove): the way on is the water that's
 		// coming down. Going on before it's here, the step has nowhere to land, and it would set about
 		// another bit of the roof.
 		if (!stepStarted && step.to().getY() - step.from().getY() == 2 && !step.toBreak().isEmpty() && !body.isInWater()
