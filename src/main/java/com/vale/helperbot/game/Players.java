@@ -97,8 +97,4 @@ public final class Players {
 		return player;
 	}
 
-	/** An empty bag of the player's shape, belonging to no one's body: for working out with a copy. */
-	public static Inventory emptyInventory(Player player) {
-		return new Inventory(player, new EntityEquipment());
-	}
 }

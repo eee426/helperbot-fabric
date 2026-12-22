@@ -106,17 +106,12 @@ public final class Estimates {
 		private Moves() {
 		}
 
-		/** Extra ticks a jump up takes over walking. */
-		public static final double ASCEND_EXTRA = 4.0;
-
-		/** Laying a block: the right-click interval (see GameFacts#USE_INTERVAL), plus a small charge for using a block up. */
-		public static final double PLACE_COST = GameFacts.USE_INTERVAL + 2;
-
 		/**
-		 * Ticks a block takes to break on top of the game's own: the tick that starts it, which makes no
-		 * progress (see Hands#mine; the aim is in that same tick). Not a guess.
+		 * What using up a building block is worth, in ticks of going another way: a preference, never time (the
+		 * time is MoveTimes'). A guess, standing in for the time it takes to get another (about 30 ticks a block,
+		 * restocking 40; see BUGS.md 2026-12-19): chosen so a bridge costs what it did before its time was right.
 		 */
-		public static final double BREAK_OVERHEAD = 1.0;
+		public static final double BLOCK_USED = 5;
 	}
 
 	/** From path/BreakTimes.java, guard/Guard.java. */

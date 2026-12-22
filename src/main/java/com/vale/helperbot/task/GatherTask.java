@@ -481,7 +481,7 @@ public class GatherTask implements BotTask {
 		// Buried ones (ore in rock) have no such spot: getting close and digging through is the way.
 		BlockState state = level.getBlockState(block);
 		int tool = toolFor.getOrDefault(state.getBlock(), Hands.HAND); // (as it will be mined: see mine)
-		int dig = BreakTimes.estimateTicksWith(tool >= 0 ? bot.getInventory().getItem(tool) : ItemStack.EMPTY, level, block, state);
+		int dig = BreakTimes.ticksWith(bot.getInventory(), tool >= 0 ? bot.getInventory().getItem(tool) : ItemStack.EMPTY, level, block, state);
 		bot.movement().goTo(MineSpot.reachGoal(block, reach, eyeHeight, MineSpot.exposed(level, block), !Guard.ofTheSea(state), dig), block, mode);
 		bot.movement().limitSearch(budget);
 	}

@@ -45,7 +45,7 @@ final class WalkStep implements StepExecutor {
 					bot.causeFoodExhaustion(bot.isSprinting() ? 0.2f : 0.05f); // vanilla jump cost
 				}
 				m.body.tryMove(0, Math.min(m.body.verticalVelocity, rise), 0);
-				m.body.verticalVelocity = (m.body.verticalVelocity - GameFacts.GRAVITY) * GameFacts.DRAG;
+				m.body.verticalVelocity = GameFacts.inAir(m.body.verticalVelocity);
 			} else {
 				// Jump peaked below the ledge: fall back down and jump again.
 				m.fall();
@@ -93,7 +93,7 @@ final class WalkStep implements StepExecutor {
 		// 3. Down: gravity (or sinking to the surface level in water), landing exactly on the floor.
 		if (bot.getY() > ty + EPS && rise <= EPS) {
 			m.body.verticalVelocity = Math.min(m.body.verticalVelocity, 0);
-			m.body.verticalVelocity = (m.body.verticalVelocity - GameFacts.GRAVITY) * GameFacts.DRAG;
+			m.body.verticalVelocity = GameFacts.inAir(m.body.verticalVelocity);
 			double dy = Math.max(m.body.verticalVelocity, ty - bot.getY());
 			if (!m.body.moveDown(dy)) {
 				m.body.verticalVelocity = 0;

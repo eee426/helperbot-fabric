@@ -1733,11 +1733,11 @@ public final class LocalPathfinder implements Planner {
 		// Sand or gravel overhead falls into the gap, one block after another: each must be dug too.
 		double fallers = 0, wear = wear(pos);
 		for (BlockPos c = pos.above(); c.getY() <= top.getY(); c = c.above()) {
-			int t = BreakTimes.estimateTicks(inventory, here, c, here.getBlockState(c));
-			fallers += t == Integer.MAX_VALUE ? 0 : t + Estimates.Moves.BREAK_OVERHEAD;
+			int t = mining(here, c, here.getBlockState(c), penalty);
+			fallers += t == Integer.MAX_VALUE ? 0 : t;
 			wear += wear(c);
 		}
-		double real = (ticks + Estimates.Moves.BREAK_OVERHEAD + fallers) * penalty;
+		double real = (penalty == 1 ? ticks : mining(here, pos, here.getBlockState(pos), penalty)) + fallers;
 		digTicks += real;
 		double risk = Guard.breakRiskCost(here, pos);
 		here = here.dug(pos, top, at.pos);
@@ -1772,9 +1772,22 @@ public final class LocalPathfinder implements Planner {
 				&& !BlockTable.empty(state, world, pos)
 				&& Guard.canBreak(world, pos, state)
 				&& !BlockTable.dangerous(state);
-		int ticks = allowed ? BreakTimes.estimateTicks(inventory, world, pos, state) : -1;
+		int ticks = allowed ? mining(world, pos, state, 1) : -1;
 		return ticks == Integer.MAX_VALUE ? -1 : ticks;
 	}
+
+	/** Ticks to mine a block like this, where digging goes {@code slower} times slower (see BreakTimes#ticks): worked out once a kind. */
+	private int mining(BlockGetter world, BlockPos pos, BlockState state, double slower) {
+		Integer known = (slower == 1 ? mineTimes : slowTimes).get(state);
+		if (known == null) {
+			known = BreakTimes.ticks(inventory, world, pos, state, slower);
+			(slower == 1 ? mineTimes : slowTimes).put(state, known);
+		}
+		return known;
+	}
+
+	/** Standing, and afloat (the one way there is to dig slower: see {@link #stance}). */
+	private final java.util.Map<BlockState, Integer> mineTimes = new java.util.IdentityHashMap<>(), slowTimes = new java.util.IdentityHashMap<>();
 
 	/** Tool wear of digging this cell (a preference, not time: see {@link BreakTimes#wearCost}). */
 	private double wear(BlockPos pos) {

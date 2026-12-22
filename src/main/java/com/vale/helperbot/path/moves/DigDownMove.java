@@ -1,6 +1,5 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Candidate;
 import com.vale.helperbot.path.Escape;
@@ -21,7 +20,7 @@ import java.util.List;
 final class DigDownMove implements Move {
 	/** One block down: swimming in water, falling otherwise. */
 	static double down(Planner pf, BlockPos p) {
-		return pf.water(p) ? Air.swimTicks(0, 1, 0) : GameFacts.fallTicks(1);
+		return pf.water(p) ? Air.swimTicks(0, 1, 0) : MoveTimes.down(1);
 	}
 
 	/**
@@ -36,9 +35,10 @@ final class DigDownMove implements Move {
 		if (way != Least.Way.DOWN || feet.water || feet.drop > 0) {
 			return Least.NONE; // (into water: SwimMove's; further down: walking's drop)
 		}
-		// (A block down and no more: a block's fall, as addSteps charges it, not the least a block of a long one.
-		// Into water it's swum down, which takes longer: a block's fall is the least.)
-		return digDown(GameFacts.fallTicks(1), Least.dig(feet, wet || head.water));
+		// (A block down and no more: a block's fall, not the least a block of a long one. A stair dug down goes
+		// through here too, the block after its tunnel's (see DigMove#stairDown), and that's quicker: it's falling
+		// before it's done going across. Which it is the estimate doesn't know. Swum down into water it's longer.)
+		return digDown(Math.min(MoveTimes.down(1), MoveTimes.off(1, v.walk())), Least.dig(feet, wet || head.water));
 	}
 
 	/** Down a block ({@code down}, see {@link #down}) into the cell dug out: the one price, planned and estimated. */
@@ -53,7 +53,7 @@ final class DigDownMove implements Move {
 			double f = pf.floor(below);
 			if (!Double.isNaN(f) && f < cur - 1e-3) {
 				// In water it goes down at swimming speed, not like a fall (see Air#swimTicks).
-				double ticks = pf.water(p) ? Air.swimTicks(0, cur - f, 0) : GameFacts.fallTicks(cur - f);
+				double ticks = pf.water(p) ? Air.swimTicks(0, cur - f, 0) : MoveTimes.down(cur - f);
 				out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, below, List.of()), f, ticks));
 			}
 			return;

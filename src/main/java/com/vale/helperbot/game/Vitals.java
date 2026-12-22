@@ -62,6 +62,17 @@ public final class Vitals {
 		return new double[]{who.getAttributeBaseValue(Attributes.ATTACK_DAMAGE), who.getAttributeBaseValue(Attributes.ATTACK_SPEED)};
 	}
 
+	/** Digging speed this item adds when held in the main hand (Efficiency). */
+	public static double miningEfficiency(ItemStack stack) {
+		double[] add = new double[1];
+		stack.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+			if (attribute.equals(Attributes.MINING_EFFICIENCY)) {
+				add[0] += modifier.amount();
+			}
+		});
+		return add[0];
+	}
+
 	/** {attack damage, attack speed} this item adds when held in the main hand. */
 	public static double[] attackBonus(ItemStack stack) {
 		double[] add = new double[2];

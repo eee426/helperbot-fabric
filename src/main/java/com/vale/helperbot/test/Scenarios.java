@@ -2503,6 +2503,58 @@ public final class Scenarios {
 					a.fill(1, 23, 0, 1, 24, 0, Blocks.GRAVEL);
 				}, true),
 
+				// The sum of how fast it digs is written out in Digging (the game only does it for the tool in hand):
+				// each tool, enchantment and effect here held against the game's own, so a version that digs otherwise shows.
+				new Scenario("DG2", "对答案：几种工具、附魔、药水下，挖掘速度和游戏自己算的一样；放着没附魔的钻石镐和效率 V 的铁镐，挑铁镐（以前计划不算附魔和药水，挑工具也不看附魔）", 40 * 20, (a, bot, me) -> {
+					DG2_SAID[0] = null;
+					DG2_ASKED[0] = 0;
+					bot.getInventory().setSelectedSlot(0);
+					return null;
+				}, c -> digsAsTheGame(c)),
+
+				new Scenario("MT1", "对时间：基岩里一条只能一种走法的路，跑、跳上、走下、搭桥、挖隧道、挖台阶上、垫高、往下挖都有：每一步实际用的刻数和计划差不到 1 刻（以前挖和搭只用计划的一半）", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(-3, 4, -3, 34, 40, 3, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 3, 22, 0, Blocks.AIR); // along
+					a.fill(4, 21, 0, 6, 23, 0, Blocks.AIR); // up a block
+					a.fill(7, 20, 0, 9, 23, 0, Blocks.AIR); // and off it
+					a.fill(10, 6, 0, 12, 22, 0, Blocks.AIR); // a gap to bridge, too deep to jump into
+					a.fill(13, 20, 0, 14, 22, 0, Blocks.AIR);
+					a.fill(15, 20, 0, 17, 21, 0, Blocks.STONE); // a tunnel to dig
+					a.fill(18, 20, 0, 18, 21, 0, Blocks.AIR);
+					a.set(18, 22, 0, Blocks.STONE);
+					a.fill(19, 21, 0, 19, 22, 0, Blocks.STONE); // a step up to dig
+					a.fill(20, 21, 0, 21, 22, 0, Blocks.AIR);
+					a.fill(21, 21, 0, 21, 28, 0, Blocks.AIR); // a shaft to go up on blocks laid
+					a.fill(22, 25, 0, 24, 27, 0, Blocks.AIR);
+					a.fill(24, 21, 0, 24, 24, 0, Blocks.STONE); // a shaft to dig down
+					a.fill(25, 21, 0, 29, 22, 0, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					me.teleportTo(a.level, a.origin.getX() + 29.5, 21, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					bot.getInventory().add(efficient(a, Items.DIAMOND_PICKAXE, 5));
+					give(bot, Items.COBBLESTONE, 64);
+					give(bot, Items.BREAD, 16);
+					MT1_KINDS.clear();
+					MT1_OFF.setLength(0);
+					com.vale.helperbot.bot.MovementController.stepTap = (step, planned, took) -> {
+						MT1_KINDS.add(step.type() + (step.toBreak().isEmpty() ? "" : " 挖" + step.toBreak().size()) + (step.place() == null ? "" : " 放"));
+						if (Math.abs(took - planned) >= 1) {
+							MT1_OFF.append(String.format(java.util.Locale.ROOT, "；%s 到 %d, %d 计划 %.1f 实际 %d", MT1_KINDS.get(MT1_KINDS.size() - 1),
+									step.to().getX() - a.origin.getX(), step.to().getY(), planned, took));
+						}
+					};
+					return new ComeTask(me, Mode.NORMAL);
+				}, c -> {
+					if (!c.ended()) {
+						return null;
+					}
+					com.vale.helperbot.bot.MovementController.stepTap = null;
+					var kinds = new java.util.TreeSet<>(MT1_KINDS);
+					String what = MT1_KINDS.size() + " 步，" + kinds.size() + " 种 " + kinds;
+					return c.bot().position().distanceTo(c.arena().at(29, 21, 0).getBottomCenter()) > 3.5 ? Scenario.Outcome.fail("没走到：" + what)
+							: !MT1_OFF.isEmpty() ? Scenario.Outcome.fail("和计划差 1 刻以上" + MT1_OFF)
+							: kinds.size() < 8 ? Scenario.Outcome.fail("有的走法没走到：" + what) : Scenario.Outcome.pass(what);
+				}),
+
 				new Scenario("RG6", "问寻路内核：从上面挖穿一格泥土，掉进基岩里灌满水的弯弯曲曲的水道（上下两层来回绕），目标在下层的尽头，就在挖开的口子正下方 5 格，游过去要绕 36 格：到了就回不来，判到不了（以前回口子按直线算，不管中间的基岩）", 20, (a, bot, me) -> {
 					a.fill(-4, 12, -4, 8, 30, 8, Blocks.BEDROCK);
 					a.fill(0, 24, 0, 0, 26, 0, Blocks.AIR);
@@ -3108,10 +3160,7 @@ public final class Scenarios {
 					var air = new com.vale.helperbot.path.Air.Profile(base.now(), base.full(), base.limited(), 80, base.refill(), base.sprintBlocks());
 					BlockPos from = bot.blockPosition();
 					BlockPos at = squid.blockPosition();
-					net.minecraft.world.entity.player.Inventory tools = new net.minecraft.world.entity.player.Inventory(bot, new net.minecraft.world.entity.EntityEquipment());
-					for (int slot = 0; slot < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE; slot++) {
-						tools.setItem(slot, bot.getInventory().getItem(slot).copy());
-					}
+					net.minecraft.world.entity.player.Inventory tools = com.vale.helperbot.game.Digging.copyBag(bot);
 					int drop = Mode.NORMAL.maxDropFor(bot.getHealth());
 					var box = com.vale.helperbot.path.Snapshot.box(c.arena().level, from.getX() - 24, from.getY() - 40, from.getZ() - 24, from.getX() + 24, from.getY() + 10, from.getZ() + 24);
 					var boxLimits = new com.vale.helperbot.path.LocalPathfinder.Limits(24, 10, 40, 2_000_000);
@@ -3600,10 +3649,7 @@ public final class Scenarios {
 		BotPlayer bot = c.bot();
 		BlockPos from = bot.blockPosition();
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
-		net.minecraft.world.entity.player.Inventory tools = new net.minecraft.world.entity.player.Inventory(bot, new net.minecraft.world.entity.EntityEquipment());
-		for (int slot = 0; slot < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE; slot++) {
-			tools.setItem(slot, bot.getInventory().getItem(slot).copy());
-		}
+		net.minecraft.world.entity.player.Inventory tools = com.vale.helperbot.game.Digging.copyBag(bot);
 		int drop = Mode.NORMAL.maxDropFor(bot.getHealth());
 		StringBuilder said = new StringBuilder();
 		String verdict = null;
@@ -3694,6 +3740,66 @@ public final class Scenarios {
 		});
 	}
 
+	private static ItemStack efficient(Arena a, Item tool, int level) {
+		ItemStack stack = new ItemStack(tool);
+		if (level > 0) {
+			stack.enchant(a.level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+					.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY), level);
+		}
+		return stack;
+	}
+
+	/** DG2: a tool and effects at a time in hand, a few ticks for the game to take note of them, then ours against the game's. */
+	private static Scenario.Outcome digsAsTheGame(Scenario.Context c) {
+		BotPlayer bot = c.bot();
+		var level = c.arena().level;
+		ItemStack[] tools = {ItemStack.EMPTY, efficient(c.arena(), Items.WOODEN_PICKAXE, 0), efficient(c.arena(), Items.IRON_PICKAXE, 5), efficient(c.arena(), Items.DIAMOND_PICKAXE, 0),
+				efficient(c.arena(), Items.DIAMOND_PICKAXE, 3), efficient(c.arena(), Items.IRON_SHOVEL, 4), efficient(c.arena(), Items.SHEARS, 2)};
+		int each = 4, effects = 5, at = c.ticks() / each;
+		if (at >= tools.length * effects) {
+			bot.removeAllEffects();
+			bot.getInventory().clearContent();
+			bot.getInventory().setItem(3, new ItemStack(Items.DIAMOND_PICKAXE));
+			bot.getInventory().setItem(5, efficient(c.arena(), Items.IRON_PICKAXE, 5));
+			var stone = Blocks.STONE.defaultBlockState();
+			int slot = com.vale.helperbot.path.BreakTimes.bestToolSlot(bot.getInventory(), stone);
+			int forDrop = com.vale.helperbot.game.DropAnalysis.toolSlotFor(level, bot, bot.getInventory(), Blocks.STONE, Items.COBBLESTONE);
+			return DG2_SAID[0] != null ? Scenario.Outcome.fail(DG2_SAID[0])
+					: slot != 5 || forDrop != 5 ? Scenario.Outcome.fail("挑了格子 " + slot + "、" + forDrop + "，该是 5（效率 V 的铁镐）")
+					: DG2_ASKED[0] != tools.length * effects * 6 ? Scenario.Outcome.fail("只比了 " + DG2_ASKED[0] + " 次")
+					: Scenario.Outcome.pass(tools.length * effects + " 种情况、" + DG2_ASKED[0] + " 次都一样，挑了效率 V 的铁镐");
+		}
+		ItemStack tool = tools[at / effects];
+		if (c.ticks() % each == 0) {
+			bot.removeAllEffects();
+			var haste = net.minecraft.world.effect.MobEffects.HASTE;
+			var tired = net.minecraft.world.effect.MobEffects.MINING_FATIGUE;
+			switch (at % effects) {
+				case 1 -> bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(haste, 200, 0));
+				case 2 -> bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(haste, 200, 1));
+				case 3 -> bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(tired, 200, 0));
+				case 4 -> {
+					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(haste, 200, 1));
+					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(tired, 200, 1));
+				}
+				default -> { }
+			}
+			bot.getInventory().setItem(0, tool.copy());
+		} else if (c.ticks() % each == each - 1) {
+			var digging = com.vale.helperbot.game.Digging.of(com.vale.helperbot.game.Digging.copyBag(bot));
+			for (var block : List.of(Blocks.STONE, Blocks.DIRT, Blocks.OBSIDIAN, Blocks.OAK_PLANKS, Blocks.WHITE_WOOL, Blocks.GRAVEL)) {
+				var state = block.defaultBlockState();
+				BlockPos pos = bot.blockPosition().below();
+				float ours = digging.progress(tool, state, state.getDestroySpeed(level, pos)), game = state.getDestroyProgress(bot, level, pos);
+				DG2_ASKED[0]++;
+				if (Math.abs(ours - game) > 1e-5 * game && DG2_SAID[0] == null) {
+					DG2_SAID[0] = "和游戏算的不一样：" + tool + " 挖 " + block + "，第 " + at % effects + " 种药水，我们 " + ours + "，游戏 " + game + (bot.onGround() ? "" : "（没站在地上）");
+				}
+			}
+		}
+		return null;
+	}
+
 	/** What the first plan digs to get to {@code target}, and what it takes the world to be after each such step (see LocalPathfinder.Expect). */
 	private static String digsPlanned(Scenario.Context c, BlockPos target) {
 		var r = searchFor(c, target, com.vale.helperbot.path.LocalPathfinder.LEVELS[0]);
@@ -3751,7 +3857,7 @@ public final class Scenarios {
 		var world = com.vale.helperbot.path.Snapshot.around(level, bot.blockPosition(), limits, bot.movement().headUnderwater());
 		var goal = com.vale.helperbot.path.MineSpot.reachGoal(block, com.vale.helperbot.path.MineSpot.reach(bot), com.vale.helperbot.path.MineSpot.standing(bot).eyeHeight(),
 				com.vale.helperbot.path.MineSpot.exposed(level, block), !com.vale.helperbot.guard.Guard.ofTheSea(level.getBlockState(block)),
-				com.vale.helperbot.path.BreakTimes.estimateTicks(bot.getInventory(), level, block, level.getBlockState(block)));
+				com.vale.helperbot.path.BreakTimes.ticks(bot.getInventory(), level, block, level.getBlockState(block)));
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
 		var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
 				goal, block, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
@@ -3829,6 +3935,12 @@ public final class Scenarios {
 	/** W70's far squid (see there). */
 	private static final net.minecraft.world.entity.Entity[] W70_FAR = {null};
 	private static final int[] POKED = {-1};
+	/** MT1: the kinds of step done, and those that weren't as planned. */
+	private static final java.util.List<String> MT1_KINDS = new java.util.ArrayList<>();
+	private static final StringBuilder MT1_OFF = new StringBuilder();
+	/** DG2: the first that wasn't as the game has it. */
+	private static final String[] DG2_SAID = {null};
+	private static final int[] DG2_ASKED = {0};
 	/** DW: what the first plan said. */
 	private static final String[] DW_PLAN = {null};
 	/** DW: ticks with the head in a block. */

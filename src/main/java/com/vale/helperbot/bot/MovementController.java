@@ -944,6 +944,9 @@ public final class MovementController {
 
 	void nextStep() {
 		String off = checkStep();
+		if (stepTap != null && path != null && index < path.size() && index < pathTicks.size()) {
+			stepTap.done(path.get(index), pathTicks.get(index), bot.tickCount - stepBegan);
+		}
 		if (com.vale.helperbot.trace.Trace.on() && path != null && index < path.size()) {
 			PathStep st = path.get(index);
 			com.vale.helperbot.trace.Trace.event(bot, "move.step", "i", index, "step", st.type(), "to", st.to(), "took", bot.tickCount - stepBegan,
@@ -977,6 +980,13 @@ public final class MovementController {
 		return "第 " + (index + 1) + "/" + path.size() + " 步（" + s.type() + (s.toBreak().isEmpty() ? "" : "，要挖 " + s.toBreak().size() + " 块")
 				+ "）计划开始时 " + (before >= 0 ? before + " 刻" : "?") + "、结束时 " + pathAir.get(index) + " 刻，计划用 "
 				+ String.format(java.util.Locale.ROOT, "%.0f", pathTicks.get(index)) + " 刻、已用 " + (bot.tickCount - stepBegan) + " 刻";
+	}
+
+	/** For the test scenes: told of every step as it's done, the ticks planned and taken. */
+	public static StepTap stepTap;
+
+	public interface StepTap {
+		void done(PathStep step, double planned, int took);
 	}
 
 	/** When the current step began (for planAirNote). */

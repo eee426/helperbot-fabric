@@ -185,7 +185,7 @@ final class Body {
 			return;
 		}
 		verticalVelocity = Math.min(verticalVelocity, 0);
-		verticalVelocity = (verticalVelocity - GameFacts.GRAVITY) * GameFacts.DRAG;
+		verticalVelocity = GameFacts.inAir(verticalVelocity);
 		if (!moveDown(verticalVelocity)) {
 			verticalVelocity = 0;
 		}

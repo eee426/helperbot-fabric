@@ -313,10 +313,7 @@ final class RouteSearch {
 		if (breathAtStart >= 0 && air.limited()) {
 			air = new Air.Profile(breathAtStart, air.full(), true, air.workTicks(), air.refill(), air.sprintBlocks());
 		}
-		Inventory tools = com.vale.helperbot.game.Players.emptyInventory(c.bot);
-		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
-			tools.setItem(slot, c.bot.getInventory().getItem(slot).copy());
-		}
+		Inventory tools = com.vale.helperbot.game.Digging.copyBag(c.bot);
 		com.vale.helperbot.path.Avoided avoided = avoidedNow();
 		it.unimi.dsi.fastutil.longs.LongOpenHashSet favored = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath);
 		PathJob job = new PathJob(new LocalPathfinder(world, tools, c.mode, c.mode.maxDropFor(c.bot.getHealth()), start, startFloor,

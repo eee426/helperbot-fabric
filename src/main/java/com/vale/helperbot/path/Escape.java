@@ -521,7 +521,7 @@ public sealed class Escape permits EscapeAfter {
 		if (!Worlds.loaded(level, pos) || !Guard.canBreak(level, pos, state) || Guard.isDangerous(state)) {
 			return -1;
 		}
-		int ticks = BreakTimes.estimateTicks(inventory, level, pos, state);
+		int ticks = BreakTimes.ticks(inventory, level, pos, state);
 		return ticks == Integer.MAX_VALUE ? -1 : ticks;
 	}
 }

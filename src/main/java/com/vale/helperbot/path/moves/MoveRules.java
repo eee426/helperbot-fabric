@@ -1,6 +1,5 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.GameFacts;
 
 
@@ -59,8 +58,8 @@ public final class MoveRules {
 	 * known, and then only the one that must be dug counts.
 	 */
 	public static double upThrough(double dig, double walk, boolean canBuild, boolean rockAround) {
-		double stair = walk + Estimates.Moves.ASCEND_EXTRA + (rockAround ? STAIR_NEW_BLOCKS : 1) * dig;
-		return canBuild ? Math.min(stair, Estimates.Moves.ASCEND_EXTRA + Estimates.Moves.PLACE_COST + dig) : stair;
+		double stair = DigMove.stairUp(walk, (rockAround ? STAIR_NEW_BLOCKS : 1) * dig);
+		return canBuild ? Math.min(stair, BuildMoves.Pillar.price(dig)) : stair;
 	}
 
 	/** Laying a block to go on (a pillar, a bridge): blocks in the bag that it may lay, and not from the water. */

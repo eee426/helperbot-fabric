@@ -34,7 +34,7 @@ final class BuildMoves {
 						|| !pf.canPlace(under) || pf.nearLava(t)) {
 					continue;
 				}
-				out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, List.of(), under), t.getY(), price(pf.walkCost())));
+				out.add(new Candidate(new PathStep(PathStep.Type.WALK, p, t, List.of(), under), t.getY(), price(pf.walkCost()), pf.walkCost() + MoveTimes.LAY));
 			}
 		}
 
@@ -45,9 +45,9 @@ final class BuildMoves {
 					? price(v.walk()) : Least.NONE;
 		}
 
-		/** Across, a block laid first: the one price, planned and estimated. */
+		/** Across, a block laid first, and what the block is worth: the one price, planned and estimated. */
 		static double price(double walk) {
-			return walk + Estimates.Moves.PLACE_COST;
+			return walk + MoveTimes.LAY + Estimates.Moves.BLOCK_USED;
 		}
 	}
 
@@ -68,7 +68,7 @@ final class BuildMoves {
 			List<BlockPos> breaks = new ArrayList<>(1);
 			double dig = pf.clearCost(p.above(2), breaks, from.digPenalty());
 			if (dig >= 0 && !pf.nearLava(up) && !pf.water(p)) { // (nor with the water that let in under it by then)
-				out.add(new Candidate(new PathStep(PathStep.Type.PILLAR, p, up, breaks, p), up.getY(), price(dig), price(pf.dugTicks())));
+				out.add(new Candidate(new PathStep(PathStep.Type.PILLAR, p, up, breaks, p), up.getY(), price(dig), MoveTimes.PILLAR + pf.dugTicks()));
 			}
 		}
 
@@ -79,9 +79,9 @@ final class BuildMoves {
 					? price(Least.dig(head, false)) : Least.NONE;
 		}
 
-		/** A jump, a block laid under it, and what's dug over the head: the one price, planned and estimated. */
+		/** A jump, a block laid under it and what that is worth, and what's dug over the head: the one price, planned and estimated. */
 		static double price(double dug) {
-			return Estimates.Moves.ASCEND_EXTRA + Estimates.Moves.PLACE_COST + dug;
+			return MoveTimes.PILLAR + Estimates.Moves.BLOCK_USED + dug;
 		}
 	}
 }

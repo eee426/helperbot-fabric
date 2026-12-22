@@ -386,9 +386,10 @@ public final class DropAnalysis {
 		// because the hand works too (it used to stop at the first that worked, the hand).
 		int best = NONE;
 		float bestSpeed = 0;
+		Digging digging = Digging.of(inventory);
 		if (drops(level, breaker, state, ItemStack.EMPTY, item, trials)) {
 			best = HAND;
-			bestSpeed = 1;
+			bestSpeed = digging.speed(ItemStack.EMPTY, state);
 		}
 		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
 			ItemStack stack = inventory.getItem(slot);
@@ -397,7 +398,7 @@ public final class DropAnalysis {
 					|| com.vale.helperbot.path.BreakTimes.usedUp(stack)) {
 				continue;
 			}
-			float speed = stack.getDestroySpeed(state);
+			float speed = digging.speed(stack, state);
 			if (speed > bestSpeed && drops(level, breaker, state, stack, item, trials)) {
 				best = slot;
 				bestSpeed = speed;

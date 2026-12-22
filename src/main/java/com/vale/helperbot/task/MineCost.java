@@ -43,7 +43,7 @@ final class MineCost {
 		BlockState state = level.getBlockState(p);
 		// With the tool it will really use for this block (not just the fastest in the bag).
 		ItemStack tool = slot >= 0 ? bot.getInventory().getItem(slot) : ItemStack.EMPTY;
-		int dig = BreakTimes.estimateTicksWith(tool, level, p, state);
+		int dig = BreakTimes.ticksWith(bot.getInventory(), tool, level, p, state);
 		if (dig == Integer.MAX_VALUE) {
 			return Double.NaN;
 		}
@@ -117,7 +117,7 @@ final class MineCost {
 				continue;
 			}
 			BlockState s = level.getBlockState(c);
-			int t = BreakTimes.estimateTicks(bot.getInventory(), level, c, s);
+			int t = BreakTimes.ticks(bot.getInventory(), level, c, s);
 			if (t == Integer.MAX_VALUE || !Guard.canBreak(level, c, s)) {
 				return Double.NaN;
 			}

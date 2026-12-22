@@ -79,7 +79,7 @@ public final class TravelEstimate {
 		this.ceiling = Worlds.hasCeiling(level);
 		this.walk = 1.0 / mode.speed();
 		boolean canBuild = BuildingBlocks.count(inventory) > 0;
-		this.speeds = new Least.Speeds(walk, mode.sprint, GameFacts.fallTicks(1), mode.maxDrop, canBuild, true);
+		this.speeds = new Least.Speeds(walk, mode.sprint, com.vale.helperbot.path.moves.MoveTimes.off(1, walk), mode.maxDrop, canBuild, true);
 		rock.dig = BlockMap.dig(level, target, Blocks.STONE.defaultBlockState(), inventory, mode, digs);
 		this.tunnel = Moves.least(Least.Way.ACROSS, rock, rock, false, speeds);
 	}

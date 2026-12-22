@@ -751,8 +751,8 @@ public final class CraftPlanner {
 				tool = new ItemStack(tools.get(0));
 			}
 		}
-		int ticks = BreakTimes.estimateTicksWith(tool, level, p, state);
-		return ticks == Integer.MAX_VALUE ? Double.POSITIVE_INFINITY : ticks + Estimates.Moves.BREAK_OVERHEAD;
+		int ticks = BreakTimes.ticksWith(realInventory, tool, level, p, state);
+		return ticks == Integer.MAX_VALUE ? Double.POSITIVE_INFINITY : ticks;
 	}
 
 	/**
@@ -766,7 +766,7 @@ public final class CraftPlanner {
 		if (state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) {
 			return Estimates.Planner.PLACE_TICKS;
 		}
-		return Estimates.Planner.PLACE_TICKS + BreakTimes.estimateTicksWith(tool, level, breaker.blockPosition(), state) + GameFacts.PICKUP_DELAY;
+		return Estimates.Planner.PLACE_TICKS + BreakTimes.ticksWith(realInventory, tool, level, breaker.blockPosition(), state) + GameFacts.PICKUP_DELAY;
 	}
 
 	/** Visiting the first k sources, cheapest first: what that costs, and how many of the item it gives. */
@@ -1718,8 +1718,8 @@ public final class CraftPlanner {
 			BlockState state = level.getBlockState(q);
 			if (!com.vale.helperbot.path.BlockTable.empty(state, level, q)) {
 				solid++;
-				int dig = BreakTimes.estimateTicks(realInventory, level, q, state);
-				ticks += (dig == Integer.MAX_VALUE ? 0 : dig + Estimates.Moves.BREAK_OVERHEAD) + ticks(1);
+				int dig = BreakTimes.ticks(realInventory, level, q, state);
+				ticks += (dig == Integer.MAX_VALUE ? 0 : dig) + ticks(1);
 			}
 		}
 		return ticks;

@@ -42,7 +42,7 @@ final class PillarStep implements StepExecutor {
 					m.replan("垫柱子时头顶被挡住");
 					return;
 				} else {
-					m.body.verticalVelocity = (m.body.verticalVelocity - GameFacts.GRAVITY) * GameFacts.DRAG;
+					m.body.verticalVelocity = GameFacts.inAir(m.body.verticalVelocity);
 				}
 			} else {
 				m.fall();
@@ -60,9 +60,9 @@ final class PillarStep implements StepExecutor {
 		// Block is in: finish the jump arc and land on it.
 		if (m.body.verticalVelocity > 0) {
 			m.body.tryMove(0, m.body.verticalVelocity, 0);
-			m.body.verticalVelocity = (m.body.verticalVelocity - GameFacts.GRAVITY) * GameFacts.DRAG;
+			m.body.verticalVelocity = GameFacts.inAir(m.body.verticalVelocity);
 		} else if (bot.getY() > ty + Body.EPS) {
-			m.body.verticalVelocity = (m.body.verticalVelocity - GameFacts.GRAVITY) * GameFacts.DRAG;
+			m.body.verticalVelocity = GameFacts.inAir(m.body.verticalVelocity);
 			if (!m.body.moveDown(Math.max(m.body.verticalVelocity, ty - bot.getY()))) {
 				m.body.verticalVelocity = 0;
 			}

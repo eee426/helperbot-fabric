@@ -48,6 +48,11 @@ public final class GameFacts {
 
 	public static final double DRAG = 0.98;
 
+	/** The speed up (down: below 0) a tick after {@code speed}, in the air: the one rule of a jump and a fall, for the body and the plans' times alike (see MoveTimes). */
+	public static double inAir(double speed) {
+		return (speed - GRAVITY) * DRAG;
+	}
+
 	/** Upward speed a jump starts with, blocks/tick (LivingEntity#getJumpPower). */
 	public static final double JUMP_VELOCITY = 0.42;
 
@@ -122,16 +127,10 @@ public final class GameFacts {
 	/** Falls up to this many blocks onto something hard do no damage; each block more takes a point of health. */
 	public static final int SAFE_FALL = 3;
 
-	/**
-	 * Right-clicking (laying a block, using an item) can be repeated every this many ticks: the
-	 * client's limit for a real player; the server doesn't hold the bot to it.
-	 */
-	public static final int USE_INTERVAL = 4;
-
 	/** Ticks a dropped item lies before it can be picked up, from a block or a mob (ItemEntity#setDefaultPickUpDelay). */
 	public static final int PICKUP_DELAY = 10;
 
-	/** Ticks to fall {@code blocks} under {@link #GRAVITY} (air drag left out: it only makes a fall slower). */
+	/** No fall of {@code blocks} takes less than about this ({@link #GRAVITY} alone, the drag and the whole ticks left out): for estimates. What one takes is MoveTimes'. */
 	public static double fallTicks(double blocks) {
 		return Math.sqrt(2 * blocks / GRAVITY);
 	}

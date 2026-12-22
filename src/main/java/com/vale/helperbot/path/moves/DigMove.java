@@ -1,6 +1,5 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Candidate;
 import com.vale.helperbot.path.LocalPathfinder;
@@ -122,8 +121,9 @@ final class DigMove implements Move {
 			List<BlockPos> breaks = new ArrayList<>(3);
 			double dig = pf.clearCost(t.above(), breaks, pen) + pf.clearCost(t, breaks, pen) + pf.clearCost(down, breaks, pen);
 			if (dig >= 0 && !breaks.isEmpty()) {
+				double under = pf.water(p) ? Air.swimTicks(0, 1, 0) : MoveTimes.off(1, walk);
 				out.add(new Candidate(new PathStep(PathStep.Type.DESCEND, p, down, breaks), down.getY(),
-						stairDown(walk, DigDownMove.down(pf, p), dig), stairDown(walk, DigDownMove.down(pf, p), pf.dugTicks())));
+						stairDown(walk, under, dig), stairDown(walk, under, pf.dugTicks())));
 			}
 		}
 	}
@@ -135,14 +135,14 @@ final class DigMove implements Move {
 
 	/** A step dug up: across, a jump, and what's dug (the block over the head and the next cell's feet and head). */
 	static double stairUp(double walk, double dug) {
-		return walk + Estimates.Moves.ASCEND_EXTRA + dug;
+		return walk + MoveTimes.up(1, walk) + dug;
 	}
 
 	/**
-	 * A stair dug down: across, down a block ({@code down}, see DigDownMove#down), and what's dug (the next
-	 * column's three blocks, from the head's height down). It's a block of tunnel and a block dug down, one
-	 * after the other, at what the two cost (see DigDownMove#digDown): the estimate gets it so, through the
-	 * block between, with every block it digs seen (see {@link #least}).
+	 * A stair dug down: across, down a block ({@code down}: off the edge, or swum), and what's dug (the next
+	 * column's three blocks, from the head's height down). The estimate has it as a block of tunnel and a block
+	 * dug down, one after the other, through the block between, with every block it digs seen (see {@link #least};
+	 * down, by the quicker of a stair's and a shaft's: DigDownMove#least).
 	 */
 	static double stairDown(double walk, double down, double dug) {
 		return walk + down + dug;
