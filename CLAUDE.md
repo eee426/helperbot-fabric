@@ -20,4 +20,5 @@
 | 待做的优化和新动作 | `docs/PERF_BACKLOG.md` |
 | 水下搜索撞上限，查到哪了 | `docs/SWIM_LIMIT_2026-12-09.md` |
 | 试过没留的原型、调试工具 | `docs/ARCHIVE.md` |
+| 正在做的从底往上整理，做到哪一步（临时，做完归档，这行也删） | `docs/REWORK_2026-12.md` |
 | 真实世界实测怎么跑 | `docs/SOAK_FOR_AI.md` |

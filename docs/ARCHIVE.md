@@ -59,5 +59,5 @@
 | `glow_ink_sac-1206-2016`、`profile-glow`、`profile-glow24`、`trace-glow`、`trace-glow-measure` | 12-06 | 性能分析、挖掘搜索撞上限（`BUGS.md` 12-06） |
 | `air-glow24`、`exp-glow24`、`formal-glow24`、`now-glow24`、`places-glow24`、`reuse-glow24` | 12-07 | 按节点的气、代价图复用、多目标（`BUGS.md` 12-07） |
 | `price-glow24`、`rules-glow24`、`gap1`、`swim1～3-glow24`、`debug*-glow24` | 12-08 | 游泳型撞上限的分类（`SWIM_LIMIT_2026-12-09.md`） |
-| `corner-glow24` | 12-10 | 修墙角以后的复测（`SWIM_LIMIT` 第 7 节，`docs/data/corner-soak-2026-12-10.txt`）。03 局的日志里有第一类 ② 那片海的原始记录 |
+| `corner-glow24` | 12-10 | 修墙角以后的复测（`SWIM_LIMIT` 第 7 节，`docs/data/corner-soak-2026-12-10.txt`）。03 局的日志里有第一类 ② 那片海的原始记录。**49 次重搜（`archive/2026-12-20-debug-replay`）要用它的 4 个世界，这一轮整理（`REWORK_2026-12.md`）做完之前别清** |
 | `export-kind2` | 12-13 | 只为导出 `kind2-big.bin` 起的一个空服务器，世界没用了 |
