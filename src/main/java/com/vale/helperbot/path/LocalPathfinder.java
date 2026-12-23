@@ -1224,8 +1224,7 @@ public final class LocalPathfinder {
 	 * With the estimate check on: a step against what the cost map says of it, block by block ({@code via}, if it
 	 * goes through one). More is the two readings of its recipe not saying the same (see moves/AtLeast), or
 	 * something of the step the estimate doesn't see, and takes for better than it is. Only in the world as it
-	 * was, which is all the map knows. (Into a low block, a path say, is into the cell over it to the map; out of one,
-	 * it's out of either.)
+	 * was, which is all the map knows.
 	 */
 	private void checkStep(Candidate c, BlockPos via) {
 		if (map == null || there.changes != null || ahead != null || reachOnly || overs >= 3) {
@@ -1241,12 +1240,9 @@ public final class LocalPathfinder {
 				cells.add(new BlockPos(to.getX(), y, to.getZ())); // (falling)
 			}
 		}
-		BlockPos end = c.step().digs() ? to : onMap(to);
-		if (!end.equals(cells.get(cells.size() - 1)) || cells.size() == 1) {
-			cells.add(end); // (down onto a low block, the cell over it is on the way there already)
-		}
-		double said = Math.min(map.step(a, cells.get(1)), map.step(onMap(a), cells.get(1)));
-		for (int i = 2; i < cells.size(); i++) {
+		cells.add(to);
+		double said = 0;
+		for (int i = 1; i < cells.size(); i++) {
 			said += map.step(cells.get(i - 1), cells.get(i));
 		}
 		if (said > c.cost() * (1 + 1e-6) + 1e-6) {
@@ -1257,10 +1253,6 @@ public final class LocalPathfinder {
 	}
 
 	private int overs;
-
-	private BlockPos onMap(BlockPos c) {
-		return canBeIn(level, c) ? c : c.above();
-	}
 
 	/**
 	 * Cells gone through again: one already gone through came up cheaper later (for the TE scenes). An
@@ -1885,11 +1877,10 @@ public final class LocalPathfinder {
 			}
 		} else {
 			// A low block in the feet cell (slab, path, snow layer, carpet) is the ground itself.
-			double top = BlockTable.top(state, level, c);
-			if (top > 0.9375 + 1e-4 || !ground(state)) {
+			if (!low(state, level, c)) {
 				return Double.NaN;
 			}
-			base = c.getY() + top;
+			base = c.getY() + BlockTable.top(state, level, c);
 		}
 		// Headroom: air, or water it can be in (feet in an air pocket under water, say: a block just
 		// dug out before the water flows in, where its drop lies). Breath is the air rules' business
@@ -1938,8 +1929,7 @@ public final class LocalPathfinder {
 		BlockState in = level.getBlockState(c);
 		if (!BlockTable.empty(in, level, c)) {
 			// A block in the water here (waterlogged): on it, if it's low enough to be the ground.
-			double top = BlockTable.top(in, level, c);
-			return top <= 0.9375 + 1e-4 && ground(in) ? c.getY() + top : c.getY() + SWIM_FLOOR;
+			return c.getY() + (low(in, level, c) ? BlockTable.top(in, level, c) : SWIM_FLOOR);
 		}
 		double ground = groundUnder(level, c);
 		return Double.isNaN(ground) ? c.getY() + SWIM_FLOOR : ground;
@@ -1966,6 +1956,11 @@ public final class LocalPathfinder {
 			return true;
 		}
 		return BlockTable.water(state) && !BlockTable.dangerous(state) && !Guard.isNoStep(state);
+	}
+
+	/** Of a block that isn't empty: stood on with the feet in its own cell, low enough (a slab, a path, a chest) and ground. */
+	static boolean low(BlockState state, BlockGetter level, BlockPos pos) {
+		return BlockTable.top(state, level, pos) <= 0.9375 + 1e-4 && ground(state);
 	}
 
 	/** Water the bot can swim through: no collision, no bubble column or other hazard. */

@@ -79,7 +79,7 @@ public final class TravelEstimate {
 		boolean canBuild = BuildingBlocks.count(inventory) > 0;
 		this.speeds = new Least.Speeds(walk, mode.sprint, com.vale.helperbot.path.moves.MoveTimes.off(1, walk), mode.maxDrop, canBuild);
 		rock.dig = BlockMap.dig(level, target, Blocks.STONE.defaultBlockState(), inventory, mode, digs);
-		this.tunnel = Moves.least(Least.Way.ACROSS, rock, rock, false, speeds);
+		this.tunnel = Moves.least(Least.Way.ACROSS, rock, rock, Least.Stance.of(false), speeds);
 	}
 
 	/** Running speed the whole way: a lower bound, as nothing goes across faster. */
@@ -100,8 +100,8 @@ public final class TravelEstimate {
 			open.dig = 0;
 			water.water = true;
 			water.dig = 0;
-			cheapest = Math.min(tunnel, Math.min(Moves.least(Least.Way.ACROSS, open, open, false, speeds),
-					Moves.least(Least.Way.ACROSS, water, open, false, speeds)));
+			cheapest = Math.min(tunnel, Math.min(Moves.least(Least.Way.ACROSS, open, open, Least.Stance.of(false), speeds),
+					Moves.least(Least.Way.ACROSS, water, open, Least.Stance.of(false), speeds)));
 		}
 		double horizontal = Math.sqrt(sq(from.getX() - target.getX()) + sq(from.getZ() - target.getZ()));
 		return shorter(horizontal) * cheapest;
@@ -163,7 +163,8 @@ public final class TravelEstimate {
 	 * in the open was nothing at all, as up a stair it may be.)
 	 */
 	private double climb(Least.Cell feet, Least.Cell head) {
-		return Math.min(Moves.least(Least.Way.UP, feet, head, feet.water, speeds), Moves.least(Least.Way.ACROSS_UP, feet, head, feet.water, speeds));
+		Least.Stance off = Least.Stance.of(feet.water);
+		return Math.min(Moves.least(Least.Way.UP, feet, head, off, speeds), Moves.least(Least.Way.ACROSS_UP, feet, head, off, speeds));
 	}
 
 	/**
@@ -184,9 +185,9 @@ public final class TravelEstimate {
 		// Not the levels within reach over the target: the goal may hold with the feet there already.
 		int last = Math.max(1, (int) Math.floor(reach) + 1);
 		for (int i = column.length - 2; i >= last && descent < Double.POSITIVE_INFINITY; i--) {
-			double c = Moves.least(Least.Way.DOWN, column[i], column[i + 1], column[i + 1].water, speeds);
+			double c = Moves.least(Least.Way.DOWN, column[i], column[i + 1], Least.Stance.of(column[i + 1].water), speeds);
 			if (c == Double.POSITIVE_INFINITY) {
-				c = Moves.least(Least.Way.DOWN, rock, column[i + 1], false, speeds);
+				c = Moves.least(Least.Way.DOWN, rock, column[i + 1], Least.Stance.of(false), speeds);
 			}
 			descent += c;
 		}
@@ -279,8 +280,8 @@ public final class TravelEstimate {
 		open.dig = 0;
 		water.water = true;
 		water.dig = 0;
-		double overLand = Moves.least(Least.Way.ACROSS, open, open, false, speeds);
-		double overSea = Moves.least(Least.Way.ACROSS, water, open, false, speeds);
+		double overLand = Moves.least(Least.Way.ACROSS, open, open, Least.Stance.of(false), speeds);
+		double overSea = Moves.least(Least.Way.ACROSS, water, open, Least.Stance.of(false), speeds);
 		double share = sea / (double) n;
 		return share * overSea + (1 - share) * overLand;
 	}

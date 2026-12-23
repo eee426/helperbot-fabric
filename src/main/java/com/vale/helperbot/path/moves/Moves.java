@@ -20,12 +20,12 @@ public final class Moves {
 	}
 
 	/**
-	 * Going into a block {@code way} with these feet and head cells, with the head under water when it
-	 * sets off ({@code wet}) or not: the least any step costs, or {@link Least#NONE}. The one question
+	 * Going into a block {@code way} with these feet and head cells, standing so where it sets off
+	 * ({@code off}): the least any step costs, or {@link Least#NONE}. The one question
 	 * the estimates ask of the moves, the cost map in the search's window and the trip estimate beyond it.
 	 */
-	public static double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
-		return AtLeast.least(way, feet, head, wet, v);
+	public static double least(Least.Way way, Least.Cell feet, Least.Cell head, Least.Stance off, Least.Speeds v) {
+		return AtLeast.least(way, feet, head, off, v);
 	}
 
 	/**
@@ -34,8 +34,8 @@ public final class Moves {
 	 * and goes past both corners ({@link #pastCorner}): the bits of the three together. Where none does, a way
 	 * through is a zigzag, x blocks along and z across in x + z steps (see BlockMap).
 	 */
-	public static int diagonalInto(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
-		return AtLeast.diagonalInto(way, feet, head, wet, v);
+	public static int diagonalInto(Least.Way way, Least.Cell feet, Least.Cell head, Least.Stance off, Least.Speeds v) {
+		return AtLeast.diagonalInto(way, feet, head, off, v);
 	}
 
 	/**
@@ -61,6 +61,6 @@ public final class Moves {
 		air.open = true;
 		air.dig = 0;
 		Least.Speeds v = new Least.Speeds(1.0 / mode.speed(), false, GameFacts.fallTicks(1), mode.maxDrop, false);
-		return least(Least.Way.ACROSS, ground, air, false, v);
+		return least(Least.Way.ACROSS, ground, air, Least.Stance.of(false), v);
 	}
 }

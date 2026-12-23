@@ -41,6 +41,8 @@ import java.util.function.LongPredicate;
  * a time, each at the least a block of a long fall costs. Wet or dry, setting off: the head under water
  * in the block it sets off from or not (see Guard#ofTheSea: wet, only what's of the sea is dug), which
  * the block says itself, so out of a dry mine up through its roof into the sea is a step like any other.
+ * And its feet at the bottom of that block or not known where in it: with the floor where it goes known too, how
+ * far it rises or drops is, else it may be a stair or a half step (see Least.Stance, Least.Cell#floor).
  *
  * <p>From where the goal may hold out (or, with the target beyond the window, in from the window's faces,
  * each at what's left from there by {@link TravelEstimate}), an A* towards the bot, resumed for each
@@ -57,14 +59,15 @@ final class BlockMap {
 	/** Steered by when nothing better is known (a block the map can't get to the target from). */
 	private static final double FAR = 1e7;
 	private static final double ROOT2 = Math.sqrt(2);
-	private static final int DRY = 0, WET = 1;
+	/** How it stands where a step sets off (see Least.Stance): its head under water, its feet at the bottom of their cell, a bit each. */
+	private static final int WET = 1, BOTTOM = 2, STANCES = 4;
 	private static final int WAYS = Least.Way.values().length, ACROSS = Least.Way.ACROSS.ordinal();
 	/** Where a block is in the map's A*: not reached, reached, its figure known for good. */
 	private static final byte NEW = 0, OPEN = 1, SETTLED = 2;
 	/** The low bits of a queue entry: the block's index. */
 	private static final long INDEX = (1L << 24) - 1;
 	/** In a block's kind: what's said of going into it (see {@link #entries}), where. */
-	private static final int INTO = 2 * WAYS, PAST = INTO + 2 * 3, HEAD_WATER = PAST + 1, KIND = HEAD_WATER + 1, FEET_SWIMS = KIND + 1;
+	private static final int INTO = STANCES * WAYS, PAST = INTO + STANCES * 3, HEAD_WATER = PAST + 1, KIND = HEAD_WATER + 1, FEET_SWIMS = KIND + 1;
 
 	private final BlockGetter level;
 	private final Inventory inventory;
@@ -76,7 +79,7 @@ final class BlockMap {
 	private final double[] dist;
 	private final byte[] state;
 	/**
-	 * Per block: 0 till it's read, then its kind's place in {@link #kinds} plus one, above four bits of what
+	 * Per block: 0 till it's read, then its kind's place in {@link #kinds} plus one, above five bits of what
 	 * it is (see {@link #entries(int)}).
 	 */
 	private final int[] kind;
@@ -468,10 +471,10 @@ final class BlockMap {
 		}
 	}
 
-	/** Block {@code i} has room for the bot as it is now, nothing dug: open or water, feet and head. */
+	/** Block {@code i} has room for the bot as it is now, nothing dug: open or water, feet and head, or the feet on a low block in it. */
 	private boolean canBeIn(int i) {
 		int c = (i / nyz * cy + (i / nz) % ny) * nz + i % nz;
-		return cellKinds.get(cellKind(c)).clear() && cellKinds.get(cellKind(c + nz)).clear();
+		return cellKinds.get(cellKind(c)).takesFeet() && cellKinds.get(cellKind(c + nz)).clear();
 	}
 
 	/**
@@ -483,12 +486,12 @@ final class BlockMap {
 	}
 
 	private boolean goesInto(int from, int into, int dx, int dy, int dz) {
-		int layer = wet(from) ? WET : DRY, h = (dx & 1) + (dz & 1);
+		int off = stance(from), h = (dx & 1) + (dz & 1);
 		double[] e = entries(into);
-		if (step(e, 1, layer, dx, dy, dz) == INF) {
+		if (step(e, 1, off, dx, dy, dz) == INF) {
 			return false;
 		}
-		return h < 2 || (into(e, layer, dy) & past(from + dx * nyz) & past(from + dz)) != 0;
+		return h < 2 || (into(e, off, dy) & past(from + dx * nyz) & past(from + dz)) != 0;
 	}
 
 	/**
@@ -646,10 +649,10 @@ final class BlockMap {
 	}
 
 	/**
-	 * Per step into a block, what it costs (see {@link #step}): by the layer it sets off in, how many
+	 * Per step into a block, what it costs (see {@link #step}): by how it stands where it sets off, how many
 	 * ways across it goes (none, one, both) and up, level or down; worked out once a block expanded.
 	 */
-	private final double[] steps = new double[2 * 3 * 3];
+	private final double[] steps = new double[STANCES * 3 * 3];
 
 	/**
 	 * Every block a step goes into {@code n} from, at what the step costs (going into n), with {@code here}
@@ -658,10 +661,10 @@ final class BlockMap {
 	private void expand(int n, double here, double under) {
 		double[] e = entries(n);
 		double f = (kind[n] & 1) != 0 ? favor : 1;
-		for (int layer = DRY; layer <= WET; layer++) {
+		for (int off = 0; off < STANCES; off++) {
 			for (int h = 0; h <= 2; h++) {
 				for (int v = 0; v <= 2; v++) {
-					steps[(layer * 3 + h) * 3 + v] = step(e, f, layer, h, v - 1, 0);
+					steps[(off * 3 + h) * 3 + v] = step(e, f, off, h, v - 1, 0);
 				}
 			}
 		}
@@ -693,15 +696,15 @@ final class BlockMap {
 							continue;
 						}
 					}
-					int layer = wet(b) ? WET : DRY;
+					int off = stance(b);
 					int h = (dx & 1) + (dz & 1);
-					double c = steps[(layer * 3 + h) * 3 + dy + 1];
+					double c = steps[(off * 3 + h) * 3 + dy + 1];
 					if (c == INF) {
 						continue;
 					}
 					// On the diagonal, past the two corners it cuts, at the height it sets off from (b's): by a
 					// step that goes into n so too (see Moves#pastCorner).
-					if (h == 2 && (into(e, layer, dy) & past((x * ny + by) * nz + bz) & past((bx * ny + by) * nz + z)) == 0) {
+					if (h == 2 && (into(e, off, dy) & past((x * ny + by) * nz + bz) & past((bx * ny + by) * nz + z)) == 0) {
 						continue;
 					}
 					double nd = here + c;
@@ -729,7 +732,7 @@ final class BlockMap {
 		}
 		int from = index(ax, ay, az), into = index(bx, by, bz), dx = bx - ax, dy = by - ay, dz = bz - az;
 		return goesInto(from, into, dx, dy, dz)
-				? step(entries(into), 1, wet(from) ? WET : DRY, dx, dy, dz) : INF;
+				? step(entries(into), 1, stance(from), dx, dy, dz) : INF;
 	}
 
 	/** Whether the head's under water in block {@code i}, or will be once it's dug (see {@link #entries(int)}): read on first ask. */
@@ -740,6 +743,16 @@ final class BlockMap {
 			k = kind[i];
 		}
 		return (k & 2) != 0;
+	}
+
+	/** How it stands in block {@code i}, setting off from there: its head under water or not ({@link #wet}), its feet at the bottom for sure, but on a low block or afloat. */
+	private int stance(int i) {
+		int k = kind[i];
+		if (k == 0) {
+			entries(i);
+			k = kind[i];
+		}
+		return ((k & 2) != 0 ? WET : 0) | ((k & 16) != 0 ? BOTTOM : 0);
 	}
 
 	/**
@@ -767,24 +780,24 @@ final class BlockMap {
 	}
 
 	/**
-	 * A step (dx, dy, dz) into a block of kind {@code e}, setting off wet or dry ({@code layer}), its costs
+	 * A step (dx, dy, dz) into a block of kind {@code e}, standing so ({@code off}, see {@link #stance}) where it sets off, its costs
 	 * times {@code f} (the previous route's share): see the class's doc.
 	 */
-	private static double step(double[] e, double f, int layer, int dx, int dy, int dz) {
+	private static double step(double[] e, double f, int off, int dx, int dy, int dz) {
 		int h = Math.abs(dx) + Math.abs(dz);
-		if (h == 2 && into(e, layer, dy) == 0) {
+		if (h == 2 && into(e, off, dy) == 0) {
 			return INF; // and where some move goes in, past the corners too: see #expand
 		}
 		if (dy == 0) {
-			double a = e[layer * WAYS + ACROSS] * f;
+			double a = e[off * WAYS + ACROSS] * f;
 			return h == 1 ? a : a * ROOT2;
 		}
-		return e[layer * WAYS + Least.Way.of(h, dy).ordinal()] * f;
+		return e[off * WAYS + Least.Way.of(h, dy).ordinal()] * f;
 	}
 
-	/** The moves that go into a block of kind {@code e} on the diagonal, setting off wet or dry ({@code layer}), {@code dy} up: see Moves#diagonalInto. */
-	private static int into(double[] e, int layer, int dy) {
-		return (int) e[INTO + layer * 3 + dy + 1];
+	/** The moves that go into a block of kind {@code e} on the diagonal, standing so where it sets off, {@code dy} up: see Moves#diagonalInto. */
+	private static int into(double[] e, int off, int dy) {
+		return (int) e[INTO + off * 3 + dy + 1];
 	}
 
 	/** The moves that go past block {@code i} on the diagonal, as a corner (with the block over it): see Moves#pastCorner. */
@@ -809,18 +822,19 @@ final class BlockMap {
 			dugAt.set(minX + lx, minY + ly, minZ + lz);
 			boolean feetFloods = feet.solid() && feet.dig < INF && Air.floodsWhenDug(level, dugAt);
 			boolean water = e[FEET_SWIMS] != 0 || (feetFloods && (headWet || coming));
-			k = (((int) e[KIND] + 1) << 4) | (coming ? 8 : 0) | (water ? 4 : 0) | (headWet ? 2 : 0)
+			k = (((int) e[KIND] + 1) << 5) | (feet.low || feet.water || feetFloods ? 0 : 16) | (coming ? 8 : 0) | (water ? 4 : 0) | (headWet ? 2 : 0)
 					| (favored.test(BlockPos.asLong(minX + lx, minY + ly, minZ + lz)) ? 1 : 0);
 			kind[i] = k;
 			return e;
 		}
-		return kinds.get((k >> 4) - 1);
+		return kinds.get((k >> 5) - 1);
 	}
 
 	/**
 	 * What the moves said for each kind of feet and head, asked once a kind (a window has few: asking
-	 * every move about every block was most of the time): going in each way, dry
-	 * and wet; dry and wet, which moves go in on the diagonal, down, level and up (see {@link #into});
+	 * every move about every block was most of the time): going in each way, for
+	 * each way it stands where it sets off (see {@link #stance}); for each of those, which moves go in on the
+	 * diagonal, down, level and up (see {@link #into});
 	 * which go past it on the diagonal, as a corner (see {@link #past}); the head in water (1 or 0); and
 	 * the kind's place in {@link #kinds}.
 	 */
@@ -832,12 +846,13 @@ final class BlockMap {
 		if (e == null) {
 			Least.Cell feet = cellKinds.get(feetKind), head = cellKinds.get(headKind);
 			e = new double[FEET_SWIMS + 1];
-			for (int layer = DRY; layer <= WET; layer++) {
+			for (int k = 0; k < STANCES; k++) {
+				Least.Stance off = new Least.Stance((k & WET) != 0, (k & BOTTOM) != 0);
 				for (Least.Way way : Least.Way.values()) {
-					e[layer * WAYS + way.ordinal()] = Moves.least(way, feet, head, layer == WET, speeds);
+					e[k * WAYS + way.ordinal()] = Moves.least(way, feet, head, off, speeds);
 				}
 				for (int dy = -1; dy <= 1; dy++) {
-					e[INTO + layer * 3 + dy + 1] = Moves.diagonalInto(Least.Way.of(2, dy), feet, head, layer == WET, speeds);
+					e[INTO + k * 3 + dy + 1] = Moves.diagonalInto(Least.Way.of(2, dy), feet, head, off, speeds);
 				}
 			}
 			e[PAST] = Moves.pastCorner(feet, head);
@@ -873,6 +888,8 @@ final class BlockMap {
 			copy.drop = feetCell.drop;
 			copy.landing = feetCell.landing;
 			copy.underWater = feetCell.underWater;
+			copy.low = feetCell.low;
+			copy.floor = feetCell.floor;
 			id = cellKinds.size();
 			cellKinds.add(copy);
 			cellIds.put(key, id);
@@ -883,13 +900,13 @@ final class BlockMap {
 
 	/**
 	 * All a move is told of a block, in one number: what digging it costs (but for the last bits of it),
-	 * whether it's open, water, of the sea, under water, and the fall under it (deeper than any drop it may
-	 * take is all the same).
+	 * whether it's open, water, of the sea, under water, stood in and how high (by a sixteenth of a block, as the game's
+	 * blocks are), and the fall under it (deeper than any drop it may take is all the same).
 	 */
 	private long kind(Least.Cell c) {
 		long drop = Math.min(c.drop, speeds.maxDrop() + 1);
-		return (Double.doubleToLongBits(c.dig) & ~0xFFFL) | (c.open ? 1 : 0) | (c.water ? 2 : 0) | (c.sea ? 4 : 0)
-				| (long) c.landing.ordinal() << 3 | (c.underWater ? 32 : 0) | drop << 6;
+		return (Double.doubleToLongBits(c.dig) & ~0xFFFFL) | (c.open ? 1 : 0) | (c.water ? 2 : 0) | (c.sea ? 4 : 0)
+				| (long) c.landing.ordinal() << 3 | (c.underWater ? 32 : 0) | (c.low ? 64 : 0) | (Double.isNaN(c.floor) ? 16L : (long) (c.floor * 16)) << 7 | drop << 12;
 	}
 
 	/**
@@ -998,6 +1015,8 @@ final class BlockMap {
 		c.dig = INF;
 		c.sea = false;
 		c.underWater = false;
+		c.low = false;
+		c.floor = Double.NaN;
 		fallUnder(x, y, z, c);
 		int lx = x - minX + 1, lz = z - minZ + 1, h = y - minY;
 		if (lx < 0 || lz < 0 || lx >= nx + 2 || lz >= nz + 2 || h < 0 || h > maxY + 2 - minY) {
@@ -1025,14 +1044,34 @@ final class BlockMap {
 		if (what == PASSABLE) {
 			c.open = true;
 			c.dig = 0;
+			if (h > 0 && falls[lx * (nz + 2) + lz][(h - 1) * 3 + 2] == BLOCK) {
+				BlockState under = states[lx * (nz + 2) + lz][h - 1];
+				below.set(x, y - 1, z);
+				if (BlockTable.top(under, level, below) == 1 && !(under.getBlock() instanceof net.minecraft.world.level.block.StairBlock)) {
+					c.floor = 0;
+				}
+			}
 			return;
 		}
 		BlockState state = states[lx * (nz + 2) + lz][h];
 		at.set(x, y, z);
 		c.sea = com.vale.helperbot.guard.Guard.ofTheSea(state);
 		c.dig = dig(level, at, state, inventory, mode, digs);
+		double floor = floorIn(state);
+		c.low = !Double.isNaN(floor);
+		c.floor = floor * 16 == Math.rint(floor * 16) ? floor : Double.NaN;
 		int over = y <= maxY + 1 ? falls[lx * (nz + 2) + lz][(h + 1) * 3 + 2] : NOTHING;
 		c.underWater = over == WATER || over == OPEN_WATER;
+	}
+
+	/** How high the feet stand in the cell {@link #at}, its state {@code s} not open to walk: on a low block in it, or on a fence under it (as LocalPathfinder#floorHeight has it); NaN: they can't. */
+	private double floorIn(BlockState s) {
+		if (!BlockTable.empty(s, level, at)) {
+			return LocalPathfinder.low(s, level, at) ? BlockTable.top(s, level, at) : Double.NaN;
+		}
+		below.set(at.getX(), at.getY() - 1, at.getZ());
+		double under = BlockTable.top(level.getBlockState(below), level, below);
+		return BlockTable.clean(s) && under > 1 + 1e-6 ? under - 1 : Double.NaN;
 	}
 
 	/**
@@ -1095,7 +1134,7 @@ final class BlockMap {
 			head.water = (kind & 2) != 0;
 			head.open = !head.water;
 			feet.dig = head.dig = 0;
-			least = Math.min(least, com.vale.helperbot.path.moves.Moves.least(Least.Way.ACROSS, feet, head, (kind & 4) != 0, v));
+			least = Math.min(least, com.vale.helperbot.path.moves.Moves.least(Least.Way.ACROSS, feet, head, Least.Stance.of((kind & 4) != 0), v));
 		}
 		return least == INF ? 0 : least;
 	}

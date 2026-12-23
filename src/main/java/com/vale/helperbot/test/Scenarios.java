@@ -2413,6 +2413,75 @@ public final class Scenarios {
 					return null;
 				}, c -> ruler(c, c.arena().at(0, 20, 0), false, 0.85, new com.vale.helperbot.path.LocalPathfinder.Limits(8, 16, 8, 1_000_000))),
 
+				// Off an edge and down a block was a way to go whatever was under that: from block to block at a slant it glided
+				// down through the open air, down any cliff.
+				new Scenario("TE20", "尺子：站在一个 3×3、18 格深的基岩空洞顶上的台子上，目标在洞底，太高不能跳，只有旁边一条台阶绕下去：起点估计不能当成在半空斜着滑下去（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-3, 8, -3, 22, 38, 6, Blocks.BEDROCK);
+					a.fill(-1, 12, -1, 1, 32, 1, Blocks.AIR); // the hollow
+					a.fill(1, 29, 0, 1, 29, 1, Blocks.BEDROCK); // the ledge in it
+					for (int i = 0; i < 18; i++) {
+						a.fill(2 + i, 13 + i, 0, 2 + i, 16 + i, 0, Blocks.AIR); // the stair, up from its bottom
+					}
+					a.fill(19, 30, 1, 19, 31, 3, Blocks.AIR); // and back to the ledge
+					a.fill(1, 30, 3, 19, 31, 3, Blocks.AIR);
+					a.fill(1, 30, 2, 1, 31, 2, Blocks.AIR);
+					teleport(bot, a, 1, 30, 0);
+					return null;
+				}, c -> ruler(c, c.arena().at(-1, 12, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 8, 24, 1_000_000))),
+
+				new Scenario("TE21", "尺子：同 TE20，洞底是两格深的水：直接跳下去，多高都行，起点估计不能当成下不去、要绕台阶（防误判，只量估计）", 20, (a, bot, me) -> {
+					a.fill(-3, 8, -3, 22, 38, 6, Blocks.BEDROCK);
+					a.fill(-1, 12, -1, 1, 32, 1, Blocks.AIR);
+					a.fill(1, 29, 0, 1, 29, 1, Blocks.BEDROCK);
+					a.fill(-1, 12, -1, 1, 13, 1, Blocks.WATER);
+					for (int i = 0; i < 16; i++) {
+						a.fill(2 + i, 15 + i, 0, 2 + i, 18 + i, 0, Blocks.AIR);
+					}
+					a.fill(17, 30, 1, 17, 31, 3, Blocks.AIR);
+					a.fill(1, 30, 3, 17, 31, 3, Blocks.AIR);
+					a.fill(1, 30, 2, 1, 31, 2, Blocks.AIR);
+					teleport(bot, a, 1, 30, 0);
+					return null;
+				}, c -> ruler(c, c.arena().at(-1, 13, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 8, 24, 1_000_000))),
+
+				// A block up or down is a jump or a fall only where the floors are a whole block apart: up stairs, over slabs and a path it isn't.
+				new Scenario("TE22", "尺子：一条一格宽的路，十级楼梯方块上去，再走过半砖和土径交替的一段，又从楼梯下来：不用跳也不用落，起点估计不能当成要跳（防误判，只量估计）", 20, (a, bot, me) -> {
+					a.fill(-3, 16, -3, 40, 38, 3, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 1, 23, 0, Blocks.AIR);
+					var up = Blocks.STONE_STAIRS.defaultBlockState().setValue(net.minecraft.world.level.block.StairBlock.FACING, net.minecraft.core.Direction.EAST);
+					var down = up.setValue(net.minecraft.world.level.block.StairBlock.FACING, net.minecraft.core.Direction.WEST);
+					for (int i = 0; i < 10; i++) {
+						a.fill(2 + i, 21 + i, 0, 2 + i, 24 + i, 0, Blocks.AIR);
+						a.set(2 + i, 20 + i, 0, up);
+						a.fill(24 + i, 30 - i, 0, 24 + i, 33 - i, 0, Blocks.AIR);
+						a.set(24 + i, 29 - i, 0, down);
+					}
+					a.fill(12, 30, 0, 23, 33, 0, Blocks.AIR);
+					for (int x = 12; x < 24; x++) {
+						a.set(x, 30, 0, x % 2 == 0 ? Blocks.STONE_SLAB : Blocks.AIR);
+						a.set(x, 29, 0, x % 2 == 0 ? Blocks.STONE : Blocks.DIRT_PATH);
+					}
+					a.fill(34, 20, 0, 36, 23, 0, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					return null;
+				}, c -> ruler(c, c.arena().at(35, 20, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(40, 16, 8, 1_000_000))),
+
+				// In a slab, a path, soul sand the feet are in its own cell: to the map that was a block to dig, and the way on went by the cell over it.
+				new Scenario("TE23", "尺子：站在土径上（脚就在土径那一格里），前面是高出半格的半砖，再往前是一级一级的土径上坡：抬脚就上去了，起点估计不能当成要先把半砖挖掉（防误判，只量估计）", 20, (a, bot, me) -> {
+					a.fill(-3, 16, -3, 16, 38, 3, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 13, 31, 0, Blocks.AIR);
+					a.set(0, 20, 0, Blocks.DIRT_PATH);
+					a.set(1, 20, 0, Blocks.STONE);
+					a.set(1, 21, 0, Blocks.STONE_SLAB);
+					for (int x = 2; x <= 8; x++) {
+						a.fill(x, 20, 0, x, 18 + x, 0, Blocks.STONE);
+						a.set(x, 19 + x, 0, Blocks.DIRT_PATH);
+					}
+					a.fill(9, 20, 0, 13, 27, 0, Blocks.STONE);
+					bot.teleportTo(a.level, a.origin.getX() + 0.5, 20.9375, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					return null;
+				}, c -> ruler(c, c.arena().at(12, 28, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 12, 8, 1_000_000))),
+
 				new Scenario("RG0", "问寻路内核：基岩里一片一格宽的石头，基岩墙正好高到窗口顶（出发 y=20，窗口往上 8 格到 28），墙那边是竖井、井底有水，目标在水里：每一步都落在窗口里（只有挖台阶爬到 29 才过得去，窗口里没路）", 20, (a, bot, me) -> {
 					a.fill(-10, 16, -1, 8, 34, 1, Blocks.BEDROCK);
 					a.fill(-8, 19, 0, 2, 31, 0, Blocks.STONE); // to dig a stair up through

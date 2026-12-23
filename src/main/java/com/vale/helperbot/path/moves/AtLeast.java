@@ -2,6 +2,7 @@ package com.vale.helperbot.path.moves;
 
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.rules.Estimates;
+import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.core.BlockPos;
 
 import java.util.ArrayList;
@@ -25,17 +26,17 @@ import java.util.function.Predicate;
  * down was a fall of a block where planned, a long fall's least a block where estimated.
  */
 final class AtLeast implements Recipe {
-	/** Something a leg has in it: what it comes to at the least with these feet and head cells, the head under water where it sets off ({@code wet}) or not; NONE if it can't be. */
+	/** Something a leg has in it: what it comes to at the least with these feet and head cells, standing so where it sets off; NONE if it can't be. */
 	private interface Part {
-		double least(Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v);
+		double least(Least.Cell feet, Least.Cell head, Least.Stance off, Least.Speeds v);
 	}
 
 	/** Into one block, by one way. */
 	private record Leg(List<Part> parts) {
-		double least(Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+		double least(Least.Cell feet, Least.Cell head, Least.Stance off, Least.Speeds v) {
 			double sum = 0;
 			for (int i = 0; i < parts.size() && sum < Least.NONE; i++) {
-				sum += parts.get(i).least(feet, head, wet, v);
+				sum += parts.get(i).least(feet, head, off, v);
 			}
 			return sum;
 		}
@@ -92,25 +93,25 @@ final class AtLeast implements Recipe {
 	 * floor of a sealed cave into the water under it, W52, and none up a column of dirt, dug and built up block by
 	 * block, but for a price up that no move has, TE19.)
 	 */
-	static double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+	static double least(Least.Way way, Least.Cell feet, Least.Cell head, Least.Stance off, Least.Speeds v) {
 		if (way == Least.Way.UP && feet.solid()) {
-			return Math.min(least(way, OPEN, head, wet, v), least(way, WATER, head, wet, v));
+			return Math.min(least(way, OPEN, head, off, v), least(way, WATER, head, off, v));
 		}
 		if (way == Least.Way.DOWN && head.solid()) {
-			return Math.min(least(way, feet, OPEN, wet, v), least(way, feet, WATER, wet, v));
+			return Math.min(least(way, feet, OPEN, off, v), least(way, feet, WATER, off, v));
 		}
 		double least = Least.NONE;
 		List<Leg> legs = LEGS.get(way.ordinal());
 		for (int i = 0; i < legs.size(); i++) {
-			least = Math.min(least, legs.get(i).least(feet, head, wet, v));
+			least = Math.min(least, legs.get(i).least(feet, head, off, v));
 		}
 		return least;
 	}
 
-	static int diagonalInto(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
+	static int diagonalInto(Least.Way way, Least.Cell feet, Least.Cell head, Least.Stance off, Least.Speeds v) {
 		int steps = 0;
 		for (Diagonal d : DIAGONAL.get(way.ordinal())) {
-			if (d.leg.least(feet, head, wet, v) < Least.NONE) {
+			if (d.leg.least(feet, head, off, v) < Least.NONE) {
 				steps |= 1 << d.corner;
 			}
 		}
@@ -202,7 +203,7 @@ final class AtLeast implements Recipe {
 	}
 
 	private static Part must(Predicate<Least.Cell> so, boolean ofHead) {
-		return (f, h, wet, v) -> so.test(ofHead ? h : f) ? 0 : Least.NONE;
+		return (f, h, off, v) -> so.test(ofHead ? h : f) ? 0 : Least.NONE;
 	}
 
 	/** What must be so of a cell, where that's the feet's or the head's. */
@@ -263,9 +264,9 @@ final class AtLeast implements Recipe {
 			}
 			// (Water's no block to dig, nor open: under it nothing's tunnelled into from beside. The sea bed's top once
 			// was, "from the dry", and the search went through a million cells of sea under an island, W66.)
-			return (f, h, wet, v) -> {
+			return (f, h, off, v) -> {
 				Least.Cell c = feet ? f : h;
-				return c.water ? Least.NONE : Least.dig(c, wet);
+				return c.water ? Least.NONE : Least.dig(c, off.headUnder());
 			};
 		});
 	}
@@ -273,7 +274,7 @@ final class AtLeast implements Recipe {
 	@Override
 	public Recipe lay(BlockPos b) {
 		int leg = cells.size();
-		return word(at -> at.i != leg ? null : (f, h, wet, v) -> v.canBuild() ? MoveTimes.LAY + Estimates.Moves.BLOCK_USED : Least.NONE);
+		return word(at -> at.i != leg ? null : (f, h, off, v) -> v.canBuild() ? MoveTimes.LAY + Estimates.Moves.BLOCK_USED : Least.NONE);
 	}
 
 	@Override
@@ -292,29 +293,45 @@ final class AtLeast implements Recipe {
 		BlockPos t = START.offset(dx, 0, dz);
 		boolean diagonal = dx != 0 && dz != 0;
 		corner = diagonal ? (f, h) -> f.open && h.open : null;
-		// Onto a floor a block up it's a stair or a half step, across alone, or a jump: which it is the floors'
-		// heights say, which it doesn't see. On the diagonal they differ by no more than a half step.
-		// Down a block: the way across; the fall is by the blocks under that one it goes on through, each at the
-		// least a block of a long one. Into this one, nothing: a fall that ends here takes a block's and more, one
-		// that goes on far no more than that least a block, this one too.
+		// Onto a floor a block up or down it's a stair or a half step, across alone, or a jump, a fall, or too high:
+		// the floors' heights say which, where both are known. Where they aren't, it's across alone.
+		// Off an edge: the way across, if it may drop so far (as down the column: see below); the fall is by the
+		// blocks under that one it goes on through, each at the least a block of a long one. Into this one, nothing:
+		// one that goes on far takes no more than that least a block, this one too. (Whatever was under it, it was a
+		// way: at a slant, a block across and a block down, it glided down through the open air, off any cliff, TE20.)
 		// (It said it could walk on into a block with nothing under it: over the sea, at a walk for what's a swim,
 		// and in caves on through the air; the searches that ran out of nodes were short of a way by that, among
 		// other things, SWIM_LIMIT 11.15.)
 		for (int dy = 1; dy >= -1; dy--) {
-			boolean level = dy >= 0;
+			int up = dy;
 			double far = diagonal && dy != 0 ? Math.sqrt(2) : 1;
-			leg(new At(1, 1, START, t.above(dy)), List.of(at -> (f, h, wet, v) -> level && f.overNothing() ? Least.NONE
-					: MoveRules.acrossOnFoot(f.water, v.walk()) * far));
+			leg(new At(1, 1, START, t.above(dy)), List.of(at -> (f, h, off, v) -> {
+				if (up < 0 ? !mayFallThrough(f, v) : f.overNothing()) {
+					return Least.NONE;
+				}
+				double across = MoveRules.acrossOnFoot(f.water, v.walk()), rise = up + f.floor;
+				if (Double.isNaN(rise) || !off.atBottom()) {
+					return across * far;
+				}
+				if (rise > GameFacts.JUMP_HEIGHT || diagonal && Math.abs(rise) > GameFacts.STEP_HEIGHT) {
+					return Least.NONE;
+				}
+				return across * far + MoveTimes.rise(rise, across);
+			}));
 		}
 		// Falling on down the column, by the rule it drops by: onto something hard no further than it may, into
 		// water as far as it likes. (It used to say any fall at all would do, and down an open shaft 30 deep it
 		// was all but free: W21.) What a fall into water ends with: see #fall.
 		if (!diagonal) {
-			leg(new At(1, 1, t, t.below()), List.of(at -> (f, h, wet, v) ->
-					f.open && MoveRules.mayDrop(f.drop + 1, f.landing != Least.Landing.HARD, v.maxDrop()) ? v.fall() : Least.NONE));
+			leg(new At(1, 1, t, t.below()), List.of(at -> (f, h, off, v) -> f.takesFeet() && !f.water && mayFallThrough(f, v) ? v.fall() : Least.NONE));
 		}
 		cells = List.of();
 		return this;
+	}
+
+	/** Into {@code f} from a block up, and on down to what's under it: no further than it may drop. */
+	private static boolean mayFallThrough(Least.Cell f, Least.Speeds v) {
+		return !f.open || MoveRules.mayDrop(f.drop + 1, f.landing != Least.Landing.HARD, v.maxDrop());
 	}
 
 	@Override
@@ -322,12 +339,13 @@ final class AtLeast implements Recipe {
 		int up = to.getY() - START.getY();
 		cells.add(to);
 		// Through a cell on the way it's the way across, on foot at the quickest; the rest is the last one's.
-		return word(at -> (f, h, wet, v) -> {
+		return word(at -> (f, h, off, v) -> {
 			if (!at.last()) {
 				return v.walk();
 			}
+			// (Up from somewhere in its cell, not the bottom: off a slab it may be a half step.)
 			double across = MoveRules.acrossOnFoot(f.water, v.walk());
-			return across + MoveTimes.rise(up, across) - (at.of - 1) * v.walk();
+			return across + (up > 0 && !off.atBottom() ? 0 : MoveTimes.rise(up, across)) - (at.of - 1) * v.walk();
 		});
 	}
 
@@ -337,13 +355,13 @@ final class AtLeast implements Recipe {
 		corner = s.dx() != 0 && s.dz() != 0 ? (f, h) -> f.clear() && h.clear() : null;
 		// Where it sets off taken as under water, the best it can be; where it goes, only with the head in water
 		// too (at the top it can't sprint).
-		return word(at -> (f, h, wet, v) -> f.water ? s.ticks(MoveRules.sprintSwims(v.mayRun(), true, h.water)) : Least.NONE);
+		return word(at -> (f, h, off, v) -> f.water || f.low ? s.ticks(MoveRules.sprintSwims(v.mayRun(), true, h.water)) : Least.NONE);
 	}
 
 	@Override
 	public Recipe swimUp(BlockPos to) {
 		cells.add(to);
-		return word(at -> (f, h, wet, v) -> Stroke.ticks(0, 1, 0, MoveRules.sprintSwims(v.mayRun(), true, true)));
+		return word(at -> (f, h, off, v) -> Stroke.ticks(0, 1, 0, MoveRules.sprintSwims(v.mayRun(), true, true)));
 	}
 
 	@Override
@@ -351,13 +369,13 @@ final class AtLeast implements Recipe {
 		int blocks = START.getY() - to.getY();
 		cells.add(to);
 		// No block of it is quicker than the first off an edge: that for each it goes through, the rest for the last.
-		return word(at -> (f, h, wet, v) -> {
+		return word(at -> (f, h, off, v) -> {
 			double block = MoveTimes.off(1, v.walk());
 			if (!at.last()) {
 				return block;
 			}
 			// (Its feet in water where it sets off: the head's cell here, or the one over where this leg does.)
-			boolean swims = at.head(START) ? h.water : at.from.above().equals(START) && wet;
+			boolean swims = at.head(START) ? h.water : at.from.above().equals(START) && off.headUnder();
 			double all = swims ? Air.swimTicks(0, blocks, 0) : MoveTimes.down(f.water ? blocks - 1 : blocks);
 			return all - (at.of - 1) * block;
 		});
@@ -366,7 +384,7 @@ final class AtLeast implements Recipe {
 	@Override
 	public Recipe pillar() {
 		cells.add(START.above());
-		return word(at -> (f, h, wet, v) -> v.canBuild() && !(f.drop == 0 && f.landing == Least.Landing.WATER)
+		return word(at -> (f, h, off, v) -> v.canBuild() && !(f.drop == 0 && f.landing == Least.Landing.WATER)
 				? MoveTimes.PILLAR + Estimates.Moves.BLOCK_USED : Least.NONE);
 	}
 
@@ -382,7 +400,7 @@ final class AtLeast implements Recipe {
 					return null;
 				}
 			}
-			return (f, h, wet, v) -> {
+			return (f, h, off, v) -> {
 				for (BlockPos b : digs) {
 					if (at.feet(b) ? f.solid() : at.head(b) ? h.solid() : !f.overNothing()) {
 						return 0;
@@ -409,7 +427,7 @@ final class AtLeast implements Recipe {
 		List<Part> parts = new ArrayList<>();
 		// There's room where it goes: clear, or dug by then. (Its own two blocks where it sets off: it's in them.)
 		if (!dugBy(at, at.cell)) {
-			parts.add(must(Least.Cell::clear, false));
+			parts.add(must(Least.Cell::takesFeet, false));
 		}
 		if (!dugBy(at, at.cell.above()) && !at.head(START)) {
 			parts.add(must(Least.Cell::clear, true));

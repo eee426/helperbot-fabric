@@ -53,6 +53,18 @@ public final class Least {
 		 */
 		public int drop;
 		public Landing landing = Landing.UNKNOWN;
+		/**
+		 * Not open, and stood in as it is: a low block (a slab, a path, a carpet, dry or in the water, see
+		 * LocalPathfinder#low), or the cell over a fence, which reaches half a block up into it. (It was a block in
+		 * the way: from a path up onto a slab, the slab had to be dug out first, TE23.)
+		 */
+		public boolean low;
+		/**
+		 * How high in this cell the feet stand: 0 on a full block under it, up to 1 on a low one in it; NaN: not known,
+		 * or not one height (a stair's two halves), or nowhere to stand. From the bottom of the cell beside it, a
+		 * block up or down or neither, that says how far the step rises or drops (see {@link Stance#atBottom}).
+		 */
+		public double floor = Double.NaN;
 		/** A block with water right over it: dug out from under, that comes in, and it's swum up through (see DigMove). */
 		public boolean underWater;
 
@@ -70,6 +82,11 @@ public final class Least {
 			return open || water;
 		}
 
+		/** Room for the feet, as it is. */
+		public boolean takesFeet() {
+			return clear() || low;
+		}
+
 		/** A block in the way. */
 		public boolean solid() {
 			return !open && !water;
@@ -79,6 +96,20 @@ public final class Least {
 	/** What a fall ends on: water (any height will do), something hard, or not known (the end of what's copied), or either (a slab in the water). */
 	public enum Landing {
 		WATER, HARD, UNKNOWN
+	}
+
+	/**
+	 * How it stands where it sets off: its head under water or not, and its feet at the bottom of the cell
+	 * they're in ({@code atBottom}: that's open, or a block it dug out), or somewhere in it, for all that's known
+	 * (on a slab or a path, afloat, or not seen).
+	 */
+	public record Stance(boolean headUnder, boolean atBottom) {
+		private static final Stance DRY = new Stance(false, false), WET = new Stance(true, false);
+
+		/** Where in its cell isn't known. */
+		public static Stance of(boolean headUnder) {
+			return headUnder ? WET : DRY;
+		}
 	}
 
 	/**
