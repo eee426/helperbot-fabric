@@ -627,7 +627,7 @@ public class BotPlayer extends ServerPlayer {
 
 	/** Eats food the player gave it when hungry, or when hurt and able to regenerate. */
 	private boolean tryEat() {
-		if (!movement.atRest()) {
+		if (!movement.mayEat()) {
 			return false;
 		}
 		int food = getFoodData().getFoodLevel();

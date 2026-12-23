@@ -1,6 +1,6 @@
 每件事计划和实际各几刻（身体照清单做以后，REWORK_2026-12 第 3 步第 4 小步前一半），2026-12-22，全部场景 220 个的详细记录
 DIG 挖  LAY 放  AWAIT_WATER 等水下来  WALK 走  SWIM 游  FALL 直着落  PILLAR 垫  BREATHE 换气；n 次数，planned 计划，took 实际，off>=3 差 3 刻以上的占多少、在哪些场景
-走 1.15、游 1.11：每格走到正中间停一下（根 6C），下一块修；修完再量一次对着看。
+走 1.15、游 1.11：每格走到正中间停一下（根 6C），下一块修；修完再量的在下面。
 
 doings
   AWAIT_WATER    n     3 planned       42 took       42 ratio 1.00 off>=3  0.0% []
@@ -21,3 +21,27 @@ steps
   WALK           n 10105 planned    45241 took    51916 ratio 1.15 off>=3  0.7% [('HU3', 13), ('W23', 8), ('E2', 5), ('RC6', 4)]
   WALK dig       n   171 planned     4257 took     4328 ratio 1.02 off>=3  4.7% [('WB7', 1), ('W72', 1), ('W34', 1), ('W60', 1)]
   WALK lay       n   152 planned      693 took      749 ratio 1.08 off>=3  0.0% []
+
+
+走路不再一格一停以后（第 4 小步后一半），全部场景 223 个：走 1.01，游 1.01
+
+doings
+  AWAIT_WATER    n     3 planned       42 took       42 ratio 1.00 off>=3  0.0% []
+  BREATHE        n     2 planned      102 took      115 ratio 1.13 off>=3 100.0% [('WB7', 1), ('WB6', 1)]
+  DIG            n   853 planned     8970 took     9010 ratio 1.00 off>=3  0.7% [('SD1', 2), ('DW3', 2), ('H4', 1), ('FD5', 1)]
+  FALL           n   317 planned     1592 took     1588 ratio 1.00 off>=3  0.3% [('F2', 1)]
+  LAY            n   205 planned      205 took      195 ratio 0.95 off>=3  0.0% []
+  PILLAR         n   265 planned     2120 took     2109 ratio 0.99 off>=3  0.0% []
+  SWIM           n   604 planned     3743 took     3796 ratio 1.01 off>=3  1.7% [('WB6', 2), ('WB7', 1), ('W70', 1), ('W41', 1)]
+  WALK           n 11091 planned    49574 took    50203 ratio 1.01 off>=3  0.8% [('HU3', 29), ('W23', 8), ('E2', 5), ('F2', 5)]
+steps
+  BREATHE        n     2 planned      102 took      115 ratio 1.13 off>=3 100.0% [('WB7', 1), ('WB6', 1)]
+  FALL           n     1 planned        6 took        3 ratio 0.50 off>=3 100.0% [('F2', 1)]
+  FALL dig       n   316 planned     5003 took     5017 ratio 1.00 off>=3  0.6% [('H4', 1), ('FD5', 1)]
+  PILLAR dig lay n   188 planned     3368 took     3364 ratio 1.00 off>=3  0.0% []
+  PILLAR lay     n    77 planned      616 took      605 ratio 0.98 off>=3  0.0% []
+  SWIM           n   601 planned     3711 took     3763 ratio 1.01 off>=3  1.7% [('WB6', 2), ('WB7', 1), ('W70', 1), ('W41', 1)]
+  SWIM dig       n     3 planned      387 took      389 ratio 1.01 off>=3  0.0% []
+  WALK           n 10716 planned    48004 took    48508 ratio 1.01 off>=3  0.8% [('HU3', 29), ('W23', 8), ('E2', 5), ('F2', 5)]
+  WALK dig       n   170 planned     4216 took     4279 ratio 1.01 off>=3  4.1% [('WB7', 1), ('W72', 1), ('W60', 1), ('W64', 1)]
+  WALK lay       n   205 planned      935 took     1015 ratio 1.09 off>=3  0.0% []

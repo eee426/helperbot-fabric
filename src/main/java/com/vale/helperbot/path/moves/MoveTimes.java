@@ -10,7 +10,8 @@ import com.vale.helperbot.rules.GameFacts;
  * builds went for up to twice what it takes (docs/data/rework-step0-2026-12-21.txt). What's here is the body's
  * doings told again, not the doing itself: change that and a scene says so (MT1, each step against its plan).
  *
- * <p>Going across is 1 / speed, the part of a tick a step ends short of left out: that's to go (REWORK, 6C).
+ * <p>Going across is 1 / speed: what a step ends short of a tick goes into the next (see bot/WalkStep). What's
+ * here starts and ends with a tick.
  */
 public final class MoveTimes {
 	private MoveTimes() {

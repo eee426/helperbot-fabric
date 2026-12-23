@@ -546,13 +546,17 @@ public final class Scenarios {
 					boolean moved = SW2_AT[0] != null && b.position().distanceToSqr(SW2_AT[0]) > 1e-6;
 					boolean own = !b.movement().isEngaged();
 					boolean under = b.isEyeInFluid(net.minecraft.tags.FluidTags.WATER); // (head out, vanilla stands: no swimming pose)
-					// A jerk is standing up for two ticks or more and lying down again: a tick on its own is
-					// vanilla's (the pose follows sprinting a tick later, and near the top it doesn't swim).
-					if (POKED[0] == 1 && own && moved && under && !swimming && b.blockPosition().distManhattan(goal) > 2) {
-						if (++SW2_RUN[0] == 2) {
+					// A jerk is standing up for two ticks or more and lying down again, all of it under water: a tick on its
+					// own is vanilla's (the pose follows sprinting a tick later), and coming up to go ashore it stands up
+					// a little before its head is out (on the last block to the top it doesn't sprint).
+					if (!under) {
+						SW2_RUN[0] = 0;
+					} else if (POKED[0] == 1 && own && moved && !swimming) {
+						SW2_RUN[0]++;
+					} else if (swimming) {
+						if (SW2_RUN[0] >= 2) {
 							POSE_FLIPS[0]++;
 						}
-					} else {
 						SW2_RUN[0] = 0;
 					}
 					SW2_AT[0] = b.position();
@@ -2557,6 +2561,52 @@ public final class Scenarios {
 							: kinds.size() < 8 ? Scenario.Outcome.fail("有的走法没走到：" + what) : Scenario.Outcome.pass(what);
 				}),
 
+				// It stopped in the middle of every block: the part of a tick a step ended short of was lost (REWORK 6C).
+				new Scenario("MT2", "对时间：一格宽的路悬在 14 格深的坑上，直着跑、拐弯、斜着走，停在路的尽头：一路连着走，总共用的刻数和计划差不到 2 刻（以前每格停一下，多一成多），不冲出边、不掉下去，停在最后一格正中间", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 4, -3, 27, 40, 17, Blocks.BEDROCK);
+					a.fill(-2, 5, -2, 26, 30, 16, Blocks.AIR);
+					a.fill(0, 19, 0, 12, 19, 0, Blocks.BEDROCK); // along,
+					a.fill(12, 19, 0, 12, 19, 8, Blocks.BEDROCK); // round a corner, and another
+					a.fill(12, 19, 8, 20, 19, 8, Blocks.BEDROCK);
+					for (int i = 1; i <= 5; i++) {
+						a.set(20 + i, 19, 8 + i, Blocks.BEDROCK); // on the diagonal, to the end of it
+					}
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.BREAD, 8);
+					timeWay();
+					return toCell(a.at(25, 20, 13), Mode.NORMAL);
+				}, onTime(25, 20, 13, 2, true)),
+
+				new Scenario("MT3", "对时间：水下隧道，冲刺游，拐弯，再往上：一路连着游，总共用的刻数和计划差不到 2 刻（以前每格停一下）", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 16, -3, 18, 40, 12, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 14, 21, 0, Blocks.WATER);
+					a.fill(14, 20, 0, 14, 21, 7, Blocks.WATER);
+					a.fill(14, 20, 7, 14, 27, 7, Blocks.WATER);
+					a.fill(14, 28, 7, 14, 31, 7, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.BREAD, 8);
+					timeWay();
+					return toCell(a.at(14, 26, 7), Mode.NORMAL);
+				}, onTime(14, 26, 7, 2, false)),
+
+				// Walking on without a stop there's no moment between steps to start a meal in.
+				new Scenario("MT4", "一路直着跑 60 格，跑到第 10 格饿了：边走边吃，不等走到头才吃", MINUTE, (a, bot, me) -> {
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BREAD, 8);
+					POKED[0] = 0;
+					return toCell(a.at(60, Arena.SURFACE, 0), Mode.NORMAL);
+				}, c -> {
+					double x = c.bot().getX() - c.arena().origin.getX();
+					if (POKED[0] == 0 && x > 10) {
+						POKED[0] = 1;
+						c.bot().getFoodData().setFoodLevel(9);
+					}
+					if (POKED[0] == 1 && c.bot().getFoodData().getFoodLevel() > 9) {
+						return x < 50 ? Scenario.Outcome.pass(String.format(java.util.Locale.ROOT, "在第 %.0f 格吃完一个", x)) : Scenario.Outcome.fail("走到第 " + Math.round(x) + " 格才吃完");
+					}
+					return c.ended() ? Scenario.Outcome.fail("走到头了还没吃") : null;
+				}),
+
 				// A step's doings one after another, each by the world the one before left: the time, the breath (REWORK 3A).
 				new Scenario("RC1", "从矿洞里挖穿头顶，游进上面的海：计划里算上等水落下来的那十几刻，和实际差不到 1 刻（实测 times-1222：计划 14 刻，实际 28）", MINUTE, (a, bot, me) -> {
 					underTheSea(a, bot, me, Blocks.STONE);
@@ -3859,6 +3909,33 @@ public final class Scenarios {
 		};
 	}
 
+	/** MT2, MT3: from now on adds up what the steps took and were planned to. */
+	private static void timeWay() {
+		WAY[0] = WAY[1] = WAY[2] = 0;
+		WAY_OFF[0] = 0;
+		com.vale.helperbot.bot.MovementController.stepTap = (step, planned, took, parts) -> {
+			WAY[0] += planned;
+			WAY[1] += took;
+			WAY[2]++;
+		};
+	}
+
+	/** Stands in the middle of that cell half a second after it got there, the whole way within {@code ticks} of its plan ({@link #timeWay}); {@code level}: never off its height on the way. */
+	private static Scenario.Check onTime(int x, int y, int z, double ticks, boolean level) {
+		return c -> {
+			var at = c.bot().position().subtract(c.arena().at(x, y, z).getBottomCenter());
+			if (level && Math.abs(at.y) > 0.01) {
+				return Scenario.Outcome.fail(String.format(java.util.Locale.ROOT, "离开了路面，高了 %.2f", at.y));
+			}
+			if (!c.ended() || ++WAY_OFF[0] < 10) {
+				return null;
+			}
+			String what = String.format(java.util.Locale.ROOT, "%.0f 步，计划 %.1f 刻，实际 %.0f 刻，停在离正中间 %.3f 格", WAY[2], WAY[0], WAY[1], at.horizontalDistance());
+			return at.horizontalDistance() > 0.01 || Math.abs(at.y) > 1 ? Scenario.Outcome.fail("没停在那格中间：" + what)
+					: Math.abs(WAY[1] - WAY[0]) >= ticks ? Scenario.Outcome.fail("和计划差得多：" + what) : Scenario.Outcome.pass(what);
+		};
+	}
+
 	/** RC: got to {@code end} on time ({@link #timeSteps}, the steps that dig), unhurt, having dug {@code digs} steps at least. */
 	private static Scenario.Check dugOnTime(int x, int y, int digs) {
 		return c -> {
@@ -4071,6 +4148,9 @@ public final class Scenarios {
 	/** MT1: the kinds of step done, and those that weren't as planned. */
 	private static final java.util.List<String> MT1_KINDS = new java.util.ArrayList<>();
 	private static final StringBuilder MT1_OFF = new StringBuilder();
+	/** MT2, MT3: ticks planned, taken, steps; ticks since it got there. */
+	private static final double[] WAY = new double[3];
+	private static final int[] WAY_OFF = new int[1];
 	/** DG2: the first that wasn't as the game has it. */
 	private static final String[] DG2_SAID = {null};
 	private static final int[] DG2_ASKED = {0};

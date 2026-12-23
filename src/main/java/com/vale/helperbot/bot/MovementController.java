@@ -85,8 +85,17 @@ public final class MovementController {
 	private boolean underWay;
 	/** Of the one it's at: the feet's height where it ends (NaN: not set off yet), whether it must rise from the middle of its cell and is there, whether its block is laid (a pillar's, mid-jump). */
 	double stepFloor = Double.NaN;
-	private boolean fromMiddle, centered;
+	boolean fromMiddle;
+	private boolean centered;
 	boolean placed;
+	/**
+	 * How much of this tick is left to go in, 1 at its start. A step ends in the middle of a block, mostly part of
+	 * a tick short, and what's left goes into the next one if that's only going on across. It was lost: a block
+	 * at a run is 3.56 ticks and took 4, and it slowed down in the middle of every one.
+	 */
+	double tickLeft;
+	/** Someone waits for it to stand between two steps (see {@link #mayLend}): it stops at the end of this one. */
+	private boolean stopAfterStep;
 
 	private Vec3 lastPosition = Vec3.ZERO;
 	private int frozenTicks;
@@ -384,9 +393,13 @@ public final class MovementController {
 		return status != Status.MOVING && body.offCentre(feet()) && body.recentre(feet());
 	}
 
-	/** Standing (or floating) between steps, so it's safe to pause, e.g. to eat. */
-	public boolean atRest() {
-		return !underWay && hands.breaking() == null && body.isSupported();
+	/**
+	 * It can start a meal: on its feet or afloat, its hands free, standing or going on its way (it eats as it goes,
+	 * slower). It had to be standing between two steps, and walking on without a stop it never is.
+	 */
+	public boolean mayEat() {
+		Doing d = underWay ? doing() : null;
+		return hands.breaking() == null && body.isSupported() && (!underWay || d != null && (d.kind() == Doing.Kind.WALK || d.kind() == Doing.Kind.SWIM));
 	}
 
 	public BlockPos feet() {
@@ -666,6 +679,23 @@ public final class MovementController {
 			routes.continuePlanning();
 			return;
 		}
+		tickLeft = 1;
+		if (!goOn(falls)) {
+			return;
+		}
+		watchdog();
+		checkProgress();
+		if (bot.isDebugPath() && bot.tickCount % 10 == 0) {
+			showPath();
+		}
+	}
+
+	/**
+	 * On with the route: between two steps, whether it's there by now and which way it goes on; then a tick of the
+	 * step, and what that leaves of the tick on again (see {@link #tickLeft}). False: it didn't come to a step,
+	 * being there, or thinking.
+	 */
+	private boolean goOn(boolean falls) {
 		boolean atStepBoundary = !underWay && !falls && now == 0 && hands.breaking() == null;
 		if (atStepBoundary) {
 			// Where the plan leaves work to do (see work()) the goal holds once it's done: the route's end is the arrival.
@@ -677,12 +707,12 @@ public final class MovementController {
 				// stand (what it sees and reaches from there). Pushed or shuffled off it (after picking
 				// something up, say), it saw a block from the middle that was hidden from where it was.
 				if (body.offCentre(feet()) && body.recentre(feet())) {
-					return;
+					return false;
 				}
 				status = Status.ARRIVED;
 				path = null;
 				com.vale.helperbot.trace.Trace.event(bot, "move.arrived", "at", feet(), "target", target);
-				return;
+				return false;
 			}
 			// Not where the next step starts (fell into a hole someone dug, got pushed...): the rest
 			// of this path no longer applies.
@@ -714,23 +744,26 @@ public final class MovementController {
 					// (vanilla: no sprint, no swimming pose), and chasing something that moved, a jerk at
 					// every new plan (SW2).
 					if (routes.search != null || status != Status.MOVING || path == null || index >= path.size()) {
-						return;
+						return false;
 					}
 				}
 			}
 		}
 		if (path != null && index < path.size()) {
 			if (stepTimedOut(path.get(index)) || aheadChanged()) {
-				return;
+				return false;
 			}
-			executeStep(path.get(index));
+			PathStep step = path.get(index);
+			executeStep(step);
 			routes.advanceLookahead();
+			if (path != null && index > 0 && path.get(index - 1) == step && tickLeft > 1e-3) {
+				if (!stopAfterStep) {
+					return goOn(false);
+				}
+				stopAfterStep = false;
+			}
 		}
-		watchdog();
-		checkProgress();
-		if (bot.isDebugPath() && bot.tickCount % 10 == 0) {
-			showPath();
-		}
+		return true;
 	}
 
 	/** Set while getting out of a protected area is the whole point (see leaveZone). */
@@ -752,14 +785,19 @@ public final class MovementController {
 	/** The last search that found nothing turned steps down for want of air (see onNoPath). */
 	boolean noPathForAir;
 
+	/**
+	 * Nowhere to go on the air left: would a full breath help? (a player diving to dig deeper goes down, digs, comes
+	 * up, goes down again; but not into a pocket with no way out.) The search says, then up for air or not (see
+	 * RouteSearch#startAirCheck). Only when air was the reason: it used to be assumed whenever it was under water with
+	 * less than a full breath, and a drop it couldn't reach for another reason sent it up for air.
+	 */
+	boolean asksForBreath() {
+		return !ignoreAir && headUnderwater() && noPathForAir && Air.budget(bot) < Air.fullBudget(bot) && routes.startAirCheck();
+	}
+
 	void onNoPath() {
 		path = null;
-		// Only when air was the reason: it used to be assumed whenever it was under water with less
-		// than a full breath, and a drop it couldn't reach for another reason sent it up for air.
-		if (!ignoreAir && headUnderwater() && noPathForAir && Air.budget(bot) < Air.fullBudget(bot) && routes.startAirCheck()) {
-			// Nowhere to go on the air left: would a full breath help? (a player diving to dig deeper
-			// goes down, digs, comes up, goes down again; but not into a pocket with no way out.) The
-			// search says, then up for air or not (see RouteSearch#startAirCheck).
+		if (asksForBreath()) {
 			return;
 		}
 		if (askForBlocks()) {
@@ -1201,9 +1239,12 @@ public final class MovementController {
 	 * the restock went off digging, from its own bridge.
 	 */
 	public boolean mayLend() {
-		return !engaged && !paused && hands.breaking() == null && !underWay && now == 0
+		boolean may = !engaged && !paused && hands.breaking() == null
 				&& body.isGrounded() && !body.isInWater() && !onOwnBlocks()
 				&& routes.wayTargets == null && leaving == null && !routes.zoneRoute;
+		// (Walking on it's never between two steps by itself: it stops after this one, and is asked again.)
+		stopAfterStep = may && underWay;
+		return may && !underWay && now == 0;
 	}
 
 	/** Lent to the restock reflex, between {@link #lend} and {@link #takeBack}. */
@@ -1300,7 +1341,7 @@ public final class MovementController {
 				}
 			}
 			while ((d = doing()) != null && doer(d).already(this, d)) {
-				done(bot.tickCount - 1); // (the tick before: this one goes to what's next)
+				done(Math.max(nowBegan, bot.tickCount - 1)); // (the tick before: this one goes to what's next)
 			}
 		}
 		Doer who = doer(d);
@@ -1309,10 +1350,16 @@ public final class MovementController {
 		if (bot.isUsingItem() && who.needsHands(this)) {
 			return;
 		}
+		if (tickLeft < 1 && !who.sharesTick()) {
+			return;
+		}
 		if (!underWay && who.moves() && d.kind() != Doing.Kind.FALL && step.toBreak().stream().anyMatch(pos -> comingDown(bot.level(), pos))) {
 			return;
 		}
 		underWay = who.moves();
+		if (!who.sharesTick()) {
+			tickLeft = 0; // (it takes this one, all of it)
+		}
 		if (who.tick(this, step, d)) {
 			done(bot.tickCount);
 			if (now == doings.size()) {
@@ -1502,21 +1549,13 @@ public final class MovementController {
 		boolean sprint = sprints && canSprintSwim() && Air.submerged(bot.level(), here) && Air.submerged(bot.level(), there);
 		bot.setSprinting(sprint);
 		if (len > Body.EPS) {
-			double mx, my, mz;
-			if (sprint) {
-				// Where it looks, along the line (see Air#swimTicks).
-				double s = Math.min(GameFacts.SPRINT_SWIM_SPEED, len) / len;
-				mx = dx * s;
-				my = Math.max(-GameFacts.SPRINT_SWIM_UP_SPEED, Math.min(GameFacts.SPRINT_SWIM_UP_SPEED, dy * s));
-				mz = dz * s;
-			} else {
-				// The forward key across, the jump up (or sneaking down), each at its own speed.
-				double across = Math.sqrt(dx * dx + dz * dz);
-				double s = across > Body.EPS ? Math.min(GameFacts.SWIM_SPEED, across) / across : 0;
-				mx = dx * s;
-				my = Math.max(-GameFacts.SWIM_UP_SPEED, Math.min(GameFacts.SWIM_UP_SPEED, dy));
-				mz = dz * s;
-			}
+			// Sprinting, where it looks, one speed along the line; else the forward key across, the jump up (or
+			// sneaking down), each at its own speed (see Air#swimTicks).
+			double across = Math.sqrt(dx * dx + dz * dz), left = tickLeft;
+			double speed = sprint ? GameFacts.SPRINT_SWIM_SPEED : GameFacts.SWIM_SPEED, up = sprint ? GameFacts.SPRINT_SWIM_UP_SPEED : GameFacts.SWIM_UP_SPEED;
+			double s = Math.min(1, speed * left / Math.max(sprint ? len : across, Body.EPS)), rise = sprint ? dy * s : dy;
+			double mx = dx * s, my = Math.max(-up * left, Math.min(up * left, rise)), mz = dz * s;
+			tickLeft = Math.max(0, left - Math.max((sprint ? len : across) / speed, Math.abs(dy) / up));
 			if (Math.abs(dx) > Body.EPS || Math.abs(dz) > Body.EPS) {
 				body.face(dx, dz);
 			}
@@ -1524,9 +1563,8 @@ public final class MovementController {
 			// for a while, remember the obstacle and plan around it.
 			boolean moved = body.tryMove(mx, my, mz);
 			if (!moved) {
-				boolean across = Math.abs(mx) > Body.EPS || Math.abs(mz) > Body.EPS;
-				moved |= Math.abs(my) > Body.EPS && body.tryMove(0, my, 0);
-				moved |= across && body.slide(mx, mz);
+				moved = Math.abs(my) > Body.EPS && body.tryMove(0, my, 0);
+				moved |= (Math.abs(mx) > Body.EPS || Math.abs(mz) > Body.EPS) && body.slide(mx, mz);
 			}
 			if (moved) {
 				blockedTicks = 0;

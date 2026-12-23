@@ -23,6 +23,14 @@ interface Doer {
 		return true;
 	}
 
+	/**
+	 * It can begin with what the thing before it left of the tick (see MovementController#tickLeft): going on
+	 * across, on foot or swimming. The rest take whole ticks: a jump, a fall, whatever the hands do.
+	 */
+	default boolean sharesTick() {
+		return false;
+	}
+
 	/** It takes something in hand, which would end a meal: it waits till that's eaten. */
 	default boolean needsHands(MovementController m) {
 		return false;

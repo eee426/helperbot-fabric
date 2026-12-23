@@ -401,6 +401,16 @@ final class RouteSearch {
 		return true;
 	}
 
+	/**
+	 * A way worth setting off on, or a breath to come back to it: to the goal, or real progress on one not proven
+	 * to lead nowhere. Said here alone: back from a breath, a step a block nearer was a way too, though planning
+	 * there it's none, and it swam back to the end of a sealed cave (WB9).
+	 */
+	private static boolean worthIt(PathJob job) {
+		LocalPathfinder.Result r = job.result();
+		return r.reachesGoal() || !r.steps().isEmpty() && !job.provenUnreachable() && job.progressBlocks() >= Budgets.Route.MIN_USEFUL_PROGRESS;
+	}
+
 	/** What the question out came to, once it has (see {@link #question}). */
 	void pollQuestion() {
 		Question asked = question;
@@ -426,7 +436,7 @@ final class RouteSearch {
 		// search back here turned those strokes down; round again.
 		boolean proven = check.provenUnreachable();
 		double progress = check.progressBlocks();
-		if (result.reachesGoal() || (!proven && !result.steps().isEmpty() && progress >= Budgets.Route.MIN_USEFUL_PROGRESS)) {
+		if (worthIt(check)) {
 			c.path = null;
 			if (!c.headUnderwater() || Air.budget(c.bot) >= airCheckBreath) {
 				// It has had the breath meanwhile (the breath layer went up for one while this went on):
@@ -449,18 +459,19 @@ final class RouteSearch {
 
 	/**
 	 * The task's own search in the widest window, put by as the breath layer took over (see
-	 * {@link #putBy}), has come to something. A way: from where it was, not from here; planning from
+	 * {@link #putBy}), has come to something. A way worth it: from where it was, not from here; planning from
 	 * here finds its own. None: there was none from there, as if it had come before the breath (and, if
 	 * breath was why, whether a breath would help is asked from there).
 	 */
 	private void ownSearchAnswered(Question asked) {
 		PathJob job = asked.job();
 		LocalPathfinder.Result result = job.result();
-		if (!result.steps().isEmpty() || result.reachesGoal()) {
+		if (worthIt(job)) {
 			return;
 		}
 		c.resetStep();
-		c.bot.log("在 ±" + asked.limits().radiusXZ() + " 格内找不到路（换气前从 " + asked.from().toShortString() + " 搜的）：" + job.diagnose());
+		c.bot.log("在 ±" + asked.limits().radiusXZ() + " 格内找不到路（换气前从 " + asked.from().toShortString() + " 搜的"
+				+ (result.steps().isEmpty() ? "" : "，" + result.steps().size() + " 步只近了 " + String.format("%.1f", job.progressBlocks()) + " 格") + "）：" + job.diagnose());
 		double up = new com.vale.helperbot.path.Escape(c.bot.level(), c.bot.getInventory(), c.airProfile(), c.bot.movement().keptEscape()).ticks(asked.from());
 		if (!c.ignoreAir && job.airRejected() > 0
 				&& startAirCheck(asked.from(), asked.floor(), asked.limits(), asked.breathThen(), up, "那时")) {
@@ -619,8 +630,7 @@ final class RouteSearch {
 		String ended = (search.hitNodeLimit() ? "，节点到上限，没搜完" : proven ? "，搜完了" : "")
 				+ (search.blocksShort() > 0 ? "，方块不够" : "");
 		BlockPos deadEnd = wasZone ? null : endsAtDeadEnd(result);
-		boolean useful = result.reachesGoal() || (wasZone && !result.steps().isEmpty())
-				|| (!proven && !result.steps().isEmpty() && search.progressBlocks() >= Budgets.Route.MIN_USEFUL_PROGRESS && deadEnd == null);
+		boolean useful = wasZone && !result.steps().isEmpty() || worthIt(search) && deadEnd == null;
 		if (!useful && !wasZone && searchLevel < levels.length - 1) {
 			// The last line before a long think: if it never comes back, this says what it was doing.
 			c.bot.log("±" + search.limits().radiusXZ() + " 格内没有可用的路（用了 " + (c.bot.tickCount - plannedAt) / 20.0 + " 秒" + ended
@@ -660,6 +670,13 @@ final class RouteSearch {
 			// Steps it could take, none of them to the goal, in the widest search there is.
 			c.trip.provenFrom = c.feet();
 			c.fail("±" + radius + " 格内搜完了，确定到不了 " + c.target.toShortString());
+			return;
+		}
+		c.noPathForAir = finished.airRejected() > 0;
+		if (!wasZone && !worthIt(finished) && c.asksForBreath()) {
+			// A step or two on what breath is left, in the widest window there is: as good as none. (Taken, it was
+			// hardly off when the breath ran low, and nobody had asked: after it, back it came, WB9.)
+			c.path = null;
 			return;
 		}
 		c.bot.log("规划出 " + result.steps().size() + " 步（±" + radius + " 格，"
@@ -740,7 +757,7 @@ final class RouteSearch {
 		}
 		LocalPathfinder.Result result = next.result();
 		boolean useful = result.reachesGoal()
-				|| (!c.tracking && !result.steps().isEmpty() && next.progressBlocks() >= Budgets.Route.MIN_USEFUL_PROGRESS && endsAtDeadEnd(result) == null);
+				|| (!c.tracking && worthIt(next) && endsAtDeadEnd(result) == null);
 		if (!useful || next.provenUnreachable() || (!result.reachesGoal() && ProtectionZones.isProtected(c.bot.level(), c.feet()))) {
 			return false; // let the normal planner try (and widen the search if needed)
 		}

@@ -15,11 +15,19 @@ import net.minecraft.core.BlockPos;
  * <p>Walk, step up, jump up, drop: one tick in three parts. Get up to the target floor (vanilla
  * step-up, half steps on stairs, or a jump arc), move across at walking/sprinting/swimming speed,
  * then come down onto the target floor under gravity.
+ *
+ * <p>What a step ends short of a tick goes into the next (see MovementController#tickLeft), as far as it's only
+ * going across: up by a jump and down by gravity are by whole ticks.
  */
 final class WalkStep implements Doer {
 	static final WalkStep INSTANCE = new WalkStep();
 
 	private WalkStep() {
+	}
+
+	@Override
+	public boolean sharesTick() {
+		return true;
 	}
 
 	@Override
@@ -36,7 +44,12 @@ final class WalkStep implements Doer {
 		if (m.body.isInWater() && LocalPathfinder.isWater(bot.level(), to)) {
 			return m.swimTowards(tx, ty, tz, d.kind() == Doing.Kind.SWIM);
 		}
+		boolean whole = m.tickLeft >= 1;
+		if (!whole && m.fromMiddle) {
+			return false; // (to jump, the next tick)
+		}
 		double yAtStart = bot.getY();
+		boolean flies = false; // (rising or falling: that's by whole ticks, none of this one is left after it)
 
 		// 1. Up: vanilla step-up for small rises, a real jump arc for bigger ones.
 		double rise = ty - bot.getY();
@@ -51,6 +64,7 @@ final class WalkStep implements Doer {
 				// a low ceiling a jump bumps the head).
 				m.body.tryMove(0, Math.min(rise, 0.5), 0);
 			} else if (grounded || m.body.verticalVelocity > 0) {
+				flies = true;
 				if (grounded) {
 					m.body.verticalVelocity = GameFacts.JUMP_VELOCITY;
 					bot.causeFoodExhaustion(bot.isSprinting() ? 0.2f : 0.05f); // vanilla jump cost
@@ -59,6 +73,7 @@ final class WalkStep implements Doer {
 				m.body.verticalVelocity = GameFacts.inAir(m.body.verticalVelocity);
 			} else {
 				// Jump peaked below the ledge: fall back down and jump again.
+				flies = true;
 				m.fall();
 			}
 		}
@@ -77,7 +92,7 @@ final class WalkStep implements Doer {
 			if (eating) {
 				speed *= 0.2;
 			}
-			double s = Math.min(speed, horizontal);
+			double s = Math.min(speed * m.tickLeft, horizontal);
 			m.body.face(hx, hz);
 			double mx = hx / horizontal * s, mz = hz / horizontal * s;
 			// Like vanilla collision: if the full move is blocked, slide along whichever axis is free
@@ -86,6 +101,7 @@ final class WalkStep implements Doer {
 				// Vanilla hunger cost per block: 0.1 sprinting, 0.01 swimming, nothing for walking.
 				bot.causeFoodExhaustion((float) (s * (swimming ? 0.01 : sprint ? 0.1 : 0.0)));
 				m.blockedTicks = 0;
+				m.tickLeft = s < horizontal ? 0 : m.tickLeft - s / speed;
 			} else if (m.body.offCentre(step.from()) && m.body.recentre(step.from())) {
 				// Still stuck while off the middle of the cell: the body pokes into the next column.
 				// Step back to the middle, where the plan assumed it would be.
@@ -102,7 +118,8 @@ final class WalkStep implements Doer {
 		}
 
 		// 3. Down: gravity (or sinking to the surface level in water), landing exactly on the floor.
-		if (bot.getY() > ty + EPS && rise <= EPS) {
+		if (whole && bot.getY() > ty + EPS && rise <= EPS) {
+			flies = true;
 			m.body.verticalVelocity = Math.min(m.body.verticalVelocity, 0);
 			m.body.verticalVelocity = GameFacts.inAir(m.body.verticalVelocity);
 			double dy = Math.max(m.body.verticalVelocity, ty - bot.getY());
@@ -111,6 +128,9 @@ final class WalkStep implements Doer {
 			}
 		}
 
+		if (flies) {
+			m.tickLeft = 0;
+		}
 		return Math.abs(bot.getX() - tx) < 1e-3 && Math.abs(bot.getZ() - tz) < 1e-3 && Math.abs(bot.getY() - ty) < 1e-3;
 	}
 }
