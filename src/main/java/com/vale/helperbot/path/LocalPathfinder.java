@@ -716,6 +716,7 @@ public final class LocalPathfinder {
 
 	/** Done with the map: kept for the next search of the same (see #reusing). Not after a search that failed. */
 	public void keepMap() {
+		escape.giveBack();
 		if (keptMaps != null && mapKey != null && map != null && level instanceof Snapshot world) {
 			long cells = (long) (mapKey.x1() - mapKey.x0() + 1) * (mapKey.y1() - mapKey.y0() + 1) * (mapKey.z1() - mapKey.z0() + 1);
 			keptMaps.give(mapKey, world, inventory, favoredSet, map, cells);

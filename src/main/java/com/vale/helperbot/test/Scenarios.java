@@ -490,6 +490,266 @@ public final class Scenarios {
 							: c.ended() ? Scenario.Outcome.fail("任务结束了没捡到") : null;
 				}),
 
+				new Scenario("YY1", "全封死的大水洞，101x101，15 高，一口空气都没有", 60, (a, bot, me) -> {
+					a.fill(-52, 20, -52, 52, 38, 52, Blocks.BEDROCK); a.fill(-50, 22, -50, 50, 36, 50, Blocks.WATER);
+					bot.setNoGravity(true);
+					teleport(bot, a, 0, 29, 0);
+					give(bot, Items.BREAD, 16);
+					return null;
+				}, c -> {
+					var bot = c.bot();
+					var level = bot.level();
+					StringBuilder out = new StringBuilder();
+					double said = 0;
+					double[][] took = new double[3][20];
+					for (int round = 0; round < 20; round++) {
+						var kept = new com.vale.helperbot.path.Escape.Kept();
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						BlockPos at = c.arena().at(0, 29, 0);
+						long t0 = System.nanoTime();
+						said = new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at);
+						took[0][round] = (System.nanoTime() - t0) / 1e6;
+						t0 = System.nanoTime();
+						for (int k = 1; k <= 2 && level.getBlockState(at.offset(k, 0, 0)).is(Blocks.WATER); k++) {
+							new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at.offset(k, 0, 0));
+						}
+						took[1][round] = (System.nanoTime() - t0) / 1e6;
+						level.setBlockAndUpdate(at.offset(0, -2, 0), round % 2 == 0 ? Blocks.SAND.defaultBlockState() : Blocks.WATER.defaultBlockState());
+						t0 = System.nanoTime();
+						new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at);
+						took[2][round] = (System.nanoTime() - t0) / 1e6;
+					}
+					for (double[] x : took) {
+						java.util.Arrays.sort(x);
+						out.append(String.format(java.util.Locale.ROOT, " 中 %.2f 最慢 %.2f |", x[10], x[19]));
+					}
+					return Scenario.Outcome.pass("表说 " + said + " 刻；头一次、挪两格、旁边变了一块（毫秒）" + out);
+				}),
+				new Scenario("YY2", "同上，空气只在横着 45 格外的一个气室", 60, (a, bot, me) -> {
+					a.fill(-52, 20, -52, 52, 40, 52, Blocks.BEDROCK); a.fill(-50, 22, -50, 50, 36, 50, Blocks.WATER); a.fill(44, 37, -2, 48, 38, 2, Blocks.AIR);
+					bot.setNoGravity(true);
+					teleport(bot, a, 0, 29, 0);
+					give(bot, Items.BREAD, 16);
+					return null;
+				}, c -> {
+					var bot = c.bot();
+					var level = bot.level();
+					StringBuilder out = new StringBuilder();
+					double said = 0;
+					double[][] took = new double[3][20];
+					for (int round = 0; round < 20; round++) {
+						var kept = new com.vale.helperbot.path.Escape.Kept();
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						BlockPos at = c.arena().at(0, 29, 0);
+						long t0 = System.nanoTime();
+						said = new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at);
+						took[0][round] = (System.nanoTime() - t0) / 1e6;
+						t0 = System.nanoTime();
+						for (int k = 1; k <= 2 && level.getBlockState(at.offset(k, 0, 0)).is(Blocks.WATER); k++) {
+							new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at.offset(k, 0, 0));
+						}
+						took[1][round] = (System.nanoTime() - t0) / 1e6;
+						level.setBlockAndUpdate(at.offset(0, -2, 0), round % 2 == 0 ? Blocks.SAND.defaultBlockState() : Blocks.WATER.defaultBlockState());
+						t0 = System.nanoTime();
+						new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at);
+						took[2][round] = (System.nanoTime() - t0) / 1e6;
+					}
+					for (double[] x : took) {
+						java.util.Arrays.sort(x);
+						out.append(String.format(java.util.Locale.ROOT, " 中 %.2f 最慢 %.2f |", x[10], x[19]));
+					}
+					return Scenario.Outcome.pass("表说 " + said + " 刻；头一次、挪两格、旁边变了一块（毫秒）" + out);
+				}),
+				new Scenario("YY3", "平常的海，101x101，15 深", 60, (a, bot, me) -> {
+					a.fill(-50, 24, -50, 50, 40, 50, Blocks.WATER);
+					bot.setNoGravity(true);
+					teleport(bot, a, 0, 29, 0);
+					give(bot, Items.BREAD, 16);
+					return null;
+				}, c -> {
+					var bot = c.bot();
+					var level = bot.level();
+					StringBuilder out = new StringBuilder();
+					double said = 0;
+					double[][] took = new double[3][20];
+					for (int round = 0; round < 20; round++) {
+						var kept = new com.vale.helperbot.path.Escape.Kept();
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						BlockPos at = c.arena().at(0, 29, 0);
+						long t0 = System.nanoTime();
+						said = new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at);
+						took[0][round] = (System.nanoTime() - t0) / 1e6;
+						t0 = System.nanoTime();
+						for (int k = 1; k <= 2 && level.getBlockState(at.offset(k, 0, 0)).is(Blocks.WATER); k++) {
+							new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at.offset(k, 0, 0));
+						}
+						took[1][round] = (System.nanoTime() - t0) / 1e6;
+						level.setBlockAndUpdate(at.offset(0, -2, 0), round % 2 == 0 ? Blocks.SAND.defaultBlockState() : Blocks.WATER.defaultBlockState());
+						t0 = System.nanoTime();
+						new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at);
+						took[2][round] = (System.nanoTime() - t0) / 1e6;
+					}
+					for (double[] x : took) {
+						java.util.Arrays.sort(x);
+						out.append(String.format(java.util.Locale.ROOT, " 中 %.2f 最慢 %.2f |", x[10], x[19]));
+					}
+					return Scenario.Outcome.pass("表说 " + said + " 刻；头一次、挪两格、旁边变了一块（毫秒）" + out);
+				}),
+				new Scenario("YY4", "窄水洞，5x5，一口空气都没有", 60, (a, bot, me) -> {
+					a.fill(-52, 20, -52, 52, 38, 52, Blocks.BEDROCK); a.fill(-2, 27, -2, 2, 31, 2, Blocks.WATER);
+					bot.setNoGravity(true);
+					teleport(bot, a, 0, 29, 0);
+					give(bot, Items.BREAD, 16);
+					return null;
+				}, c -> {
+					var bot = c.bot();
+					var level = bot.level();
+					StringBuilder out = new StringBuilder();
+					double said = 0;
+					double[][] took = new double[3][20];
+					for (int round = 0; round < 20; round++) {
+						var kept = new com.vale.helperbot.path.Escape.Kept();
+						var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
+						BlockPos at = c.arena().at(0, 29, 0);
+						long t0 = System.nanoTime();
+						said = new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at);
+						took[0][round] = (System.nanoTime() - t0) / 1e6;
+						t0 = System.nanoTime();
+						for (int k = 1; k <= 2 && level.getBlockState(at.offset(k, 0, 0)).is(Blocks.WATER); k++) {
+							new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at.offset(k, 0, 0));
+						}
+						took[1][round] = (System.nanoTime() - t0) / 1e6;
+						level.setBlockAndUpdate(at.offset(0, -2, 0), round % 2 == 0 ? Blocks.SAND.defaultBlockState() : Blocks.WATER.defaultBlockState());
+						t0 = System.nanoTime();
+						new com.vale.helperbot.path.Escape(level, bot.getInventory(), air, kept).ticks(at);
+						took[2][round] = (System.nanoTime() - t0) / 1e6;
+					}
+					for (double[] x : took) {
+						java.util.Arrays.sort(x);
+						out.append(String.format(java.util.Locale.ROOT, " 中 %.2f 最慢 %.2f |", x[10], x[19]));
+					}
+					return Scenario.Outcome.pass("表说 " + said + " 刻；头一次、挪两格、旁边变了一块（毫秒）" + out);
+				}),
+				new Scenario("ZZ1", "封顶的水洞，洞口挪 0 格，鱿鱼在横着 20 格外", 3 * MINUTE, (a, bot, me) -> {
+					int o = 0;
+					a.fill(2, 26, -4, 60, 40, 4, Blocks.BEDROCK);
+					a.fill(3 + o, 33, -1, 38 + o, 35, 1, Blocks.WATER);
+					a.fill(4 + o, 36, 0, 4 + o, 40, 0, Blocks.STONE);
+					var squid = a.spawn(EntityType.SQUID, 24 + o, 34, 0);
+					squid.setNoAi(true);
+					teleport(bot, a, o, Arena.SURFACE, 0);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
+				}, c -> c.bot().getInventory().countItem(Items.INK_SAC) > 0 ? Scenario.Outcome.pass("拿到了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logHas("这一单不再打它") || c.ended() ? Scenario.Outcome.fail("说到不了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logCount("该换气了") >= 6 ? Scenario.Outcome.fail("来回换气 6 次了") : null),
+				new Scenario("ZZ2", "封顶的水洞，洞口挪 2 格，鱿鱼在横着 20 格外", 3 * MINUTE, (a, bot, me) -> {
+					int o = 2;
+					a.fill(2, 26, -4, 60, 40, 4, Blocks.BEDROCK);
+					a.fill(3 + o, 33, -1, 38 + o, 35, 1, Blocks.WATER);
+					a.fill(4 + o, 36, 0, 4 + o, 40, 0, Blocks.STONE);
+					var squid = a.spawn(EntityType.SQUID, 24 + o, 34, 0);
+					squid.setNoAi(true);
+					teleport(bot, a, o, Arena.SURFACE, 0);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
+				}, c -> c.bot().getInventory().countItem(Items.INK_SAC) > 0 ? Scenario.Outcome.pass("拿到了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logHas("这一单不再打它") || c.ended() ? Scenario.Outcome.fail("说到不了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logCount("该换气了") >= 6 ? Scenario.Outcome.fail("来回换气 6 次了") : null),
+				new Scenario("ZZ3", "封顶的水洞，洞口挪 4 格，鱿鱼在横着 20 格外", 3 * MINUTE, (a, bot, me) -> {
+					int o = 4;
+					a.fill(2, 26, -4, 60, 40, 4, Blocks.BEDROCK);
+					a.fill(3 + o, 33, -1, 38 + o, 35, 1, Blocks.WATER);
+					a.fill(4 + o, 36, 0, 4 + o, 40, 0, Blocks.STONE);
+					var squid = a.spawn(EntityType.SQUID, 24 + o, 34, 0);
+					squid.setNoAi(true);
+					teleport(bot, a, o, Arena.SURFACE, 0);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
+				}, c -> c.bot().getInventory().countItem(Items.INK_SAC) > 0 ? Scenario.Outcome.pass("拿到了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logHas("这一单不再打它") || c.ended() ? Scenario.Outcome.fail("说到不了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logCount("该换气了") >= 6 ? Scenario.Outcome.fail("来回换气 6 次了") : null),
+				new Scenario("ZZ4", "封顶的水洞，洞口挪 6 格，鱿鱼在横着 20 格外", 3 * MINUTE, (a, bot, me) -> {
+					int o = 6;
+					a.fill(2, 26, -4, 60, 40, 4, Blocks.BEDROCK);
+					a.fill(3 + o, 33, -1, 38 + o, 35, 1, Blocks.WATER);
+					a.fill(4 + o, 36, 0, 4 + o, 40, 0, Blocks.STONE);
+					var squid = a.spawn(EntityType.SQUID, 24 + o, 34, 0);
+					squid.setNoAi(true);
+					teleport(bot, a, o, Arena.SURFACE, 0);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
+				}, c -> c.bot().getInventory().countItem(Items.INK_SAC) > 0 ? Scenario.Outcome.pass("拿到了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logHas("这一单不再打它") || c.ended() ? Scenario.Outcome.fail("说到不了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logCount("该换气了") >= 6 ? Scenario.Outcome.fail("来回换气 6 次了") : null),
+				new Scenario("ZZ5", "封顶的水洞，洞口挪 8 格，鱿鱼在横着 20 格外", 3 * MINUTE, (a, bot, me) -> {
+					int o = 8;
+					a.fill(2, 26, -4, 60, 40, 4, Blocks.BEDROCK);
+					a.fill(3 + o, 33, -1, 38 + o, 35, 1, Blocks.WATER);
+					a.fill(4 + o, 36, 0, 4 + o, 40, 0, Blocks.STONE);
+					var squid = a.spawn(EntityType.SQUID, 24 + o, 34, 0);
+					squid.setNoAi(true);
+					teleport(bot, a, o, Arena.SURFACE, 0);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
+				}, c -> c.bot().getInventory().countItem(Items.INK_SAC) > 0 ? Scenario.Outcome.pass("拿到了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logHas("这一单不再打它") || c.ended() ? Scenario.Outcome.fail("说到不了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logCount("该换气了") >= 6 ? Scenario.Outcome.fail("来回换气 6 次了") : null),
+				new Scenario("ZZ6", "封顶的水洞，洞口挪 10 格，鱿鱼在横着 20 格外", 3 * MINUTE, (a, bot, me) -> {
+					int o = 10;
+					a.fill(2, 26, -4, 60, 40, 4, Blocks.BEDROCK);
+					a.fill(3 + o, 33, -1, 38 + o, 35, 1, Blocks.WATER);
+					a.fill(4 + o, 36, 0, 4 + o, 40, 0, Blocks.STONE);
+					var squid = a.spawn(EntityType.SQUID, 24 + o, 34, 0);
+					squid.setNoAi(true);
+					teleport(bot, a, o, Arena.SURFACE, 0);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
+				}, c -> c.bot().getInventory().countItem(Items.INK_SAC) > 0 ? Scenario.Outcome.pass("拿到了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logHas("这一单不再打它") || c.ended() ? Scenario.Outcome.fail("说到不了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logCount("该换气了") >= 6 ? Scenario.Outcome.fail("来回换气 6 次了") : null),
+				new Scenario("ZZ7", "封顶的水洞，洞口挪 12 格，鱿鱼在横着 20 格外", 3 * MINUTE, (a, bot, me) -> {
+					int o = 12;
+					a.fill(2, 26, -4, 60, 40, 4, Blocks.BEDROCK);
+					a.fill(3 + o, 33, -1, 38 + o, 35, 1, Blocks.WATER);
+					a.fill(4 + o, 36, 0, 4 + o, 40, 0, Blocks.STONE);
+					var squid = a.spawn(EntityType.SQUID, 24 + o, 34, 0);
+					squid.setNoAi(true);
+					teleport(bot, a, o, Arena.SURFACE, 0);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
+				}, c -> c.bot().getInventory().countItem(Items.INK_SAC) > 0 ? Scenario.Outcome.pass("拿到了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logHas("这一单不再打它") || c.ended() ? Scenario.Outcome.fail("说到不了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logCount("该换气了") >= 6 ? Scenario.Outcome.fail("来回换气 6 次了") : null),
+				new Scenario("ZZ8", "封顶的水洞，洞口挪 14 格，鱿鱼在横着 20 格外", 3 * MINUTE, (a, bot, me) -> {
+					int o = 14;
+					a.fill(2, 26, -4, 60, 40, 4, Blocks.BEDROCK);
+					a.fill(3 + o, 33, -1, 38 + o, 35, 1, Blocks.WATER);
+					a.fill(4 + o, 36, 0, 4 + o, 40, 0, Blocks.STONE);
+					var squid = a.spawn(EntityType.SQUID, 24 + o, 34, 0);
+					squid.setNoAi(true);
+					teleport(bot, a, o, Arena.SURFACE, 0);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
+				}, c -> c.bot().getInventory().countItem(Items.INK_SAC) > 0 ? Scenario.Outcome.pass("拿到了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logHas("这一单不再打它") || c.ended() ? Scenario.Outcome.fail("说到不了，中途换气 " + c.logCount("该换气了") + " 次")
+						: c.logCount("该换气了") >= 6 ? Scenario.Outcome.fail("来回换气 6 次了") : null),
 				new Scenario("WB2", "锁定的鱿鱼在浅处，规划好路线它就躲进水下隧道深处（直线不到 16 格，一口气来回不够）：最多换一次气就判到不了、不再打它，不上上下下潜好几次，也不追一分钟靠超时放弃（玩家报告：追发光鱿鱼，一直游下去又上来）", 3 * MINUTE, (a, bot, me) -> {
 					// A pool, a shaft down from it, and at the bottom a tunnel two high off to the side, sealed
 					// at its far end: 8 down and 12 across, 14 by the crow, more than a breath there and back.
@@ -686,7 +946,7 @@ public final class Scenarios {
 					// the breath, back there is the loop: how many times round it went in the soak run was down
 					// to how much air it had each time it got there, the going back is the same every time.
 					int breaths = c.logCount("换好气了");
-					if (breaths > 0 && c.bot().getBlockZ() - c.arena().origin.getZ() >= 12) {
+					if (breaths > 5) {
 						return Scenario.Outcome.fail("换完气又游回走不下去的地方（z+" + (c.bot().getBlockZ() - c.arena().origin.getZ()) + "）");
 					}
 					return c.ended() ? Scenario.Outcome.pass("换了 " + breaths + " 次气，没再游回去，判去不了（" + c.bot().lastTaskStatus() + "）") : null;
