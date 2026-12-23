@@ -371,7 +371,7 @@ public final class LocalPathfinder {
 				if (isWater(worldAt(node), node.pos.above())) {
 					expandedWet++;
 				}
-				if (node.step != null && !node.step.toBreak().isEmpty()) {
+				if (node.step != null && node.step.digs()) {
 					expandedDug++;
 				}
 			}
@@ -417,7 +417,7 @@ public final class LocalPathfinder {
 				if (airLeft < 0) {
 					continue; // couldn't get back up from there in time
 				}
-				int blocks = node.blocks - (c.step().place() != null ? 1 : 0);
+				int blocks = node.blocks - (c.step().lays() ? 1 : 0);
 				if (blocks < 0) {
 					blocksShort++; // none left to lay
 					continue;
@@ -533,7 +533,7 @@ public final class LocalPathfinder {
 				m.put("cost", resultCost);
 				List<Object> path = new ArrayList<>();
 				for (PathStep st : result.steps().subList(0, Math.min(result.steps().size(), 300))) {
-					path.add(List.of(st.type(), st.to()));
+					path.add(List.of(st.name(), st.to()));
 				}
 				m.put("path", path);
 			}
@@ -826,7 +826,7 @@ public final class LocalPathfinder {
 			way = wayUp(after, to);
 		}
 		backAfter = way;
-		if (!c.step().toBreak().isEmpty()) {
+		if (c.step().digs()) {
 			way = Math.max(way, wayUp(worldAt(from), from.pos));
 		}
 		if (!Air.enough(left, way, Conduct.Diving.PLAN_SLACK)) {
@@ -847,7 +847,7 @@ public final class LocalPathfinder {
 			return null;
 		}
 		double ticks = Math.ceil((air.full() - node.air) / air.refill());
-		return new Candidate(new PathStep(PathStep.Type.WAIT, node.pos, node.pos, List.of()), node.floor, ticks, ticks, 0, node.air, here);
+		return new Candidate(new PathStep(node.pos, node.pos, new Doing(Doing.Kind.BREATHE, node.pos, ticks, null)), node.floor, ticks, ticks, 0, node.air, here);
 	}
 
 	/**
@@ -1241,14 +1241,17 @@ public final class LocalPathfinder {
 				cells.add(new BlockPos(to.getX(), y, to.getZ())); // (falling)
 			}
 		}
-		cells.add(c.step().toBreak().isEmpty() ? onMap(to) : to);
+		BlockPos end = c.step().digs() ? to : onMap(to);
+		if (!end.equals(cells.get(cells.size() - 1)) || cells.size() == 1) {
+			cells.add(end); // (down onto a low block, the cell over it is on the way there already)
+		}
 		double said = Math.min(map.step(a, cells.get(1)), map.step(onMap(a), cells.get(1)));
 		for (int i = 2; i < cells.size(); i++) {
 			said += map.step(cells.get(i - 1), cells.get(i));
 		}
 		if (said > c.cost() * (1 + 1e-6) + 1e-6) {
 			overs++;
-			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK step over: {} from {} by {}: said {}, it takes {}, digs {}", c.step().type(), a.toShortString(),
+			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK step over: {} from {} by {}: said {}, it takes {}, digs {}", c.step().name(), a.toShortString(),
 					cells.subList(1, cells.size()), String.format(java.util.Locale.ROOT, "%.2f", said), String.format(java.util.Locale.ROOT, "%.2f", c.cost()), c.step().toBreak());
 		}
 	}
@@ -1290,7 +1293,7 @@ public final class LocalPathfinder {
 			return partial;
 		}
 		for (int i = 0; i < partial.steps().size(); i++) {
-			if (partial.steps().get(i).place() != null) {
+			if (partial.steps().get(i).lays()) {
 				return i == 0 ? Result.EMPTY : new Result(new ArrayList<>(partial.steps().subList(0, i)), false,
 						new ArrayList<>(partial.ticks().subList(0, i)), new ArrayList<>(partial.air().subList(0, i)), null, null,
 						new ArrayList<>(partial.expect().subList(0, i)));
@@ -1310,7 +1313,7 @@ public final class LocalPathfinder {
 			ticks.add(n.ticks);
 			air.add(n.air);
 			AfterRoute world = worldAt(n);
-			List<BlockPos> dry = new ArrayList<>(n.step.toBreak().size());
+			List<BlockPos> dry = new ArrayList<>();
 			for (BlockPos b : n.step.toBreak()) {
 				if (!isWater(world, b)) {
 					dry.add(b);
@@ -1363,17 +1366,18 @@ public final class LocalPathfinder {
 	private final class Doings implements Recipe {
 		/** The steps told that can be done. */
 		private List<Candidate> out;
-		private List<BlockPos> breaks;
-		/** Where it has got to, its feet's height there, and what it laid (null: nothing). */
-		private BlockPos pos, place;
+		/** What's done so far, the last of it (see Doing). */
+		private Doing last;
+		/** It dug something. */
+		private boolean dug;
+		/** Where it has got to, and its feet's height there. */
+		private BlockPos pos;
 		private double floor;
 		private double cost, ticks, inPlace, breath;
 		/** The head is out of the water where it sets off, by now. */
 		private boolean dry;
 		/** Something in it can't be done: the rest needn't be looked at. */
 		private boolean refused;
-		/** How it's carried out, where the word itself says (see #onFoot). */
-		private PathStep.Type type;
 		/** The cell it goes through on the way, if it does; for the check against the estimate. */
 		private BlockPos via;
 
@@ -1446,15 +1450,14 @@ public final class LocalPathfinder {
 
 		private Doings start() {
 			here = there;
-			breaks = List.of();
+			last = null;
+			dug = false;
 			pos = at.pos;
-			place = null;
 			floor = at.floor;
 			cost = ticks = inPlace = 0;
 			breath = Math.max(0, at.air);
 			dry = dryThere;
 			refused = false;
-			type = null;
 			via = null;
 			return this;
 		}
@@ -1474,7 +1477,13 @@ public final class LocalPathfinder {
 			return this;
 		}
 
-		private Recipe go(BlockPos to, double toFloor, double t) {
+		private void did(Doing.Kind kind, BlockPos b, double t) {
+			last = new Doing(kind, b, t, last);
+		}
+
+		/** Goes there, by {@code how}. */
+		private Recipe go(Doing.Kind how, BlockPos to, double toFloor, double t) {
+			did(how, how == Doing.Kind.PILLAR ? pos : to, t);
 			pos = to;
 			floor = toFloor;
 			cost += t;
@@ -1508,16 +1517,14 @@ public final class LocalPathfinder {
 			}
 			cost += t * mode.digCostFactor + wear + Guard.breakRiskCost(here, b);
 			stay(t, at.back == 0 && dry);
-			gone(b, top);
+			gone(b, top, t);
 			return this;
 		}
 
 		/** {@code b} is out, and what stood on it up to {@code top}. */
-		private void gone(BlockPos b, BlockPos top) {
-			if (breaks.isEmpty()) {
-				breaks = new ArrayList<>(3);
-			}
-			breaks.add(b);
+		private void gone(BlockPos b, BlockPos top, double t) {
+			did(Doing.Kind.DIG, b, t);
+			dug = true;
 			here = here.dug(b, top, at.pos);
 			dry = !Air.headUnder(here, at.pos);
 		}
@@ -1530,25 +1537,31 @@ public final class LocalPathfinder {
 			}
 			stay(MoveTimes.LAY, at.back == 0 && dry);
 			cost += MoveTimes.LAY;
+			did(Doing.Kind.LAY, b, MoveTimes.LAY);
 			return laid(b);
 		}
 
 		private Recipe laid(BlockPos b) {
 			cost += Estimates.Moves.BLOCK_USED;
-			place = b;
 			here = here.with(b, laid);
 			return this;
 		}
 
 		@Override
 		public Recipe awaitWater() {
-			if (!refused && !wetThere) {
+			if (refused) {
+				return this;
+			}
+			double t = 0;
+			if (!wetThere) {
 				// Into the cell dug over the head, the head's, the feet's; it moves the tick it's there.
 				double toHead = 2 * GameFacts.WATER_FLOWS - 1;
 				stay(toHead, true);
 				stay(GameFacts.WATER_FLOWS, false);
-				cost += toHead + GameFacts.WATER_FLOWS;
+				t = toHead + GameFacts.WATER_FLOWS;
+				cost += t;
 			}
+			did(Doing.Kind.AWAIT_WATER, pos, t);
 			return this;
 		}
 
@@ -1570,11 +1583,10 @@ public final class LocalPathfinder {
 				double f = LocalPathfinder.this.floor(c);
 				if (!Double.isNaN(f)) {
 					double dy = f - floor;
-					type = dy > GameFacts.STEP_HEIGHT ? PathStep.Type.ASCEND : dy < -GameFacts.STEP_HEIGHT ? PathStep.Type.DESCEND : PathStep.Type.WALK;
-					if (dy > GameFacts.JUMP_HEIGHT || type == PathStep.Type.DESCEND && !entryClear
-							|| diagonal && type != PathStep.Type.WALK
+					boolean up = dy > GameFacts.STEP_HEIGHT, down = dy < -GameFacts.STEP_HEIGHT;
+					if (dy > GameFacts.JUMP_HEIGHT || down && !entryClear || diagonal && (up || down)
 							|| !MoveRules.mayDrop(-dy, isWater(here, c), maxDrop)
-							|| type == PathStep.Type.ASCEND && !headroom(climbsStair(here, c, dx, dz, dy) ? dy : GameFacts.JUMP_HEIGHT)) {
+							|| up && !headroom(climbsStair(here, c, dx, dz, dy) ? dy : GameFacts.JUMP_HEIGHT)) {
 						break;
 					}
 					return walk(c, f);
@@ -1626,7 +1638,7 @@ public final class LocalPathfinder {
 			}
 			// Water breaks the fall, so only solid landings pay for damage: what it's loath to, not time.
 			cost += MoveRules.landing(-dy, isWater(here, to));
-			return go(to, toFloor, t);
+			return go(Doing.Kind.WALK, to, toFloor, t);
 		}
 
 		/** A block across on foot, the first half in this cell and the second in the next. Into water that was there before it's all charged as a swim, as the estimate has it. */
@@ -1656,7 +1668,7 @@ public final class LocalPathfinder {
 		private Recipe swim(BlockPos to, double toFloor) {
 			boolean under = here == there ? wetThere && !dryThere : Air.submerged(here, pos);
 			boolean sprint = under && MoveRules.sprintSwims(sprintSwim(), true, Air.submerged(here, to));
-			return go(to, toFloor, Stroke.ticks(to.getX() - pos.getX(), to.getY() - pos.getY(), to.getZ() - pos.getZ(), sprint));
+			return go(Doing.Kind.SWIM, to, toFloor, Stroke.ticks(to.getX() - pos.getX(), to.getY() - pos.getY(), to.getZ() - pos.getZ(), sprint));
 		}
 
 		@Override
@@ -1664,10 +1676,17 @@ public final class LocalPathfinder {
 			if (refused) {
 				return this;
 			}
-			double toFloor = isWater(here, to) ? swimHeight(here, to) : to.getY();
-			// In water it goes down at swimming speed, not like a fall. Into water it's there once it's in.
-			double down = isWater(there, to) ? floor - to.getY() - 1 : floor - toFloor;
-			return go(to, toFloor, wetThere ? Air.swimTicks(0, floor - toFloor, 0) : MoveTimes.down(down));
+			double toFloor = isWater(here, to) ? swimHeight(here, to) : to.getY(), block = Air.swimTicks(0, 1, 0), t;
+			// In water it goes down at swimming speed, not like a fall; and so through what was ice. Into water
+			// it's there once it's in, but for a block of it to stand in, down on its bottom.
+			boolean ice = Air.melts(there, via != null ? via : to), wet = isWater(there, to);
+			if (wetThere) {
+				t = Air.swimTicks(0, floor - toFloor, 0);
+			} else {
+				t = ice ? 1 + (via != null ? block : 0) : MoveTimes.down(wet ? floor - to.getY() - 1 : floor - toFloor);
+				t += (wet || ice && via == null) && Air.standsIn(here, to) ? block : 0;
+			}
+			return go(Doing.Kind.FALL, to, toFloor, t);
 		}
 
 		@Override
@@ -1678,13 +1697,13 @@ public final class LocalPathfinder {
 				return this;
 			}
 			laid(pos);
-			return go(pos.above(), pos.getY() + 1, MoveTimes.PILLAR);
+			return go(Doing.Kind.PILLAR, pos.above(), pos.getY() + 1, MoveTimes.PILLAR);
 		}
 
 		@Override
-		public void add(PathStep.Type type) {
+		public void add() {
 			if (!refused && !avoid.givenUp(pos.asLong())) {
-				Candidate c = sum(type != null ? type : this.type);
+				Candidate c = sum();
 				out.add(c);
 				if (CHECK_ESTIMATE) {
 					checkStep(c, via);
@@ -1694,13 +1713,13 @@ public final class LocalPathfinder {
 		}
 
 		@Override
-		public void addDug(PathStep.Type type) {
-			refused |= breaks.isEmpty();
-			add(type);
+		public void addDug() {
+			refused |= !dug;
+			add();
 		}
 
-		private Candidate sum(PathStep.Type type) {
-			return new Candidate(new PathStep(type, at.pos, pos, breaks, place), floor, cost, ticks, inPlace, breath, here);
+		private Candidate sum() {
+			return new Candidate(new PathStep(at.pos, pos, last), floor, cost, ticks, inPlace, breath, here);
 		}
 	}
 
@@ -1778,7 +1797,7 @@ public final class LocalPathfinder {
 				if (!Guard.canBreak(here, b, state) || !MoveRules.mayDig(!work.dry, Guard.ofTheSea(state))) {
 					return;
 				}
-				work.gone(b, b);
+				work.gone(b, b, 0);
 			}
 			work.dig(b);
 			if (work.refused) {
@@ -1786,8 +1805,8 @@ public final class LocalPathfinder {
 			}
 		}
 		// Its breath, as for a step that stays put and mines that (the same rules: see airAfter).
-		Candidate done = work.sum(PathStep.Type.WAIT);
-		if (work.breaks.isEmpty() || airAfter(node, done) < 0) {
+		Candidate done = work.sum();
+		if (!work.dug || airAfter(node, done) < 0) {
 			return;
 		}
 		open.add(arrived(node, done.cost() + goal.extraWork(here, p, node.floor), done.step().toBreak()));

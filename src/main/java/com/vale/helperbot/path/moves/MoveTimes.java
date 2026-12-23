@@ -4,7 +4,7 @@ import com.vale.helperbot.rules.GameFacts;
 
 /**
  * How long the body takes over what isn't only going across: up a block, off an edge, straight down, a block
- * laid. In whole ticks, as it's carried out (see bot/WalkStep, PillarStep), worked out once as the game starts
+ * laid. In whole ticks, as it's carried out (see bot/WalkStep, FallStep, PillarStep), worked out once as the game starts
  * from the one rule of a jump and a fall (GameFacts#inAir), and in one place: planned and estimated from here.
  * They were guesses, 4 ticks for a jump on top of the way across and 6 for a block laid, and what it digs or
  * builds went for up to twice what it takes (docs/data/rework-step0-2026-12-21.txt). What's here is the body's
@@ -81,8 +81,8 @@ public final class MoveTimes {
 		return up > GameFacts.STEP_HEIGHT ? up(up, across) : up < -GameFacts.STEP_HEIGHT ? off(-up, across) : 0;
 	}
 
-	/** Straight down {@code blocks} (its floor dug out): the fall, and the tick it finds itself there. */
+	/** Straight down {@code blocks} (its floor dug out): the fall. */
 	public static double down(double blocks) {
-		return first(FALLEN, blocks) + 1;
+		return first(FALLEN, blocks);
 	}
 }

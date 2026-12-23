@@ -2,38 +2,75 @@ package com.vale.helperbot.path;
 
 import net.minecraft.core.BlockPos;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * One move between two foot cells: first mine {@code toBreak}, then place a block at
- * {@code place} (bridge: before moving; pillar: mid-jump), then move.
+ * One move between two foot cells, with what's done in it, in order.
+ *
+ * @param last the last thing done, each holding the one before (see Doing); in order: {@link #doings}
  */
-public record PathStep(Type type, BlockPos from, BlockPos to, List<BlockPos> toBreak, BlockPos place) {
-	/**
-	 * How the bot carries the step out (each has an executor in the movement controller). Planned
-	 * by the moves in path/moves: one type may come from several (WALK: walking, swimming,
-	 * tunnelling, bridging).
-	 */
-	public enum Type {
-		WALK(false, false),
-		ASCEND(false, true),
-		DESCEND(false, false),
-		PILLAR(true, true),
-		/** Stay where it is, head out of the water, until it has its breath back (planned: see LocalPathfinder#breathe). */
-		WAIT(false, false);
-
-		/** Places its block during the move (pillar: mid-jump) rather than before setting off (bridge). */
-		public final boolean placesWhileMoving;
-		/** Rises from where it stands: must start from the middle of the cell (else the head hits the next column's ceiling). */
-		public final boolean startsCentred;
-
-		Type(boolean placesWhileMoving, boolean startsCentred) {
-			this.placesWhileMoving = placesWhileMoving;
-			this.startsCentred = startsCentred;
+public record PathStep(BlockPos from, BlockPos to, Doing last) {
+	/** What's done in it, first to last. */
+	public List<Doing> doings() {
+		List<Doing> all = new ArrayList<>(4);
+		for (Doing d = last; d != null; d = d.before()) {
+			all.add(d);
 		}
+		Collections.reverse(all);
+		return all;
 	}
 
-	public PathStep(Type type, BlockPos from, BlockPos to, List<BlockPos> toBreak) {
-		this(type, from, to, toBreak, null);
+	private boolean has(Doing.Kind a, Doing.Kind b) {
+		for (Doing d = last; d != null; d = d.before()) {
+			if (d.kind() == a || d.kind() == b) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** It mines something. */
+	public boolean digs() {
+		return has(Doing.Kind.DIG, Doing.Kind.DIG);
+	}
+
+	/** It lays a block. */
+	public boolean lays() {
+		return has(Doing.Kind.LAY, Doing.Kind.PILLAR);
+	}
+
+	public boolean changesWorld() {
+		return digs() || lays();
+	}
+
+	/** The blocks it mines, first to last. */
+	public List<BlockPos> toBreak() {
+		return doings().stream().filter(d -> d.kind() == Doing.Kind.DIG).map(Doing::at).toList();
+	}
+
+	/** Where it lays a block; null: it doesn't. */
+	public BlockPos place() {
+		return doings().stream().filter(d -> d.kind() == Doing.Kind.LAY || d.kind() == Doing.Kind.PILLAR).map(Doing::at).findFirst().orElse(null);
+	}
+
+	/** The same things done to the same blocks, whatever the time planned for each. */
+	public boolean sameAs(PathStep other) {
+		if (other == null || !from.equals(other.from) || !to.equals(other.to)) {
+			return false;
+		}
+		Doing a = last, b = other.last;
+		while (a != null && b != null && a.kind() == b.kind() && a.at().equals(b.at())) {
+			a = a.before();
+			b = b.before();
+		}
+		return a == null && b == null;
+	}
+
+	/** For the log: how it goes there in the end, and up or down. */
+	public String name() {
+		int up = to.getY() - from.getY();
+		return last.kind() + (last.kind() != Doing.Kind.WALK || up == 0 ? "" : up > 0 ? " up" : " down");
 	}
 }

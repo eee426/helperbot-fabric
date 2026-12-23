@@ -693,7 +693,7 @@ final class RouteSearch {
 		}
 		for (int i = c.index; i < c.path.size(); i++) {
 			PathStep step = c.path.get(i);
-			if (!step.toBreak().isEmpty() || step.place() != null) {
+			if (step.changesWorld()) {
 				return;
 			}
 		}

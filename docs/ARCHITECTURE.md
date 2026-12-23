@@ -162,15 +162,15 @@
 
 | 文件 | 只负责 |
 |---|---|
-| `MovementController` | 跟着路线走：对外的 `goTo`、`status`、`follow`，走一步、看门狗、借用移动（打架、补方块）；没路又缺方块时停下等补方块。每走完一步对一次账（`checkStep`）：规划以为的世界（`LocalPathfinder.Expect`：头在不在水外、挖开的格干不干）和真实比，对不上记一条，只记不管 |
+| `MovementController` | 跟着路线走：对外的 `goTo`、`status`、`follow`，照清单一件件做一步（`executeStep`，做到第几件是 `now`）、看门狗、借用移动（打架、补方块）；没路又缺方块时停下等补方块。每走完一步对一次账（`checkStep`）：规划以为的世界（`LocalPathfinder.Expect`：头在不在水外、挖开的格干不干）和真实比，对不上记一条，只记不管；每件事计划几刻、实际几刻进详细记录（`move.step` 的 `doings`） |
 | `RouteSearch` | 选哪种搜索、怎么看结果：全量搜索、窗口、洪水、保护区、边走边算下一段 |
-| `StepExecutor` 和 `WalkStep` / `PillarStep` / `BreatheStep` | 每种路线步骤怎么一刻一刻执行：走/跳/落、往上垫、停下换气（游泳是 `MovementController` 自己的） |
+| `Doer` 和 `WalkStep` / `FallStep` / `PillarStep` / `BreatheStep` | 一步里的每件事（`path/Doing`）怎么一刻一刻做，每种一个，登记在 `MovementController.DOERS`：走和游（`WalkStep`，在水里、去的也是水就游；只有清单上写着“游”才冲刺）、直着落（`FallStep`）、往上垫、停下换气；挖、放、等水下来写在 `MovementController` 里 |
 | `Hands` | 挖和放，全局总闸的执行层，工具选择 |
 | `Body` | 碰撞、重力、摔伤、浮沉、直接往上游；被挡住时沿没挡的方向滑只有 `slide` 一处（没真挪就是没挪成，W74） |
 | `Sight` | 能不能打到一个实体：够得着且看得见，当作寻路目标用 |
 | `Perf` | 只测量：每刻时间花在哪（`/bot perf`） |
 
-加一种新的移动方式：`path/moves` 里加一个动作，用 `Recipe` 的词把它的步子按先后说一遍（`Move#tell`），在 `Moves.ALL` 登记一行，寻路和估计就都会用它，没有别的要写。要一个没有的词，在 `Recipe` 加一个，两边各说它是什么：在 `LocalPathfinder.Doings` 说真做要多久、之后世界什么样，在 `moves/AtLeast` 说只看得见两格时最少多少。没有合适的步骤类型时，`PathStep.Type` 加一种、这里加一个 `StepExecutor`；漏了执行者，mod 一启动就报错（`MovementController.checkExecutors`）。
+加一种新的移动方式：`path/moves` 里加一个动作，用 `Recipe` 的词把它的步子按先后说一遍（`Move#tell`），在 `Moves.ALL` 登记一行，寻路和估计就都会用它，没有别的要写。要一个没有的词，在 `Recipe` 加一个，两边各说它是什么：在 `LocalPathfinder.Doings` 说真做要多久、之后世界什么样，在 `moves/AtLeast` 说只看得见两格时最少多少。还要给它加一种 `Doing.Kind`，在 `MovementController.DOERS` 登记谁来做（`Doer`）；漏了，mod 一启动就报错（`checkDoers`）。
 
 ## ⑤ 底层
 
@@ -188,7 +188,7 @@
 | `BlockMap` | 估计（A* 先看哪里）在窗口里的部分：逐块读真实方块，每一步问 `Moves.least`（走进这一格最少多少；横着又上下的一步也问，代价图自己没有规矩），从目标往外、朝机器人方向算出每一格到目标最少要多少（一次搜好几个目标时，从每个目标的范围同时起步，`PathGoal#places`；窗口外的其他目标在窗口边上按直线距离算）；头在水下时只能挖海里的方块，由那一格自己说。2026-12-02 替换了按 4×4×4 粗格算的 `CostMap`（经过粗格中心绕路，TE5、TE8 估高，TE11 算成到不了）。只排顺序，不加进路的代价，只许估低。方案和尺子见 `TRAVEL_ESTIMATE_PLAN.md`、场景 TE1～TE10。`KeptMaps`（每个机器人一份）：下一次搜索的窗口、目标、走法、背包、上一条路线、一口气多长和方块全都相同时，接着用上一张，不重算。**气**：头能出水的格子记一个数；头在水下的格子记几条（`offer`），每条是“还要多少、下水后最多已经过了多久”，便宜的往往撑得短，谁也不比谁好的都留。每一步都照搜索的规矩查（`mostUnder`）：剩的气要够回到空气，空气只认原来就有的（`near`）和这次下水的地方，不用知道路线早先挖的别的洞（为什么，见 SWIM_LIMIT 11.12）。搜索拿节点已经憋了多久去问（`LocalPathfinder#under`）；图只算到用得着的地方，不够时先给个下限（`atLeast`），节点轮到了再接着算。代价图看方块和搜索用同一套说法：挖开会灌水的格子（`Air.floodsWhenDug`）当水，头上马上要灌水的地方（`Air.waterComing`）不算能换气（2026-12-12，SWIM_LIMIT 第 8 节）。走路只走进脚下有地面的格（`Least.Cell#overNothing`），脚下没东西的格只能搭桥进去或掉下去：以前图当成能在海面上方、空洞半空走过去（2026-12-21，SWIM_LIMIT 11.16）。只估低，开 `-Hcheck` 验证 |
 | `Changes`, `AfterRoute` | 路线走到这里，把世界改成了什么样。`Changes` 只记“哪一格现在是什么方块”，不记是挖的、进的水还是放的；`AfterRoute` 是原世界叠上它，和真实世界同一种问法（`getBlockState`）。走法（`Recipe` 的每一个词）、终点判断、回空气的时间（`EscapeAfter`）都问它，见 `SWIM_LIMIT_2026-12-09.md` 11.6 |
 | `Avoided` | 搜索暂时绕开的格子，分两种：“其实是实心的”和“别再去的终点” |
-| `PathStep`, `Candidate`, `PathGoal` | 一步、一个候选（代价和真实刻数分开记）、路线可以在哪结束（`toClear`：到那里还要原地挖掉什么；`extraWork`：在那里干活比最好的地方多花多久） |
+| `PathStep`, `Doing`, `Candidate`, `PathGoal` | 一步和它的清单（`Doing`：挖、放、等水、走、游、落、垫、换气，各带计划几刻；规划照配方记下，身体照着做，不看步子的形状猜）、一个候选（代价和真实刻数分开记）、路线可以在哪结束（`toClear`：到那里还要原地挖掉什么；`extraWork`：在那里干活比最好的地方多花多久） |
 | `PathJob`, `Snapshot`, `Worlds` | 后台线程：主线程复制附近的区块（`Snapshot`），所有机器人共用 1 个后台线程在副本上算；`Worlds` 让同一段代码在真实世界和副本上都能跑 |
 | `TravelEstimate` | 估计在窗口外的部分（代价图在窗口边上从它起算），还有走路时“有没有在靠近”的检查：读得到的方块读真的，读不到的按世界生成的地面和海床猜，周围当作石头；每一格也问 `Moves.least`，自己没有价格和规矩。在地下就比较一路挖过去和先上地面再跑哪个快 |
 | `Air`, `Escape`, `EscapeAfter` | **水下的气量规则**：空气预算（剩余空气 + 允许扣的血）必须够它从当前位置出水；`Escape` 算"从这格游到能呼吸要多少刻"，不算挖；`EscapeAfter` 是路线改过的世界里的同一张表，只重算变了的格；路线堵了原来的出路要从一格重新找时，找过的记住，一次“没有更近的”也替路过的格记下最少要多久（2026-12-20）。寻路、换气、选目标都用它。“这格头在不在水里”（`Air.headUnder`）、“脚和头都在水里、能冲刺游泳”（`Air.submerged`）、“机器人自己的眼睛在不在水里”（`Air.eyesUnder`）也各只有这一处（2026-12-21）。“挖开以后会不会灌水”（`Air.floodsWhenDug`，上面有沙砾就看到沙砾上头）和“头上的空气马上要被水灌满”（`Air.waterComing`）也都只在 `Air`：搜索、代价图、逃生表、换气层都问它 |
@@ -274,7 +274,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（218 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（220 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 
 ### 详细记录 `trace/`

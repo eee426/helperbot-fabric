@@ -1,6 +1,5 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.path.PathStep;
 import net.minecraft.core.BlockPos;
 
 /**
@@ -14,14 +13,14 @@ final class DigDownMove implements Move {
 	@Override
 	public void tell(Recipe r, BlockPos p) {
 		BlockPos below = p.below();
-		r.step().open(below).floor(below).fall(below).add(PathStep.Type.DESCEND);
+		r.step().open(below).floor(below).fall(below).add();
 		if (!r.mayDigDown()) {
 			return;
 		}
-		r.step().onto(below).dig(below).fall(below).addDug(PathStep.Type.DESCEND);
+		r.step().onto(below).dig(below).fall(below).addDug();
 		// Through the floor, into the water two down. Ice turns to water when broken, so the head
 		// is under; other blocks (packed ice) leave a hole, and it floats with its head in that.
 		BlockPos under = below.below();
-		r.step().water(under).safe(below).dig(below).through(below).fall(under).addDug(PathStep.Type.DESCEND);
+		r.step().water(under).safe(below).dig(below).through(below).fall(under).addDug();
 	}
 }

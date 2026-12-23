@@ -1,6 +1,5 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.path.PathStep;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
@@ -23,7 +22,7 @@ final class BuildMoves {
 			}
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				BlockPos t = p.relative(d);
-				r.step().open(t).open(t.above()).noFloor(t).safe(t).lay(t.below()).walk(t).add(PathStep.Type.WALK);
+				r.step().open(t).open(t.above()).noFloor(t).safe(t).lay(t.below()).walk(t).add();
 			}
 		}
 	}
@@ -39,7 +38,7 @@ final class BuildMoves {
 			// (open: not where it's steering round either. A player standing in it, which no plan
 			// sees, refused the block every time; the step went on the list after three, and the next
 			// plan, not looking, put it there again: it jumped on the spot till the player moved.)
-			r.step().open(up).safe(up).dig(up.above()).pillar().add(PathStep.Type.PILLAR);
+			r.step().open(up).safe(up).dig(up.above()).pillar().add();
 		}
 	}
 }

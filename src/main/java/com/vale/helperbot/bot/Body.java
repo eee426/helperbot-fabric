@@ -184,8 +184,12 @@ final class Body {
 			}
 			return;
 		}
-		verticalVelocity = Math.min(verticalVelocity, 0);
-		verticalVelocity = GameFacts.inAir(verticalVelocity);
+		drop();
+	}
+
+	/** A tick of falling, through the air. */
+	void drop() {
+		verticalVelocity = GameFacts.inAir(Math.min(verticalVelocity, 0));
 		if (!moveDown(verticalVelocity)) {
 			verticalVelocity = 0;
 		}

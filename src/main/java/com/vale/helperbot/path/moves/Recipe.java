@@ -1,6 +1,5 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.path.PathStep;
 import net.minecraft.core.BlockPos;
 
 /**
@@ -17,8 +16,10 @@ import net.minecraft.core.BlockPos;
  * told the estimate the least it cost a second time, by hand: through a floor into water was a block's swim
  * less once told as what's done, and the other had to be put right after it (RC4).
  *
- * <p>To add something the body can do (climb, say), a word for it here, and what it takes in each of the two;
- * then any move can have it.
+ * <p>What's done goes with the step, word by word (see Doing), and the body does it so.
+ *
+ * <p>To add something the body can do (climb, say), a word for it here, what it takes in each of the two, and
+ * its kind of Doing with someone to do it (see bot/Doer); then any move can have it.
  */
 public interface Recipe {
 	// ---- where it stands: asked once, before any step (the estimate doesn't know: it may be)
@@ -101,9 +102,9 @@ public interface Recipe {
 
 	// ---- that's the step
 
-	/** If it can be done; carried out as {@code type} (null: as its word says, see {@link #onFoot}). */
-	void add(PathStep.Type type);
+	/** If it can be done. */
+	void add();
 
 	/** If it can be done and there was something to dig (else it's another move's). */
-	void addDug(PathStep.Type type);
+	void addDug();
 }

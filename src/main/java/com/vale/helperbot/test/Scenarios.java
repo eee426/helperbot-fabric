@@ -2600,6 +2600,37 @@ public final class Scenarios {
 					return new ComeTask(me, Mode.NORMAL);
 				}, dugOnTime(8, 24, 1)),
 
+				// Ice is water the tick it's broken. Falling through it was nobody's to do: short of where the step ended it
+				// was off its route, and planned the whole way again (W41, REWORK step 3, part 4).
+				new Scenario("RC5", "同 RC4，地板是冰：挖开就变成水，穿过这格水落进下面的水里，中途不算“不在这一步的起点”，和实际差不到 1 刻", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 10, -3, 9, 36, 3, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 2, 21, 0, Blocks.AIR);
+					a.set(2, 19, 0, Blocks.ICE);
+					a.fill(2, 16, 0, 5, 18, 0, Blocks.WATER);
+					a.fill(5, 19, 0, 5, 23, 0, Blocks.WATER); // and up a shaft
+					a.fill(5, 24, 0, 8, 26, 0, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					me.teleportTo(a.level, a.origin.getX() + 8.5, 24, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					bot.getInventory().add(efficient(a, Items.DIAMOND_PICKAXE, 5));
+					give(bot, Items.BREAD, 16);
+					timeSteps(a, st -> !st.toBreak().isEmpty());
+					return new ComeTask(me, Mode.NORMAL);
+				}, dugOnTime(8, 24, 1)),
+
+				new Scenario("RC6", "站在冰上，冰底下是石头：挖开冰，下到一格深的水底站稳，再往下挖一格走出去：站着挖，不是漂着挖（漂着慢 5 倍），挖的时间和计划差不到 1 刻", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 10, -3, 12, 36, 3, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 2, 21, 0, Blocks.AIR);
+					a.set(2, 19, 0, Blocks.ICE);
+					a.set(2, 18, 0, Blocks.STONE);
+					a.fill(3, 18, 0, 9, 19, 0, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					me.teleportTo(a.level, a.origin.getX() + 9.5, 18, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					bot.getInventory().add(efficient(a, Items.DIAMOND_PICKAXE, 5));
+					give(bot, Items.BREAD, 16);
+					timeDoings(a, st -> true, d -> d.kind() == com.vale.helperbot.path.Doing.Kind.DIG);
+					return new ComeTask(me, Mode.NORMAL);
+				}, dugOnTime(9, 18, 2)),
+
 				new Scenario("RG6", "问寻路内核：从上面挖穿一格泥土，掉进基岩里灌满水的弯弯曲曲的水道（上下两层来回绕），目标在下层的尽头，就在挖开的口子正下方 5 格，游过去要绕 36 格：到了就回不来，判到不了（以前回口子按直线算，不管中间的基岩）", 20, (a, bot, me) -> {
 					a.fill(-4, 12, -4, 8, 30, 8, Blocks.BEDROCK);
 					a.fill(0, 24, 0, 0, 26, 0, Blocks.AIR);
@@ -3797,15 +3828,33 @@ public final class Scenarios {
 		give(bot, Items.BREAD, 16);
 	}
 
-	/** MT, RC: from now on takes down each step done, and those of {@code which} that took a tick or more off their plan. */
+	/** MT, RC: from now on takes down each step done, and those of {@code which} that took a tick or more off their plan, whole or any of what's in them. */
 	private static void timeSteps(Arena a, java.util.function.Predicate<com.vale.helperbot.path.PathStep> which) {
-		MT1_KINDS.clear();
-		MT1_OFF.setLength(0);
-		com.vale.helperbot.bot.MovementController.stepTap = (step, planned, took) -> {
-			MT1_KINDS.add(step.type() + (step.toBreak().isEmpty() ? "" : " 挖" + step.toBreak().size()) + (step.place() == null ? "" : " 放"));
+		timeDoings(a, which, d -> true);
+		var each = com.vale.helperbot.bot.MovementController.stepTap;
+		com.vale.helperbot.bot.MovementController.stepTap = (step, planned, took, parts) -> {
+			each.done(step, planned, took, parts);
 			if (which.test(step) && Math.abs(took - planned) >= 1) {
 				MT1_OFF.append(String.format(java.util.Locale.ROOT, "；%s 到 %d, %d 计划 %.1f 实际 %d", MT1_KINDS.get(MT1_KINDS.size() - 1),
 						step.to().getX() - a.origin.getX(), step.to().getY(), planned, took));
+			}
+		};
+	}
+
+	/** The same of {@code what} is in them alone. */
+	private static void timeDoings(Arena a, java.util.function.Predicate<com.vale.helperbot.path.PathStep> which,
+								   java.util.function.Predicate<com.vale.helperbot.path.Doing> what) {
+		MT1_KINDS.clear();
+		MT1_OFF.setLength(0);
+		com.vale.helperbot.bot.MovementController.stepTap = (step, planned, took, parts) -> {
+			MT1_KINDS.add(step.name() + (step.digs() ? " 挖" + step.toBreak().size() : "") + (step.lays() ? " 放" : ""));
+			var doings = step.doings();
+			for (int i = 0; which.test(step) && i < parts.length; i++) {
+				var d = doings.get(i);
+				if (what.test(d) && Math.abs(parts[i] - d.ticks()) >= 1) {
+					MT1_OFF.append(String.format(java.util.Locale.ROOT, "；%s 到 %d, %d 里第 %d 件 %s 计划 %.1f 实际 %d", MT1_KINDS.get(MT1_KINDS.size() - 1),
+							step.to().getX() - a.origin.getX(), step.to().getY(), i + 1, d.kind(), d.ticks(), parts[i]));
+				}
 			}
 		};
 	}

@@ -1,7 +1,6 @@
 package com.vale.helperbot.path.moves;
 
 import com.vale.helperbot.path.Air;
-import com.vale.helperbot.path.PathStep;
 import com.vale.helperbot.rules.Estimates;
 import net.minecraft.core.BlockPos;
 
@@ -373,7 +372,7 @@ final class AtLeast implements Recipe {
 	}
 
 	@Override
-	public void addDug(PathStep.Type type) {
+	public void addDug() {
 		List<BlockPos> digs = dug;
 		List<Integer> in = dugIn;
 		word(at -> {
@@ -393,11 +392,11 @@ final class AtLeast implements Recipe {
 				return Least.NONE;
 			};
 		});
-		add(type);
+		add();
 	}
 
 	@Override
-	public void add(PathStep.Type type) {
+	public void add() {
 		for (int i = 1; i < cells.size(); i++) {
 			leg(new At(i, cells.size() - 1, cells.get(i - 1), cells.get(i)), words);
 		}

@@ -1,6 +1,5 @@
 package com.vale.helperbot.path.moves;
 
-import com.vale.helperbot.path.PathStep;
 import net.minecraft.core.BlockPos;
 
 /**
@@ -17,7 +16,7 @@ final class SwimMove implements Move {
 			return;
 		}
 		for (Stroke s : Stroke.ALL) {
-			r.step().swim(s).add(PathStep.Type.WALK);
+			r.step().swim(s).add();
 		}
 	}
 }

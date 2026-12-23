@@ -9,7 +9,7 @@ final class WalkMove implements Move {
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dz = -1; dz <= 1; dz++) {
 				if (dx != 0 || dz != 0) {
-					r.step().onFoot(dx, dz).add(null);
+					r.step().onFoot(dx, dz).add();
 				}
 			}
 		}

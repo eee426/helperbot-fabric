@@ -200,8 +200,8 @@ public final class Air {
 	}
 
 	/**
-	 * Would this cell be water once it's dug out: water pouring in from above or beside, or ice,
-	 * which turns into water when broken over anything solid or liquid (vanilla). Ice over a pond
+	 * Would this cell be water once it's dug out: water pouring in from above or beside, or ice
+	 * (see {@link #melts}). Ice over a pond
 	 * dug from below used to count as "head in the air"; it drowned digging it, floating. What stands
 	 * on it and falls comes down with it (see AfterRoute#topFalling), and the water round that after it.
 	 */
@@ -221,11 +221,8 @@ public final class Air {
 		if (LocalPathfinder.isWater(level, pos.above()) || waterComing(level, pos)) {
 			return true;
 		}
-		if (level.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.IceBlock) {
-			BlockPos below = pos.below();
-			if (level.getBlockState(below).blocksMotion() || !level.getFluidState(below).isEmpty()) {
-				return true;
-			}
+		if (melts(level, pos)) {
+			return true;
 		}
 		for (net.minecraft.core.Direction dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
 			if (LocalPathfinder.isWater(level, pos.relative(dir))) {
@@ -233,6 +230,17 @@ public final class Air {
 			}
 		}
 		return false;
+	}
+
+	/** Water a block deep in {@code feet}, over a floor: stood in there, the head out. */
+	public static boolean standsIn(BlockGetter level, BlockPos feet) {
+		return LocalPathfinder.isWater(level, feet) && !headUnder(level, feet) && !Double.isNaN(LocalPathfinder.groundUnder(level, feet));
+	}
+
+	/** Ice that is water the tick it's broken: over anything solid or liquid (vanilla). */
+	static boolean melts(BlockGetter level, BlockPos pos) {
+		return level.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.IceBlock
+				&& (level.getBlockState(pos.below()).blocksMotion() || !level.getFluidState(pos.below()).isEmpty());
 	}
 
 	/** Most open cells looked up through for water about to pour in (see {@link #waterComing}). */

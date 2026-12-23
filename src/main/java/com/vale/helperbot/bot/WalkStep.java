@@ -3,28 +3,39 @@ package com.vale.helperbot.bot;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.LocalPathfinder;
-import com.vale.helperbot.path.Mode;
+import com.vale.helperbot.path.Doing;
 import com.vale.helperbot.path.PathStep;
 import net.minecraft.core.BlockPos;
 
 /**
- * Walk, step up, jump up, drop: one tick in three parts. Get up to the target floor (vanilla
+ * Going there, on foot or swimming: where it's in water and so is where it goes, it swims, whichever it was
+ * told (how fast is what the two differ in: only told to swim does it sprint). A pocket of air under the water
+ * is left on foot, by a jump up into it.
+ *
+ * <p>Walk, step up, jump up, drop: one tick in three parts. Get up to the target floor (vanilla
  * step-up, half steps on stairs, or a jump arc), move across at walking/sprinting/swimming speed,
  * then come down onto the target floor under gravity.
  */
-final class WalkStep implements StepExecutor {
+final class WalkStep implements Doer {
 	static final WalkStep INSTANCE = new WalkStep();
 
 	private WalkStep() {
 	}
 
 	@Override
-	public void tick(MovementController m, PathStep step, double ty) {
+	public boolean tick(MovementController m, PathStep step, Doing d) {
 		BotPlayer bot = m.bot;
+		if (!m.setOff(step)) {
+			return false;
+		}
+		double ty = m.stepFloor;
 		double EPS = Body.EPS;
 		BlockPos to = step.to();
 		double tx = to.getX() + 0.5;
 		double tz = to.getZ() + 0.5;
+		if (m.body.isInWater() && LocalPathfinder.isWater(bot.level(), to)) {
+			return m.swimTowards(tx, ty, tz, d.kind() == Doing.Kind.SWIM);
+		}
 		double yAtStart = bot.getY();
 
 		// 1. Up: vanilla step-up for small rises, a real jump arc for bigger ones.
@@ -84,7 +95,7 @@ final class WalkStep implements StepExecutor {
 				// is in the way. Remember what, and route around it.
 				m.learnObstacle(bot.getBoundingBox().move(mx, 0, mz));
 				m.replan("前进方向被挡住");
-				return;
+				return false;
 			}
 		} else {
 			bot.setSprinting(false);
@@ -100,8 +111,6 @@ final class WalkStep implements StepExecutor {
 			}
 		}
 
-		if (Math.abs(bot.getX() - tx) < 1e-3 && Math.abs(bot.getZ() - tz) < 1e-3 && Math.abs(bot.getY() - ty) < 1e-3) {
-			m.nextStep();
-		}
+		return Math.abs(bot.getX() - tx) < 1e-3 && Math.abs(bot.getZ() - tz) < 1e-3 && Math.abs(bot.getY() - ty) < 1e-3;
 	}
 }

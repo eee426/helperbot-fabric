@@ -13,6 +13,7 @@ import com.vale.helperbot.path.BuildingBlocks;
 import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.PathGoal;
 import com.vale.helperbot.path.Mode;
+import com.vale.helperbot.path.Doing;
 import com.vale.helperbot.path.PathStep;
 import com.vale.helperbot.path.TravelEstimate;
 import net.minecraft.core.BlockPos;
@@ -42,9 +43,6 @@ public final class MovementController {
 	/** Place the pillar block only once the feet are this far above the cell (see PillarStep). */
 	static final double PILLAR_CLEARANCE = 0.05;
 	int pillarJumps;
-	/** This step has (if it needed to) stepped back to the middle of its starting cell. */
-	private boolean centered;
-	/** Gather blocks when fewer than this are left and no path exists. */
 
 	final BotPlayer bot;
 	/** Which search to run, and what to make of it (see RouteSearch). */
@@ -76,10 +74,19 @@ public final class MovementController {
 	List<PathStep> path;
 	int index;
 
-	private int breakIndex;
-	private boolean stepStarted;
+	/** What the step in hand has in it, in order (see path/Doing); null: not looked at yet. */
+	private List<Doing> doings;
+	/** Which of them it's at. */
+	private int now;
+	/** How long each took so far, and when the one it's at began. */
+	private int[] took;
+	private int nowBegan;
+	/** It's going there: the body is its (see Doer#moves), till it's done. */
+	private boolean underWay;
+	/** Of the one it's at: the feet's height where it ends (NaN: not set off yet), whether it must rise from the middle of its cell and is there, whether its block is laid (a pillar's, mid-jump). */
+	double stepFloor = Double.NaN;
+	private boolean fromMiddle, centered;
 	boolean placed;
-	private double stepFloor;
 
 	private Vec3 lastPosition = Vec3.ZERO;
 	private int frozenTicks;
@@ -379,7 +386,7 @@ public final class MovementController {
 
 	/** Standing (or floating) between steps, so it's safe to pause, e.g. to eat. */
 	public boolean atRest() {
-		return !stepStarted && hands.breaking() == null && body.isSupported();
+		return !underWay && hands.breaking() == null && body.isSupported();
 	}
 
 	public BlockPos feet() {
@@ -626,11 +633,12 @@ public final class MovementController {
 	}
 
 	private void tickMoving() {
-		// Gravity first, whatever it's busy with (mining, waiting, thinking): only the movement
-		// part of a step moves it vertically itself. If the floor went (e.g. a player dug it out
+		// Gravity first, whatever it's busy with (mining, waiting, thinking): only going somewhere
+		// moves it vertically itself, or falling where the step says so. If the floor went (e.g. a player dug it out
 		// mid-mining), drop what it was doing and re-plan from wherever it lands.
-		if (!stepStarted && !body.isSupported()) {
-			if (hands.breaking() != null || breakIndex > 0 || placed) {
+		boolean falls = !underWay && !body.isSupported();
+		if (falls && !fallsNext()) {
+			if (hands.breaking() != null || now > 0) {
 				replan("脚下的方块没了，先掉下去");
 			}
 			body.fall(status == Status.ARRIVED);
@@ -658,7 +666,7 @@ public final class MovementController {
 			routes.continuePlanning();
 			return;
 		}
-		boolean atStepBoundary = !stepStarted && breakIndex == 0 && hands.breaking() == null;
+		boolean atStepBoundary = !underWay && !falls && now == 0 && hands.breaking() == null;
 		if (atStepBoundary) {
 			// Where the plan leaves work to do (see work()) the goal holds once it's done: the route's end is the arrival.
 			// Where that work goes slower than elsewhere (see PathGoal#extraWork) it's only there if the route ends there.
@@ -674,14 +682,6 @@ public final class MovementController {
 				status = Status.ARRIVED;
 				path = null;
 				com.vale.helperbot.trace.Trace.event(bot, "move.arrived", "at", feet(), "target", target);
-				return;
-			}
-			// Dug out the floor of a step straight down, and gravity took it down before the step
-			// itself did: it's where the step ends, so that step is done. (Taken for "fell off the
-			// path", every block of a shaft re-planned the whole way, a second each.)
-			if (path != null && index < path.size() && path.get(index).type() == PathStep.Type.DESCEND
-					&& !feet().equals(path.get(index).from()) && feet().equals(path.get(index).to())) {
-				nextStep();
 				return;
 			}
 			// Not where the next step starts (fell into a hole someone dug, got pushed...): the rest
@@ -703,7 +703,7 @@ public final class MovementController {
 				path = null;
 				routes.cancelLookahead();
 			}
-			// (Taking a breath before going under is a step of the plan now: see PathStep.Type.WAIT.)
+			// (Taking a breath before going under is a step of the plan now: see Doing.Kind.BREATHE.)
 			if (path == null || index >= path.size() || replanRequested) {
 				if (!routes.switchToLookahead()) {
 					replanRequested = false;
@@ -831,10 +831,10 @@ public final class MovementController {
 		// for any other search (which never gets here). Taken for stuck, the half-done next stretch
 		// was thrown away after 2 seconds and planned again from nothing, and it stood there longer:
 		// in a real world, at the end of every stretch of a long trip (each search costs seconds there).
-		// Same for a breath the plan stops for (PathStep.Type.WAIT): still on purpose, till the air is
+		// Same for a breath the plan stops for (Doing.Kind.BREATHE): still on purpose, till the air is
 		// full, up to 75 ticks from empty; a wait that never ends is still caught by its own time
 		// (stepTimedOut). Taken for stuck, it planned again half way through the breath.
-		boolean breathing = path != null && index < path.size() && path.get(index).type() == PathStep.Type.WAIT;
+		boolean breathing = doing() != null && doing().kind() == Doing.Kind.BREATHE;
 		if (hands.breaking() != null || now.distanceToSqr(lastPosition) > 1e-6 || routes.waitingForLookahead() || breathing) {
 			lastPosition = now;
 			frozenTicks = 0;
@@ -857,13 +857,10 @@ public final class MovementController {
 		StringBuilder s = new StringBuilder();
 		if (path != null && index < path.size()) {
 			PathStep st = path.get(index);
-			s.append("第 ").append(index + 1).append('/').append(path.size()).append(" 步 ").append(st.type())
+			s.append("第 ").append(index + 1).append('/').append(path.size()).append(" 步 ").append(st.name())
 					.append(' ').append(st.from().toShortString()).append(" → ").append(st.to().toShortString());
-			if (!st.toBreak().isEmpty()) {
-				s.append("，要挖 ").append(st.toBreak().size()).append(" 块、挖到第 ").append(breakIndex);
-			}
-			if (st.place() != null) {
-				s.append("，要放 ").append(st.place().toShortString()).append(placed ? "（放了）" : "");
+			if (doing() != null && doings.size() > 1) {
+				s.append("，做到第 ").append(this.now + 1).append('/').append(doings.size()).append(" 件：").append(doing().kind()).append(' ').append(doing().at().toShortString());
 			}
 		} else {
 			s.append("没有路线");
@@ -892,13 +889,20 @@ public final class MovementController {
 
 	void resetStep() {
 		stepTicks = 0;
-		breakIndex = 0;
-		hands.resetAttempts();
-		stepStarted = false;
-		placed = false;
-		centered = false;
-		body.verticalVelocity = 0;
+		doings = null;
+		now = 0;
 		pillarJumps = 0;
+		resetDoing();
+	}
+
+	private void resetDoing() {
+		hands.resetAttempts();
+		underWay = false;
+		stepFloor = Double.NaN;
+		fromMiddle = false;
+		centered = false;
+		placed = false;
+		body.verticalVelocity = 0;
 		blockedTicks = 0;
 	}
 
@@ -909,7 +913,7 @@ public final class MovementController {
 	/** Where this step was going is kept out of for a while, by every kind of move. */
 	private void giveUpOn(PathStep step) {
 		int until = bot.tickCount + Budgets.Movement.AVOID_TICKS;
-		com.vale.helperbot.trace.Trace.remember(bot, "timed.givenUpUntil", step.type(), step.to(), "the same step failed again and again, until tick " + until);
+		com.vale.helperbot.trace.Trace.remember(bot, "timed.givenUpUntil", step.name(), step.to(), "the same step failed again and again, until tick " + until);
 		bot.memory().timed.avoidUntil.put(step.to().asLong(), until);
 		bot.memory().timed.givenUpUntil.put(step.to().asLong(), until);
 	}
@@ -945,13 +949,17 @@ public final class MovementController {
 	void nextStep() {
 		String off = checkStep();
 		if (stepTap != null && path != null && index < path.size() && index < pathTicks.size()) {
-			stepTap.done(path.get(index), pathTicks.get(index), bot.tickCount - stepBegan);
+			stepTap.done(path.get(index), pathTicks.get(index), bot.tickCount - stepBegan, took);
 		}
 		if (com.vale.helperbot.trace.Trace.on() && path != null && index < path.size()) {
 			PathStep st = path.get(index);
-			com.vale.helperbot.trace.Trace.event(bot, "move.step", "i", index, "step", st.type(), "to", st.to(), "took", bot.tickCount - stepBegan,
+			List<Object> each = new java.util.ArrayList<>();
+			for (int i = 0; i < doings.size(); i++) {
+				each.add(List.of(doings.get(i).kind(), doings.get(i).ticks(), took[i]));
+			}
+			com.vale.helperbot.trace.Trace.event(bot, "move.step", "i", index, "step", st.name(), "to", st.to(), "took", bot.tickCount - stepBegan,
 					"planned", pathTicks != null && index < pathTicks.size() ? pathTicks.get(index) : null,
-					"broke", st.toBreak().size(), "placed", st.place(),
+					"broke", st.toBreak().size(), "placed", st.place(), "doings", each,
 					"air", Air.budget(bot), "airPlanned", index < pathAir.size() ? pathAir.get(index) : null, "off", off);
 		}
 		stepBegan = bot.tickCount;
@@ -977,16 +985,16 @@ public final class MovementController {
 		}
 		PathStep s = path.get(index);
 		int before = index > 0 ? pathAir.get(index - 1) : -1;
-		return "第 " + (index + 1) + "/" + path.size() + " 步（" + s.type() + (s.toBreak().isEmpty() ? "" : "，要挖 " + s.toBreak().size() + " 块")
+		return "第 " + (index + 1) + "/" + path.size() + " 步（" + s.name() + (!s.digs() ? "" : "，要挖 " + s.toBreak().size() + " 块")
 				+ "）计划开始时 " + (before >= 0 ? before + " 刻" : "?") + "、结束时 " + pathAir.get(index) + " 刻，计划用 "
 				+ String.format(java.util.Locale.ROOT, "%.0f", pathTicks.get(index)) + " 刻、已用 " + (bot.tickCount - stepBegan) + " 刻";
 	}
 
-	/** For the test scenes: told of every step as it's done, the ticks planned and taken. */
+	/** For the test scenes: told of every step as it's done, the ticks planned and taken, and what each thing in it took (see PathStep#doings). */
 	public static StepTap stepTap;
 
 	public interface StepTap {
-		void done(PathStep step, double planned, int took);
+		void done(PathStep step, double planned, int took, int[] each);
 	}
 
 	/** When the current step began (for planAirNote). */
@@ -1019,7 +1027,7 @@ public final class MovementController {
 		if (off.isEmpty()) {
 			return null;
 		}
-		bot.log("和计划不一样（第 " + (index + 1) + "/" + path.size() + " 步 " + st.type() + "）：" + off);
+		bot.log("和计划不一样（第 " + (index + 1) + "/" + path.size() + " 步 " + st.name() + "）：" + off);
 		return off.toString();
 	}
 	/** Cells of the most recent path towards the current goal: favoured when planning again. */
@@ -1045,6 +1053,8 @@ public final class MovementController {
 		pathReachesGoal = result.reachesGoal();
 		pathGoal = goal; // (a goal changed since the search began cancels it: see retarget, replan)
 		index = 0;
+		doings = null;
+		now = 0;
 		lastPath.clear();
 		for (PathStep s : path) {
 			lastPath.add(s.from().asLong());
@@ -1080,12 +1090,12 @@ public final class MovementController {
 			return false;
 		}
 		ServerLevel level = bot.level();
-		if (changesWorld(path.get(index))) {
+		if (path.get(index).changesWorld()) {
 			return false;
 		}
 		for (int i = index + 1; i < Math.min(path.size(), index + 1 + Budgets.Movement.VERIFY_AHEAD); i++) {
 			PathStep s = path.get(i);
-			if (changesWorld(s)) {
+			if (s.changesWorld()) {
 				for (BlockPos b : s.toBreak()) {
 					BlockState state = level.getBlockState(b);
 					if (!LocalPathfinder.isPassable(level, b) && !LocalPathfinder.isOpenWater(level, b)
@@ -1096,17 +1106,13 @@ public final class MovementController {
 				}
 				return false;
 			}
-			if (!s.type().placesWhileMoving && Double.isNaN(LocalPathfinder.floorHeight(level, s.to()))
+			if (Double.isNaN(LocalPathfinder.floorHeight(level, s.to()))
 					&& !LocalPathfinder.isOpenWater(level, s.to())) {
 				replan("前方第 " + (i - index) + " 步走不通了（那里变了）");
 				return true;
 			}
 		}
 		return false;
-	}
-
-	private static boolean changesWorld(PathStep s) {
-		return !s.toBreak().isEmpty() || s.place() != null;
 	}
 
 
@@ -1119,7 +1125,7 @@ public final class MovementController {
 			// picture of it is wrong: keep out of where it leads for a while, so the next plan
 			// finds another way.
 			PathStep step = path.get(index);
-			if (step.equals(bot.memory().timed.failedStep) && bot.tickCount - bot.memory().timed.failedStepTick <= Budgets.Watchdog.SAME_STEP_WINDOW) {
+			if (step.sameAs(bot.memory().timed.failedStep) && bot.tickCount - bot.memory().timed.failedStepTick <= Budgets.Watchdog.SAME_STEP_WINDOW) {
 				bot.memory().timed.failedStepCount++;
 			} else {
 				bot.memory().timed.failedStep = step;
@@ -1195,7 +1201,7 @@ public final class MovementController {
 	 * the restock went off digging, from its own bridge.
 	 */
 	public boolean mayLend() {
-		return !engaged && !paused && hands.breaking() == null && !stepStarted && breakIndex == 0 && !placed
+		return !engaged && !paused && hands.breaking() == null && !underWay && now == 0
 				&& body.isGrounded() && !body.isInWater() && !onOwnBlocks()
 				&& routes.wayTargets == null && leaving == null && !routes.zoneRoute;
 	}
@@ -1251,57 +1257,76 @@ public final class MovementController {
 		return mode;
 	}
 
-	// ---- mining and placing -------------------------------------------------------------
+	// ---- a step's doings, one after another ----------------------------------------------
+
+	/** What it's at in the step in hand, or null: no step. */
+	private Doing doing() {
+		if (path == null || index >= path.size()) {
+			return null;
+		}
+		if (doings == null) {
+			doings = path.get(index).doings();
+			took = new int[doings.size()];
+			nowBegan = stepBegan;
+		}
+		return now < doings.size() ? doings.get(now) : null;
+	}
+
+	/** The floor is dug out, and falling is what the step says comes next: no accident, and its own to do. */
+	private boolean fallsNext() {
+		if (doing() == null || wantsBlocks || routes.wayTargets != null && !engaged || routes.question != null || routes.search != null) {
+			return false;
+		}
+		int next = now;
+		while (next < doings.size() - 1 && doer(doings.get(next)).already(this, doings.get(next))) {
+			next++;
+		}
+		return doings.get(next).kind() == Doing.Kind.FALL;
+	}
 
 	private void executeStep(PathStep step) {
-		ServerLevel level = bot.level();
 		// Dropped below both ends of this step (the floor was dug out from under us): re-plan
 		// from where we are instead of jumping at a ledge that's no longer within reach.
 		if (bot.getY() < Math.min(step.from().getY(), step.to().getY()) - 0.6 && !body.isInWater()) {
 			replan("掉到了这一步的起点和终点下面");
 			return;
 		}
+		Doing d = doing();
+		if (!underWay) {
+			// Sand came down into one it had dug: that too (the plan has the time for it, see LocalPathfinder.Doings).
+			for (int i = now - 1; i >= 0 && doings.get(i).kind() != Doing.Kind.LAY; i--) {
+				if (!doer(doings.get(i)).already(this, doings.get(i))) {
+					now = i;
+				}
+			}
+			while ((d = doing()) != null && doer(d).already(this, d)) {
+				done(bot.tickCount - 1); // (the tick before: this one goes to what's next)
+			}
+		}
+		Doer who = doer(d);
 		// Taking out a tool or a block ends a meal, and it starts over: it ate one apple nine times
 		// through a tunnel. Walking goes on while it eats, the hands wait.
-		if (bot.isUsingItem() && (breakIndex < step.toBreak().size() || step.place() != null && !placed)) {
+		if (bot.isUsingItem() && who.needsHands(this)) {
 			return;
 		}
-		if (!stepStarted && !placed && step.toBreak().subList(0, breakIndex).stream().anyMatch(pos -> !open(level, pos))) {
-			breakIndex = 0; // sand came down into one it had dug: that too (the plan has the time for it, see LocalPathfinder.Doings)
+		if (!underWay && who.moves() && d.kind() != Doing.Kind.FALL && step.toBreak().stream().anyMatch(pos -> comingDown(bot.level(), pos))) {
+			return;
 		}
-		while (breakIndex < step.toBreak().size()) {
-			BlockPos pos = step.toBreak().get(breakIndex);
-			// Open is open, water too: ice broken over the ground turns into water, and the water
-			// beside it comes into a block dug out. Taken for a block still there, it hit the water,
-			// which never breaks, till the step timed out, then tried the next patch of ice, over and
-			// over (player's report: it stood on the shore "mining", not a crack in the dirt).
-			if (open(level, pos)) {
-				hands.abortBreaking();
-				breakIndex++;
-				hands.resetAttempts();
-				continue;
+		underWay = who.moves();
+		if (who.tick(this, step, d)) {
+			done(bot.tickCount);
+			if (now == doings.size()) {
+				nextStep();
 			}
-			BlockState state = level.getBlockState(pos);
-			if (!Guard.canBreak(level, pos, state)) {
-				replan("要挖的方块不允许挖：" + state.getBlock().getName().getString());
-				return;
-			}
-			mine(pos, state);
-			return;
 		}
-		if (!stepStarted && !placed && step.toBreak().stream().anyMatch(pos -> comingDown(level, pos))) {
-			return;
-		}
-		if (step.place() != null && !step.type().placesWhileMoving && !placed) {
-			Placement.Refusal refused = hands.placeBlock(step.place());
-			if (refused != null) {
-				replan("搭桥放方块失败：" + refused.why);
-				return;
-			}
-			placed = true;
-			return;
-		}
-		move(step);
+	}
+
+	/** What it was at is done, as of {@code tick}. */
+	private void done(int tick) {
+		took[now++] += tick - nowBegan;
+		nowBegan = tick;
+		hands.abortBreaking(); // (a block that went some other way than by its hand)
+		resetDoing();
 	}
 
 	private static boolean open(ServerLevel level, BlockPos pos) {
@@ -1318,101 +1343,163 @@ public final class MovementController {
 				|| !level.getEntitiesOfClass(FallingBlockEntity.class, new AABB(dug).expandTowards(0, 2, 0)).isEmpty();
 	}
 
-	private void mine(BlockPos pos, BlockState state) {
-		if (hands.mine(pos, state, Hands.AUTO_TOOL) == Hands.MineResult.FAILED) {
-			if (++trip.refusedDigs >= Budgets.Movement.MAX_REFUSED_DIGS) {
-				fail("路上要挖的格子 " + trip.refusedDigs + " 次都挖不了（最后是 " + pos.toShortString() + "）");
-				return;
-			}
-			replan("挖不动 " + pos.toShortString());
+	/** Mines a block. */
+	private static final Doer DIG = new Doer() {
+		/**
+		 * Open is open, water too: ice broken over the ground turns into water, and the water
+		 * beside it comes into a block dug out. Taken for a block still there, it hit the water,
+		 * which never breaks, till the step timed out, then tried the next patch of ice, over and
+		 * over (player's report: it stood on the shore "mining", not a crack in the dirt).
+		 */
+		@Override
+		public boolean already(MovementController m, Doing d) {
+			return open(m.bot.level(), d.at());
 		}
+
+		@Override
+		public boolean tick(MovementController m, PathStep step, Doing d) {
+			BlockState state = m.bot.level().getBlockState(d.at());
+			if (!Guard.canBreak(m.bot.level(), d.at(), state)) {
+				m.replan("要挖的方块不允许挖：" + state.getBlock().getName().getString());
+			} else if (m.hands.mine(d.at(), state, Hands.AUTO_TOOL) == Hands.MineResult.FAILED) {
+				if (++m.trip.refusedDigs >= Budgets.Movement.MAX_REFUSED_DIGS) {
+					m.fail("路上要挖的格子 " + m.trip.refusedDigs + " 次都挖不了（最后是 " + d.at().toShortString() + "）");
+				} else {
+					m.replan("挖不动 " + d.at().toShortString());
+				}
+			}
+			return false; // (out: seen the next tick, that's then for what's next)
+		}
+
+		@Override
+		public boolean moves() {
+			return false;
+		}
+
+		@Override
+		public boolean needsHands(MovementController m) {
+			return true;
+		}
+	};
+
+	/** Lays a block, standing where the step sets off (a bridge). */
+	private static final Doer LAY = new Doer() {
+		@Override
+		public boolean tick(MovementController m, PathStep step, Doing d) {
+			Placement.Refusal refused = m.hands.placeBlock(d.at());
+			if (refused != null) {
+				m.replan("搭桥放方块失败：" + refused.why);
+			}
+			return refused == null;
+		}
+
+		@Override
+		public boolean moves() {
+			return false;
+		}
+
+		@Override
+		public boolean needsHands(MovementController m) {
+			return true;
+		}
+	};
+
+	/**
+	 * Up through a roof into the water (see moves/DigMove): the way on is the water that's coming down. Going on
+	 * before it's here, the step has nowhere to land, and it would set about another bit of the roof.
+	 */
+	private static final Doer AWAIT_WATER = new Doer() {
+		@Override
+		public boolean already(MovementController m, Doing d) {
+			return m.body.isInWater();
+		}
+
+		@Override
+		public boolean tick(MovementController m, PathStep step, Doing d) {
+			if (!LocalPathfinder.isWater(m.bot.level(), step.to().above())) {
+				m.replan("等着从上面下来的水没了");
+			}
+			return false;
+		}
+
+		@Override
+		public boolean moves() {
+			return false;
+		}
+	};
+
+	/** Who does each kind of thing (see Doer). */
+	private static final java.util.Map<Doing.Kind, Doer> DOERS = new java.util.EnumMap<>(java.util.Map.of(
+			Doing.Kind.DIG, DIG,
+			Doing.Kind.LAY, LAY,
+			Doing.Kind.AWAIT_WATER, AWAIT_WATER,
+			Doing.Kind.WALK, WalkStep.INSTANCE,
+			Doing.Kind.SWIM, WalkStep.INSTANCE,
+			Doing.Kind.FALL, FallStep.INSTANCE,
+			Doing.Kind.PILLAR, PillarStep.INSTANCE,
+			Doing.Kind.BREATHE, BreatheStep.INSTANCE));
+
+	/**
+	 * Every kind of thing a step can have in it has someone to do it: checked as the mod starts (see
+	 * HelperBot), so a new kind with none can't slip through (see path/moves/Recipe).
+	 */
+	public static void checkDoers() {
+		for (Doing.Kind kind : Doing.Kind.values()) {
+			if (!DOERS.containsKey(kind)) {
+				throw new IllegalStateException("步子里的 " + kind + " 没有人做（MovementController.DOERS）");
+			}
+		}
+	}
+
+	private static Doer doer(Doing d) {
+		return DOERS.get(d.kind());
 	}
 
 	// ---- movement -----------------------------------------------------------------------
 
 	/**
-	 * One tick of a step, in three parts: get up to the target floor (step up, jump, or swim
-	 * up), move horizontally, then come down onto the target floor.
+	 * Before a tick of going there: on the first, where it ends, as the world is now. Rising by more than a
+	 * step, from the middle of its cell (else the head hits the next column's ceiling). False: not yet, or
+	 * nowhere to stand there any more, and a new plan asked for.
 	 */
-	private void move(PathStep step) {
-		// Up through a roof into the water (see DigMove): the way on is the water that's
-		// coming down. Going on before it's here, the step has nowhere to land, and it would set about
-		// another bit of the roof.
-		if (!stepStarted && step.to().getY() - step.from().getY() == 2 && !step.toBreak().isEmpty() && !body.isInWater()
-				&& LocalPathfinder.isWater(bot.level(), step.to().above())) {
-			return;
-		}
-		if (!stepStarted) {
-			stepFloor = executor(step).targetFloor(bot.level(), step);
+	boolean setOff(PathStep step) {
+		if (Double.isNaN(stepFloor)) {
+			stepFloor = LocalPathfinder.floorHeight(bot.level(), step.to());
 			if (Double.isNaN(stepFloor) && LocalPathfinder.isOpenWater(bot.level(), step.to())) {
 				// Deep water, past the dive limit: still fine to swim through (e.g. heading up).
 				stepFloor = LocalPathfinder.swimHeight(bot.level(), step.to());
 			}
 			if (Double.isNaN(stepFloor)) {
 				replan("这一步的落脚点没了");
-				return;
+				return false;
 			}
-			stepStarted = true;
+			fromMiddle = stepFloor - bot.getY() > GameFacts.STEP_HEIGHT;
 		}
-		// Steps that go straight up or down were planned for the middle of the cell. Off-centre
-		// (after shuffling for an item, being pushed...) half the body is under the next column,
-		// whose ceiling may be lower: jumping there just bumps the head. Step back to the middle.
-		if (!centered && needsCentre(step) && !body.isInWater()) {
-			if (body.recentre(step.from())) {
-				return;
-			}
-			centered = true;
-		}
-		BlockPos to = step.to();
-		double tx = to.getX() + 0.5;
-		double tz = to.getZ() + 0.5;
-		double ty = stepFloor;
-
-		if (step.type() != PathStep.Type.WAIT && body.isInWater() && LocalPathfinder.isWater(bot.level(), to)) {
-			swimTowards(tx, ty, tz);
-			return;
-		}
-		executor(step).tick(this, step, ty);
+		return !fromMiddle || body.isInWater() || !recentre(step);
 	}
-
-	/** Who carries out steps of this type (see StepExecutor). */
-	private static final java.util.Map<PathStep.Type, StepExecutor> EXECUTORS = new java.util.EnumMap<>(java.util.Map.of(
-			PathStep.Type.WALK, WalkStep.INSTANCE,
-			PathStep.Type.ASCEND, WalkStep.INSTANCE,
-			PathStep.Type.DESCEND, WalkStep.INSTANCE,
-			PathStep.Type.PILLAR, PillarStep.INSTANCE,
-			PathStep.Type.WAIT, BreatheStep.INSTANCE));
 
 	/**
-	 * Every step type a move can plan has someone to carry it out: checked as the mod starts (see
-	 * HelperBot), so a new step type without an executor can't slip through (see path/moves/Move).
+	 * What goes straight up or down was planned for the middle of the cell. Off it (after shuffling for an item,
+	 * being pushed...) half the body is under the next column, whose ceiling may be lower: jumping there just
+	 * bumps the head. A tick of stepping back to the middle; false once it's there.
 	 */
-	public static void checkExecutors() {
-		for (PathStep.Type type : PathStep.Type.values()) {
-			if (!EXECUTORS.containsKey(type)) {
-				throw new IllegalStateException("步骤类型 " + type + " 没有执行者（MovementController.EXECUTORS）");
-			}
+	boolean recentre(PathStep step) {
+		if (!centered && body.recentre(step.from())) {
+			return true;
 		}
+		centered = true;
+		return false;
 	}
 
-	private static StepExecutor executor(PathStep step) {
-		return EXECUTORS.get(step.type());
-	}
-
-	private static boolean needsCentre(PathStep step) {
-		boolean vertical = step.from().getX() == step.to().getX() && step.from().getZ() == step.to().getZ();
-		return step.type().startsCentred || vertical;
-	}
-
-	/** Water to water: a straight 3D line at swimming speed (rising and sinking a bit slower). */
-	private void swimTowards(double tx, double ty, double tz) {
+	/** Water to water: a straight 3D line at swimming speed (rising and sinking a bit slower). A tick of it; true once it's there. */
+	boolean swimTowards(double tx, double ty, double tz, boolean sprints) {
 		double dx = tx - bot.getX(), dy = ty - bot.getY(), dz = tz - bot.getZ();
 		double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
 		// Sprint-swim (vanilla's swimming pose, which the game takes on itself for a sprinting player
 		// under water) where the plan did: fully under water at both ends, sprinting allowed.
 		BlockPos here = feet();
 		BlockPos there = BlockPos.containing(tx, ty + 0.01, tz);
-		boolean sprint = canSprintSwim() && Air.submerged(bot.level(), here) && Air.submerged(bot.level(), there);
+		boolean sprint = sprints && canSprintSwim() && Air.submerged(bot.level(), here) && Air.submerged(bot.level(), there);
 		bot.setSprinting(sprint);
 		if (len > Body.EPS) {
 			double mx, my, mz;
@@ -1448,12 +1535,10 @@ public final class MovementController {
 			} else if (++blockedTicks >= Budgets.Movement.BLOCKED_LEARN_TICKS) {
 				learnObstacle(bot.getBoundingBox().move(mx, my, mz));
 				replan("游泳时被挡住");
-				return;
+				return false;
 			}
 		}
-		if (Math.abs(bot.getX() - tx) < 1e-3 && Math.abs(bot.getZ() - tz) < 1e-3 && Math.abs(bot.getY() - ty) < 1e-3) {
-			nextStep();
-		}
+		return Math.abs(bot.getX() - tx) < 1e-3 && Math.abs(bot.getZ() - tz) < 1e-3 && Math.abs(bot.getY() - ty) < 1e-3;
 	}
 
 	/** See {@link Body#fall}. */

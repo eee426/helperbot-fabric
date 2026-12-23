@@ -1,0 +1,23 @@
+每件事计划和实际各几刻（身体照清单做以后，REWORK_2026-12 第 3 步第 4 小步前一半），2026-12-22，全部场景 220 个的详细记录
+DIG 挖  LAY 放  AWAIT_WATER 等水下来  WALK 走  SWIM 游  FALL 直着落  PILLAR 垫  BREATHE 换气；n 次数，planned 计划，took 实际，off>=3 差 3 刻以上的占多少、在哪些场景
+走 1.15、游 1.11：每格走到正中间停一下（根 6C），下一块修；修完再量一次对着看。
+
+doings
+  AWAIT_WATER    n     3 planned       42 took       42 ratio 1.00 off>=3  0.0% []
+  BREATHE        n     3 planned      140 took      155 ratio 1.11 off>=3 66.7% [('WB7', 1), ('WB6', 1)]
+  DIG            n   864 planned     9660 took     9712 ratio 1.01 off>=3  0.6% [('SD1', 2), ('DW3', 2), ('FD5', 1)]
+  FALL           n   324 planned     1626 took     1625 ratio 1.00 off>=3  0.0% []
+  LAY            n   152 planned      152 took      141 ratio 0.93 off>=3  0.0% []
+  PILLAR         n   264 planned     2112 took     2099 ratio 0.99 off>=3  0.0% []
+  SWIM           n   659 planned     4068 took     4518 ratio 1.11 off>=3  2.1% [('WB6', 3), ('WB7', 1), ('WB9', 1), ('HU5', 1)]
+  WALK           n 10428 planned    46632 took    53412 ratio 1.15 off>=3  0.7% [('HU3', 13), ('W23', 8), ('E2', 5), ('RC6', 4)]
+steps
+  BREATHE        n     3 planned      140 took      155 ratio 1.11 off>=3 66.7% [('WB7', 1), ('WB6', 1)]
+  FALL dig       n   324 planned     5702 took     5723 ratio 1.00 off>=3  0.3% [('FD5', 1)]
+  PILLAR dig lay n   188 planned     3368 took     3364 ratio 1.00 off>=3  0.0% []
+  PILLAR lay     n    76 planned      608 took      595 ratio 0.98 off>=3  0.0% []
+  SWIM           n   656 planned     4036 took     4485 ratio 1.11 off>=3  2.1% [('WB6', 3), ('WB7', 1), ('WB9', 1), ('HU5', 1)]
+  SWIM dig       n     3 planned      387 took      389 ratio 1.01 off>=3  0.0% []
+  WALK           n 10105 planned    45241 took    51916 ratio 1.15 off>=3  0.7% [('HU3', 13), ('W23', 8), ('E2', 5), ('RC6', 4)]
+  WALK dig       n   171 planned     4257 took     4328 ratio 1.02 off>=3  4.7% [('WB7', 1), ('W72', 1), ('W34', 1), ('W60', 1)]
+  WALK lay       n   152 planned      693 took      749 ratio 1.08 off>=3  0.0% []
