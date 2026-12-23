@@ -2385,6 +2385,34 @@ public final class Scenarios {
 					return null;
 				}, c -> ruler(c, c.arena().at(0, Arena.SURFACE - 2, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 8, 8, 1_000_000))),
 
+				// Straight up a block was a block's walk to the estimate, whatever was under it: the bot could rise through the open air.
+				// (Not all of it: a block up may be a stair, for all the estimate sees, and takes no jump then.)
+				new Scenario("TE18", "尺子：站在一个 3×3、12 格高的基岩空洞底，没有方块，目标在正上方 10 格的台子上，只有旁边一条台阶绕上去：起点估计不能当成在半空直着飘上去（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-3, 16, -3, 14, 38, 6, Blocks.BEDROCK);
+					a.fill(-1, 20, -1, 1, 32, 1, Blocks.AIR); // the hollow
+					a.fill(1, 29, 0, 1, 29, 1, Blocks.BEDROCK); // the ledge in it
+					for (int i = 0; i < 10; i++) {
+						a.fill(2 + i, 21 + i, 0, 2 + i, 24 + i, 0, Blocks.AIR); // the stair, off from its bottom
+					}
+					a.fill(11, 30, 1, 11, 31, 3, Blocks.AIR); // and back to the ledge
+					a.fill(1, 30, 3, 11, 31, 3, Blocks.AIR);
+					a.fill(1, 30, 2, 1, 31, 2, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					return null;
+				}, c -> ruler(c, c.arena().at(1, 30, 0), false, 0.75, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 8, 1_000_000))),
+
+				// The block it goes up into is the one its head is in: dug out by then, whatever the world has there.
+				// (Not all of it: into the target, a block itself, the last one isn't counted.)
+				new Scenario("TE19", "尺子：RG4 的泥土柱，从柱底挖一格、垫一格地上去 8 格：起点估计不能说到不了（要进的那格就是自己的头在的那格，早挖开了），也不能当成不垫方块就上去（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-4, 10, -4, 4, 30, 4, Blocks.BEDROCK);
+					a.fill(0, 12, 0, 0, 13, 0, Blocks.AIR);
+					a.fill(0, 14, 0, 0, 24, 0, Blocks.DIRT);
+					teleport(bot, a, 0, 12, 0);
+					give(bot, Items.IRON_SHOVEL, 1);
+					give(bot, Items.COBBLESTONE, 32);
+					return null;
+				}, c -> ruler(c, c.arena().at(0, 20, 0), false, 0.85, new com.vale.helperbot.path.LocalPathfinder.Limits(8, 16, 8, 1_000_000))),
+
 				new Scenario("RG0", "问寻路内核：基岩里一片一格宽的石头，基岩墙正好高到窗口顶（出发 y=20，窗口往上 8 格到 28），墙那边是竖井、井底有水，目标在水里：每一步都落在窗口里（只有挖台阶爬到 29 才过得去，窗口里没路）", 20, (a, bot, me) -> {
 					a.fill(-10, 16, -1, 8, 34, 1, Blocks.BEDROCK);
 					a.fill(-8, 19, 0, 2, 31, 0, Blocks.STONE); // to dig a stair up through

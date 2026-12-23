@@ -60,7 +60,7 @@ public final class Moves {
 		ground.dig = 0;
 		air.open = true;
 		air.dig = 0;
-		Least.Speeds v = new Least.Speeds(1.0 / mode.speed(), false, GameFacts.fallTicks(1), mode.maxDrop, false, false);
+		Least.Speeds v = new Least.Speeds(1.0 / mode.speed(), false, GameFacts.fallTicks(1), mode.maxDrop, false);
 		return least(Least.Way.ACROSS, ground, air, false, v);
 	}
 }

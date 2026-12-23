@@ -165,7 +165,7 @@ final class BlockMap {
 		this.favored = favored;
 		this.favor = favor;
 		int height = maxY - minY + 1;
-		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, GameFacts.fallTicks(height) / height, maxDrop, canBuild, false);
+		speeds = new Least.Speeds(1.0 / mode.speed(), sprintSwim, GameFacts.fallTicks(height) / height, maxDrop, canBuild);
 		fromX = from.getX() + 0.5;
 		fromZ = from.getZ() + 0.5;
 		perBlock = leastAcross(speeds) * Math.min(1, favor) * (1 - 1e-6);
@@ -485,7 +485,7 @@ final class BlockMap {
 	private boolean goesInto(int from, int into, int dx, int dy, int dz) {
 		int layer = wet(from) ? WET : DRY, h = (dx & 1) + (dz & 1);
 		double[] e = entries(into);
-		if (step(dy < 0 && h == 0 ? downInto(into) : e, 1, layer, dx, dy, dz) == INF) {
+		if (step(e, 1, layer, dx, dy, dz) == INF) {
 			return false;
 		}
 		return h < 2 || (into(e, layer, dy) & past(from + dx * nyz) & past(from + dz)) != 0;
@@ -530,7 +530,7 @@ final class BlockMap {
 	 * its own, so it says no more than the cost map would (see RouteSearch#startZoneSearch).
 	 */
 	static double leastAcross(Mode mode) {
-		return leastAcross(new Least.Speeds(1.0 / mode.speed(), mode.sprint, GameFacts.fallTicks(1), mode.maxDrop, false, false));
+		return leastAcross(new Least.Speeds(1.0 / mode.speed(), mode.sprint, GameFacts.fallTicks(1), mode.maxDrop, false));
 	}
 
 	/** Blocks whose figure it has settled so far (for the record, see Trace). */
@@ -695,9 +695,7 @@ final class BlockMap {
 					}
 					int layer = wet(b) ? WET : DRY;
 					int h = (dx & 1) + (dz & 1);
-					// Straight down, the head goes into the block it sets off from: it's in it, so it's clear
-					// (see #downInto).
-					double c = dy < 0 && h == 0 ? step(downInto(n), f, layer, 0, dy, 0) : steps[(layer * 3 + h) * 3 + dy + 1];
+					double c = steps[(layer * 3 + h) * 3 + dy + 1];
 					if (c == INF) {
 						continue;
 					}
@@ -731,7 +729,7 @@ final class BlockMap {
 		}
 		int from = index(ax, ay, az), into = index(bx, by, bz), dx = bx - ax, dy = by - ay, dz = bz - az;
 		return goesInto(from, into, dx, dy, dz)
-				? step(dy < 0 && dx == 0 && dz == 0 ? downInto(into) : entries(into), 1, wet(from) ? WET : DRY, dx, dy, dz) : INF;
+				? step(entries(into), 1, wet(from) ? WET : DRY, dx, dy, dz) : INF;
 	}
 
 	/** Whether the head's under water in block {@code i}, or will be once it's dug (see {@link #entries(int)}): read on first ask. */
@@ -767,49 +765,6 @@ final class BlockMap {
 		}
 		return (k & 8) != 0;
 	}
-
-	/**
-	 * Going straight down into block {@code n}: what's said of going in (see {@link #entries(int)}) with
-	 * the block over it, where the head goes, as it is once the feet have been in it, clear. Read as the
-	 * world has it, a block of rock there (dug on the way, as the block the step sets off from) made the
-	 * way down into the water under it no way at all (W52: down through the floor of a sealed cave into
-	 * the water under it, 68 ticks, and the map went round by a way of 293). Dug, it's open, or water if
-	 * the water comes in: the cheaper of the two each way.
-	 */
-	private double[] downInto(int n) {
-		int lx = n / (ny * nz), ly = (n / nz) % ny, lz = n % nz;
-		int feet = cellKind((lx * cy + ly) * nz + lz), head = cellKind((lx * cy + ly + 1) * nz + lz);
-		double[] e = entries(n);
-		if (!cellKinds.get(head).solid()) {
-			return e;
-		}
-		double[] d = dug.get(feet);
-		if (d == null) {
-			if (openId < 0) {
-				Least.Cell open = new Least.Cell(), water = new Least.Cell();
-				open.open = true;
-				open.dig = 0;
-				water.water = true;
-				water.dig = 0;
-				openId = cellKinds.size();
-				cellKinds.add(open);
-				waterId = cellKinds.size();
-				cellKinds.add(water);
-			}
-			double[] o = entries(feet, openId), w = entries(feet, waterId);
-			d = e.clone();
-			for (int k = 0; k < 2 * WAYS; k++) {
-				d[k] = Math.min(o[k], w[k]);
-			}
-			dug.put(feet, d);
-		}
-		return d;
-	}
-
-	/** Per kind of block, what going straight down into it costs with the head's block dug (see {@link #downInto}). */
-	private final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<double[]> dug = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
-	/** The kinds of a block dug out: open, or water come in (see {@link #downInto}); -1 till first needed. */
-	private int openId = -1, waterId = -1;
 
 	/**
 	 * A step (dx, dy, dz) into a block of kind {@code e}, setting off wet or dry ({@code layer}), its costs

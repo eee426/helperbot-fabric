@@ -22,12 +22,11 @@ import java.util.IdentityHashMap;
  * <p>Every block on the way is priced by asking the moves what going into it costs at the least (see
  * Moves#least), the one question the cost map asks too: it has no prices or rules of its own. The
  * blocks are the ones there where they're known; where they aren't (beyond a search's copy, a chunk not
- * loaded) water down to world generation's sea bed and rock below it. And the blocks round each are
- * taken for rock (see Least.Speeds#rockAround): going up through rock without blocks to lay is then a
- * stair, two blocks dug a level (see AtLeast#levelUp). (It used to have its own: three blocks a
- * level, a jump, two blocks a block of tunnel, the tool's wear on top (the wear is the moves' now, in what
- * digging a block costs, see BlockMap#read); and before that it took the sea
- * for rock, 21 blocks down in a pool some 10000 ticks off, not 140: TE4.)
+ * loaded) water down to world generation's sea bed and rock below it. What's beside each is taken to be
+ * the same: up through rock without blocks to lay is a stair, two blocks dug a level (see {@link #climb}).
+ * (It used to have its own: three blocks a level, a jump, two blocks a block of tunnel, the tool's wear on
+ * top (the wear is the moves' now, in what digging a block costs, see BlockMap#read); and before that it took
+ * the sea for rock, 21 blocks down in a pool some 10000 ticks off, not 140: TE4.)
  *
  * <p>All in path costs, like the search's. To where the goal may hold, not the target itself (see
  * PathGoal#reach): a trip to within 16 blocks of a place priced to the place was 16 blocks of running
@@ -47,8 +46,7 @@ public final class TravelEstimate {
 	private final double walk;
 	/**
 	 * What its moves may do here: the mode's speed and drop (its health isn't known: the most it may drop),
-	 * sprinting as the mode does (its food isn't known), blocks to lay if it has any it may, the rock taken
-	 * to be round what's priced.
+	 * sprinting as the mode does (its food isn't known), blocks to lay if it has any it may.
 	 */
 	private final Least.Speeds speeds;
 	/** Rock, as taken to be where nothing's known (stone, with what it would dig it with). */
@@ -79,7 +77,7 @@ public final class TravelEstimate {
 		this.ceiling = Worlds.hasCeiling(level);
 		this.walk = 1.0 / mode.speed();
 		boolean canBuild = BuildingBlocks.count(inventory) > 0;
-		this.speeds = new Least.Speeds(walk, mode.sprint, com.vale.helperbot.path.moves.MoveTimes.off(1, walk), mode.maxDrop, canBuild, true);
+		this.speeds = new Least.Speeds(walk, mode.sprint, com.vale.helperbot.path.moves.MoveTimes.off(1, walk), mode.maxDrop, canBuild);
 		rock.dig = BlockMap.dig(level, target, Blocks.STONE.defaultBlockState(), inventory, mode, digs);
 		this.tunnel = Moves.least(Least.Way.ACROSS, rock, rock, false, speeds);
 	}
@@ -129,9 +127,8 @@ public final class TravelEstimate {
 	}
 
 	/**
-	 * Up from here to the open air: each level going into it from under (see Moves#least), with the head
-	 * under water if the cell it rises into is water. In a dimension with a roof there's no going up:
-	 * across from where it is.
+	 * Up from here to the open air, level by level (see {@link #climb}). In a dimension with a roof there's no
+	 * going up: across from where it is.
 	 */
 	private double rise(BlockPos from) {
 		if (ceiling) {
@@ -145,17 +142,28 @@ public final class TravelEstimate {
 		int y = from.getY();
 		if (known == null || y < (int) known[0]) {
 			int top = top(from.getX(), from.getZ());
-			Least.Cell[] column = column(from.getX(), from.getZ(), y + 1, top + 1);
+			Least.Cell[] column = column(from.getX(), from.getZ(), y + 1, top + 1, false);
 			// [0] the height it's from, then from each height up (the last: nothing over it to go into).
 			known = new double[Math.max(1, column.length) + 1];
 			known[0] = y;
 			for (int i = column.length - 2; i >= 0; i--) {
-				known[i + 1] = known[i + 2] + Moves.least(Least.Way.UP, column[i], column[i + 1], column[i].water, speeds);
+				known[i + 1] = known[i + 2] + climb(column[i], column[i + 1]);
 			}
 			rises.put(key, known);
 		}
 		int i = y - (int) known[0] + 1;
 		return i < known.length ? known[i] : 0;
+	}
+
+	/**
+	 * A level up some way or other, its feet to where {@code feet} is: straight up (a block laid, or swum), or by
+	 * a step up beside, whatever's there taken to be the same, with a floor to it for all that's known, and the
+	 * head under water if that cell is water; the cheaper (see Moves#least). (A step up the target's way has its
+	 * block across counted twice, here and in {@link #ticks}: a block's walk a level at the most. Left out, a level
+	 * in the open was nothing at all, as up a stair it may be.)
+	 */
+	private double climb(Least.Cell feet, Least.Cell head) {
+		return Math.min(Moves.least(Least.Way.UP, feet, head, feet.water, speeds), Moves.least(Least.Way.ACROSS_UP, feet, head, feet.water, speeds));
 	}
 
 	/**
@@ -172,7 +180,7 @@ public final class TravelEstimate {
 			return descent;
 		}
 		int top = top(target.getX(), target.getZ());
-		Least.Cell[] column = column(target.getX(), target.getZ(), target.getY(), top + 1);
+		Least.Cell[] column = column(target.getX(), target.getZ(), target.getY(), top + 1, true);
 		// Not the levels within reach over the target: the goal may hold with the feet there already.
 		int last = Math.max(1, (int) Math.floor(reach) + 1);
 		for (int i = column.length - 2; i >= last && descent < Double.POSITIVE_INFINITY; i--) {
@@ -187,9 +195,9 @@ public final class TravelEstimate {
 
 	/**
 	 * The cells of a column from {@code fromY} up to {@code toY}, as the moves see them (see BlockMap#read),
-	 * each with the fall under it (open cells under it in the column, and what they end on).
+	 * with {@code falls} each with the fall under it (open cells under it in the column, and what they end on), else that's not known.
 	 */
-	private Least.Cell[] column(int x, int z, int fromY, int toY) {
+	private Least.Cell[] column(int x, int z, int fromY, int toY, boolean falls) {
 		int n = Math.max(0, toY - fromY + 1);
 		Least.Cell[] cells = new Least.Cell[n];
 		BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
@@ -214,8 +222,10 @@ public final class TravelEstimate {
 					c.dig = rock.dig;
 				}
 			}
-			c.drop = depth;
-			c.landing = under;
+			if (falls) {
+				c.drop = depth;
+				c.landing = under;
+			}
 			if (i > 0) {
 				cells[i - 1].underWater = cells[i - 1].solid() && c.water;
 			}

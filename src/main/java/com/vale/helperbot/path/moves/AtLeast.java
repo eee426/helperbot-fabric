@@ -77,8 +77,29 @@ final class AtLeast implements Recipe {
 
 	// ---- what the estimate asks (see Moves)
 
+	/** A block it's in itself: open, or water. */
+	private static final Least.Cell OPEN = new Least.Cell(), WATER = new Least.Cell();
+
+	static {
+		OPEN.open = true;
+		WATER.water = true;
+	}
+
+	/**
+	 * Straight up it goes into the block its head is in, straight down its head goes into the one its feet are in:
+	 * with a block there in the world, it was dug on the way, paid for going in there, and it's open by now, or
+	 * water if that came in: the cheaper of the two. (Read as the world has it, there was no way down through the
+	 * floor of a sealed cave into the water under it, W52, and none up a column of dirt, dug and built up block by
+	 * block, but for a price up that no move has, TE19.)
+	 */
 	static double least(Least.Way way, Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
-		double least = way == Least.Way.UP ? levelUp(feet, head, wet, v) : Least.NONE;
+		if (way == Least.Way.UP && feet.solid()) {
+			return Math.min(least(way, OPEN, head, wet, v), least(way, WATER, head, wet, v));
+		}
+		if (way == Least.Way.DOWN && head.solid()) {
+			return Math.min(least(way, feet, OPEN, wet, v), least(way, feet, WATER, wet, v));
+		}
+		double least = Least.NONE;
 		List<Leg> legs = LEGS.get(way.ordinal());
 		for (int i = 0; i < legs.size(); i++) {
 			least = Math.min(least, legs.get(i).least(feet, head, wet, v));
@@ -104,28 +125,6 @@ final class AtLeast implements Recipe {
 			}
 		}
 		return steps;
-	}
-
-	/**
-	 * Straight up a level some way or other, which is no move's step: how the trip estimate climbs a column (see
-	 * TravelEstimate#rise), a stair going round or a pillar. The cost map takes it for a step and lets the bot
-	 * rise through the open air at a walk: that's to go (REWORK, step 3, part 5), and this with it.
-	 *
-	 * <p>Through rock without laying blocks it's a stair: each step digs three blocks, the one over the head
-	 * where it stands and the feet and head of the next cell up and along. Turning back and forth, a step's block
-	 * over the head is the next one's head: two new a level, the least where all round is rock ({@code
-	 * rockAround}); where that isn't known only the one that's seen counts.
-	 */
-	private static double levelUp(Least.Cell feet, Least.Cell head, boolean wet, Least.Speeds v) {
-		double dug = Least.dig(head, wet);
-		if (feet.clear() && dug == 0) {
-			return head.solid() ? Least.NONE : MoveRules.acrossOnFoot(feet.water, v.walk());
-		}
-		if (dug == Least.NONE || Least.dig(feet, false) == Least.NONE || head.water) {
-			return Least.NONE; // (into the water over a roof: swum, see DigMove)
-		}
-		double stair = v.walk() + MoveTimes.up(1, v.walk()) + (v.rockAround() ? 2 : 1) * dug;
-		return v.canBuild() ? Math.min(stair, MoveTimes.PILLAR + Estimates.Moves.BLOCK_USED + dug) : stair;
 	}
 
 	// ---- a step told
