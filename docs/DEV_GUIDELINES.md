@@ -14,7 +14,7 @@
 - 任务的移动状态，借出去（换气、打架、补方块）再还回来，只有一个 `MovementController.TaskState`。以前换气和补方块各有一份手写清单，各漏一些，看门狗和“找不到路”的次数换一次气就清零，水洞里来回打转（WB4、WB5）。一趟路的计数都在 `Memory.Trip` 里，整份跟着走；新的计数加进 `Memory.Trip`。
 - 运行时要记住的东西（名单、“失败几次”、“试过没有”），按它活多久放进 `memory/Memory.java` 对应的那一层，不在各个类里另开字段。
 - 走出保护区的方向，用 `ZoneExit` 的洪水，不要另写。
-- 一格是什么，各只有一处（2026-12-21 收的）：头在不在水里 `Air.headUnder`，能不能冲刺游泳 `Air.submerged`，机器人自己的眼睛 `Air.eyesUnder`，撞不撞 `BlockTable.empty`，现在能不能跑 `Mode#runs`，什么方块能搭路 `BuildingBlocks#layable`，这格进不进得去（空的或者能游的水）`LocalPathfinder.canBeIn`，浮着挖慢多少 `Air.digPenalty`，挖掉一块以后世界变成什么样 `AfterRoute#dug`，一步按先后做下来要多久、多少气 `LocalPathfinder.Doings`（经 `Recipe` 说），挖多快 `game/Digging`（经 `BreakTimes` 问），跳、落、垫、放各几刻 `MoveTimes`。以前各处自己看“头顶那格是不是水”“饱食度大于 6”，有的漏了一个条件（安全模式还按冲刺算气）。
+- 一格是什么，各只有一处（2026-12-21 收的）：头在不在水里 `Air.headUnder`，能不能冲刺游泳 `Air.submerged`，机器人自己的眼睛 `Air.eyesUnder`，撞不撞 `BlockTable.empty`，现在能不能跑 `Mode#runs`，什么方块能搭路 `BuildingBlocks#layable`，这格进不进得去（空的或者能游的水）`LocalPathfinder.canBeIn`，路线要去的那格现在能不能去、脚落在多高、是不是水还没流到 `LocalPathfinder.footing`，浮着挖慢多少 `Air.digPenalty`，挖掉一块以后世界变成什么样 `AfterRoute#dug`，一步按先后做下来要多久、多少气 `LocalPathfinder.Doings`（经 `Recipe` 说），挖多快 `game/Digging`（经 `BreakTimes` 问），跳、落、垫、放各几刻 `MoveTimes`。以前各处自己看“头顶那格是不是水”“饱食度大于 6”，有的漏了一个条件（安全模式还按冲刺算气）。
 - 数字和清单在 `rules/` 里按寿命分好了（游戏事实、我们定的规矩、预算、估算里的数），新加的也放进去，代码里用名字引用，不在各处写死。
 - 为某个目标算的数（路线、还剩多少刻、最好值），目标换了就不能再拿来回答新目标的问题：让它记住是为谁算的，在一处比对（`MovementController#routeReachesGoal`）。换气层把打架那条旧路线的剩余时间当成去换气的，扔了正在靠近的路，淹死（WB10）。
 - 要问游戏要东西、让游戏做事，而用到的不是稳定的游戏类型（位置、方块、物品、实体、世界、文字），就经 `game/`：那里已经有的先用，没有就在那里加一个我们起名的方法。改完跑 `scripts\check-game-layer.ps1`。
@@ -58,7 +58,7 @@
 
 ## 6. 测试和记录
 
-- **场景**：`scripts\run-scenarios.ps1`，全部 223 个大约 13 分钟，放后台跑。改了内核或者上层逻辑，跑全部。只跑一部分：`scripts\run-scenarios.ps1 W2,H1`；看偶发：`-Repeat N`。
+- **场景**：`scripts\run-scenarios.ps1`，全部 226 个大约 13 分钟，放后台跑。改了内核或者上层逻辑，跑全部。只跑一部分：`scripts\run-scenarios.ps1 W2,H1`；看偶发：`-Repeat N`。
 - **老偶发**：W70、U1、U2、U3、W42、W54 等在 `BUGS.md` 里都有记录。挂了先单独重跑几次（同一个开局每次可能都一样，鱿鱼怎么游也一样：前面搭上别的场景换个开局，例如 `S1,W34`），确认是老毛病再放过，别直接算“偶发”了事（W70 那次就是先用旧代码同样跑一遍，才确认跟改动无关）。
 - **BUGS.md**：发现的 bug 先记进“未修 / 已知”（日期、现象、原因、状态），修好后挪到“已修”，写原因、修法、场景、提交。修的时候顺带发现的副作用或风险，也记进去。只记机器人本身（模组代码）的 bug；脚本、实测窗口、测试工具这些附加程序的问题不记，修了在提交说明里写清楚。
 - **REGRESSION_TESTS.md**：每个场景的来历。玩家报的 bug，修的时候加一个场景。

@@ -957,6 +957,23 @@ public final class Scenarios {
 						: c.log().contains("被困在这里了") ? Scenario.Outcome.pass("说了被困住了（换了 " + c.logCount("换一处") + " 次地方）")
 						: c.ended() ? Scenario.Outcome.fail("任务结束了，没说被困") : null),
 
+				// Choosing, enough lying there was fetched whatever it took; on the way, dearer than a kill was turned down
+				// (DropFetch#tooDear): it stood there minutes on end, till the item was gone (soak smooth-1222 and times-1222, job 01).
+				new Scenario("HU7", "要 1 个皮革，空着手：石头盒子里正好躺着 1 个，直线很近，挖进去要十几秒；旁边有牛，打一只快得多：去打牛，不站在原地“去捡 → 太贵，先去别处 → 又去捡”（实测：为一个墨囊站了 4.8 分钟，来回 695 次）", MINUTE, (a, bot, me) -> {
+					a.fill(-6, Arena.SURFACE, -2, -2, Arena.SURFACE + 4, 2, Blocks.STONE);
+					a.fill(-4, Arena.SURFACE + 2, 0, -4, Arena.SURFACE + 2, 0, Blocks.AIR);
+					var leather = new net.minecraft.world.entity.item.ItemEntity(a.level, a.origin.getX() - 3.5, Arena.SURFACE + 2.1, a.origin.getZ() + 0.5,
+							new ItemStack(Items.LEATHER), 0, 0, 0);
+					a.level.addFreshEntity(leather);
+					for (int i = 0; i < 4; i++) {
+						a.spawn(EntityType.COW, 6, Arena.SURFACE, 2 * i - 3); // (a cow drops none now and then)
+					}
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.LEATHER, 1, Mode.NORMAL);
+				}, c -> c.logCount("先去别处") > 3 ? Scenario.Outcome.fail("在原地来回改主意（" + c.logCount("先去别处") + " 次，第 " + c.ticks() + " 刻）")
+						: Scenario.has(Items.LEATHER, 1).check(c)),
+
 				new Scenario("HU5", "一片 30 格深的海（63×63，一半在地面上围起来），海底下 20 格的竖井通到一个小水洞，鱿鱼在洞里：从海面潜下去再回来一口气不够（洪水搜索也说游不到），能从岸上挖下去、从海底下面横着挖过去；全量搜索不再把整片海、每一档气都试一遍，撞到 100 万上限什么也没找到（实测 now-glow24，种子 18049787748125：九成寻路时间在这种搜索上）", 6 * MINUTE, (a, bot, me) -> {
 					// The sea: walled in over the ground, its bottom 15 into it; the surface at y=55.
 					a.fill(8, Arena.SURFACE, -32, 72, 56, 32, Blocks.STONE);
@@ -2680,6 +2697,50 @@ public final class Scenarios {
 					timeDoings(a, st -> true, d -> d.kind() == com.vale.helperbot.path.Doing.Kind.DIG);
 					return new ComeTask(me, Mode.NORMAL);
 				}, dugOnTime(9, 18, 2)),
+
+				// Walking on without a stop it's in before the water is (REWORK step 3, part 4): soak smooth-1222, four times.
+				new Scenario("RC7", "挖隧道，最后一格头顶上是水：挖开、走进去、接着往上游。走进去只要 4 刻，水 5 刻才流到：等它到，不当成“落脚点没了”重新规划（实测 smooth-1222，4 次）", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 14, -3, 10, 36, 3, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 2, 21, 0, Blocks.AIR);
+					a.fill(3, 20, 0, 5, 21, 0, Blocks.STONE);
+					a.fill(5, 22, 0, 5, 26, 0, Blocks.WATER);
+					a.fill(5, 27, 0, 8, 30, 0, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					me.teleportTo(a.level, a.origin.getX() + 8.5, 27, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					bot.getInventory().add(efficient(a, Items.DIAMOND_PICKAXE, 5));
+					give(bot, Items.BREAD, 16);
+					return new ComeTask(me, Mode.NORMAL);
+				}, c -> {
+					if (!c.ended()) {
+						return null;
+					}
+					String what = c.ticks() + " 刻，重新规划 " + c.logCount("重新规划") + " 次";
+					return c.bot().position().distanceTo(c.arena().at(8, 27, 0).getBottomCenter()) > 3.5 ? Scenario.Outcome.fail("没走到：" + what)
+							: c.logCount("重新规划") > 0 ? Scenario.Outcome.fail(what) : Scenario.Outcome.pass(what);
+				}),
+
+				// The same question, asked of the steps ahead (MovementController#aheadChanged).
+				new Scenario("RC8", "在灌满水的竖井里往上游，头上 3 格处的水被人舀走两格，上面的水几刻就流下来补上：接着游，不当成“前方走不通了”重新规划", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 16, -3, 6, 44, 3, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 0, 33, 0, Blocks.WATER);
+					a.fill(0, 34, 0, 3, 37, 0, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.BREAD, 8);
+					POKED[0] = 0;
+					return toCell(a.at(0, 32, 0), Mode.NORMAL);
+				}, c -> {
+					double y = c.bot().getY();
+					if (POKED[0] == 0 && y > 22) {
+						POKED[0] = 1;
+						int at = (int) Math.floor(y) + 3;
+						c.arena().fill(0, at, 0, 0, at + 1, 0, Blocks.AIR);
+					}
+					if (!c.ended()) {
+						return null;
+					}
+					String what = c.ticks() + " 刻，重新规划 " + c.logCount("重新规划") + " 次";
+					return POKED[0] == 0 || y < 31.5 || c.logCount("重新规划") > 0 ? Scenario.Outcome.fail(what) : Scenario.Outcome.pass(what);
+				}),
 
 				new Scenario("RG6", "问寻路内核：从上面挖穿一格泥土，掉进基岩里灌满水的弯弯曲曲的水道（上下两层来回绕），目标在下层的尽头，就在挖开的口子正下方 5 格，游过去要绕 36 格：到了就回不来，判到不了（以前回口子按直线算，不管中间的基岩）", 20, (a, bot, me) -> {
 					a.fill(-4, 12, -4, 8, 30, 8, Blocks.BEDROCK);

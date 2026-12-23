@@ -214,9 +214,8 @@ final class HuntTask {
 		return sources.keySet().stream().anyMatch(t -> t.getCategory() == MobCategory.MONSTER && natural(level, t));
 	}
 
-	/** What the nearest prey costs now, on the drops' scale (see find): infinite if there's none. */
-	private double preyCost(BotPlayer bot) {
-		var prey = nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS);
+	/** What that prey costs now, on the drops' scale (see find): infinite if there's none. */
+	private double preyCost(BotPlayer bot, Mob prey) {
 		return prey == null ? Double.POSITIVE_INFINITY
 				: (bot.distanceTo(prey) * 5 + Estimates.Hunt.KILL_TICKS) / Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0));
 	}
@@ -231,15 +230,13 @@ final class HuntTask {
 		DropFetch.Best lyingBest = drops.best(bot, item, Budgets.Hunt.SCAN_RADIUS, needed);
 		com.vale.helperbot.trace.Trace.event(bot, "hunt.weigh", "drop", lyingBest.item(), "dropCost", lyingBest.cost(), "lying", lyingBest.lying(),
 				"needed", needed, "prey", target);
-		if (lyingBest.item() != null) {
-			double preyCost = target == null ? Double.MAX_VALUE
-					: (bot.distanceTo(target) * 5 + Estimates.Hunt.KILL_TICKS) / Math.max(0.01, sources.getOrDefault(target.getType(), 1.0));
-			if (lyingBest.lying() >= needed || lyingBest.cost() <= preyCost) {
-				target = null;
-				drops.start(bot, lyingBest.item(), mode, needed, () -> preyCost(bot));
-				setPhase(Phase.FETCH);
-				return BotTask.Status.RUNNING;
-			}
+		// The cheaper, by the very sum it's held to on the way there (DropFetch#tooDear). Enough lying there used to
+		// go first whatever it took, and was turned down on the way: 695 times over, standing still (HU7).
+		if (lyingBest.item() != null && lyingBest.cost() <= preyCost(bot, target)) {
+			target = null;
+			drops.start(bot, lyingBest.item(), mode, needed, () -> preyCost(bot, nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS)));
+			setPhase(Phase.FETCH);
+			return BotTask.Status.RUNNING;
 		}
 		if (target != null) {
 			if (target.isUnderWater() && !bot.movement().headUnderwater()) {

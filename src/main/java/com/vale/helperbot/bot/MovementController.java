@@ -1144,8 +1144,7 @@ public final class MovementController {
 				}
 				return false;
 			}
-			if (Double.isNaN(LocalPathfinder.floorHeight(level, s.to()))
-					&& !LocalPathfinder.isOpenWater(level, s.to())) {
+			if (Double.isNaN(LocalPathfinder.footing(level, s.to()))) {
 				replan("前方第 " + (i - index) + " 步走不通了（那里变了）");
 				return true;
 			}
@@ -1506,20 +1505,21 @@ public final class MovementController {
 
 	/**
 	 * Before a tick of going there: on the first, where it ends, as the world is now. Rising by more than a
-	 * step, from the middle of its cell (else the head hits the next column's ceiling). False: not yet, or
-	 * nowhere to stand there any more, and a new plan asked for.
+	 * step, from the middle of its cell (else the head hits the next column's ceiling). False: not yet (the
+	 * water it's to swim in is still coming, looked at again each tick), or nowhere to be there any more, and a
+	 * new plan asked for.
 	 */
 	boolean setOff(PathStep step) {
 		if (Double.isNaN(stepFloor)) {
-			stepFloor = LocalPathfinder.floorHeight(bot.level(), step.to());
-			if (Double.isNaN(stepFloor) && LocalPathfinder.isOpenWater(bot.level(), step.to())) {
-				// Deep water, past the dive limit: still fine to swim through (e.g. heading up).
-				stepFloor = LocalPathfinder.swimHeight(bot.level(), step.to());
+			double floor = LocalPathfinder.footing(bot.level(), step.to());
+			if (floor == LocalPathfinder.WATER_COMING) {
+				return false;
 			}
-			if (Double.isNaN(stepFloor)) {
+			if (Double.isNaN(floor)) {
 				replan("这一步的落脚点没了");
 				return false;
 			}
+			stepFloor = floor;
 			fromMiddle = stepFloor - bot.getY() > GameFacts.STEP_HEIGHT;
 		}
 		return !fromMiddle || body.isInWater() || !recentre(step);

@@ -1904,6 +1904,24 @@ public final class LocalPathfinder {
 		return base;
 	}
 
+	/** Not in that cell yet, but the water it will swim in is on its way (see {@link #footing}). */
+	public static final double WATER_COMING = Double.POSITIVE_INFINITY;
+
+	/**
+	 * How high the feet go in cell {@code c}, standing or swimming, as the world is now; NaN: they can't, there's
+	 * nothing there to be on or in; {@link #WATER_COMING}: they can't yet. The one place whoever walks a route asks
+	 * that of a cell it leads to: a route has the water a dig lets in there at once (see AfterRoute#dug), in the game
+	 * it takes 5 ticks a block, and it's on its way by what the route went by (Air#floodsOpen). Asked apart, each
+	 * place took the cell for gone, and the route was planned again (RC7, RC8).
+	 */
+	public static double footing(BlockGetter level, BlockPos c) {
+		double floor = floorHeight(level, c);
+		if (Double.isNaN(floor) && isOpenWater(level, c)) {
+			floor = swimHeight(level, c); // (nowhere to stand up in, but water: swum through all the same)
+		}
+		return Double.isNaN(floor) && isPassable(level, c) && Air.floodsOpen(level, c) ? WATER_COMING : floor;
+	}
+
 	/** Feet height when swimming in water cell {@code c}: at the surface, or fully under. */
 	public static double swimHeight(BlockGetter level, BlockPos c) {
 		return Air.headUnder(level, c) ? c.getY() : surfaceFeet(level, c);

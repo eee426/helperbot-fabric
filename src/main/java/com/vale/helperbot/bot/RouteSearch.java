@@ -715,9 +715,9 @@ final class RouteSearch {
 			}
 		}
 		BlockPos end = c.path.get(c.path.size() - 1).to();
-		double endFloor = LocalPathfinder.floorHeight(c.bot.level(), end);
-		if (Double.isNaN(endFloor)) {
-			return;
+		double endFloor = LocalPathfinder.footing(c.bot.level(), end);
+		if (!Double.isFinite(endFloor)) {
+			return; // (nowhere to go on from yet)
 		}
 		breathAtStart = c.pathAir.isEmpty() ? -1 : c.pathAir.get(c.pathAir.size() - 1);
 		lookahead = startSearch(end, endFloor, levels[c.trip.minLevel]).trace(c.bot, "lookahead");
