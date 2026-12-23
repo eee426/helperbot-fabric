@@ -115,7 +115,7 @@ public final class LocalPathfinder {
 	 * estimate along it: at no cell of the route may it say more is left than the route has left (see
 	 * {@link #checkEstimate}). Off, it costs nothing.
 	 */
-	private static final boolean CHECK_ESTIMATE = System.getenv("HELPERBOT_HCHECK") != null;
+	static final boolean CHECK_ESTIMATE = System.getenv("HELPERBOT_HCHECK") != null;
 
 	/**
 	 * One way of reaching a cell (see {@link #arrive}). While it waits in the open set a cheaper way there

@@ -204,6 +204,8 @@ public final class Air {
 	 * (see {@link #melts}). Ice over a pond
 	 * dug from below used to count as "head in the air"; it drowned digging it, floating. What stands
 	 * on it and falls comes down with it (see AfterRoute#topFalling), and the water round that after it.
+	 * So it takes something that {@link #mayFlood} in its own column or one of the four beside it, no lower
+	 * than it and no more than {@link #FLOODS_FROM} over it (BlockMap#dry goes by that; the estimate check says if it no longer holds).
 	 */
 	public static boolean floodsWhenDug(BlockGetter level, BlockPos pos) {
 		BlockPos top = AfterRoute.topFalling(level, pos);
@@ -213,6 +215,11 @@ public final class Air {
 			}
 		}
 		return false;
+	}
+
+	/** Water, or ice, that's water once broken (see {@link #melts}): with none of it near, nothing floods. */
+	static boolean mayFlood(BlockState state) {
+		return BlockTable.water(state) || state.getBlock() instanceof net.minecraft.world.level.block.IceBlock;
 	}
 
 	/** The same of this one block, whatever stands on it: open, is it water? */
@@ -245,6 +252,9 @@ public final class Air {
 
 	/** Most open cells looked up through for water about to pour in (see {@link #waterComing}). */
 	static final int POCKET_HEIGHT = 8;
+
+	/** How far over a block what floods it may be: what falls with it, and an open pocket over that. */
+	static final int FLOODS_FROM = AfterRoute.MOST_FALLING + POCKET_HEIGHT;
 
 	/**
 	 * Is there water straight above through open cells? Then this air is a pocket about to be filled
