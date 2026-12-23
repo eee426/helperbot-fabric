@@ -286,9 +286,16 @@ public final class Budgets {
 		}
 
 		/**
-		 * Weighted A* for partial searches: leans towards the target, expanding far fewer nodes.
-		 * Paths cost at most this factor more than the best one (usually much less).
+		 * Good enough is good enough: what's left is reckoned this much higher (weighted A*), so with a
+		 * way in hand it no longer goes through all that could be a little better. A way costs at most
+		 * this factor more than the best one; over 55 slow searches it was under 1% on the whole, for a
+		 * quarter of the cells. At 2 the ways cost 8.5% more, and thinking and walking together take
+		 * longer than at 1.3 (docs/data/stand-and-think-2026-12-22.txt).
+		 * The estimate itself still may never be over what it takes: this factor holds only as it isn't.
 		 */
+		public static final double HEURISTIC_WEIGHT = 1.3;
+
+		/** The same for a partial search: its way is planned again before its end anyway. */
 		public static final double PARTIAL_HEURISTIC_WEIGHT = 1.4;
 
 		/** Expand at least this many nodes before a partial search may stop at the window edge. */

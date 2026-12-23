@@ -204,13 +204,14 @@ public final class LocalPathfinder {
 	/**
 	 * The target is outside the window, so this search can only return a partial path. Exploring
 	 * the whole window for the best possible one is the expensive part, and the partial path gets
-	 * re-planned anyway, so these searches lean towards the target and stop early (see below).
-	 * Searches whose target is inside the window stay exact.
+	 * re-planned anyway, so these searches lean towards the target more than the rest and stop early
+	 * (see below).
 	 */
 	private final boolean partial;
+	/** How much what's left counts for over what it's estimated at (see {@link Budgets.Search#HEURISTIC_WEIGHT}). */
 	private final double heuristicWeight;
 	/**
-	 * Goes through the window to the end, however far: no stopping at its edge, no leaning. If the
+	 * Goes through the window to the end, however far: no stopping at its edge. If the
 	 * goal isn't in it, the path ends at the cell that was best by {@link #ahead}. For places that
 	 * can't be dug through, where the way that looks best is what ends in a dead end.
 	 */
@@ -291,7 +292,7 @@ public final class LocalPathfinder {
 		this.partial = !whole && (horizontalOnly
 				? Math.max(Math.abs(target.getX() - start.getX()), Math.abs(target.getZ() - start.getZ())) > limits.radiusXZ()
 				: !inWindow(target));
-		this.heuristicWeight = partial ? Budgets.Search.PARTIAL_HEURISTIC_WEIGHT : 1.0;
+		this.heuristicWeight = partial ? Budgets.Search.PARTIAL_HEURISTIC_WEIGHT : Budgets.Search.HEURISTIC_WEIGHT;
 		this.travel = new TravelEstimate(level, inventory, mode, target, horizontalOnly, goal.reach());
 
 		// The breath it really has: where it needs more before going under, the plan says so (see breathe).

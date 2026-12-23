@@ -275,10 +275,10 @@ final class RouteSearch {
 		searchFrom = c.feet();
 		searchFloor = c.bot.getY();
 		searchBreath = Air.budget(c.bot);
-		// On the way up for air the window is gone through to the end, not leaning anywhere (see
-		// LocalPathfinder#whole): the goal is anywhere to breathe, and the place it heads for is only
-		// straight up. Leaning that way it stopped at the window's edge, under a lid of rock 18 up,
-		// with the air 8 blocks off to the side under a wall, and drowned there.
+		// On the way up for air the window is gone through to the end (see LocalPathfinder#whole): the
+		// goal is anywhere to breathe, and the place it heads for is only straight up. As a partial
+		// search it stopped at the window's edge, under a lid of rock 18 up, with the air 8 blocks off
+		// to the side under a wall, and drowned there.
 		search = startSearch(c.feet(), c.bot.getY(), levels[levelIndex], c.goal, null, c.ignoreAir).trace(c.bot, "level-" + levelIndex);
 		long started = System.nanoTime();
 		search.await(Budgets.Route.PLAN_WAIT_NANOS);
