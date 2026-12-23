@@ -25,6 +25,7 @@
 | `archive/2026-12-19-proto-most-air-here` | 原型：同一格只留“最快的”和“气最多的”两种到法（`HELPERBOT_TWO`），代价图不从一口气过不去的水里走（`HELPERBOT_MASK`）；KX1、KX2 | 两个一起 KX1 找到路，格数少；用时还太长，没进代码 | `docs/data/most-air-here-2026-12-19.txt`，`SWIM_LIMIT` 11.8 |
 | `archive/2026-12-19-proto-labels-own-dive` | 原型：代价图按“这口气用了多久”分记录，回空气只认原有的空气和这次下水的地方（`HELPERBOT_AIR_LABELS=1`），图只算到用得着的地方；KX1、KX2 和饿着的 KY1、KY2 | KX1 找到路，18.7 秒；平常的场景没变快，目标在窗口外时还走老办法。12-19 重写后进了代码（SWIM_LIMIT 11.13） | `docs/data/labels-own-dive-2026-12-19.txt`，`SWIM_LIMIT` 11.12 |
 | `archive/2026-12-20-proto-table-remembers` | 原型：换气表查过的记住、用旧表当下限；代价图删掉没用的记录。场景 LA1～3（陆地、深海慢搜索）、SL1～3（`scenes/slow.bin`，从实测存档导出），带计时 | 49 秒 → 1.6 秒；图快三成 | `docs/data/dive-soak-2026-12-20.txt` |
+| `archive/2026-12-23-proto-air-field` | 原型：换气表整片水共用一张，问到哪画到哪，看到一口气能游到的地方为止（`AirField`）；封顶水洞的场景 ZZ1～8，计时的 YY1～4 | 封顶水洞 8 个洞口全对（现在错 3 个），49 次重搜路价不差，场景里画表时间少一半多；代码多三百多行，WB9 更容易来回。还没定做不做，要先修“不记得走过哪” | `docs/data/shared-air-table-2026-12-23.txt` |
 | `archive/2026-12-20-debug-replay` | 调试工具：在实测留下的世界上，把 `trace.jsonl` 里的全量搜索原样重搜（`HELPERBOT_REPLAY`、`HELPERBOT_MAX`），按步子种类拆估计短了多少；实验开关 `HELPERBOT_AIRWALK`（脚下没东西不许白走） | 49 次撞上限剩 14 次；实验开着剩 3 次 | `SWIM_LIMIT` 11.15，`docs/data/replay-limits-2026-12-20.txt` |
 
 更早撤回的改动用标签留着：`te11-halves-patch`（2026-12-01，TE11 那次只盖住症状的改法，见 `DEV_GUIDELINES` 第 3 节）。
