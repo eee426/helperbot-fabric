@@ -1,0 +1,37 @@
+实测 smooth-1222（2026-12-22，代码 4d4e1c4，6 局，两局同时跑，14 分钟）：走路和游泳不再一格一停、身体照清单做以后，真实世界里对不对。任务和种子同 times-1222（代码 266397d），括号里是那次
+任务                                 结果   游戏分钟        换气
+01 荧光墨囊 24  种子 18049787748125   完成   12.6 (13.3)     3 (7)   其中约 4.8 分钟站着不动（见下）；上次也有约 2.7 分钟
+02 荧光墨囊 24  种子 18049787748125   完成   10.1 (12.0)     4 (2)
+03 钻石 5      种子 1001             完成    2.1 (2.4)      0
+04 粗铁 24     种子 1002             完成    1.6 (1.5)      0
+05 红石 32     种子 1003             完成    2.4 (2.3)      0
+06 黏土 32     种子 1004             完成    1.2 (1.3)      0
+没有死亡、报错、卡住的记录；没有搜索撞 100 万上限；内存空闲最低 5.4 GB。同种子各局运气差很多，单看一局快慢说明不了什么，看下面计划和实际之比。
+
+计划和实际（took 实际，planned 计划，单位刻；ratio 是总和之比）。上次不挖的 WALK（走和游合在一起记）是 1.12
+== soak/smooth-1222/*/soak/trace.jsonl jobs 6 searches 1149 nodes 4734489 s 486 map s 320 us/node 35.0 at 1M 0 [] dug 1472 laid 114 off 16
+steps 2817
+SWIM             n  1110 took med   7.0 planned med   7.22 ratio sum 1.03  off by >3: 3.2%
+WALK             n   529 took med   4.0 planned med   3.56 ratio sum 1.03  off by >3: 1.3%
+WALK dig2        n   257 took med  10.0 planned med   9.56 ratio sum 1.04  off by >3: 0.0%
+FALL dig1        n   251 took med   8.0 planned med   8.00 ratio sum 1.00  off by >3: 0.0%
+WALK up          n   156 took med   6.0 planned med   6.00 ratio sum 0.97  off by >3: 2.6%
+WALK up dig3     n   115 took med  15.0 planned med  15.00 ratio sum 0.97  off by >3: 7.0%
+WALK down        n   111 took med   7.0 planned med   7.00 ratio sum 1.07  off by >3: 16.2%
+PILLAR lay       n    93 took med   8.0 planned med   8.00 ratio sum 1.00  off by >3: 0.0%
+WALK down dig3   n    70 took med  16.0 planned med  16.00 ratio sum 1.00  off by >3: 0.0%
+WALK up dig2     n    33 took med  13.0 planned med  19.00 ratio sum 0.84  off by >3: 54.5%
+WALK up dig1     n    24 took med   9.0 planned med   9.00 ratio sum 1.00  off by >3: 0.0%
+WALK dig1        n    21 took med   7.0 planned med   6.56 ratio sum 1.04  off by >3: 0.0%
+WALK down dig2   n    11 took med  13.0 planned med  13.00 ratio sum 1.00  off by >3: 0.0%
+WALK lay         n    11 took med   5.0 planned med   4.56 ratio sum 1.10  off by >3: 0.0%
+PILLAR dig1 lay  n    10 took med  11.0 planned med  11.00 ratio sum 1.00  off by >3: 0.0%
+WALK down dig1   n     8 took med  10.0 planned med  10.00 ratio sum 1.00  off by >3: 0.0%
+replans [('战斗结束，回到原来的事', 11), ('追击', 9), ('去换气', 7), ('战斗结束，继续原来的路线', 5), ('这一步的落脚点没了', 4), ('补完方块，回到原来的事', 1), ('挖不动', 1)]
+
+逐条看过的：
+- 01 局 10007～15722 刻，站在 (9, 24, 150) 不动：“去捡地上的 Glow Ink Sac” → 搜出 21 步 → “要 8.7 秒，别处的一个只要 4～5 秒，先去别处” → 又“去捡”同一个，695 次，直到那个墨囊放满 5 分钟消失。times-1222 的 01 局也有，197 次、3189 刻。原因见 BUGS.md 2026-12-22（HuntTask#find 说“地上的够了就去捡，不管多贵”，DropFetch#tooDear 说“比打一只贵就不去”）。
+- “这一步的落脚点没了”4 次（01 局 1 次，02 局 3 次），都一样：挖进会进水的格子，走进去（计划 12.9 刻，实际 10），下一步是在这格水里往上游，水还没流到。水从挖开算起 5 刻才来，走进去 4 刻；以前每格停到整刻，下一步晚一刻开始，刚好赶上。重新规划一次就好了。
+- 从水里跳上高一格的地方：计划 13 刻，实际 7（WALK up dig2 的 0.84 就是它）。计划整步按水里的速度算，身体一跳就出了水。哪个更像真人没有查。
+- 05 局 “计划说头在水外，实际在水里”：和上次一样，山洞壁上那眼天然的泉，水跟着它一路流下去。
+- 上次有 11 次“游泳时被挡住”，这次 0 次（没有单独查过为什么）。
