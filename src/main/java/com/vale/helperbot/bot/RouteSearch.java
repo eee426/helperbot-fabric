@@ -318,7 +318,7 @@ final class RouteSearch {
 		it.unimi.dsi.fastutil.longs.LongOpenHashSet favored = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath);
 		PathJob job = new PathJob(new LocalPathfinder(world, tools, c.mode, c.mode.maxDropFor(c.bot.getHealth()), start, startFloor,
 				goal, c.target, c.horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
-				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored), c.ignoreAir);
+				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.engaged ? null : c.trip.seen), c.ignoreAir);
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		return job;
 	}
@@ -508,6 +508,21 @@ final class RouteSearch {
 	}
 
 	/**
+	 * Does this bit of the way end where it has been on this trip? Then it isn't looking far enough: there it would see
+	 * what it saw, and work out what it did. The next wider window it is; and with the widest, there it goes, on its way
+	 * out of a dead end deeper than that (LP11). Under water it's the only thing that tells: how far a breath
+	 * goes isn't on the map, and back at the air hole it swam in again (WB9).
+	 */
+	private boolean endsWhereItHasBeen(LocalPathfinder.Result result) {
+		return !c.engaged && !result.reachesGoal() && !result.steps().isEmpty() && c.trip.beenBy(result.steps().get(result.steps().size() - 1).to());
+	}
+
+	/** All it can get to on this trip has been seen past, and there's no way out left (see Seen). */
+	private boolean nothingLeft() {
+		return !c.engaged && c.trip.seen.nothingLeft();
+	}
+
+	/**
 	 * Cells it's steering around right now, and which of them a step was given up on (see
 	 * MovementController#avoidUntil); expired ones are dropped. A copy: the search reads it on its own thread.
 	 */
@@ -539,7 +554,7 @@ final class RouteSearch {
 		LocalPathfinder live = new LocalPathfinder(c.bot.level(), c.bot.getInventory(), c.mode, c.mode.maxDropFor(c.bot.getHealth()),
 				c.feet(), c.bot.getY(), c.goal, c.target, c.horizontalOnly, limits, avoidedNow(), c.airProfile(),
 				c.lastPath.isEmpty() ? LocalPathfinder.NO_ROUTE : new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath)::contains)
-				.keeping(c.bot.movement().keptEscape());
+				.keeping(c.bot.movement().keptEscape()).seeing(c.trip.seen); // (it only goes by it: see PathJob, which tells)
 		long started = System.nanoTime();
 		boolean done = false;
 		while (!done && System.nanoTime() - started < 200_000_000L) {
@@ -629,12 +644,24 @@ final class RouteSearch {
 		boolean proven = !wasZone && search.provenUnreachable();
 		String ended = (search.hitNodeLimit() ? "，节点到上限，没搜完" : proven ? "，搜完了" : "")
 				+ (search.blocksShort() > 0 ? "，方块不够" : "");
+		if (!wasZone && !result.reachesGoal() && nothingLeft()) {
+			// (Wider windows have nothing to add: none of what it could get to is at the edge of this one.)
+			c.bot.log("走得到的地方都看过了，没有别的出口，到不了 " + (c.target == null ? "（无）" : c.target.toShortString()));
+			com.vale.helperbot.trace.Trace.remember(c.bot, "trip.nothingLeft", c.target, c.feet(), "everything it can get to has been seen past");
+			search = null;
+			c.resetStep();
+			c.noPathForAir = false;
+			c.onNoPath();
+			return;
+		}
 		BlockPos deadEnd = wasZone ? null : endsAtDeadEnd(result);
-		boolean useful = wasZone && !result.steps().isEmpty() || worthIt(search) && deadEnd == null;
-		if (!useful && !wasZone && searchLevel < levels.length - 1) {
+		boolean wider = searchLevel < levels.length - 1, back = !wasZone && wider && endsWhereItHasBeen(result);
+		boolean useful = wasZone && !result.steps().isEmpty() || worthIt(search) && deadEnd == null && !back;
+		if (!useful && !wasZone && wider) {
 			// The last line before a long think: if it never comes back, this says what it was doing.
 			c.bot.log("±" + search.limits().radiusXZ() + " 格内没有可用的路（用了 " + (c.bot.tickCount - plannedAt) / 20.0 + " 秒" + ended
 					+ (result.steps().isEmpty() ? "，一步也没有" : deadEnd != null ? "，" + result.steps().size() + " 步回到 " + deadEnd.toShortString() + "，那里走不下去"
+					: back ? "，" + result.steps().size() + " 步停在这趟去过的地方"
 					: "，" + result.steps().size() + " 步只近了 " + String.format("%.1f", search.progressBlocks()) + " 格") + "），扩大到 ±"
 					+ levels[searchLevel + 1].radiusXZ() + " 格，目标 " + (c.target == null ? "（无）" : c.target.toShortString()));
 			startPlanning(searchLevel + 1);
@@ -757,7 +784,7 @@ final class RouteSearch {
 		}
 		LocalPathfinder.Result result = next.result();
 		boolean useful = result.reachesGoal()
-				|| (!c.tracking && worthIt(next) && endsAtDeadEnd(result) == null);
+				|| (!c.tracking && worthIt(next) && endsAtDeadEnd(result) == null && !endsWhereItHasBeen(result) && !nothingLeft());
 		if (!useful || next.provenUnreachable() || (!result.reachesGoal() && ProtectionZones.isProtected(c.bot.level(), c.feet()))) {
 			return false; // let the normal planner try (and widen the search if needed)
 		}

@@ -381,6 +381,12 @@ public final class LocalPathfinder {
 				closestH = h;
 				closest = node;
 			}
+			if (seen != null) {
+				gotTo.put(node.pos.asLong(), h);
+				if (byUnloaded(node.pos)) {
+					ends.add(node.pos.asLong());
+				}
+			}
 			for (int i = 0; i < Budgets.Search.PARTIAL_WEIGHTS.length; i++) {
 				double v = h + node.g / Budgets.Search.PARTIAL_WEIGHTS[i];
 				if (v < bestPartialValue[i] - 0.01) {
@@ -410,6 +416,9 @@ public final class LocalPathfinder {
 				// one ahead and ended a block over or under it, outside: there the estimate was the trip
 				// estimate's, over (W64).
 				if (!inWindow(c.step().to())) {
+					if (seen != null) {
+						ends.add(node.pos.asLong());
+					}
 					continue;
 				}
 				AfterRoute after = c.after();
@@ -518,6 +527,10 @@ public final class LocalPathfinder {
 				"proven", provenUnreachable(), "openLeft", open.size(), "closest", closest.pos,
 				"closestLeft", closestH, "closestBlocks", Math.sqrt(closest.pos.distSqr(target)),
 				"airRejected", airRejected, "blocksShort", blocksShort, "progress", progress);
+		if (seen != null) {
+			m.put("waysOut", seen.waysOut());
+			m.put("nothingLeft", seen.nothingLeft());
+		}
 		if (traceCells != null) {
 			m.put("cells", traceCells.size());
 			m.put("wetNodes", expandedWet);
@@ -704,6 +717,44 @@ public final class LocalPathfinder {
 		this.keptMaps = kept;
 		this.favoredSet = favoredSet;
 		return this;
+	}
+
+	/**
+	 * Goes by what the trip's searches have got to so far, and has it to add to that (see {@link Seen}, {@link #tellSeen}): for one
+	 * that only goes part of the way. (With the target in the window, or gone through whole, it sees for itself.)
+	 */
+	public LocalPathfinder seeing(Seen seen) {
+		if (partial) {
+			this.seen = seen;
+			gotTo = new it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap();
+			ends = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+		}
+		return this;
+	}
+
+	private Seen seen;
+	/** Blocks it got to, with what's left from each, and those of them it could have gone on from, past the window or what's loaded. */
+	private it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap gotTo;
+	private it.unimi.dsi.fastutil.longs.LongOpenHashSet ends;
+
+	/**
+	 * Done: what it got to goes with what the others did. It went through all there was if nothing was left to look at, and
+	 * nothing turned down that may do another time: for want of breath or blocks, too deep a drop for the health
+	 * it has now, blocks it's steering round for a while (see {@link Avoided}).
+	 */
+	public void tellSeen() {
+		if (seen != null && result != null && !result.reachesGoal()) {
+			seen.add(gotTo, ends, open.isEmpty() && airRejected == 0 && blocksShort == 0 && avoid.closed().isEmpty() && maxDrop >= mode.maxDrop);
+		}
+	}
+
+	/** Next to a chunk, or a section, that isn't loaded: what's there hasn't been seen. */
+	private boolean byUnloaded(BlockPos p) {
+		int x = p.getX() & 15, y = p.getY() & 15, z = p.getZ() & 15;
+		return x == 0 && !Worlds.loaded(level, p.west()) || x == 15 && !Worlds.loaded(level, p.east())
+				|| z == 0 && !Worlds.loaded(level, p.north()) || z == 15 && !Worlds.loaded(level, p.south())
+				|| y == 0 && p.getY() > level.getMinY() && !Worlds.loaded(level, p.below())
+				|| y == 15 && p.getY() < level.getMaxY() && !Worlds.loaded(level, p.above());
 	}
 
 	private KeptMaps keptMaps;
@@ -1169,7 +1220,7 @@ public final class LocalPathfinder {
 			double breath = air.limited() && air.full() < Air.UNLIMITED ? air.full() : Double.POSITIVE_INFINITY;
 			if (keptMaps != null && level instanceof Snapshot world) {
 				mapKey = new KeptMaps.Key(origin, x0, y0, z0, x1, y1, z1, target, horizontalOnly, goal.places(), mode,
-						sprintSwim(), maxDrop, canBuild, favor, breath, Math.max(0, air.workTicks()));
+						sprintSwim(), maxDrop, canBuild, favor, breath, Math.max(0, air.workTicks()), seen == null ? 0 : seen.version());
 				map = keptMaps.take(mapKey, world, inventory, favoredSet);
 			}
 			if (map != null) {
@@ -1178,7 +1229,7 @@ public final class LocalPathfinder {
 				mapNanosBefore = map.nanos();
 			} else {
 				map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.places(),
-						favored, favor, maxDrop, canBuild, breath, Math.max(0, air.workTicks()));
+						favored, favor, maxDrop, canBuild, breath, Math.max(0, air.workTicks()), seen);
 			}
 		}
 		double h = map.ticks(pos, under, enough), other = elsewhere * map.perBlock();

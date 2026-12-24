@@ -2,10 +2,12 @@ package com.vale.helperbot.memory;
 
 import com.vale.helperbot.bot.Loot;
 import com.vale.helperbot.path.PathStep;
+import com.vale.helperbot.path.Seen;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.task.Explorer;
 import com.vale.helperbot.task.OutOfReach;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.Vec3;
@@ -233,7 +235,7 @@ public final class Memory {
 	public static final class Trip {
 		/** Nearest it has been to the target so far (MovementController#checkProgress). */
 		public double bestDistance = Double.MAX_VALUE;
-		/** Ticks since it last got nearer: past Budgets.Watchdog NO_PROGRESS_TICKS the search goes up a level. */
+		/** Ticks since it last got nearer, or somewhere new: past Budgets.Watchdog NO_PROGRESS_TICKS the search goes up a level. */
 		public int ticksWithoutProgress;
 		/** Times it got itself unstuck without getting nearer; back to 0 when it gets nearer. */
 		public int recoveries;
@@ -264,6 +266,52 @@ public final class Memory {
 		 * from the air hole sent it straight back there, round and round (WB9).
 		 */
 		public final List<BlockPos> deadEnds = new ArrayList<>();
+		/**
+		 * What its searches have got to, going part of the way at a time (see {@link Seen}). Like {@link #been} it's kept to the trip's end,
+		 * whatever comes between: forgotten after a fight, say, a fight every time round had it go round for good
+		 * (LP7). Shared with what's put by, not copied: it only ever grows.
+		 */
+		public Seen seen = new Seen();
+		/** Where it has been, by cubes of Budgets.Route BEEN_BLOCKS: a stretch that ends there didn't look far enough (see bot/RouteSearch). */
+		private LongOpenHashSet been = new LongOpenHashSet();
+		/** What running straight to the target from where it set off would take, ticks. */
+		private double straight;
+		/** Ticks under way since it was last at its nearest. */
+		private int roundabout;
+
+		/** Off to somewhere from {@code from}, at {@code speed} blocks a tick: what was found out on the way to somewhere else is no use. */
+		public void setOff(BlockPos from, BlockPos to, double speed) {
+			straight = Math.sqrt(from.distSqr(to)) / speed;
+			roundabout = 0;
+			seen = new Seen();
+			been = new LongOpenHashSet();
+			deadEnds.clear();
+		}
+
+		/** A tick under way, here; whether that's somewhere new, on a way round that isn't too long yet (see Budgets.Watchdog ROUNDABOUT). */
+		public boolean comeSomewhereNew(BlockPos here, boolean nearest) {
+			roundabout = nearest ? 0 : roundabout + 1;
+			return been.add(cube(here, 0, 0, 0)) && roundabout <= Budgets.Watchdog.ROUNDABOUT * straight;
+		}
+
+		/** Has it been here, or next to it? */
+		public boolean beenBy(BlockPos pos) {
+			for (int dx = -1; dx <= 1; dx++) {
+				for (int dy = -1; dy <= 1; dy++) {
+					for (int dz = -1; dz <= 1; dz++) {
+						if (been.contains(cube(pos, dx, dy, dz))) {
+							return true;
+						}
+					}
+				}
+			}
+			return false;
+		}
+
+		private static long cube(BlockPos p, int dx, int dy, int dz) {
+			int size = Budgets.Route.BEEN_BLOCKS;
+			return BlockPos.asLong(Math.floorDiv(p.getX(), size) + dx, Math.floorDiv(p.getY(), size) + dy, Math.floorDiv(p.getZ(), size) + dz);
+		}
 
 		/** A fight starts from here: how near it has got, and the strikes, start over; the rest goes on. */
 		public void chaseStart() {
@@ -288,6 +336,10 @@ public final class Memory {
 			t.shortOfBlocksAt = shortOfBlocksAt;
 			t.from = from;
 			t.deadEnds.addAll(deadEnds);
+			t.seen = seen;
+			t.been = been;
+			t.straight = straight;
+			t.roundabout = roundabout;
 			return t;
 		}
 	}

@@ -229,8 +229,18 @@ public final class Budgets {
 		private Watchdog() {
 		}
 
-		/** Search bigger (then give up) when the distance to the target hasn't improved for this long. */
+		/**
+		 * Search bigger (then give up) when for this long, and what the stretch in hand is planned to take, it has neither got
+		 * nearer the target nor come anywhere it hadn't been on this trip (see MovementController#checkProgress).
+		 */
 		public static final int NO_PROGRESS_TICKS = 400;
+
+		/**
+		 * Coming somewhere new only counts while the way round, since it was last at its nearest, has taken no more than this many
+		 * times what running straight there from the start would: where there's no way, and no end to the land,
+		 * there's always somewhere new (LP13). Estimated: the longest way round of the scenes takes 3.6 (LP12).
+		 */
+		public static final int ROUNDABOUT = 5;
 
 		/** Treat the bot as stuck when it hasn't moved at all for this long. */
 		public static final int FROZEN_TICKS = 40;
@@ -266,6 +276,9 @@ public final class Budgets {
 		 * a pocket's ends from where it was asked (see OutOfReach.POCKET's reasoning): 4 each way.
 		 */
 		public static final int DEAD_END_BLOCKS = 4;
+
+		/** Where it has been on a trip is kept by cubes this big (memory/Memory.Trip#been). */
+		public static final int BEEN_BLOCKS = 4;
 
 		/** Around the bot and the target: the way may lead a little off the straight line. */
 		public static final int LOCK_MARGIN = 32;

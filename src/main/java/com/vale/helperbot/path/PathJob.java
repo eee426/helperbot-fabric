@@ -111,6 +111,7 @@ public final class PathJob {
 				others += runUrgent();
 			}
 			search.keepMap(); // (for the next search of the same: see KeptMaps. Not after an error, below)
+			search.tellSeen();
 		} catch (RuntimeException e) {
 			HelperBot.LOGGER.error("Path search failed", e);
 			error = e.toString();

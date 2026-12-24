@@ -129,6 +129,7 @@ public final class MovementController {
 		this.status = Status.MOVING;
 		this.trip = new Memory.Trip();
 		this.trip.from = bot.blockPosition();
+		this.trip.setOff(trip.from, target, mode.speed());
 		this.frozenTicks = 0;
 		this.goalWork = 0;
 		com.vale.helperbot.trace.Trace.event(bot, "move.goto", "target", target, "mode", mode, "locked", locked, "horizontalOnly", this.horizontalOnly, "from", feet());
@@ -302,6 +303,7 @@ public final class MovementController {
 	/** Same, for somewhere new it hasn't made sure of yet (a player who moved on): see {@link #locked}. */
 	public void redirect(PathGoal goal, BlockPos target) {
 		retarget(goal, target);
+		trip.setOff(bot.blockPosition(), target, mode.speed());
 		locked = inSight(target);
 		horizontalOnly = !locked;
 	}
@@ -822,14 +824,20 @@ public final class MovementController {
 		}
 		BlockPos here = bot.blockPosition();
 		double distance = remaining(here);
-		if (distance < trip.bestDistance - 0.5) {
+		boolean nearest = distance < trip.bestDistance - 0.5;
+		// Somewhere it hasn't been, it isn't going round and round: the way may lead off from the target for long
+		// (LP10, ended half way along the only one there was). Of six trips this ended in the soaks, four were on their way.
+		if (!engaged && trip.comeSomewhereNew(here, nearest)) {
+			trip.ticksWithoutProgress = 0;
+		}
+		if (nearest) {
 			trip.bestDistance = distance;
 			trip.ticksWithoutProgress = 0;
 			trip.recoveries = 0;
 			if (trip.minLevel > 0 && distance < trip.escalatedAtDistance - 16) {
 				trip.minLevel = 0; // well past the obstacle: back to cheap small searches
 			}
-		} else if (++trip.ticksWithoutProgress > Budgets.Watchdog.NO_PROGRESS_TICKS) {
+		} else if (++trip.ticksWithoutProgress > Budgets.Watchdog.NO_PROGRESS_TICKS + plannedTicks) {
 			if (trip.minLevel < routes.levels.length - 1) {
 				// Probably circling in a dead end the small window can't see out of: think bigger.
 				trip.minLevel++;
@@ -1009,6 +1017,8 @@ public final class MovementController {
 
 	/** Real ticks each step of the path should take. */
 	private List<Double> pathTicks = List.of();
+	/** All of them: what the route in hand is planned to take. */
+	private double plannedTicks;
 	/** Breath the plan expects at the end of each step (see LocalPathfinder.Result#air). */
 	List<Integer> pathAir = List.of();
 
@@ -1085,6 +1095,7 @@ public final class MovementController {
 		path = result.steps();
 		work = result.work();
 		pathTicks = result.ticks();
+		plannedTicks = pathTicks.stream().mapToDouble(Double::doubleValue).sum();
 		pathAir = result.air();
 		pathExpect = result.expect();
 		stepBegan = bot.tickCount;

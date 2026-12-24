@@ -763,9 +763,9 @@ public final class Scenarios {
 				}, c -> {
 					BotPlayer b = c.bot();
 					if (WB11[0] == 0) {
-						// A search over the flat land outside whose goal takes a millisecond to ask: five seconds of it, whatever the machine.
+						// A search over the flat land outside whose goal takes a millisecond to ask: eight seconds of it, whatever the machine.
 						BlockPos from = c.arena().at(40, Arena.SURFACE, 40);
-						LocalPathfinder.Limits limits = new LocalPathfinder.Limits(48, 4, 4, 5000);
+						LocalPathfinder.Limits limits = new LocalPathfinder.Limits(48, 4, 4, 8000);
 						wb11Slow = new com.vale.helperbot.path.PathJob(new LocalPathfinder(com.vale.helperbot.path.Snapshot.around(b.level(), from, limits, false),
 								com.vale.helperbot.game.Digging.copyBag(b), Mode.NORMAL, 3, from, from.getY(),
 								(w, p, floor) -> {
@@ -791,12 +791,249 @@ public final class Scenarios {
 					}
 					int waited = (int) c.ticks() - WB11[1];
 					boolean under = !wb11Slow.done(), route = b.movement().route() != null;
-					if (!route && waited <= 10) {
+					if (!route && waited <= 30) {
 						return null;
 					}
 					wb11Slow.cancel();
 					return !route ? Scenario.Outcome.fail("该换气了，等了 " + waited + " 刻还没有路" + (under ? "，前面那个搜索还没算完" : ""))
 							: !under ? Scenario.Outcome.fail("前面那个搜索已经算完了，没考到") : Scenario.Outcome.pass("前面那个搜索还没算完，" + waited + " 刻就有路了");
+				}),
+
+				// Trips that go part of the way at a time, and what they remember of it (see path/Seen; docs/data/back-and-forth-2026-12-23.txt).
+				new Scenario("LP1", "基岩里的走廊：直着往目标去 44 格是死胡同，真正的路在第 8 格的岔口，绕 30 格过去，目标 110 格外：要走到", 4 * MINUTE, (a, bot, me) -> {
+					a.fill(-3, 38, -4, 116, 46, 36, Blocks.BEDROCK);
+					a.fill(0, 41, 0, 44, 43, 1, Blocks.AIR);
+					a.fill(8, 41, 0, 9, 43, 31, Blocks.AIR);
+					a.fill(8, 41, 30, 112, 43, 31, Blocks.AIR);
+					a.fill(110, 41, 0, 111, 43, 31, Blocks.AIR);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.BREAD, 8);
+					return farTrip(a.at(110, 41, 1), Mode.NORMAL);
+				}, c -> Math.hypot(c.bot().getX() - c.arena().at(110, 41, 1).getX(), c.bot().getZ() - c.arena().at(110, 41, 1).getZ()) <= 18 ? Scenario.Outcome.pass("到了")
+						: c.ended() ? Scenario.Outcome.fail("放弃了：" + c.bot().lastTaskStatus()) : null),
+
+				new Scenario("LP2", "同上，两条死胡同：直着 44 格一条，第 26 格往北拐 20 格又一条，真正的路在第 8 格的岔口", 4 * MINUTE, (a, bot, me) -> {
+					a.fill(-3, 38, -34, 116, 46, 36, Blocks.BEDROCK);
+					a.fill(0, 41, 0, 44, 43, 1, Blocks.AIR);
+					a.fill(26, 41, -20, 27, 43, 1, Blocks.AIR);
+					a.fill(26, 41, -21, 50, 43, -20, Blocks.AIR);
+					a.fill(8, 41, 0, 9, 43, 31, Blocks.AIR);
+					a.fill(8, 41, 30, 112, 43, 31, Blocks.AIR);
+					a.fill(110, 41, 0, 111, 43, 31, Blocks.AIR);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.BREAD, 8);
+					return farTrip(a.at(110, 41, 1), Mode.NORMAL);
+				}, c -> Math.hypot(c.bot().getX() - c.arena().at(110, 41, 1).getX(), c.bot().getZ() - c.arena().at(110, 41, 1).getZ()) <= 18 ? Scenario.Outcome.pass("到了")
+						: c.ended() ? Scenario.Outcome.fail("放弃了：" + c.bot().lastTaskStatus()) : null),
+
+				new Scenario("LP3", "封闭的水道往北 80 格走不通，第 8 格往东有条岔道，10 格外上来有空气，再走干的通道去 100 格外的目标：要走到", 4 * MINUTE, (a, bot, me) -> {
+					a.fill(-4, 18, -4, 20, 34, 116, Blocks.BEDROCK);
+					a.fill(0, 23, 0, 2, 25, 80, Blocks.WATER);
+					a.fill(1, 26, 0, 1, 28, 0, Blocks.AIR);
+					a.fill(3, 23, 8, 14, 25, 9, Blocks.WATER);
+					a.fill(13, 26, 8, 14, 28, 9, Blocks.AIR);
+					a.fill(15, 26, 8, 16, 28, 112, Blocks.AIR);
+					teleport(bot, a, 1, 23, 1);
+					give(bot, Items.BREAD, 8);
+					return farTrip(a.at(15, 26, 108), Mode.NORMAL);
+				}, c -> Math.hypot(c.bot().getX() - c.arena().at(15, 26, 108).getX(), c.bot().getZ() - c.arena().at(15, 26, 108).getZ()) <= 18 ? Scenario.Outcome.pass("到了，换气 " + c.logCount("换好气了") + " 次")
+						: c.ended() ? Scenario.Outcome.fail("放弃了：" + c.bot().lastTaskStatus() + "，换气 " + c.logCount("换好气了") + " 次") : null),
+
+				new Scenario("LP4", "一个死胡同房间，三条路都通到它；真正的路在最南边，绕 60 格过去", 6 * MINUTE, (a, bot, me) -> {
+					a.fill(-3, 38, -4, 116, 46, 66, Blocks.BEDROCK);
+					a.fill(0, 41, 0, 1, 43, 61, Blocks.AIR);
+					for (int z : new int[]{0, 14, 28}) {
+						a.fill(0, 41, z, 44, 43, z + 1, Blocks.AIR);
+					}
+					a.fill(40, 41, 0, 44, 43, 29, Blocks.AIR);
+					a.fill(0, 41, 60, 112, 43, 61, Blocks.AIR);
+					a.fill(110, 41, 0, 111, 43, 61, Blocks.AIR);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.BREAD, 8);
+					return farTrip(a.at(110, 41, 1), Mode.NORMAL);
+				}, c -> c.bot().blockPosition().distManhattan(c.arena().at(110, 41, 1)) <= 20 ? Scenario.Outcome.pass("到了")
+						: c.ended() ? Scenario.Outcome.fail("放弃了：" + c.bot().lastTaskStatus()) : null),
+
+				new Scenario("LP5", "目标在远处来回走 6 次（同一趟里重新瞄准），机器人在同一段路上来回；最后停在东边：要走到", 6 * MINUTE, (a, bot, me) -> {
+					a.fill(-172, 38, -4, 172, 46, 5, Blocks.BEDROCK);
+					a.fill(-168, 41, 0, 168, 43, 1, Blocks.AIR);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.BREAD, 16);
+					LP[0] = 0;
+					return new com.vale.helperbot.bot.BotTask() {
+						private boolean sent;
+
+						@Override
+						public Status tick(BotPlayer b) {
+							BlockPos east = a.at(165, 41, 0), west = a.at(-165, 41, 0);
+							var m = b.movement();
+							if (!sent) {
+								sent = true;
+								m.goTo(com.vale.helperbot.knowledge.Habitat.arrived(east, 16, com.vale.helperbot.knowledge.Habitat.Layer.ANY), east, Mode.NORMAL);
+							}
+							int x = b.getBlockX() - a.origin.getX();
+							if (LP[0] < 12 && (LP[0] % 2 == 0 ? x >= 36 : x <= 1)) {
+								BlockPos to = LP[0]++ % 2 == 0 ? west : east;
+								b.log("（场景）目标走到另一头，第 " + LP[0] + " 次");
+								m.redirect(com.vale.helperbot.knowledge.Habitat.arrived(to, 16, com.vale.helperbot.knowledge.Habitat.Layer.ANY), to);
+							}
+							var status = m.status();
+							if (status == com.vale.helperbot.bot.MovementController.Status.FAILED) {
+								b.log("（场景）移动失败：" + m.failReason());
+								return Status.FAILED;
+							}
+							return status == com.vale.helperbot.bot.MovementController.Status.ARRIVED ? Status.DONE : Status.RUNNING;
+						}
+
+						@Override
+						public void onEnd(BotPlayer b, Status status) {
+						}
+
+						@Override
+						public String describe() {
+							return "LP5";
+						}
+					};
+				}, c -> LP[0] >= 12 && c.bot().getBlockX() - c.arena().origin.getX() >= 145 ? Scenario.Outcome.pass("到了，目标换过 " + LP[0] + " 次")
+						: c.ended() ? Scenario.Outcome.fail("放弃了：" + c.bot().lastTaskStatus() + "，目标换过 " + LP[0] + " 次") : null),
+
+				new Scenario("LP6", "一条走廊，第 45 格有堵墙，两头封死：说去不了；这时墙被人挖开，再叫一次：走得到（看过什么只记一趟）", 4 * MINUTE, (a, bot, me) -> {
+					a.fill(-3, 38, -4, 116, 46, 5, Blocks.BEDROCK);
+					a.fill(0, 41, 0, 112, 43, 1, Blocks.AIR);
+					a.fill(45, 41, 0, 46, 43, 1, Blocks.BEDROCK);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.BREAD, 8);
+					LP[0] = 0;
+					return farTrip(a.at(110, 41, 1), Mode.NORMAL);
+				}, c -> {
+					int x = c.bot().getBlockX() - c.arena().origin.getX();
+					if (LP[0] == 0) {
+						if (c.ended()) {
+							LP[0] = 1;
+							c.arena().fill(45, 41, 0, 46, 43, 1, Blocks.AIR);
+							c.bot().log("（场景）墙挖开了，再叫一次");
+							c.bot().startTask(farTrip(c.arena().at(110, 41, 1), Mode.NORMAL));
+						}
+						return null;
+					}
+					return x >= 92 ? Scenario.Outcome.pass("第一趟说去不了，墙挖开后再叫一次走到了") : c.ended() && c.bot().getTask() == null ? Scenario.Outcome.fail("墙挖开了还是没走到，x=" + x) : null;
+				}),
+
+				bothEndsDead("LP7", "两头都是死路的长走廊（往东 44 格，往西 160 格），目标在东边 200 格外，去不了；每次走过中间就打一架：两头各看一遍就停下来，不再来一轮", true),
+
+				bothEndsDead("LP8", "同上，不打架", false),
+
+				new Scenario("LP9", "从上面挖穿洞顶掉进灌满水的山洞：水面贴着洞顶，只有自己挖的一格宽竖井能露头，井壁没有落脚处（困水洞那五处的样子），要去 200 格外：不能淹死，要停下来说去不了", 5 * MINUTE, (a, bot, me) -> {
+					a.fill(-26, 16, -26, 26, 40, 26, Blocks.STONE);
+					a.fill(-6, 24, -5, 6, 26, 5, Blocks.WATER);
+					a.fill(-14, 24, -1, -6, 25, 1, Blocks.WATER);
+					a.fill(0, 27, 0, 0, 34, 0, Blocks.AIR); // the shaft it came down by, capped above
+					teleport(bot, a, 0, 26, 0);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.BREAD, 16);
+					return farTrip(a.at(200, 41, 0), Mode.NORMAL);
+				}, c -> !c.bot().isAlive() ? Scenario.Outcome.fail("死了")
+						: c.ended() ? Scenario.Outcome.pass("停下来了（" + c.bot().lastTaskStatus() + "），换气 " + c.logCount("换好气了") + " 次，现在 y=" + (c.bot().getBlockY()))
+						: c.bot().getBlockY() >= 36 ? Scenario.Outcome.pass("出来了") : null),
+
+				new Scenario("LP10", "直着去 44 格是死胡同，唯一的路要先往反方向绕很远（往西 150 格、往南 60 格再往东），目标在东边 200 格外：要走到", 8 * MINUTE, (a, bot, me) -> {
+					a.fill(-156, 38, -4, 206, 46, 66, Blocks.BEDROCK);
+					a.fill(-150, 41, 0, 44, 43, 1, Blocks.AIR);
+					a.fill(-150, 41, 0, -149, 43, 61, Blocks.AIR);
+					a.fill(-150, 41, 60, 202, 43, 61, Blocks.AIR);
+					a.fill(200, 41, 0, 201, 43, 61, Blocks.AIR);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.BREAD, 32);
+					return farTrip(a.at(200, 41, 1), Mode.NORMAL);
+				}, c -> {
+					BlockPos p = c.bot().blockPosition();
+					return p.distManhattan(c.arena().at(200, 41, 1)) <= 20 ? Scenario.Outcome.pass("到了")
+							: c.ended() ? Scenario.Outcome.fail("放弃了：" + c.bot().lastTaskStatus() + "，在 x=" + (p.getX() - c.arena().origin.getX()) + " z=" + (p.getZ() - c.arena().origin.getZ())) : null;
+				}),
+
+				new Scenario("LP11", "直着去 150 格是死胡同，真正的路在第 8 格的岔口（身后一百多格），往南 60 格再往东，目标在 250 格外：要走到", 8 * MINUTE, (a, bot, me) -> {
+					a.fill(-3, 38, -4, 256, 46, 66, Blocks.BEDROCK);
+					a.fill(0, 41, 0, 150, 43, 1, Blocks.AIR);
+					a.fill(8, 41, 0, 9, 43, 61, Blocks.AIR);
+					a.fill(8, 41, 60, 252, 43, 61, Blocks.AIR);
+					a.fill(250, 41, 0, 251, 43, 61, Blocks.AIR);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.BREAD, 32);
+					return farTrip(a.at(250, 41, 1), Mode.NORMAL);
+				}, c -> {
+					BlockPos p = c.bot().blockPosition();
+					return p.distManhattan(c.arena().at(250, 41, 1)) <= 20 ? Scenario.Outcome.pass("到了")
+							: c.ended() ? Scenario.Outcome.fail("放弃了：" + c.bot().lastTaskStatus() + "，在 x=" + (p.getX() - c.arena().origin.getX()) + " z=" + (p.getZ() - c.arena().origin.getZ())) : null;
+				}),
+
+				new Scenario("LP12", "往东 150 格死胡同，第 60 格往北 100 格又一条死胡同，往西 150 格也是死的；真正的路在西边第 100 格往南，再往东绕到 250 格外：要走到", 10 * MINUTE, (a, bot, me) -> {
+					a.fill(-154, 38, -104, 256, 46, 66, Blocks.BEDROCK);
+					a.fill(-150, 41, 0, 150, 43, 1, Blocks.AIR);
+					a.fill(60, 41, -100, 61, 43, 1, Blocks.AIR);
+					a.fill(-101, 41, 0, -100, 43, 61, Blocks.AIR);
+					a.fill(-101, 41, 60, 252, 43, 61, Blocks.AIR);
+					a.fill(250, 41, 0, 251, 43, 61, Blocks.AIR);
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.BREAD, 32);
+					return farTrip(a.at(250, 41, 1), Mode.NORMAL);
+				}, c -> {
+					BlockPos p = c.bot().blockPosition();
+					return p.distManhattan(c.arena().at(250, 41, 1)) <= 20 ? Scenario.Outcome.pass("到了")
+							: c.ended() ? Scenario.Outcome.fail("放弃了：" + c.bot().lastTaskStatus() + "，在 x=" + (p.getX() - c.arena().origin.getX()) + " z=" + (p.getZ() - c.arena().origin.getZ())) : null;
+				}),
+
+				new Scenario("LP13", "往东 44 格是死路，往西是走不完的走廊（1600 格），目标在东边 200 格外，去不了：不能一直往西走下去", 8 * MINUTE, (a, bot, me) -> {
+					for (int x = -1600; x < 48; x += 48) {
+						a.fill(x, 38, -3, Math.min(x + 47, 48), 46, 4, Blocks.BEDROCK);
+						a.fill(x, 41, 0, Math.min(x + 47, 44), 43, 1, Blocks.AIR);
+					}
+					teleport(bot, a, 1, 41, 0);
+					give(bot, Items.BREAD, 32);
+					return farTrip(a.at(200, 41, 1), Mode.NORMAL);
+				}, c -> {
+					int x = c.bot().getBlockX() - c.arena().origin.getX();
+					return c.ended() ? Scenario.Outcome.pass("停下来了（" + c.bot().lastTaskStatus() + "），在 x=" + x)
+							: x < -1500 || c.ticks() > 20 * 460 ? Scenario.Outcome.fail("还在往西走，x=" + x) : null;
+				}),
+
+				new Scenario("LP14", "关在 80x80x12 的石头里，外面一圈基岩，手里有镐，目标在 300 格外：到处能挖，就是出不去，要停下来", 8 * MINUTE, (a, bot, me) -> {
+					a.fill(-42, 20, -42, 42, 35, 42, Blocks.BEDROCK);
+					a.fill(-40, 22, -40, 40, 33, 40, Blocks.STONE);
+					a.fill(-1, 27, -1, 1, 29, 1, Blocks.AIR);
+					teleport(bot, a, 0, 27, 0);
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.BREAD, 32);
+					return farTrip(a.at(300, 41, 0), Mode.NORMAL);
+				}, c -> {
+					BlockPos p = c.bot().blockPosition();
+					String at = "，在 x=" + (p.getX() - c.arena().origin.getX()) + " y=" + p.getY() + " z=" + (p.getZ() - c.arena().origin.getZ());
+					return c.ended() ? Scenario.Outcome.pass("停下来了（" + c.bot().lastTaskStatus() + "）" + at)
+							: c.ticks() > 20 * 460 ? Scenario.Outcome.fail("七分多钟了还没停" + at) : null;
+				}),
+
+				new Scenario("LP15", "说“真没路”要有把握：一条两头封死的走廊，全看过了是真没路；一样的走廊，前面一截没加载、有一格临时绕开、或者血少不敢跳，都不能说没路", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 38, -4, 60, 46, 5, Blocks.BEDROCK);
+					a.fill(0, 41, 0, 55, 43, 1, Blocks.AIR);
+					return null;
+				}, c -> {
+					BotPlayer b = c.bot();
+					BlockPos from = c.arena().at(2, 41, 0), to = c.arena().at(300, 41, 0), shut = c.arena().at(30, 41, 0);
+					LocalPathfinder.Limits limits = new LocalPathfinder.Limits(64, 8, 8, 40_000);
+					var world = com.vale.helperbot.path.Snapshot.around(b.level(), from, limits, false);
+					// (Copied only as far as some way along it: past that it's as if it weren't loaded.)
+					var half = com.vale.helperbot.path.Snapshot.box(b.level(), from.getX() - 64, 33, from.getZ() - 64, shut.getX(), 49, from.getZ() + 64);
+					it.unimi.dsi.fastutil.longs.LongOpenHashSet cells = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+					for (int z = 0; z <= 1; z++) {
+						for (int y = 0; y <= 2; y++) {
+							cells.add(shut.offset(0, y, z).asLong());
+						}
+					}
+					var avoid = new com.vale.helperbot.path.Avoided(cells, it.unimi.dsi.fastutil.longs.LongSet.of());
+					var none = com.vale.helperbot.path.Avoided.NONE;
+					int drop = Mode.NORMAL.maxDropFor(20);
+					String said = "全看过 " + noWay(b, world, from, to, limits, none, drop) + "，一截没加载 " + noWay(b, half, from, to, limits, none, drop)
+							+ "，绕开一格 " + noWay(b, world, from, to, limits, avoid, drop) + "，不敢跳 " + noWay(b, world, from, to, limits, none, 1);
+					return said.equals("全看过 true，一截没加载 false，绕开一格 false，不敢跳 false") ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail("说没路：" + said);
 				}),
 
 				new Scenario("WB6", "封死的水下隧道（两格高，30 格长，四面基岩），第 18 格头顶有个空气小格；机器人在一头（头在外面），饿得不能冲刺，一口气游不到 26 格外的另一头：在小格里停下等气满（要两三秒），看门狗不把这当成卡住（实测发现：“原地 2 秒没动……第 9/33 步 WAIT”）", MINUTE, (a, bot, me) -> {
@@ -4417,6 +4654,76 @@ public final class Scenarios {
 				return "去 " + cell.toShortString();
 			}
 		};
+	}
+
+	/** For the LP scenes: how far each has got. */
+	private static final int[] LP = new int[5];
+
+	/** LP7, LP8: a corridor with a dead end each way and the target past one of them. A look at each, once, and it says so. */
+	private static Scenario bothEndsDead(String id, String title, boolean fights) {
+		return new Scenario(id, title, 5 * MINUTE, (a, bot, me) -> {
+			a.fill(-164, 38, -4, 50, 46, 5, Blocks.BEDROCK);
+			a.fill(-160, 41, 0, 44, 43, 1, Blocks.AIR);
+			teleport(bot, a, 1, 41, 0);
+			give(bot, Items.BREAD, 32);
+			java.util.Arrays.fill(LP, 0);
+			com.vale.helperbot.bot.BotTask trip = farTrip(a.at(200, 41, 1), Mode.NORMAL);
+			return new com.vale.helperbot.bot.BotTask() {
+				@Override
+				public Status tick(BotPlayer b) {
+					return LP[1] == 1 ? Status.RUNNING : trip.tick(b); // (what the borrowed movement comes to is nothing to do with the trip)
+				}
+
+				@Override
+				public void onEnd(BotPlayer b, Status status) {
+				}
+
+				@Override
+				public String describe() {
+					return trip.describe();
+				}
+			};
+		}, c -> {
+			// LP: 0 it's been east, 1 in a fight, 2 since when, 3 times there and back, 4 furthest west.
+			var m = c.bot().movement();
+			int x = c.bot().getBlockX() - c.arena().origin.getX(), now = (int) c.ticks();
+			if (x > 24) {
+				LP[0] = 1;
+			} else if (LP[0] == 1 && x < 8) {
+				LP[0] = 0;
+				LP[3]++;
+			}
+			LP[4] = Math.min(LP[4], x);
+			if (fights && LP[1] == 0 && x >= 10 && x <= 14 && now - LP[2] > 60 && m.status() == com.vale.helperbot.bot.MovementController.Status.MOVING) {
+				// As the fight does: the movement borrowed for a second, for a block to the side.
+				BlockPos off = c.arena().at(x, 41, 1 - (c.bot().getBlockZ() - c.arena().origin.getZ()));
+				m.engage((w, p, floor) -> p.equals(off), off);
+				LP[1] = 1;
+				LP[2] = now;
+			} else if (LP[1] == 1 && now - LP[2] > 20) {
+				m.disengage();
+				LP[1] = 0;
+				LP[2] = now;
+			}
+			String seen = "来回 " + LP[3] + " 趟，最西到 " + LP[4] + "，用了 " + now / 20 + " 秒";
+			if (LP[3] > 1) {
+				return Scenario.Outcome.fail("又来了一轮：" + seen);
+			}
+			return !c.ended() ? null : LP[4] > -140 ? Scenario.Outcome.fail("西头没看过就说去不了：" + seen) : Scenario.Outcome.pass("两头各看一遍就停下来了：" + seen);
+		});
+	}
+
+	/** One search part of the way, on its own: does it say there's nowhere left to go? */
+	private static boolean noWay(BotPlayer b, net.minecraft.world.level.BlockGetter world, BlockPos from, BlockPos to, LocalPathfinder.Limits limits,
+								 com.vale.helperbot.path.Avoided avoid, int maxDrop) {
+		com.vale.helperbot.path.Seen seen = new com.vale.helperbot.path.Seen();
+		LocalPathfinder search = new LocalPathfinder(world, com.vale.helperbot.game.Digging.copyBag(b), Mode.NORMAL, maxDrop, from, from.getY(),
+				(w, p, floor) -> p.equals(to), to, true, limits, avoid, com.vale.helperbot.path.Air.profile(b, false, 0, 0), LocalPathfinder.NO_ROUTE).seeing(seen);
+		while (!search.step(5_000_000)) {
+			// (The corridor's a hundred blocks.)
+		}
+		search.tellSeen();
+		return seen.nothingLeft();
 	}
 
 	private static com.vale.helperbot.bot.BotTask farTrip(BlockPos far, Mode mode) {

@@ -58,6 +58,8 @@ final class BlockMap {
 	private static final double INF = Double.POSITIVE_INFINITY;
 	/** Steered by when nothing better is known (a block the map can't get to the target from). */
 	private static final double FAR = 1e7;
+	/** On top of what's left from an edge of the window that's been seen past: more than any trip estimate, less than {@link #FAR}. */
+	private static final double SEEN_PAST = 1e6;
 	private static final double ROOT2 = Math.sqrt(2);
 	/** How it stands where a step sets off (see Least.Stance): its head under water, its feet at the bottom of their cell, a bit each. */
 	private static final int WET = 1, BOTTOM = 2, STANCES = 4;
@@ -82,6 +84,7 @@ final class BlockMap {
 	private final Inventory inventory;
 	private final Mode mode;
 	private final TravelEstimate beyond;
+	private final Seen seen;
 	private final int minX, minY, minZ, maxX, maxY, maxZ;
 	private final int nx, ny, nz;
 	/** Per block with the head out (see {@link #headOut}): the cheapest way to where the goal may hold from it, as far as known. */
@@ -143,15 +146,17 @@ final class BlockMap {
 	 * @param breath the most ticks it may be under water on a breath as the search has it (Air.Profile#full),
 	 *               infinite if its breath isn't limited
 	 * @param work   what it will do at the goal, ticks under water (see Air.Profile#workTicks)
+	 * @param seen   what the trip's searches have got to so far, or null (see {@link #leftFrom})
 	 */
 	BlockMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond, BlockPos from,
 			 int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, java.util.List<PathGoal.Place> places,
-			 LongPredicate favored, double favor, int maxDrop, boolean canBuild, double breath, double work) {
+			 LongPredicate favored, double favor, int maxDrop, boolean canBuild, double breath, double work, Seen seen) {
 		long t0 = System.nanoTime();
 		this.level = level;
 		this.inventory = inventory;
 		this.mode = mode;
 		this.beyond = beyond;
+		this.seen = seen;
 		this.minX = minX;
 		this.minY = minY;
 		this.minZ = minZ;
@@ -622,6 +627,16 @@ final class BlockMap {
 	/** Costs that came to the same by adding the same steps up in another order. */
 	private static final double SAME_COST = 1e-6;
 
+	/**
+	 * What's left from a block of the window's faces: the trip estimate, unless an earlier search saw past it. Then it's no
+	 * way out, and comes after every one that is; with none of those here, by what that search had as left from it,
+	 * which leads back to where there's one (see {@link Seen}).
+	 */
+	private double leftFrom(BlockPos pos) {
+		double left = beyond.ticks(pos), had = seen == null ? Double.NaN : seen.leftFrom(pos.asLong());
+		return Double.isNaN(had) ? left : had >= SEEN_PAST ? had : SEEN_PAST + Math.max(left, had);
+	}
+
 	/** Goes on from the block in the queue with the cheapest way out from where the goal may hold. */
 	private void settleNext() {
 		int n = (int) (pop() & INDEX);
@@ -629,7 +644,7 @@ final class BlockMap {
 			// A face of the window come up at the least it could be: now what the trip estimate says.
 			face[n] = false;
 			at.set(minX + n / nyz, minY + (n / nz) % ny, minZ + n % nz);
-			double d = Math.min(targetBeyond ? beyond.ticks(at) : INF, toOthers(at));
+			double d = Math.min(targetBeyond ? leftFrom(at) : INF, toOthers(at));
 			if (!headOut(n)) {
 				if (d < INF) {
 					offer(n, d, mostUnder(n, 0));
