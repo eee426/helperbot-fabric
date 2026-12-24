@@ -54,6 +54,17 @@ public final class PathJob {
 		}
 	}
 
+	/** Whether this is the thread searches run on. */
+	private static final ThreadLocal<Boolean> SEARCHING = ThreadLocal.withInitial(() -> false);
+
+	/**
+	 * For what takes long within one slice of a search: those that can't wait are run here, if it's on the searches' own
+	 * thread. Returns the time it took.
+	 */
+	static long yieldToUrgent() {
+		return URGENT.isEmpty() || !SEARCHING.get() ? 0 : runUrgent();
+	}
+
 	/** Runs the urgent ones there are, to the end each; returns the time it took. */
 	private static long runUrgent() {
 		long started = System.nanoTime();
@@ -106,6 +117,7 @@ public final class PathJob {
 
 	private void run() {
 		long started = System.nanoTime(), others = 0;
+		SEARCHING.set(true); // (the pool's one thread: it stays so)
 		try {
 			while (!cancelled.get() && !search.step(Budgets.Search.SLICE_NANOS)) { // (the node limit ends every search)
 				others += runUrgent();

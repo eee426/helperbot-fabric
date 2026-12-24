@@ -49,8 +49,14 @@ public final class Seen {
 	 * have gone on had the window or what's loaded gone on, and whether it went through all it could get to.
 	 */
 	synchronized void add(Long2DoubleMap gotTo, LongSet ends, boolean wentThroughAll) {
-		boolean news = throughAll && !wentThroughAll;
-		throughAll &= wentThroughAll;
+		// Shut in, if it went through all and nowhere came to an end of what it saw: that's all there is from here, whatever was
+		// got to from elsewhere (further along a flooded cave, on a breath drawn in there, than one from the air hole goes: WB4).
+		boolean shutIn = wentThroughAll && ends.isEmpty();
+		boolean news = shutIn ? !throughAll || !waysOut.isEmpty() : throughAll && !wentThroughAll;
+		throughAll = shutIn || throughAll && wentThroughAll;
+		if (shutIn) {
+			waysOut.clear();
+		}
 		for (Long2DoubleMap.Entry e : gotTo.long2DoubleEntrySet()) {
 			long pos = e.getLongKey();
 			if (!ends.contains(pos)) {

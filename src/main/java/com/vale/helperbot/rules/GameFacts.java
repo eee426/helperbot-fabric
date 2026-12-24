@@ -113,6 +113,9 @@ public final class GameFacts {
 	/** Vanilla air supply. */
 	public static final int MAX_AIR = 300;
 
+	/** A player's full health (Attributes.MAX_HEALTH as players have it). */
+	public static final int MAX_HEALTH = 20;
+
 	/** Vanilla: air comes back 4 points a tick with the head out of the water. */
 	public static final int AIR_REFILL = 4;
 

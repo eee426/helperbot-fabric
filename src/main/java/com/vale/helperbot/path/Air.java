@@ -167,7 +167,11 @@ public final class Air {
 	}
 
 	private static int spareHealthTicks(LivingEntity e) {
-		int hits = (int) Math.floor((e.getHealth() - Conduct.Diving.KEEP_HEALTH) / GameFacts.DROWN_DAMAGE_PER_HIT);
+		return spareHealthTicks(e.getHealth());
+	}
+
+	private static int spareHealthTicks(float health) {
+		int hits = (int) Math.floor((health - Conduct.Diving.KEEP_HEALTH) / GameFacts.DROWN_DAMAGE_PER_HIT);
 		return Math.max(0, hits) * GameFacts.DROWN_TICKS_PER_HIT;
 	}
 
@@ -280,5 +284,27 @@ public final class Air {
 	 */
 	public static double reserve(double escape) {
 		return escape * 1.25 + 40;
+	}
+
+	/**
+	 * The longest way up that's of any use: a full breath, all of it, is the reserve for that. No plan goes where it's
+	 * longer, so past it there might as well be none (see AirField). Of a breath that doesn't run out, a plain one's.
+	 */
+	static double mostUp(Profile air) {
+		return mostUp(air.full() >= UNLIMITED ? plainFull() : air.full());
+	}
+
+	private static double mostUp(double full) {
+		return Math.max(0, (full - reserve(0)) / (reserve(1) - reserve(0)));
+	}
+
+	/** {@link #fullBudget} in full health, with nothing worn that stretches it. */
+	private static int plainFull() {
+		return GameFacts.MAX_AIR + spareHealthTicks(GameFacts.MAX_HEALTH);
+	}
+
+	/** Blocks a plain breath is good for, up: how far off air may be and matter. */
+	static int plainReach() {
+		return (int) Math.ceil(mostUp(plainFull()) * GameFacts.UNDER_WATER_TOP_SPEED);
 	}
 }

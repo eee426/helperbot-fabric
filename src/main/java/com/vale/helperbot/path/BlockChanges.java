@@ -31,21 +31,4 @@ public final class BlockChanges {
 		Long2IntOpenHashMap counts = COUNTS.get(level);
 		return counts == null ? 0 : counts.get(section);
 	}
-
-	/** All the changes in the sections the box of cells holds: higher once any block in it has changed. */
-	public static synchronized long version(Level level, int x0, int y0, int z0, int x1, int y1, int z1) {
-		Long2IntOpenHashMap counts = COUNTS.get(level);
-		if (counts == null) {
-			return 0;
-		}
-		long sum = 0;
-		for (int sx = x0 >> 4; sx <= x1 >> 4; sx++) {
-			for (int sy = y0 >> 4; sy <= y1 >> 4; sy++) {
-				for (int sz = z0 >> 4; sz <= z1 >> 4; sz++) {
-					sum += counts.get(SectionPos.asLong(sx, sy, sz));
-				}
-			}
-		}
-		return sum;
-	}
 }

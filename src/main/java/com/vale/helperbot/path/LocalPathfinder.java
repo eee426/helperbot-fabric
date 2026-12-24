@@ -297,18 +297,21 @@ public final class LocalPathfinder {
 
 		// The breath it really has: where it needs more before going under, the plan says so (see breathe).
 		int startAir = air.now();
-		// (Its estimate on the first step: see #map.)
+		// (Its way up and its estimate on the first step, on the searches' thread: see #prime.)
 		startNode = new Node(start, startFloor, 0, 0, null, null, startAir);
 		startNode.blocks = BuildingBlocks.count(inventory);
-		startNode.back = Air.breathable(level, start) ? 0 : escape.ticks(start);
 		open.add(startNode);
 		keep(start, startNode);
 		closest = startNode;
 		java.util.Arrays.fill(bestPartial, startNode);
 	}
 
-	/** On the first step: the start's estimate, now there's a map for it (see {@link #map}). */
+	/**
+	 * On the first step: the start's way up, and its estimate, now there's a map for it (see {@link #map}). (The way up was
+	 * asked when the search was made, on the server's thread, and with a table of its own, thrown away after.)
+	 */
 	private void prime() {
+		startNode.back = Air.breathable(level, origin) ? 0 : escape.ticks(origin);
 		double h = heuristic(origin);
 		startNode.f = heuristic(startNode) * heuristicWeight;
 		closestH = h;
@@ -383,6 +386,7 @@ public final class LocalPathfinder {
 			}
 			if (seen != null) {
 				gotTo.put(node.pos.asLong(), h);
+				byAir |= node.back == 0;
 				if (byUnloaded(node.pos)) {
 					ends.add(node.pos.asLong());
 				}
@@ -425,6 +429,9 @@ public final class LocalPathfinder {
 				int airLeft = airAfter(node, c);
 				double back = backAfter;
 				if (airLeft < 0) {
+					if (seen != null) {
+						shortOfAir.add(node.pos.asLong());
+					}
 					continue; // couldn't get back up from there in time
 				}
 				int blocks = node.blocks - (c.step().lays() ? 1 : 0);
@@ -700,8 +707,8 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * The way up worked out with the boxes {@code kept} by whoever asks for this bot (see Escape.Kept):
-	 * what an earlier search or the breathing layer made from the same blocks isn't made again.
+	 * The way up worked out with what's {@code kept} by whoever asks for this bot (see Escape.Kept): what an
+	 * earlier search worked out from the same blocks isn't worked out again, nor what anyone read read again.
 	 */
 	public LocalPathfinder keeping(Escape.Kept kept) {
 		escape = new Escape(level, inventory, air, kept);
@@ -728,6 +735,7 @@ public final class LocalPathfinder {
 			this.seen = seen;
 			gotTo = new it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap();
 			ends = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+			shortOfAir = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
 		}
 		return this;
 	}
@@ -736,15 +744,23 @@ public final class LocalPathfinder {
 	/** Blocks it got to, with what's left from each, and those of them it could have gone on from, past the window or what's loaded. */
 	private it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap gotTo;
 	private it.unimi.dsi.fastutil.longs.LongOpenHashSet ends;
+	/** Blocks it couldn't go on from and still get back up in time; and whether it came by anywhere it could breathe. */
+	private it.unimi.dsi.fastutil.longs.LongOpenHashSet shortOfAir;
+	private boolean byAir;
 
 	/**
-	 * Done: what it got to goes with what the others did. It went through all there was if nothing was left to look at, and
-	 * nothing turned down that may do another time: for want of breath or blocks, too deep a drop for the health
-	 * it has now, blocks it's steering round for a while (see {@link Avoided}).
+	 * Done: what it got to goes with what the others did. Where the breath ended is as far as it goes if it came by air on
+	 * the way (the plan breathes there, see {@link #breathe}: a full breath goes no further); if not, there may be more to
+	 * see from there another time. It went through all there was if nothing was left to look at, and nothing else
+	 * turned down that may do later: for want of blocks, too deep a drop for the health it has now, blocks it's
+	 * steering round for a while (see {@link Avoided}).
 	 */
 	public void tellSeen() {
 		if (seen != null && result != null && !result.reachesGoal()) {
-			seen.add(gotTo, ends, open.isEmpty() && airRejected == 0 && blocksShort == 0 && avoid.closed().isEmpty() && maxDrop >= mode.maxDrop);
+			if (!byAir) {
+				ends.addAll(shortOfAir);
+			}
+			seen.add(gotTo, ends, open.isEmpty() && blocksShort == 0 && avoid.closed().isEmpty() && maxDrop >= mode.maxDrop);
 		}
 	}
 
@@ -765,8 +781,9 @@ public final class LocalPathfinder {
 	private int mapSettledBefore;
 	private long mapNanosBefore;
 
-	/** Done with the map: kept for the next search of the same (see #reusing). Not after a search that failed. */
+	/** Done with the map, and the table of the way up: kept for the next search (see #reusing, #keeping). Not after a search that failed. */
 	public void keepMap() {
+		escape.keep();
 		if (keptMaps != null && mapKey != null && map != null && level instanceof Snapshot world) {
 			long cells = (long) (mapKey.x1() - mapKey.x0() + 1) * (mapKey.y1() - mapKey.y0() + 1) * (mapKey.z1() - mapKey.z0() + 1);
 			keptMaps.give(mapKey, world, inventory, favoredSet, map, cells);
@@ -807,8 +824,7 @@ public final class LocalPathfinder {
 
 	/**
 	 * With the estimate check on: the way up brought up to date, against one made whole for that world (it
-	 * may be no longer), and against the water gone through from there, a block at a time (nor sooner: the
-	 * whole one sees no further than its box).
+	 * may be no longer), and against the water gone through from there, a block at a time (nor sooner).
 	 */
 	private void checkWayUp(AfterRoute world, BlockPos feet, double ticks) {
 		double whole = new Escape(new AfterRoute(level, world.changes), inventory, air).ticks(feet);
@@ -2020,7 +2036,11 @@ public final class LocalPathfinder {
 		if (!Worlds.loaded(level, pos) || !isWater(level, pos)) {
 			return false;
 		}
-		BlockState state = level.getBlockState(pos);
+		return openWater(level.getBlockState(pos), level, pos);
+	}
+
+	/** {@link #isOpenWater} of water that's loaded, its state in hand. */
+	static boolean openWater(BlockState state, BlockGetter level, BlockPos pos) {
 		return BlockTable.empty(state, level, pos) && !BlockTable.dangerous(state);
 	}
 
@@ -2034,12 +2054,17 @@ public final class LocalPathfinder {
 			return false;
 		}
 		BlockState state = level.getBlockState(pos);
-		if (!BlockTable.empty(state, level, pos) || !BlockTable.clean(state)) {
-			return false;
+		if (!BlockTable.empty(state, level, pos)) {
+			return false; // (most often; the one below needn't be read)
 		}
-		// Fences and walls are 1.5 blocks tall: the one below sticks half a block up into this cell.
 		BlockPos below = pos.below();
-		return BlockTable.top(level.getBlockState(below), level, below) <= 1.0 + 1e-6;
+		return passable(state, level, pos, level.getBlockState(below), below);
+	}
+
+	/** {@link #isPassable} of a block that's loaded, its state and that of the one below in hand: for whoever reads them by the column. */
+	static boolean passable(BlockState state, BlockGetter level, BlockPos pos, BlockState under, BlockPos below) {
+		// Fences and walls are 1.5 blocks tall: the one below sticks half a block up into this cell.
+		return BlockTable.empty(state, level, pos) && BlockTable.clean(state) && BlockTable.top(under, level, below) <= 1.0 + 1e-6;
 	}
 
 	/** A full-height block that can be stood on. */

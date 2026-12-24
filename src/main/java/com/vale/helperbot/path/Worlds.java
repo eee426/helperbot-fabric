@@ -29,6 +29,11 @@ public final class Worlds {
 		return world instanceof net.minecraft.world.level.Level level && level.dimensionType().hasCeiling();
 	}
 
+	/** Which world it is, or is a copy of. */
+	static net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension(BlockGetter world) {
+		return world instanceof com.vale.helperbot.guard.InDimension copy ? copy.dimension() : ((net.minecraft.world.level.Level) world).dimension();
+	}
+
 	/** Is the chunk there (loaded live, or copied into the snapshot)? */
 	public static boolean loaded(BlockGetter world, BlockPos pos) {
 		if (world instanceof Snapshot s) {

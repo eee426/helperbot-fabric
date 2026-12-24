@@ -240,11 +240,12 @@ final class EscapeAfter extends Escape {
 	}
 
 	/**
-	 * The soonest way out from {@code from}, gone through from there, if it's sooner than {@code atMost}; the
-	 * cells along it are known by it too. No further than the table itself looks to the side. An A*, by what's
-	 * left at the least ({@link #leftAtLeast}).
+	 * The soonest way out from {@code from}, gone through from there, if it's sooner than {@code atMost}, and no longer
+	 * than the table itself looks for ({@link #most}); the cells along it are known by it too. An A*, by what's left at
+	 * the least ({@link #leftAtLeast}).
 	 */
 	private void lookFrom(BlockPos from, float atMost) {
+		atMost = (float) Math.min(atMost, most);
 		Long2FloatOpenHashMap been = new Long2FloatOpenHashMap();
 		been.defaultReturnValue(Float.POSITIVE_INFINITY);
 		Long2ByteOpenHashMap by = new Long2ByteOpenHashMap();
@@ -283,7 +284,7 @@ final class EscapeAfter extends Escape {
 				BlockPos v = m.from(u);
 				long k = v.asLong();
 				float t = so + move(u, v, m);
-				if (t < been.get(k) && Math.abs(v.getX() - from.getX()) <= REACH_SIDEWAYS && Math.abs(v.getZ() - from.getZ()) <= REACH_SIDEWAYS && fits(v) && m.pastCorners(u, this::open)) {
+				if (t < been.get(k) && fits(v) && m.pastCorners(u, this::open)) {
 					been.put(k, t);
 					by.put(k, (byte) m.index());
 					float least = t + leftAtLeast(v);
@@ -293,18 +294,17 @@ final class EscapeAfter extends Escape {
 				}
 			}
 		}
-		learn(from, atMost, been);
+		learn(atMost, been);
 	}
 
 	/**
-	 * No way out of {@code from} is sooner than {@code atMost}: so from a cell it got to on the way none is sooner
-	 * than that less the way there, but for ways out further off than it looked.
+	 * No way out of where it looked from is sooner than {@code atMost}: so from a cell it got to on the way none is sooner
+	 * than that less the way there.
 	 */
-	private void learn(BlockPos from, float atMost, Long2FloatOpenHashMap been) {
+	private void learn(float atMost, Long2FloatOpenHashMap been) {
 		for (var e : been.long2FloatEntrySet()) {
 			long k = e.getLongKey();
-			int off = Math.max(Math.abs(BlockPos.getX(k) - from.getX()), Math.abs(BlockPos.getZ(k) - from.getZ()));
-			float least = (float) Math.min(atMost - e.getFloatValue(), (REACH_SIDEWAYS + 1 - off) / TOP_SPEED);
+			float least = atMost - e.getFloatValue();
 			if (least > learnt.get(k)) {
 				learnt.put(k, least);
 			}

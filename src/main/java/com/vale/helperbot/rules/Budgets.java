@@ -365,8 +365,11 @@ public final class Budgets {
 		private Escape() {
 		}
 
-		/** About what the searches round the bot and its own asks use at once. */
-		public static final int MOST = 16;
+		/** Sections of blocks kept as read, 4 KB each, and of a field, up to 20 (see path/AirField): some times what a breath reaches; past this it starts afresh. */
+		public static final int SECTIONS = 2048;
+
+		/** A pool of no more cells than this is gone through whole, to say there's no air to it (see path/AirField#shut). */
+		public static final int POOL = 4096;
 
 		/** Routes whose own way out one search keeps (see path/EscapeAfter): past this it starts afresh. */
 		public static final int ROUTES = 4096;

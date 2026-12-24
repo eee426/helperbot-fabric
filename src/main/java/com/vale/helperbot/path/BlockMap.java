@@ -58,6 +58,8 @@ final class BlockMap {
 	private static final double INF = Double.POSITIVE_INFINITY;
 	/** Steered by when nothing better is known (a block the map can't get to the target from). */
 	private static final double FAR = 1e7;
+	/** How many blocks it settles between two looks at whether a bot can't wait (see PathJob#yieldToUrgent): some milliseconds' worth. */
+	private static final int YIELD = 1024;
 	/** On top of what's left from an edge of the window that's been seen past: more than any trip estimate, less than {@link #FAR}. */
 	private static final double SEEN_PAST = 1e6;
 	private static final double ROOT2 = Math.sqrt(2);
@@ -598,6 +600,9 @@ final class BlockMap {
 				break;
 			}
 			settleNext();
+			if ((settled & YIELD - 1) == 0) {
+				t0 += PathJob.yieldToUrgent(); // (one ask may go through the whole window: ten seconds of it, WB4)
+			}
 		}
 		nanos += System.nanoTime() - t0;
 		return d;
@@ -1028,12 +1033,11 @@ final class BlockMap {
 	 * under it {@code under} if that's known (loaded, read just before), else read.
 	 */
 	private boolean passable(BlockState s, BlockState under) {
-		if (!BlockTable.empty(s, level, at) || !BlockTable.clean(s)) {
+		if (!BlockTable.empty(s, level, at)) {
 			return false;
 		}
-		// Fences and walls are 1.5 blocks tall: the one below sticks half a block up into this cell.
 		below.set(at.getX(), at.getY() - 1, at.getZ());
-		return BlockTable.top(under != null ? under : level.getBlockState(below), level, below) <= 1.0 + 1e-6;
+		return LocalPathfinder.passable(s, level, at, under != null ? under : level.getBlockState(below), below);
 	}
 
 	/** The block there, as the moves see it (see Least.Cell): open, water to swim, or a block and what digging it costs. */

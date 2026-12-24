@@ -99,7 +99,7 @@ public final class Snapshot implements BlockGetter, InDimension {
 	}
 
 	/**
-	 * {@link BlockChanges#version} of the box of cells as it was when copied, or -1 if some of the box
+	 * All the changes in the sections the box of cells holds (see BlockChanges) as of when it was copied, or -1 if some of the box
 	 * isn't in the copy (what's worked out from it then isn't what the world has: see Escape.Kept).
 	 */
 	public long version(int x0, int y0, int z0, int x1, int y1, int z1) {
@@ -125,12 +125,15 @@ public final class Snapshot implements BlockGetter, InDimension {
 	/**
 	 * Copies what a search from {@code start} within {@code limits} may look at: the window, plus
 	 * a margin for looking around a cell (lava nearby, the ground beside a shaft), and under water
-	 * the way to air (across, up and down to an opening: see {@link Escape}).
+	 * the way to air: all that's a plain breath's way from the start (see Air#plainReach), and from the
+	 * window's edge as far as half of one, there and back. With a longer breath (Respiration) it sees on
+	 * from the next stretch.
 	 */
 	public static Snapshot around(ServerLevel level, BlockPos start, LocalPathfinder.Limits limits, boolean underwater) {
-		int side = limits.radiusXZ() + (underwater ? Escape.REACH_SIDEWAYS : 0) + 4;
-		int up = limits.up() + (underwater ? Escape.REACH_UP : 0) + 4;
-		int down = limits.down() + (underwater ? Escape.REACH_DOWN : 0) + 4;
+		int reach = underwater ? Air.plainReach() : 0;
+		int side = Math.max(limits.radiusXZ() + reach / 2, reach) + 4;
+		int up = Math.max(limits.up() + reach / 2, reach) + 4 + (underwater ? Air.POCKET_HEIGHT : 0);
+		int down = Math.max(limits.down() + reach / 2, reach) + 4;
 		return new Snapshot(level, start.getX() - side, start.getY() - down, start.getZ() - side,
 				start.getX() + side, start.getY() + up, start.getZ() + side);
 	}

@@ -799,6 +799,45 @@ public final class Scenarios {
 							: !under ? Scenario.Outcome.fail("前面那个搜索已经算完了，没考到") : Scenario.Outcome.pass("前面那个搜索还没算完，" + waited + " 刻就有路了");
 				}),
 
+				// The way up to air as one field for all the water (see path/AirField): the same cave, the hole at eight places of the grid.
+				airHole("AF1", 0),
+
+				airHole("AF2", 2),
+
+				airHole("AF3", 4),
+
+				airHole("AF4", 6),
+
+				airHole("AF5", 8),
+
+				airHole("AF6", 10),
+
+				airHole("AF7", 12),
+
+				airHole("AF8", 14),
+
+				new Scenario("AF9", "问换气表：基岩包着的一条水道，中间问：没有空气，说没有；45 格外开个气室，说有；堵回去，说没有；开在 54 格外（一口气游不到），说没有", MINUTE, (a, bot, me) -> {
+					a.fill(-58, 18, -4, 58, 32, 4, Blocks.BEDROCK);
+					a.fill(-56, 22, -1, 56, 24, 1, Blocks.WATER);
+					bot.setNoGravity(true);
+					teleport(bot, a, 0, 22, 0);
+					return null;
+				}, c -> {
+					BotPlayer b = c.bot();
+					var kept = new com.vale.helperbot.path.Escape.Kept();
+					java.util.function.DoubleSupplier up = () -> new com.vale.helperbot.path.Escape(b.level(), b.getInventory(),
+							com.vale.helperbot.path.Air.profile(b, true, 0, com.vale.helperbot.path.Air.sprintBlocks(b)), kept).ticks(c.arena().at(0, 22, 0));
+					double none = up.getAsDouble();
+					c.arena().fill(45, 25, -1, 46, 27, 1, Blocks.AIR);
+					double far = up.getAsDouble();
+					c.arena().fill(45, 25, -1, 46, 27, 1, Blocks.BEDROCK);
+					double shut = up.getAsDouble();
+					c.arena().fill(54, 25, -1, 55, 27, 1, Blocks.AIR);
+					double tooFar = up.getAsDouble();
+					String said = String.format(java.util.Locale.ROOT, "没有 %.0f，45 格外 %.0f，堵回去 %.0f，54 格外 %.0f", none, far, shut, tooFar);
+					return Double.isInfinite(none) && far > 200 && far < 272 && Double.isInfinite(shut) && Double.isInfinite(tooFar) ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail(said);
+				}),
+
 				// Trips that go part of the way at a time, and what they remember of it (see path/Seen; docs/data/back-and-forth-2026-12-23.txt).
 				new Scenario("LP1", "基岩里的走廊：直着往目标去 44 格是死胡同，真正的路在第 8 格的岔口，绕 30 格过去，目标 110 格外：要走到", 4 * MINUTE, (a, bot, me) -> {
 					a.fill(-3, 38, -4, 116, 46, 36, Blocks.BEDROCK);
@@ -3171,7 +3210,6 @@ public final class Scenarios {
 					teleport(bot, a, 0, 21, 0);
 					return null;
 				}, c -> {
-					// (That way and no further: the way-up table sees 12 blocks past a tile's edge, see Escape.)
 					var r = searchFor(c, c.arena().at(-16, 20, -16), new com.vale.helperbot.path.LocalPathfinder.Limits(20, 4, 4, 1_000_000));
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步") : Scenario.Outcome.fail("内核说到不了");
 				}),
@@ -4658,6 +4696,29 @@ public final class Scenarios {
 
 	/** For the LP scenes: how far each has got. */
 	private static final int[] LP = new int[5];
+
+	/**
+	 * AF1-AF8: a flooded cave under bedrock, in by a stone to dig out at one end, a squid that doesn't move 20 blocks along: there
+	 * and back is within a breath. The whole of it moved along by {@code along} blocks: it's the same dive wherever the world's grid falls.
+	 */
+	private static Scenario airHole(String id, int along) {
+		return new Scenario(id, "封顶的水洞，从一头的洞口挖进去，鱿鱼在横着 20 格外，一口气够来回：要打到（整个挪 " + along + " 格：以前换气表看不看得到洞口，全凭它落在格子的哪儿）", 3 * MINUTE, (a, bot, me) -> {
+			a.fill(2, 26, -4, 60, 40, 4, Blocks.BEDROCK);
+			a.fill(3 + along, 33, -1, 38 + along, 35, 1, Blocks.WATER);
+			a.fill(4 + along, 36, 0, 4 + along, 40, 0, Blocks.STONE);
+			a.spawn(EntityType.SQUID, 24 + along, 34, 0).setNoAi(true);
+			teleport(bot, a, along, Arena.SURFACE, 0);
+			give(bot, Items.DIAMOND_PICKAXE, 1);
+			give(bot, Items.IRON_SWORD, 1);
+			give(bot, Items.BREAD, 16);
+			return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
+		}, c -> {
+			int breaths = c.logCount("该换气了");
+			return c.bot().getInventory().countItem(Items.INK_SAC) > 0 ? Scenario.Outcome.pass("拿到了，中途换气 " + breaths + " 次")
+					: c.logHas("这一单不再打它") || c.ended() ? Scenario.Outcome.fail("说到不了，中途换气 " + breaths + " 次")
+					: breaths >= 6 ? Scenario.Outcome.fail("来回换气 6 次了") : null;
+		});
+	}
 
 	/** LP7, LP8: a corridor with a dead end each way and the target past one of them. A look at each, once, and it says so. */
 	private static Scenario bothEndsDead(String id, String title, boolean fights) {

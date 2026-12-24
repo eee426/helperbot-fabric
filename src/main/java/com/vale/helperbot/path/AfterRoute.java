@@ -205,6 +205,6 @@ final class AfterRoute implements BlockGetter, InDimension {
 
 	@Override
 	public ResourceKey<Level> dimension() {
-		return world instanceof InDimension copy ? copy.dimension() : ((Level) world).dimension();
+		return Worlds.dimension(world);
 	}
 }
