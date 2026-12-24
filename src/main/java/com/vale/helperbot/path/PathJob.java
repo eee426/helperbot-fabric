@@ -3,6 +3,7 @@ package com.vale.helperbot.path;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.HelperBot;
 
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -13,6 +14,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>
  * All bots share one background thread: the server has few cores, and the game's own chunk work
  * needs some. A search no longer wanted is cancelled; it stops at its next check.
+ * <p>
+ * The way up for air doesn't queue: it's worked out between two slices of whatever is under way (see
+ * {@link #runUrgent}). A fraction of a millisecond's work, it waited behind a search of ten seconds, put
+ * by and still going (RouteSearch#putBy), the bot standing there holding its breath till it drowned (WB11).
  */
 public final class PathJob {
 	private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {
@@ -31,10 +36,35 @@ public final class PathJob {
 	/** Time the search took on the background thread. */
 	private volatile long nanos;
 
-	/** Starts the search (made on the server thread, on a snapshot) in the background. */
-	public PathJob(LocalPathfinder search) {
+	/** Those that don't wait for the search under way: taken off here between two slices of it, or when there's none. */
+	private static final ConcurrentLinkedQueue<PathJob> URGENT = new ConcurrentLinkedQueue<>();
+
+	/**
+	 * Starts the search (made on the server thread, on a snapshot) in the background.
+	 *
+	 * @param urgent the bot can't wait for it: ahead of any other, the one under way included
+	 */
+	public PathJob(LocalPathfinder search, boolean urgent) {
 		this.search = search;
-		POOL.execute(this::run);
+		if (urgent) {
+			URGENT.add(this);
+			POOL.execute(PathJob::runUrgent);
+		} else {
+			POOL.execute(this::run);
+		}
+	}
+
+	/** Runs the urgent ones there are, to the end each; returns the time it took. */
+	private static long runUrgent() {
+		long started = System.nanoTime();
+		PathJob job = URGENT.poll();
+		if (job == null) {
+			return 0;
+		}
+		for (; job != null; job = URGENT.poll()) {
+			job.run();
+		}
+		return System.nanoTime() - started;
 	}
 
 	private static final java.util.concurrent.atomic.AtomicInteger IDS = new java.util.concurrent.atomic.AtomicInteger();
@@ -75,10 +105,10 @@ public final class PathJob {
 	}
 
 	private void run() {
-		long started = System.nanoTime();
+		long started = System.nanoTime(), others = 0;
 		try {
-			while (!cancelled.get() && !search.step(Budgets.Search.SLICE_NANOS)) {
-				// The node limit ends every search.
+			while (!cancelled.get() && !search.step(Budgets.Search.SLICE_NANOS)) { // (the node limit ends every search)
+				others += runUrgent();
 			}
 			search.keepMap(); // (for the next search of the same: see KeptMaps. Not after an error, below)
 		} catch (RuntimeException e) {
@@ -86,7 +116,7 @@ public final class PathJob {
 			error = e.toString();
 			failed = true;
 		} finally {
-			nanos = System.nanoTime() - started;
+			nanos = System.nanoTime() - started - others;
 			done = true;
 			traceEnd();
 		}

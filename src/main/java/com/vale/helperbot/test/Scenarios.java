@@ -5,6 +5,7 @@ import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.knowledge.CraftPlanner;
+import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.task.AcquireTask;
 import com.vale.helperbot.task.ComeTask;
@@ -746,6 +747,56 @@ public final class Scenarios {
 						return Scenario.Outcome.pass("顺着路换到了气（" + c.log().lines().filter(l -> l.contains("该换气了")).findFirst().orElse("") + "）");
 					}
 					return b.isDeadOrDying() || b.isRemoved() ? Scenario.Outcome.fail("淹死了") : null;
+				}),
+
+				new Scenario("WB11", "换气的路不排队：和 WB10 一样的水池，后台正算着一个要好几秒的搜索（别的机器人的，或者自己先放着的），这时气降到该去换气：马上就有路，不站着憋气等它算完（草稿里 WB5 淹死过；实测 513 次换气有 15 次白等 1 秒以上，最长 13.7 秒）", MINUTE, (a, bot, me) -> {
+					a.fill(-3, 17, -4, 16, 34, 4, Blocks.BEDROCK);
+					a.fill(0, 20, -2, 6, 30, 2, Blocks.WATER);
+					a.fill(7, 20, 0, 12, 21, 0, Blocks.WATER);
+					a.fill(13, 20, 0, 13, 30, 0, Blocks.WATER);
+					a.fill(13, 31, 0, 13, 33, 0, Blocks.AIR);
+					teleport(bot, a, 2, 20, 0);
+					hungry(bot, 12, 6);
+					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 20 * 600));
+					WB11[0] = 0;
+					return null;
+				}, c -> {
+					BotPlayer b = c.bot();
+					if (WB11[0] == 0) {
+						// A search over the flat land outside whose goal takes a millisecond to ask: five seconds of it, whatever the machine.
+						BlockPos from = c.arena().at(40, Arena.SURFACE, 40);
+						LocalPathfinder.Limits limits = new LocalPathfinder.Limits(48, 4, 4, 5000);
+						wb11Slow = new com.vale.helperbot.path.PathJob(new LocalPathfinder(com.vale.helperbot.path.Snapshot.around(b.level(), from, limits, false),
+								com.vale.helperbot.game.Digging.copyBag(b), Mode.NORMAL, 3, from, from.getY(),
+								(w, p, floor) -> {
+									for (long until = System.nanoTime() + 1_000_000; System.nanoTime() < until; ) {
+										Thread.onSpinWait();
+									}
+									return false;
+								}, from.above(3), false, limits, com.vale.helperbot.path.Avoided.NONE, com.vale.helperbot.path.Air.profile(b, false, 0, 0),
+								LocalPathfinder.NO_ROUTE, true, null, false), false);
+						b.removeEffect(net.minecraft.world.effect.MobEffects.WATER_BREATHING);
+						double escape = b.movement().escapeTicks();
+						int spare = com.vale.helperbot.path.Air.budget(b) - b.getAirSupply();
+						b.setAirSupply((int) (com.vale.helperbot.path.Air.reserve(escape) - 5 - spare));
+						WB11[0] = 1;
+						return null;
+					}
+					if (WB11[0] == 1 && c.logHas("该换气了")) {
+						WB11[0] = 2;
+						WB11[1] = (int) c.ticks();
+					}
+					if (WB11[0] < 2) {
+						return b.isDeadOrDying() || b.isRemoved() ? Scenario.Outcome.fail("没去换气就淹死了") : null;
+					}
+					int waited = (int) c.ticks() - WB11[1];
+					boolean under = !wb11Slow.done(), route = b.movement().route() != null;
+					if (!route && waited <= 10) {
+						return null;
+					}
+					wb11Slow.cancel();
+					return !route ? Scenario.Outcome.fail("该换气了，等了 " + waited + " 刻还没有路" + (under ? "，前面那个搜索还没算完" : ""))
+							: !under ? Scenario.Outcome.fail("前面那个搜索已经算完了，没考到") : Scenario.Outcome.pass("前面那个搜索还没算完，" + waited + " 刻就有路了");
 				}),
 
 				new Scenario("WB6", "封死的水下隧道（两格高，30 格长，四面基岩），第 18 格头顶有个空气小格；机器人在一头（头在外面），饿得不能冲刺，一口气游不到 26 格外的另一头：在小格里停下等气满（要两三秒），看门狗不把这当成卡住（实测发现：“原地 2 秒没动……第 9/33 步 WAIT”）", MINUTE, (a, bot, me) -> {
@@ -4320,6 +4371,8 @@ public final class Scenarios {
 	private static final BlockPos[] RG3_WATER = {null};
 	/** WB10's stage: 0 to borrow the movement, 1 waiting for its route, 2 the air lowered. */
 	private static final int[] WB10 = {0};
+	private static final int[] WB11 = {0, 0};
+	private static com.vale.helperbot.path.PathJob wb11Slow;
 	/** HU3: scene ticks when the first and second search ran out of time. */
 	private static final int[] HU3_AT = {-1, -1};
 	/** W71: the squid held where the searches once disagreed. */
