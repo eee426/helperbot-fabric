@@ -790,6 +790,30 @@ public final class LocalPathfinder {
 		}
 	}
 
+	/**
+	 * Everything it looked at, once it's done, if that's all there is to get to from where it set off: nothing was left to look at, and
+	 * nowhere it got to was at the edge of the window or of what's loaded. Null if there may be more (see {@link Asked}).
+	 */
+	Asked.Box looked() {
+		if (gotTo == null || gotTo.isEmpty() || !open.isEmpty() || !ends.isEmpty()) {
+			return null;
+		}
+		int x0 = Integer.MAX_VALUE, y0 = x0, z0 = x0, x1 = Integer.MIN_VALUE, y1 = x1, z1 = x1;
+		for (long p : gotTo.keySet()) {
+			int x = BlockPos.getX(p), y = BlockPos.getY(p), z = BlockPos.getZ(p);
+			x0 = Math.min(x0, x);
+			y0 = Math.min(y0, y);
+			z0 = Math.min(z0, z);
+			x1 = Math.max(x1, x);
+			y1 = Math.max(y1, y);
+			z1 = Math.max(z1, z);
+		}
+		// What a step from a cell asks of lies this far off it: beside it (as the copy's own margin has it, see Snapshot#around),
+		// what falls or runs down into a dig (see Flood), and what it might drop to.
+		int beside = 4;
+		return new Asked.Box(new BlockPos(x0 - beside, y0 - beside - mode.maxDrop, z0 - beside), new BlockPos(x1 + beside, y1 + beside + Air.FLOODS_FROM, z1 + beside));
+	}
+
 	/** Next to a chunk, or a section, that isn't loaded: what's there hasn't been seen. */
 	private boolean byUnloaded(BlockPos p) {
 		int x = p.getX() & 15, y = p.getY() & 15, z = p.getZ() & 15;

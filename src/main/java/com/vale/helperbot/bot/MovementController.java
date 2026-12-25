@@ -808,13 +808,28 @@ public final class MovementController {
 			routes.exhaustedForBlocks = false;
 			return;
 		}
-		if (++trip.emptyPlans >= Budgets.Movement.MAX_EMPTY_PLANS) {
+		if (lookedEnough()) {
 			int r = routes.levels[routes.levels.length - 1].radiusXZ();
 			// Under water the usual reason is air: nowhere it could go and still get back up in time.
 			fail(headUnderwater() && !ignoreAir
 					? "在水下，一口气能去又能回来换气的地方里找不到路（离换气的出口太远，或者头顶要挖的太慢）"
 					: "方圆 " + r + " 格内都找不到能走的路（被保护区、岩浆、太高的墙挡住，或者没有方块可以搭路）");
 		}
+	}
+
+	/**
+	 * One more look that came to nothing: is that it? After a second, for the first may have had bad luck (a chunk not in yet, a
+	 * cell to steer round for a while); after the first, if a second would be asked the very same (see RouteSearch#sameAgain).
+	 */
+	private boolean lookedEnough() {
+		if (++trip.emptyPlans >= Budgets.Movement.MAX_EMPTY_PLANS) {
+			return true;
+		}
+		if (!routes.sameAgain()) {
+			return false;
+		}
+		bot.log("站的地方、周围的方块、身上的东西都没变，再搜一遍也一样，不搜了");
+		return true;
 	}
 
 	private void checkProgress() {
@@ -1092,6 +1107,7 @@ public final class MovementController {
 			com.vale.helperbot.trace.Trace.event(bot, "move.route", "steps", result.steps().size(), "reaches", result.reachesGoal(), "ticks", total,
 					"end", result.steps().isEmpty() ? null : result.steps().get(result.steps().size() - 1).to(), "work", result.work());
 		}
+		trip.nothing = null;
 		path = result.steps();
 		work = result.work();
 		pathTicks = result.ticks();
@@ -1212,7 +1228,7 @@ public final class MovementController {
 	/** The reflex found no ground in reach to dig: as good as trying and getting none. */
 	public void noBlocksAround() {
 		wantsBlocks = false;
-		if (++trip.emptyPlans >= Budgets.Movement.MAX_EMPTY_PLANS) {
+		if (lookedEnough()) {
 			// The whole search went through everything (see RouteSearch#endLocked) and blocks to
 			// build a way were all it wanted: not "no way there", a way it can't lay yet.
 			if (routes.exhaustedForBlocks) {
@@ -1295,6 +1311,8 @@ public final class MovementController {
 			if (gotBlocks) {
 				trip.emptyPlans = 0;
 			} else {
+				// (Went for some and got none: that ground is out of reach now, it may find other. So never by asking the same.)
+				trip.nothing = null;
 				noBlocksAround();
 				if (status != Status.MOVING) {
 					return;

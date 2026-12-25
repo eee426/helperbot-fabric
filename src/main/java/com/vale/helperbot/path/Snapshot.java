@@ -93,9 +93,33 @@ public final class Snapshot implements BlockGetter, InDimension {
 	 * worked out from one holds for the other (see KeptMaps).
 	 */
 	boolean sameBlocks(Snapshot o) {
+		return sameBox(o) && java.util.Arrays.equals(o.loadedChunks, loadedChunks) && java.util.Arrays.equals(o.changes, changes);
+	}
+
+	private boolean sameBox(Snapshot o) {
 		return o.dimension == dimension && o.minCX == minCX && o.minCZ == minCZ && o.sizeX == sizeX && o.sizeZ == sizeZ
-				&& o.minSection == minSection && o.sections == sections
-				&& java.util.Arrays.equals(o.loadedChunks, loadedChunks) && java.util.Arrays.equals(o.changes, changes);
+				&& o.minSection == minSection && o.sections == sections;
+	}
+
+	/** The same as {@link #sameBlocks(Snapshot)} of what the box of cells between these two holds of the copy. */
+	boolean sameBlocks(Snapshot o, BlockPos from, BlockPos to) {
+		if (!sameBox(o)) {
+			return false;
+		}
+		for (int i = Math.max(0, (from.getX() >> 4) - minCX); i <= Math.min(sizeX - 1, (to.getX() >> 4) - minCX); i++) {
+			for (int j = Math.max(0, (from.getZ() >> 4) - minCZ); j <= Math.min(sizeZ - 1, (to.getZ() >> 4) - minCZ); j++) {
+				int c = i * sizeZ + j;
+				if (loadedChunks[c] != o.loadedChunks[c]) {
+					return false;
+				}
+				for (int s = Math.max(0, (from.getY() >> 4) - minSection); s <= Math.min(sections - 1, (to.getY() >> 4) - minSection); s++) {
+					if (changes[c * sections + s] != o.changes[c * sections + s]) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
 	}
 
 	/**

@@ -1,6 +1,7 @@
 package com.vale.helperbot.memory;
 
 import com.vale.helperbot.bot.Loot;
+import com.vale.helperbot.path.Asked;
 import com.vale.helperbot.path.PathStep;
 import com.vale.helperbot.path.Seen;
 import com.vale.helperbot.rules.Budgets;
@@ -241,6 +242,8 @@ public final class Memory {
 		public int recoveries;
 		/** Searches in a row that found nothing (the no-path strike): back to 0 for any bit of the way taken. */
 		public int emptyPlans;
+		/** What the last of them was asked: asked the very same again it'd find nothing again (see bot/RouteSearch#sameAgain). Null: none. */
+		public Asked nothing;
 		/**
 		 * Digs on the way the hand couldn't do (water come in that the plan couldn't know of, say): at
 		 * Budgets.Movement MAX_REFUSED_DIGS the trip fails, and the task gives up on what it was going to.
@@ -328,6 +331,7 @@ public final class Memory {
 			t.ticksWithoutProgress = ticksWithoutProgress;
 			t.recoveries = recoveries;
 			t.emptyPlans = emptyPlans;
+			t.nothing = nothing;
 			t.refusedDigs = refusedDigs;
 			t.minLevel = minLevel;
 			t.escalatedAtDistance = escalatedAtDistance;

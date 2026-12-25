@@ -5,6 +5,7 @@ import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.guard.ZoneExit;
 import com.vale.helperbot.path.Air;
+import com.vale.helperbot.path.Asked;
 import com.vale.helperbot.path.BuildingBlocks;
 import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.PathGoal;
@@ -326,12 +327,29 @@ final class RouteSearch {
 		}
 		Inventory tools = com.vale.helperbot.game.Digging.copyBag(c.bot);
 		com.vale.helperbot.path.Avoided avoided = avoidedNow();
+		int maxDrop = c.mode.maxDropFor(c.bot.getHealth());
 		it.unimi.dsi.fastutil.longs.LongOpenHashSet favored = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath);
-		PathJob job = new PathJob(new LocalPathfinder(world, tools, c.mode, c.mode.maxDropFor(c.bot.getHealth()), start, startFloor,
+		PathJob job = new PathJob(new LocalPathfinder(world, tools, c.mode, maxDrop, start, startFloor,
 				goal, c.target, c.horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
-				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.engaged ? null : c.trip.seen), c.ignoreAir);
+				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.engaged ? null : c.trip.seen), c.ignoreAir)
+				.asked(new Asked(c.goal, world, limits, start, startFloor, tools, maxDrop, air, avoided, null));
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		return job;
+	}
+
+	/**
+	 * Would the last search that came to nothing (see Memory.Trip#nothing) be asked the very same again, from here and now? At the
+	 * end of a bridge in the Nether the widest was gone through twice, half a minute each, one after the other, and of
+	 * twelve the second never found what the first hadn't (docs/data/nether-bridge-2026-12-24.txt).
+	 */
+	boolean sameAgain() {
+		Asked then = c.trip.nothing;
+		if (then == null) {
+			return false;
+		}
+		Air.Profile air = c.airProfile();
+		return then.same(new Asked(c.goal, Snapshot.around(c.bot.level(), c.feet(), then.limits(), air.limited()), then.limits(), c.feet(), c.bot.getY(),
+				com.vale.helperbot.game.Digging.copyBag(c.bot), c.mode.maxDropFor(c.bot.getHealth()), air, avoidedNow(), null));
 	}
 
 	/** A search for further along: the breath the plan has for there, not what it has now. -1: now. */
@@ -659,6 +677,7 @@ final class RouteSearch {
 			// (Wider windows have nothing to add: none of what it could get to is at the edge of this one.)
 			c.bot.log("走得到的地方都看过了，没有别的出口，到不了 " + (c.target == null ? "（无）" : c.target.toShortString()));
 			com.vale.helperbot.trace.Trace.remember(c.bot, "trip.nothingLeft", c.target, c.feet(), "everything it can get to has been seen past");
+			c.trip.nothing = search.asked();
 			search = null;
 			c.resetStep();
 			c.noPathForAir = false;
@@ -680,6 +699,7 @@ final class RouteSearch {
 		}
 		int radius = search.limits().radiusXZ();
 		PathJob finished = search;
+		c.trip.nothing = finished.asked(); // (none, once a way is taken: see MovementController#adopt)
 		search = null;
 		c.resetStep();
 		if (result.reachesGoal() && result.steps().isEmpty()) {

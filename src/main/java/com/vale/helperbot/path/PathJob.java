@@ -232,4 +232,16 @@ public final class PathJob {
 	public LocalPathfinder.Limits limits() {
 		return search.limits();
 	}
+
+	private Asked asked;
+
+	/** What it was asked, for when it comes to nothing (see {@link Asked}). */
+	public PathJob asked(Asked asked) {
+		this.asked = asked;
+		return this;
+	}
+
+	public Asked asked() {
+		return failed ? asked : asked.looked(search.looked());
+	}
 }

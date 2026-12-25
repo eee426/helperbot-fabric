@@ -62,7 +62,7 @@ public final class KeptMaps {
 	}
 
 	/** Every slot the same: item, count and everything on it (enchantments, wear); and whoever carries it digs as fast (haste run out). */
-	private static boolean sameBag(Inventory a, Inventory b) {
+	static boolean sameBag(Inventory a, Inventory b) {
 		if (!com.vale.helperbot.game.Digging.of(a).equals(com.vale.helperbot.game.Digging.of(b))) {
 			return false;
 		}

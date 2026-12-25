@@ -3419,6 +3419,35 @@ public final class Scenarios {
 					return null;
 				}, Scenarios::wayRound),
 
+				// The same bridge ends (2026-12-24): half a minute through the widest window, nothing, and then the same all over again.
+				new Scenario("PP5", "沟里自己搭的桥头，剩 3 块圆石，对岸还有 13 格，要去 400 格外，50 格外一直有方块在变（地狱里的岩浆就是这样）：想完一遍就说过不去，不从头再想一遍", MINUTE, (a, bot, me) -> {
+					a.fill(-20, 19, -20, 21, Arena.SURFACE - 1, 20, Blocks.BEDROCK);
+					a.fill(-19, 20, -19, 20, Arena.SURFACE - 1, 19, Blocks.AIR);
+					a.fill(-6, 20, -3, 6, Arena.SURFACE - 1, 3, Blocks.BEDROCK);
+					teleport(bot, a, 5, Arena.SURFACE, 0);
+					give(bot, Items.COBBLESTONE, 4);
+					give(bot, Items.BREAD, 16);
+					bot.movement().hands().place(a.at(7, Arena.SURFACE - 1, 0), com.vale.helperbot.path.BuildingBlocks.bestSlot(bot.getInventory()));
+					teleport(bot, a, 7, Arena.SURFACE, 0);
+					return farTrip(new BlockPos(a.origin.getX() + 400, Arena.SURFACE, a.origin.getZ()), Mode.NORMAL);
+				}, c -> {
+					if (!c.ended()) {
+						c.arena().set(-50, Arena.SURFACE, 0, c.ticks() % 2 == 0 ? Blocks.STONE : Blocks.AIR);
+						return null;
+					}
+					if (!c.log().contains("附近也挖不到")) {
+						return Scenario.Outcome.fail("场景没搭对：不是因为方块不够放弃的");
+					}
+					int looks = c.logCount("扩大到 ±64 格");
+					return looks == 1 ? Scenario.Outcome.pass("±64 想了一遍") : Scenario.Outcome.fail("±64 想了 " + looks + " 遍");
+				}),
+
+				new Scenario("PP6", "搜不到路时要不要再搜一遍：什么都没变才不搜；远处换了一块方块、多了一块圆石、掉了血、挪了一格、有临时绕开的格子，都算变了；走得到的地方就那么一圈，圈外变了不算", MINUTE, (a, bot, me) -> {
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.COBBLESTONE, 2);
+					return null;
+				}, Scenarios::askedAgain),
+
 				// Building blocks (2026-11-10 redesign): topped up by the restock reflex from what's
 				// around, through the gathering task, not by digging the cells next to its feet.
 				new Scenario("RB1", "站在基岩台子上、没方块，前面 3 格宽的沟（只能搭桥），能挖的泥土在身后几格外：先去补方块，再搭过去", 3 * MINUTE, (a, bot, me) -> {
@@ -4266,6 +4295,55 @@ public final class Scenarios {
 			// on this thread, to the end
 		}
 		return search;
+	}
+
+	/** PP6: a search asked again is the same question only with nothing changed. */
+	private static Scenario.Outcome askedAgain(Scenario.Context c) {
+		BotPlayer bot = c.bot();
+		Arena a = c.arena();
+		var none = com.vale.helperbot.path.Avoided.NONE;
+		var one = it.unimi.dsi.fastutil.longs.LongSet.of(a.at(3, Arena.SURFACE, 0).asLong());
+		record Change(String what, boolean same, Runnable does, com.vale.helperbot.path.Avoided closed) {
+		}
+		for (Change ch : new Change[] {
+				new Change("什么都没变", true, () -> { }, none),
+				new Change("30 格外换了一块方块", false, () -> a.set(30, Arena.SURFACE, 0, Blocks.STONE), none),
+				new Change("多了一块圆石", false, () -> give(bot, Items.COBBLESTONE, 1), none),
+				new Change("血只剩 3 点", false, () -> bot.setHealth(3), none),
+				new Change("挪了一格", false, () -> teleport(bot, a, 1, Arena.SURFACE, 0), none),
+				new Change("有临时绕开的格子", false, () -> { }, new com.vale.helperbot.path.Avoided(one, one)),
+		}) {
+			var before = asked(c, ch.closed());
+			ch.does().run();
+			if (before.same(asked(c, ch.closed())) != ch.same()) {
+				return Scenario.Outcome.fail(ch.what() + "：应该" + (ch.same() ? "一样" : "不一样"));
+			}
+		}
+		// All it could get to is round it: what changes far off is nothing to it, what changes there is.
+		var all = new com.vale.helperbot.path.Asked.Box(a.at(-3, Arena.SURFACE - 3, -3), a.at(3, Arena.SURFACE + 3, 3));
+		for (int x : new int[] {40, 2}) {
+			var then = asked(c, none, all);
+			a.set(x, Arena.SURFACE, 1, Blocks.STONE);
+			if (then.same(asked(c, none)) != x > 3) {
+				return Scenario.Outcome.fail("走得到的只有身边 3 格，" + x + " 格外换了一块方块：应该" + (x > 3 ? "一样" : "不一样"));
+			}
+		}
+		return Scenario.Outcome.pass("八样都对");
+	}
+
+	private static final com.vale.helperbot.path.PathGoal NOWHERE = (w, p, floor) -> false;
+
+	/** What a search from where the bot is would be asked now, in the widest window. */
+	private static com.vale.helperbot.path.Asked asked(Scenario.Context c, com.vale.helperbot.path.Avoided closed) {
+		return asked(c, closed, null);
+	}
+
+	private static com.vale.helperbot.path.Asked asked(Scenario.Context c, com.vale.helperbot.path.Avoided closed, com.vale.helperbot.path.Asked.Box looked) {
+		BotPlayer bot = c.bot();
+		var window = com.vale.helperbot.path.LocalPathfinder.LEVELS[2];
+		return new com.vale.helperbot.path.Asked(NOWHERE, com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), window, false), window,
+				bot.blockPosition(), bot.getY(), com.vale.helperbot.game.Digging.copyBag(bot), Mode.NORMAL.maxDropFor(bot.getHealth()),
+				bot.movement().airProfile(), closed, looked);
 	}
 
 	/** PP4: the way it comes back with leads off the spur and ends on the ravine's bank, not out on the few blocks it has. */
