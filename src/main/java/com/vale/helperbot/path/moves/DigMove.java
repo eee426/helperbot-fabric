@@ -17,7 +17,7 @@ final class DigMove implements Move {
 			// Dig out a step and climb onto it.
 			r.step().onto(up).dig(p.above(2)).dig(up).dig(up.above()).walk(up).addDug();
 			// Dig a stair down.
-			r.step().onto(down).dig(up).dig(t).through(t).dig(down).walk(down).addDug();
+			r.step().onto(down).dig(up).dig(t).by(t).dig(down).walk(down).addDug();
 		}
 		// Out of a dry mine, up through the roof into the water over it (the sea bed from below). With
 		// the head in the air it may (see Guard#ofTheSea); once through it's swimming. It ends in the

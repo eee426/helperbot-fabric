@@ -317,7 +317,7 @@ public final class MovementController {
 		engaged = false;
 		ignoreAir = false;
 		airRequested = false;
-		lastPath.clear(); // a new destination: the old route means nothing
+		toWalk.clear(); // a new destination: the old route means nothing
 		status = Status.IDLE;
 		path = null;
 		routes.cancelSearches();
@@ -498,7 +498,7 @@ public final class MovementController {
 			engaged = true;
 			saved = capture();
 			locked = false;
-			lastPath.clear();
+			toWalk.clear();
 			goal = chaseGoal;
 			target = chaseTarget;
 			horizontalOnly = false;
@@ -616,7 +616,7 @@ public final class MovementController {
 		}
 		engaged = false;
 		ignoreAir = false;
-		lastPath.clear();
+		toWalk.clear();
 		restore(saved);
 		saved = null;
 		replan("战斗结束，回到原来的事");
@@ -1029,6 +1029,9 @@ public final class MovementController {
 					"air", Air.budget(bot), "airPlanned", index < pathAir.size() ? pathAir.get(index) : null, "off", off);
 		}
 		stepBegan = bot.tickCount;
+		if (path != null && index < path.size()) {
+			toWalk.remove(path.get(index).from().asLong());
+		}
 		index++;
 		resetStep();
 	}
@@ -1098,8 +1101,11 @@ public final class MovementController {
 		bot.log("和计划不一样（第 " + (index + 1) + "/" + path.size() + " 步 " + st.name() + "）：" + off);
 		return off.toString();
 	}
-	/** Cells of the most recent path towards the current goal: favoured when planning again. */
-	final it.unimi.dsi.fastutil.longs.LongOpenHashSet lastPath = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+	/**
+	 * What's left to walk of the most recent path towards the current goal: favoured when planning again. (What it had walked was too:
+	 * back was always half price, and from a stretch's end it turned round, over and over, PP2.)
+	 */
+	final it.unimi.dsi.fastutil.longs.LongOpenHashSet toWalk = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
 	/** Ticks spent on the current step. */
 	private int stepTicks;
 
@@ -1125,10 +1131,10 @@ public final class MovementController {
 		index = 0;
 		doings = null;
 		now = 0;
-		lastPath.clear();
+		toWalk.clear();
 		for (PathStep s : path) {
-			lastPath.add(s.from().asLong());
-			lastPath.add(s.to().asLong());
+			toWalk.add(s.from().asLong());
+			toWalk.add(s.to().asLong());
 		}
 	}
 

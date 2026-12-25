@@ -35,7 +35,7 @@ import java.util.function.LongPredicate;
  * and only where a move that goes on the diagonal can go into it and past the two corners it cuts (see
  * Moves#diagonalInto, Moves#pastCorner: it went past corners of rock no move gets by); up or down, what
  * going into it up or down costs; up or down and across at once (a stair, a jump onto a ledge, off one),
- * what the step of a move that goes so costs (see Least.Way): no rule of the map's own, so it
+ * what the step of a move that goes so costs (see Least.Way), by the third block it goes by too (see {@link #slope}): no rule of the map's own, so it
  * can't say less than the moves do by more than what it can't see. A fall goes through the blocks under it one at
  * a time, each at the least a block of a long fall costs. Wet or dry, setting off: the head under water
  * in the block it sets off from or not (see Guard#ofTheSea: wet, only what's of the sea is dug), which
@@ -59,7 +59,7 @@ final class BlockMap {
 	private static final double FAR = 1e7;
 	/** How many blocks it settles between two looks at whether a bot can't wait (see PathJob#yieldToUrgent): some milliseconds' worth. */
 	private static final int YIELD = 1024;
-	/** On top of what's left from an edge of the window that's been seen past: more than any trip estimate, less than {@link #FAR}. */
+	/** On top of what's left from an edge of the window that's been seen past, or is in mid-air (see {@link #inMidAir}): more than any trip estimate, less than {@link #FAR}. */
 	private static final double SEEN_PAST = 1e6;
 	private static final double ROOT2 = Math.sqrt(2);
 	/** How it stands where a step sets off (see Least.Stance): its head under water, its feet at the bottom of their cell, a bit each. */
@@ -69,7 +69,15 @@ final class BlockMap {
 	/** The low bits of a queue entry: the block's index. */
 	private static final long INDEX = (1L << 24) - 1;
 	/** In a block's kind: what's said of going into it (see {@link #entries}), where; first what each step costs (see {@link #step}). */
-	private static final int INTO = STANCES * 3 * 3, PAST = INTO + STANCES * 3, HEAD_WATER = PAST + 1, KIND = HEAD_WATER + 1, FEET_SWIMS = KIND + 1;
+	private static final int INTO = STANCES * 3 * 3, PAST = INTO + STANCES * 3, HEAD_WATER = PAST + 1, KIND = HEAD_WATER + 1, FEET_SWIMS = KIND + 1,
+			THIRD = FEET_SWIMS + 1, ENTRIES = THIRD + STANCES * 2 * 2;
+	/** A block that takes nothing to dig, and one that can't be: for what a step costs whatever the third block is (see {@link #slope}). */
+	private static final Least.Cell FREE = new Least.Cell(), SHUT = new Least.Cell();
+
+	static {
+		SHUT.dig = INF;
+	}
+
 	/**
 	 * What a block is, a bit each, in the low bits of {@link #kind} (see {@link #entries(int)}): of the previous
 	 * route; the head's under water there, or will be once it's dug; water as the rule of a breath has it (to
@@ -550,6 +558,18 @@ final class BlockMap {
 		return Double.isNaN(had) ? left : had >= SEEN_PAST ? had : SEEN_PAST + Math.max(left, had);
 	}
 
+	/**
+	 * An edge of the window with nothing to stand on or swim in there, nor to drop to: only a bridge goes out by it, and out there it's
+	 * the trip estimate's level run. Such an edge comes after those it can stand at, as one seen past does. (A block or two laid from
+	 * the shore, at the end of what it saw, was the best way out there was, at every stretch, and never one it could try and cross
+	 * off with no blocks: it went up and down the edge of a ravine it could walk round, PP3.)
+	 */
+	private boolean inMidAir(int n) {
+		int lx = n / nyz, ly = (n / nz) % ny, lz = n % nz;
+		Least.Cell feet = cellKinds.get(cellKind((lx * cy + ly) * nz + lz));
+		return feet.overNothing() && feet.landing != Least.Landing.WATER && (ly > 0 || feet.drop + 1 > speeds.maxDrop());
+	}
+
 	/** Goes on from the block in the queue with the cheapest way out from where the goal may hold. */
 	private void settleNext() {
 		int n = (int) (pop() & INDEX);
@@ -558,6 +578,9 @@ final class BlockMap {
 			face[n] = false;
 			at.set(minX + n / nyz, minY + (n / nz) % ny, minZ + n % nz);
 			double d = Math.min(targetBeyond ? leftFrom(at) : INF, toOthers(at));
+			if (inMidAir(n)) {
+				d += SEEN_PAST;
+			}
 			if (!headOut(n)) {
 				if (d < INF) {
 					offer(n, d, mostUnder(n, 0));
@@ -629,7 +652,7 @@ final class BlockMap {
 					}
 					int off = stance(marks);
 					int h = (dx & 1) + (dz & 1);
-					double c = e[step(off, h, dy)] * f;
+					double c = (h == 1 && dy != 0 ? slope(e, off, dy, dy > 0 ? (bx * cy + by) * nz + bz : (x * cy + y) * nz + z) : e[step(off, h, dy)]) * f;
 					if (c == INF) {
 						continue;
 					}
@@ -662,8 +685,39 @@ final class BlockMap {
 			return Double.NaN;
 		}
 		int from = index(ax, ay, az), into = index(bx, by, bz), dx = bx - ax, dy = by - ay, dz = bz - az;
-		return goesInto(from, into, dx, dy, dz)
-				? entries(into)[step(stance(marks(from)), Math.abs(dx) + Math.abs(dz), dy)] : INF;
+		if (!goesInto(from, into, dx, dy, dz)) {
+			return INF;
+		}
+		int off = stance(marks(from)), h = Math.abs(dx) + Math.abs(dz);
+		return h == 1 && dy != 0 ? slope(entries(into), off, dy, dy > 0 ? (ax * cy + ay) * nz + az : (bx * cy + by) * nz + bz) : entries(into)[step(off, h, dy)];
+	}
+
+	/**
+	 * What a step straight across and up or down one costs into a block of kind {@code e}: by the third block it goes by too, the one over
+	 * the head in the lower of the two ({@code low}, by {@link #cell}; see Least.Way). The least of the moves that dig it and those
+	 * that go without.
+	 *
+	 * <p>It's the world as it was, and a route may have dug that one before. Going up, on the way down into where it sets off:
+	 * so it's only charged where that's a block it dug its way into. (Down one and up again through rock is never less than level on through
+	 * it.) Not on the last step up, back and forth between two columns: the floor it'd come back to is where its head was.
+	 */
+	private double slope(double[] e, int off, int dy, int low) {
+		Least.Cell third = cellKinds.get(cellKind(low + 2 * nz));
+		if (!third.solid() || dy > 0 && !dugInto(cellKinds.get(cellKind(low)))) {
+			return e[step(off, 1, dy)];
+		}
+		int at = third(off, dy);
+		return Math.min(e[at] + Least.dig(third, (off & WET) != 0), e[at + 1]);
+	}
+
+	/** There's no being in it but by digging it out. */
+	private static boolean dugInto(Least.Cell feet) {
+		return feet.solid() && !feet.low;
+	}
+
+	/** Where a block's kind has what {@link #slope} goes by: with the third block dug for nothing, and after it, with that left where it is. */
+	private static int third(int off, int dy) {
+		return THIRD + (off * 2 + (dy > 0 ? 1 : 0)) * 2;
 	}
 
 	/** What block {@code i} is (see {@link #FAVORED} and on), read on first ask. */
@@ -765,7 +819,8 @@ final class BlockMap {
 	/**
 	 * What the moves said for each kind of feet and head, asked once a kind (a window has few: asking
 	 * every move about every block was most of the time): what each step into it costs, by how it stands where
-	 * it sets off (see {@link #step}); for each of those stances, which moves go in on the
+	 * it sets off (see {@link #step}), with nothing in the way in the third block some go by, and with something (see
+	 * {@link #slope}); for each of those stances, which moves go in on the
 	 * diagonal, down, level and up (see {@link #into});
 	 * which go past it on the diagonal, as a corner (see {@link #past}); the head in water (1 or 0); and
 	 * the kind's place in {@link #kinds}.
@@ -777,7 +832,7 @@ final class BlockMap {
 		double[] e = asked.get(pair);
 		if (e == null) {
 			Least.Cell feet = cellKinds.get(feetKind), head = cellKinds.get(headKind);
-			e = new double[FEET_SWIMS + 1];
+			e = new double[ENTRIES];
 			for (int k = 0; k < STANCES; k++) {
 				Least.Stance off = new Least.Stance((k & WET) != 0, (k & BOTTOM) != 0);
 				for (int dy = -1; dy <= 1; dy++) {
@@ -786,6 +841,10 @@ final class BlockMap {
 						double c = Moves.least(Least.Way.of(h, dy), feet, head, off, speeds);
 						// On the diagonal only where some move goes in so (and past the corners too: see #expand).
 						e[step(k, h, dy)] = h == 2 && into(e, k, dy) == 0 ? INF : h == 2 && dy == 0 ? c * ROOT2 : c;
+					}
+					if (dy != 0) {
+						e[third(k, dy)] = Moves.least(Least.Way.of(1, dy), feet, head, FREE, off, speeds);
+						e[third(k, dy) + 1] = Moves.least(Least.Way.of(1, dy), feet, head, SHUT, off, speeds);
 					}
 				}
 			}
@@ -845,8 +904,8 @@ final class BlockMap {
 
 	/**
 	 * Per column (x, z) of the window, from its bottom up: for each height, how many open cells are under
-	 * it (not counting itself), and what's under those (see Least.Cell#drop). Worked out once a column;
-	 * under the window's bottom isn't known, and a fall into there may end anywhere.
+	 * it (not counting itself), and what's under those (see Least.Cell#drop). Worked out once a column,
+	 * the open cells under the window's bottom with it (see {@link #bottom}).
 	 */
 	private int[][] falls;
 	/** Per column, as {@link #falls}: each height's block state, read once for the fall and for what the block is (see {@link #describe}). */
@@ -874,8 +933,27 @@ final class BlockMap {
 	}
 
 	/**
-	 * Column (x, z), x and z in the window or the layer round it, read once from the window's bottom to two
-	 * over its top: each height's fall (see {@link #falls}) and what's there. Once, as what's under a block
+	 * The lowest block to read in a column: the first under the window that's not open, or where what's known of the world ends.
+	 * (Read from the window's bottom up, what's under its lowest row wasn't known, and so may have been a floor: a cave the bottom
+	 * cut had a level way across through the air, at a walk, the cheapest there is, and a hungry dive went through a million cells
+	 * for it, RG12.)
+	 */
+	private int bottom(int x, int z) {
+		int y = minY - 1;
+		while (y >= level.getMinY() && Worlds.loaded(level, at.set(x, y, z)) && passable(level.getBlockState(at), null)) {
+			y--;
+		}
+		return y;
+	}
+
+	/** As good as no floor: further down than it may drop (see Least.Cell#drop). */
+	private int noFloor() {
+		return speeds.maxDrop() + 1;
+	}
+
+	/**
+	 * Column (x, z), x and z in the window or the layer round it, read once from its {@link #bottom} to two
+	 * over the window's top: each height's fall (see {@link #falls}) and what's there. Once, as what's under a block
 	 * and what it is were each asked of the world two or three times (a sixth of the map's time).
 	 */
 	private int[] column(int x, int z) {
@@ -896,10 +974,20 @@ final class BlockMap {
 		int depth = 0, floodTop = Integer.MIN_VALUE;
 		Least.Landing under = Least.Landing.UNKNOWN;
 		BlockState last = null;
-		for (int yy = minY; yy <= top; yy++) {
+		int from = bottom(x, z);
+		if (from < minY - 1 && (from < level.getMinY() || !Worlds.loaded(level, at.set(x, from, z)))) {
+			// Open as far down as is known, or as there is a world: nothing to land on that a search in this window gets to. (Taken for
+			// water, may be, it stood on the edge of the void for a jump, with a way round next to it, PP7.)
+			depth = noFloor();
+			under = Least.Landing.HARD;
+			from = minY;
+		}
+		for (int yy = from; yy <= top; yy++) {
 			int i = (yy - minY) * 3;
-			column[i] = depth;
-			column[i + 1] = under.ordinal();
+			if (i >= 0) {
+				column[i] = depth;
+				column[i + 1] = under.ordinal();
+			}
 			at.set(x, yy, z);
 			int what;
 			BlockState s = null;
@@ -918,11 +1006,14 @@ final class BlockMap {
 				depth++;
 			} else {
 				what = BLOCK;
-				depth = 0;
+				// (What the search won't stand on is no floor here either. Lava was: a lake of it, a plain to walk across, TE26, TE27.)
+				depth = LocalPathfinder.ground(s) ? 0 : noFloor();
 				under = Least.Landing.HARD;
 			}
-			column[i + 2] = what;
-			seen[yy - minY] = s;
+			if (i >= 0) {
+				column[i + 2] = what;
+				seen[yy - minY] = s;
+			}
 			if (s == null || Air.mayFlood(s)) {
 				floodTop = yy;
 			}

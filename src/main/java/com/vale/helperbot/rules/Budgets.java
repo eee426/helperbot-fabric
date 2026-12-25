@@ -327,7 +327,7 @@ public final class Budgets {
 		public static final long KEPT_MAP_CELLS = 6_000_000;
 
 		/**
-		 * Cost factor for cells the previous path went through, when planning again towards the same
+		 * Cost factor for the cells left to walk of the previous path, when planning again towards the same
 		 * goal: the new plan sticks to the old one unless something else is clearly better, instead of
 		 * swinging to a different route at every re-plan (borrowed from Baritone).
 		 */

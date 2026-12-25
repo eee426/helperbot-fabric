@@ -9,7 +9,8 @@ import net.minecraft.core.BlockPos;
  * <li>by the search ({@code LocalPathfinder.Doings}), in the world as it is there: each thing in the world the
  * one before left; may it be done, how long it takes, what it's worth, the breath left, the world after;</li>
  * <li>by the search's estimate ({@link AtLeast}), which sees no more than the block a step goes into and the
- * one over it: what it sees as it is, what it doesn't at the best it can be.</li>
+ * one over it (and on a step across and up or down one, the one more it goes by: see Least.Way): what it sees as it
+ * is, what it doesn't at the best it can be.</li>
  * </ul>
  * A move used to add up its own time and hand on one number, and what came in which order was lost: digging
  * with the head out went for breath held, and nobody waited for the water to come down (RC1, RC2, RC3). And it
@@ -78,6 +79,9 @@ public interface Recipe {
 	 * time, and a step more than one long is so many of its. What's told before it is done by then.
 	 */
 	Recipe through(BlockPos cell);
+
+	/** It goes by this cell too, on a step no more than one long: the estimate has it all in one. */
+	Recipe by(BlockPos cell);
 
 	/**
 	 * On foot into the column next to it ({@code dx}, {@code dz}), nothing dug or laid: onto the first floor down

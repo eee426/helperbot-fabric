@@ -327,7 +327,10 @@ final class RouteSearch {
 		Inventory tools = com.vale.helperbot.game.Digging.copyBag(c.bot);
 		com.vale.helperbot.path.Avoided avoided = avoidedNow();
 		int maxDrop = c.mode.maxDropFor(c.bot.getHealth());
-		it.unimi.dsi.fastutil.longs.LongOpenHashSet favored = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath);
+		it.unimi.dsi.fastutil.longs.LongOpenHashSet favored = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+		if (start.equals(c.feet())) {
+			favored.addAll(c.toWalk); // (thinking ahead from the path's end, all of it is behind)
+		}
 		PathJob job = new PathJob(new LocalPathfinder(world, tools, c.mode, maxDrop, start, startFloor,
 				goal, c.target, c.horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
 				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.engaged ? null : c.trip.seen), c.ignoreAir)

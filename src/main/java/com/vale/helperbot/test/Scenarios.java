@@ -2680,7 +2680,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, 0, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(10, 10, -6), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 16, 16, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(10, 10, -6), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 16, 16, 1_000_000))),
 
 				new Scenario("TE4", "尺子：W34 的水池，岸上到水下 21 格的一格（追击那样的搜索范围）（只量估计）", 20, (a, bot, me) -> {
 					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
@@ -2734,7 +2734,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, 20, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(16, 34, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 24, 16, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(16, 34, 0), false, 0.8, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 24, 16, 1_000_000))),
 
 				// The cost map went on the diagonal past corners no move gets by (docs/SWIM_LIMIT_2026-12-09.md, ①):
 				// at a corner where the way round is long, its estimate at the start was a step's.
@@ -2898,6 +2898,52 @@ public final class Scenarios {
 					bot.teleportTo(a.level, a.origin.getX() + 0.5, 20.9375, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
 					return null;
 				}, c -> ruler(c, c.arena().at(12, 28, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 12, 8, 1_000_000))),
+
+				// The cost map didn't know what's under its window's lowest row, and took it for a floor (docs/data/low-estimates-2026-12-24.txt).
+				new Scenario("TE24", "尺子：20 格宽的大空洞，洞底在窗口底下面 12 格，太高不能跳；对岸有台阶从窗口底那一层上来，真能走的只有旁边一条绕远的走廊：起点估计不能当成掉到窗口底那层、踩着空气走过去（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-20, -2, -3, 26, 28, 5, Blocks.BEDROCK);
+					a.fill(0, 2, 0, 20, 26, 0, Blocks.AIR); // the cave, its floor 12 under the window's bottom
+					a.fill(0, 2, 0, 0, 21, 0, Blocks.BEDROCK); // the ledge it stands on
+					for (int i = 0; i <= 8; i++) {
+						a.fill(12 + i, 13 + i, 0, 12 + i, 13 + i, 0, Blocks.BEDROCK); // a stair in the air, up from the window's lowest row
+					}
+					a.fill(-15, 22, 0, -1, 23, 0, Blocks.AIR); // round behind, 15 back
+					a.fill(-15, 22, 1, -15, 23, 2, Blocks.AIR);
+					a.fill(-15, 22, 2, 20, 23, 2, Blocks.AIR); // and past the cave
+					a.fill(20, 22, 1, 20, 23, 1, Blocks.AIR);
+					teleport(bot, a, 0, 22, 0);
+					return null;
+				}, c -> ruler(c, c.arena().at(20, 22, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 8, 8, 1_000_000))),
+
+				// Lava was a floor to the cost map: a lake of it a plain to walk across, for less than a third of any way there was.
+				new Scenario("TE26", "尺子：基岩走廊里 20 格宽的岩浆，身上 64 块，只能搭过去：起点估计不能当成踩着岩浆走（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-6, 15, -3, 30, 28, 3, Blocks.BEDROCK);
+					a.fill(-3, 20, 0, 26, 23, 0, Blocks.AIR);
+					a.fill(2, 18, 0, 21, 19, 0, Blocks.LAVA);
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.COBBLESTONE, 64);
+					return null;
+				}, c -> ruler(c, c.arena().at(24, 20, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(32, 8, 8, 1_000_000))),
+
+				new Scenario("TE27", "尺子：同 TE26，没有方块，旁边一条走廊绕三倍远：起点估计是绕的那条（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-24, 15, -3, 30, 28, 5, Blocks.BEDROCK);
+					a.fill(-20, 20, 0, 26, 23, 0, Blocks.AIR);
+					a.fill(2, 18, 0, 21, 19, 0, Blocks.LAVA);
+					a.fill(-20, 20, 0, -20, 21, 3, Blocks.AIR);
+					a.fill(-20, 20, 3, 26, 21, 3, Blocks.AIR);
+					a.fill(26, 20, 0, 26, 21, 3, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					return null;
+				}, c -> ruler(c, c.arena().at(24, 20, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(32, 8, 8, 1_000_000))),
+
+				// The third block a stair digs, over the head, was left out of the estimate for fear a climb back and forth has it dug already.
+				new Scenario("TE25", "尺子：石头里往正上方 12 格，铁镐，没有方块可垫，只能一级一级挖台阶上去（每级挖三块）：起点估计不超过路，也不低于九成（只量估计）", 20, (a, bot, me) -> {
+					a.fill(-16, -12, -16, 16, 20, 16, Blocks.STONE);
+					a.fill(0, 0, 0, 0, 1, 0, Blocks.AIR);
+					teleport(bot, a, 0, 0, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return null;
+				}, c -> ruler(c, c.arena().at(0, 12, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 12, 1_000_000))),
 
 				new Scenario("RG0", "问寻路内核：基岩里一片一格宽的石头，基岩墙正好高到窗口顶（出发 y=20，窗口往上 8 格到 28），墙那边是竖井、井底有水，目标在水里：每一步都落在窗口里（只有挖台阶爬到 29 才过得去，窗口里没路）", 20, (a, bot, me) -> {
 					a.fill(-10, 16, -1, 8, 34, 1, Blocks.BEDROCK);
@@ -3318,6 +3364,22 @@ public final class Scenarios {
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步，" + Math.round(r.ticks().stream().mapToDouble(Double::doubleValue).sum()) + " 刻") : Scenario.Outcome.fail("没找到");
 				}),
 
+				new Scenario("RG12", "问寻路内核：同 RG9，饿着、不能冲刺：100 万格以内想得到路（以前代价图在窗口底那层踩着空气走，要 118 万格）", MINUTE, (a, bot, me) -> {
+					if (!a.paste("kind2-big.bin", seaX(a), seaZ(a), WB5_DY)) {
+						throw new IllegalStateException("没有地形文件 scenes/kind2-big.bin");
+					}
+					teleport(bot, a, 70 - seaX(a), 62 + WB5_DY, -106 - seaZ(a));
+					give(bot, Items.DIAMOND_PICKAXE, 1);
+					give(bot, Items.DIRT, 52);
+					give(bot, Items.COBBLESTONE, 8);
+					return null;
+				}, c -> {
+					c.bot().getFoodData().setFoodLevel(com.vale.helperbot.rules.GameFacts.SPRINT_FOOD);
+					var search = searched(c, c.arena().at(52 - seaX(c.arena()), 20 + WB5_DY, -168 - seaZ(c.arena())), new com.vale.helperbot.path.LocalPathfinder.Limits(94, 32, 74, 1_000_000));
+					return search.result().reachesGoal() ? Scenario.Outcome.pass(search.result().steps().size() + " 步，看了 " + search.nodes() + " 格")
+							: Scenario.Outcome.fail("没找到，看了 " + search.nodes() + " 格");
+				}),
+
 				new Scenario("RG10", "问寻路内核：真的海底（从实测存档复制，scenes/slow.bin，种子 18049787748125），路线自己挖过口子、又堵掉原来出路的水里，4 万格以内往远处去：20 秒以内想完（实测：从这种水里出去要多久，每问一次都从头找一遍，4.6 万次，想了 58 秒）", 120, (a, bot, me) -> {
 					int x = wholeTiles(a.origin.getX(), 109), z = wholeTiles(a.origin.getZ(), 10);
 					if (!a.paste("slow.bin", x, z, -10)) {
@@ -3613,7 +3675,7 @@ public final class Scenarios {
 
 				// The same log, walking: a lava lake wider than the widest window, too few blocks to
 				// bridge it, the ground all round to dig for more.
-				new Scenario("PP2", "比 ±64 还宽的岩浆湖挡住 400 格外的目标，身上 2 块圆石：不在湖边来回走", 8 * MINUTE, (a, bot, me) -> {
+				new Scenario("PP2", "比 ±64 还宽的岩浆湖挡住 400 格外的目标，身上 2 块圆石：绕过去，不在湖边来回走，也不放弃", 8 * MINUTE, (a, bot, me) -> {
 					a.fill(8, Arena.SURFACE - 2, -100, 90, Arena.SURFACE - 1, 100, Blocks.LAVA); // 83 wide, 201 long, 2 deep
 					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.COBBLESTONE, 2);
@@ -3646,32 +3708,28 @@ public final class Scenarios {
 							return "去 400 格外";
 						}
 					};
-				}, c -> {
-					int widest = c.logCount("±64 格，先走一段");
-					int x = c.bot().blockPosition().getX() - c.arena().origin.getX();
-					String seen = "最大窗口的半截路线 " + widest + " 次，现在 x=" + x + "，用了 " + c.ticks() / 20 + " 秒";
-					if (!c.bot().isAlive()) {
-						return Scenario.Outcome.fail("死了；" + seen);
-					}
-					if (x > 90) {
-						return Scenario.Outcome.pass("过了湖；" + seen);
-					}
-					if (widest >= 8) {
-						return Scenario.Outcome.fail("在湖边来回走；" + seen);
-					}
-					return c.ended() ? Scenario.Outcome.pass("停下来说明了原因（" + c.bot().lastTaskStatus() + "）；" + seen) : null;
-				}),
+				}, Scenarios::roundTheEdge),
 
 				// The same, but a chasm instead of lava: over air it may bridge, so partial routes that
 				// run out of blocks half way across come back from every search.
-				new Scenario("PP3", "比 ±64 还宽的深沟挡住 400 格外的目标，身上 2 块圆石：不在沟边来回走", 3 * MINUTE, (a, bot, me) -> {
+				new Scenario("PP3", "比 ±64 还宽的深沟挡住 400 格外的目标，身上 2 块圆石：绕过去，不在沟边来回走，也不放弃", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(7, 0, -100, 91, Arena.SURFACE - 1, 100, Blocks.BEDROCK); // walls and floor it can't dig through
 					a.fill(8, 1, -100, 90, Arena.SURFACE - 1, 100, Blocks.AIR); // 83 wide, 201 long, 40 deep
 					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.COBBLESTONE, 2);
 					give(bot, Items.BREAD, 16);
 					return farTrip(a.at(400, Arena.SURFACE, 0), Mode.NORMAL);
-				}, Scenarios::notPacingTheEdge),
+				}, Scenarios::roundTheEdge),
+
+				// The player asked: and with nothing at all down there?
+				new Scenario("PP7", "同 PP3，沟底是虚空：绕过去，不站在边上等着跳", 3 * MINUTE, (a, bot, me) -> {
+					a.fill(7, 0, -100, 91, Arena.SURFACE - 1, 100, Blocks.BEDROCK);
+					a.fill(8, a.level.getMinY(), -100, 90, Arena.SURFACE - 1, 100, Blocks.AIR);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
+					give(bot, Items.COBBLESTONE, 2);
+					give(bot, Items.BREAD, 16);
+					return farTrip(a.at(400, Arena.SURFACE, 0), Mode.NORMAL);
+				}, Scenarios::roundTheEdge),
 
 				// The player's world itself: run with -Seed -8287987321081270424 (新的世界 (2)), whose Nether this
 				// is, block for block as generated. From where the player found it (a fortress, by the log)
@@ -4794,8 +4852,11 @@ public final class Scenarios {
 
 	/** The kernel's own search from the bot to one cell, in a window of its own, on this thread to the end. */
 	private static com.vale.helperbot.path.LocalPathfinder.Result searchFor(Scenario.Context c, BlockPos target, com.vale.helperbot.path.LocalPathfinder.Limits limits) {
-		com.vale.helperbot.path.PathGoal goal = (w, p, floor) -> p.equals(target);
-		return searched(c, target, goal, false, limits, c.bot().movement().headUnderwater()).result();
+		return searched(c, target, limits).result();
+	}
+
+	private static com.vale.helperbot.path.LocalPathfinder searched(Scenario.Context c, BlockPos target, com.vale.helperbot.path.LocalPathfinder.Limits limits) {
+		return searched(c, target, (w, p, floor) -> p.equals(target), false, limits, c.bot().movement().headUnderwater());
 	}
 
 	/** The kernel's own search from the bot, gone through on this thread to the end. */
@@ -5139,8 +5200,11 @@ public final class Scenarios {
 		};
 	}
 
-	/** Across the obstacle from x=8 to x=90, or stopped saying why; not pacing its edge with partial routes from the widest window. */
-	private static Scenario.Outcome notPacingTheEdge(Scenario.Context c) {
+	/**
+	 * Past the obstacle from x=8 to x=90, that ends 100 blocks to either side: not pacing its edge with partial routes from the widest
+	 * window, nor giving up. (Giving up would do, saying why, and it did, for believing the bottom next to it: a ravine it could walk round.)
+	 */
+	private static Scenario.Outcome roundTheEdge(Scenario.Context c) {
 		int widest = c.logCount("±64 格，先走一段");
 		int x = c.bot().blockPosition().getX() - c.arena().origin.getX();
 		String seen = "最大窗口的半截路线 " + widest + " 次，现在 x=" + x + "，用了 " + c.ticks() / 20 + " 秒";
@@ -5153,7 +5217,7 @@ public final class Scenarios {
 		if (widest >= 8) {
 			return Scenario.Outcome.fail("在边上来回走；" + seen);
 		}
-		return c.ended() ? Scenario.Outcome.pass("停下来说明了原因（" + c.bot().lastTaskStatus() + "）；" + seen) : null;
+		return c.ended() ? Scenario.Outcome.fail("停下来了（" + c.bot().lastTaskStatus() + "），旁边绕得过去；" + seen) : null;
 	}
 
 	/** Is there really nowhere to mine it from? Null if so, otherwise where. */

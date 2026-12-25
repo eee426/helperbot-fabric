@@ -23,9 +23,16 @@ public final class Moves {
 	 * Going into a block {@code way} with these feet and head cells, standing so where it sets off
 	 * ({@code off}): the least any step costs, or {@link Least#NONE}. The one question
 	 * the estimates ask of the moves, the cost map in the search's window and the trip estimate beyond it.
+	 *
+	 * @param over the third block a step across and up or down goes by (see Least.Way)
 	 */
+	public static double least(Least.Way way, Least.Cell feet, Least.Cell head, Least.Cell over, Least.Stance off, Least.Speeds v) {
+		return AtLeast.least(way, feet, head, over, off, v);
+	}
+
+	/** The same with nothing in the way there, or for all that's known. */
 	public static double least(Least.Way way, Least.Cell feet, Least.Cell head, Least.Stance off, Least.Speeds v) {
-		return AtLeast.least(way, feet, head, off, v);
+		return least(way, feet, head, AtLeast.OPEN, off, v);
 	}
 
 	/**

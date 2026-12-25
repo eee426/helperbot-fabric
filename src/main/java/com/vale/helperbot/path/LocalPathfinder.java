@@ -1563,11 +1563,16 @@ public final class LocalPathfinder {
 			inPlace = ticks;
 		}
 
-		/** (Not through or into a cell a step into it just kept failing: whatever moves there, see Avoided.) */
 		@Override
 		public Recipe through(BlockPos c) {
-			refused = refused || avoid.givenUp(c.asLong());
 			via = c;
+			return by(c);
+		}
+
+		/** (Not by, through or into a cell a step into it just kept failing: whatever moves there, see Avoided.) */
+		@Override
+		public Recipe by(BlockPos c) {
+			refused = refused || avoid.givenUp(c.asLong());
 			return this;
 		}
 

@@ -22,6 +22,10 @@ public final class Least {
 	 * a swim and a stair block, not for the rest, which pay both. A stair dug down, three blocks, went for a
 	 * tunnel's two; with going down a block at a long fall's least a block, half of what the searches that
 	 * ran out of nodes were short of, see BUGS.md.)
+	 *
+	 * <p>Straight across and up or down one it goes by a third block: the one over its head in the lower of the two columns' cells
+	 * (up, over where it jumps; down, over the head where it lands), which a stair dug has to dig too. Seen by its feet and
+	 * head alone, that one went for free, and a stair up was a quarter under (TE3).
 	 */
 	public enum Way {
 		ACROSS, UP, DOWN, ACROSS_UP, ACROSS_DOWN, DIAGONAL_UP, DIAGONAL_DOWN;
