@@ -63,7 +63,7 @@
 | `corner-glow24` | 12-10 | 修墙角以后的复测（`SWIM_LIMIT` 第 7 节，`docs/data/corner-soak-2026-12-10.txt`）。03 局的日志里有第一类 ② 那片海的原始记录。**49 次重搜（`archive/2026-12-20-debug-replay`）要用它的 4 个世界，这一轮整理（`REWORK_2026-12.md`）做完之前别清** |
 | `export-kind2` | 12-13 | 只为导出 `kind2-big.bin` 起的一个空服务器，世界没用了 |
 
-## 5. 做完了的文档 `docs/archive/`（2026-12-24 挪进来的）
+## 5. 做完了的文档和清单 `docs/archive/`（2026-12-24 挪进来的）
 
 只当历史看，不再更新。
 
@@ -74,3 +74,4 @@
 | `PERF_SPIKES.md` | 偶发的单刻尖峰，待查 | 数是寻路还在主线程上时量的，要查得重新量 |
 | `BARITONE_LESSONS_2026-12-15.md` | 从 Baritone 提交历史里找坑 | 查完了，结论进了 `BUGS.md`；原始记录在 `docs/data/baritone-lessons-2026-12-15.txt` |
 | `TRAVEL_ESTIMATE_PLAN.md` | 赶路估计为什么重做、怎么做的 | 2026-11-23 做完了；TE 尺子场景的来历在里面 |
+| `soak-simple.txt` | 11-22 的一份实测清单（发光墨囊、海带干，各三个新世界），原来在 `scripts/` | 没有脚本用它；要再跑，用 `scripts\run-soak.ps1` 指到这个文件 |
