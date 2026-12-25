@@ -8,7 +8,6 @@ import com.vale.helperbot.path.moves.Least;
 import com.vale.helperbot.path.moves.Moves;
 import com.vale.helperbot.path.moves.Stroke;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.BlockGetter;
@@ -149,16 +148,18 @@ final class BlockMap {
 	 *               infinite if its breath isn't limited
 	 * @param work   what it will do at the goal, ticks under water (see Air.Profile#workTicks)
 	 * @param seen   what the trip's searches have got to so far, or null (see {@link #leftFrom})
+	 * @param air    the search's way up to air (see {@link #near})
 	 */
 	BlockMap(BlockGetter level, Inventory inventory, Mode mode, BlockPos target, boolean horizontalOnly, TravelEstimate beyond, BlockPos from,
 			 int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean sprintSwim, java.util.List<PathGoal.Place> places,
-			 LongPredicate favored, double favor, int maxDrop, boolean canBuild, double breath, double work, Seen seen) {
+			 LongPredicate favored, double favor, int maxDrop, boolean canBuild, double breath, double work, Seen seen, Escape air) {
 		long t0 = System.nanoTime();
 		this.level = level;
 		this.inventory = inventory;
 		this.mode = mode;
 		this.beyond = beyond;
 		this.seen = seen;
+		this.air = air;
 		this.minX = minX;
 		this.minY = minY;
 		this.minZ = minZ;
@@ -391,121 +392,28 @@ final class BlockMap {
 		return (left - Air.reserve(0)) / (1 + Air.reserve(1) - Air.reserve(0));
 	}
 
-	/**
-	 * Per block of water the head's under in, the least ticks up to air as it is now, before any route: no more
-	 * than the search's (see Escape). Infinite where that's further than {@link #thereAndBack}, which then says
-	 * more. At the window's faces 0: what's beyond isn't known. Worked out from the air of a tile of columns at a
-	 * time ({@link #TILE} a side), those near enough to the blocks asked about: most of a sea never is.
-	 */
-	private float[] near;
-	private static final int TILE = 16;
-	/** Per tile: its air is in {@link #near}; all the air that may matter to its own blocks is. */
-	private java.util.BitSet airOf, nearIn;
+	/** The search's own way up to air (see Escape): the world as it is, what's past the window too. Put in with each search (see KeptMaps). */
+	private Escape air;
+	private final BlockPos.MutableBlockPos nearAt = new BlockPos.MutableBlockPos();
 
+	/** For the search it's kept for now: the same blocks, a table of its own. */
+	BlockMap by(Escape air) {
+		this.air = air;
+		return this;
+	}
+
+	/**
+	 * Ticks up to air from block {@code i}, the head under there, as it is now, before any route: the search's own word (see
+	 * Escape#field), so it's never more than that. 0 where the bot doesn't fit as it is, something to dig first: the least.
+	 * (The map worked it out for itself, and took what's past the window's edge for air: all of a flooded tunnel that went on
+	 * past it was a way there, AF10.)
+	 */
 	private double near(int i) {
-		if (!swum(i)) {
-			return 0; // (not swum from there as it is, a block to dig say: the least)
-		}
-		int tiles = (nz + TILE - 1) / TILE, tx = i / nyz / TILE, tz = i % nz / TILE;
-		if (near == null) {
-			near = new float[dist.length];
-			Arrays.fill(near, Float.POSITIVE_INFINITY);
-			airOf = new java.util.BitSet();
-			nearIn = new java.util.BitSet();
-		}
-		if (!nearIn.get(tx * tiles + tz)) {
-			nearIn.set(tx * tiles + tz);
-			double most = thereAndBack(breath - Conduct.Diving.PLAN_SLACK);
-			int far = (int) Math.ceil(most * UNDER_WATER_SPEED / TILE);
-			LongHeapPriorityQueue q = new LongHeapPriorityQueue();
-			for (int x = Math.max(0, tx - far); x <= Math.min((nx - 1) / TILE, tx + far); x++) {
-				for (int z = Math.max(0, tz - far); z <= Math.min(tiles - 1, tz + far); z++) {
-					if (!airOf.get(x * tiles + z)) {
-						airOf.set(x * tiles + z);
-						besideAir(x * TILE, z * TILE, q);
-					}
-				}
-			}
-			spread(q, most);
-		}
-		return near[i];
+		nearAt.set(minX + i / nyz, minY + (i / nz) % ny, minZ + i % nz);
+		return air.fitsThere(nearAt) ? air.field(nearAt) : 0;
 	}
 
-	/** The water of a tile, from the column at ({@code x0}, {@code z0}), that's a step from air: into {@link #near} and {@code q}. */
-	private void besideAir(int x0, int z0, LongHeapPriorityQueue q) {
-		for (int x = x0; x < Math.min(nx, x0 + TILE); x++) {
-			for (int y = 0; y < ny; y++) {
-				for (int z = z0; z < Math.min(nz, z0 + TILE); z++) {
-					int b = index(x, y, z);
-					if (!swum(b) || headOut(b)) {
-						continue;
-					}
-					float least = Float.POSITIVE_INFINITY;
-					if (x == 0 || y == 0 || z == 0 || x == nx - 1 || y == ny - 1 || z == nz - 1) {
-						least = 0;
-					} else {
-						for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
-							int a = index(x + dx, y + dy, z + dz);
-							if (a != b && canBeIn(a) && headOut(a) && goes(b, a, dx, dy, dz)) {
-								least = (float) Math.min(least, leastUnderWater(true, swum(a), dx, dy, dz));
-							}
-						}
-					}
-					if (least < near[b]) {
-						near[b] = least;
-						q.enqueue((long) Float.floatToIntBits(least) << 32 | b);
-					}
-				}
-			}
-		}
-	}
-
-	/** Block {@code i} is water to swim as it is now, or of the sea, dug with the head under (see Guard#ofTheSea). */
-	private boolean swum(int i) {
-		Least.Cell feet = cellKinds.get(cellKind((i / nyz * cy + (i / nz) % ny) * nz + i % nz));
-		return feet.water || feet.sea && feet.dig < INF;
-	}
-
-	/** On from the blocks in {@code q} through the water, the nearest to air first, {@code most} ticks at the most. */
-	private void spread(LongHeapPriorityQueue q, double most) {
-		while (!q.isEmpty()) {
-			long top = q.dequeueLong();
-			int c = (int) (top & INDEX);
-			float d = Float.intBitsToFloat((int) (top >>> 32));
-			if (d > near[c]) {
-				continue;
-			}
-			int x = c / nyz, y = (c / nz) % ny, z = c % nz;
-			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
-				int bx = x + dx, by = y + dy, bz = z + dz;
-				if ((dx | dy | dz) == 0 || bx < 0 || by < 0 || bz < 0 || bx >= nx || by >= ny || bz >= nz) continue;
-				int b = index(bx, by, bz);
-				if (near[b] <= d || !swum(b) || headOut(b)) {
-					continue;
-				}
-				float nd = (float) (d + leastUnderWater(true, true, dx, dy, dz));
-				if (nd < near[b] && nd <= most && goes(c, b, dx, dy, dz)) {
-					near[b] = nd;
-					q.enqueue((long) Float.floatToIntBits(nd) << 32 | b);
-				}
-			}
-		}
-	}
-
-	/** Block {@code i} has room for the bot as it is now, nothing dug: open or water, feet and head, or the feet on a low block in it. */
-	private boolean canBeIn(int i) {
-		int c = (i / nyz * cy + (i / nz) % ny) * nz + i % nz;
-		return cellKinds.get(cellKind(c)).takesFeet() && cellKinds.get(cellKind(c + nz)).clear();
-	}
-
-	/**
-	 * Some move goes between blocks {@code a} and {@code b} next to it ({@code dx}, {@code dy}, {@code dz} from
-	 * a), one way or the other: the moves' own word, past the corners too, as {@link #expand} has it.
-	 */
-	private boolean goes(int a, int b, int dx, int dy, int dz) {
-		return goesInto(a, b, dx, dy, dz) || goesInto(b, a, -dx, -dy, -dz);
-	}
-
+	/** Some move goes from block {@code from} into {@code into} next to it: the moves' own word, past the corners too, as {@link #expand} has it. */
 	private boolean goesInto(int from, int into, int dx, int dy, int dz) {
 		int off = stance(marks(from)), h = (dx & 1) + (dz & 1);
 		double[] e = entries(into);

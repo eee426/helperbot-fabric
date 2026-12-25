@@ -838,6 +838,16 @@ public final class Scenarios {
 					return Double.isInfinite(none) && far > 200 && far < 272 && Double.isInfinite(shut) && Double.isInfinite(tooFar) ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail(said);
 				}),
 
+				// The cost map goes by the same table (2026-12-24): it had its own, and took what's past the window's edge for air.
+				new Scenario("AF10", "基岩包着的水道通到 40 格的窗口外面，要去水道里 36 格远：一路没有空气，估计要说去不了，不能把窗口边当成有空气；窗口外 5 格开个气室，就去得了（只寻路）", MINUTE, (a, bot, me) -> {
+					a.fill(-6, 18, -4, 64, 34, 4, Blocks.BEDROCK);
+					a.fill(0, 22, 0, 60, 23, 0, Blocks.WATER);
+					a.fill(0, 24, 0, 0, 25, 0, Blocks.WATER);
+					a.fill(-2, 26, 0, 0, 28, 0, Blocks.AIR); // where it goes down from
+					teleport(bot, a, -1, 26, 0);
+					return null;
+				}, Scenarios::airPastTheEdge),
+
 				// Trips that go part of the way at a time, and what they remember of it (see path/Seen; docs/data/back-and-forth-2026-12-23.txt).
 				new Scenario("LP1", "基岩里的走廊：直着往目标去 44 格是死胡同，真正的路在第 8 格的岔口，绕 30 格过去，目标 110 格外：要走到", 4 * MINUTE, (a, bot, me) -> {
 					a.fill(-3, 38, -4, 116, 46, 36, Blocks.BEDROCK);
@@ -4362,6 +4372,32 @@ public final class Scenarios {
 			}
 		}
 		return Scenario.Outcome.pass("原因都对");
+	}
+
+	/** AF10: what the map says is left, and what the search finds, with no air anywhere, then with some past the window's edge. */
+	private static Scenario.Outcome airPastTheEdge(Scenario.Context c) {
+		BotPlayer bot = c.bot();
+		BlockPos target = c.arena().at(36, 22, 0);
+		StringBuilder said = new StringBuilder();
+		boolean ok = true;
+		for (boolean open : new boolean[] {false, true}) {
+			if (open) {
+				c.arena().fill(45, 24, 0, 46, 26, 0, Blocks.AIR);
+			}
+			var search = new com.vale.helperbot.path.LocalPathfinder(c.arena().level, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()),
+					bot.blockPosition(), bot.getY(), (w, p, floor) -> p.equals(target), target, false, new com.vale.helperbot.path.LocalPathfinder.Limits(40, 8, 8, 40_000),
+					com.vale.helperbot.path.Avoided.NONE, com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot)),
+					com.vale.helperbot.path.LocalPathfinder.NO_ROUTE);
+			while (!search.step(50_000_000L)) {
+				// on this thread, to the end
+			}
+			double left = search.startEstimate();
+			boolean there = search.result().reachesGoal(), says = left < 1e6; // (over that: the map's "no way there")
+			said.append(open ? "；窗口外有气室：" : "没有空气：").append(says ? String.format("估计 %.0f", left) : "估计说去不了").append(there ? "，找到路" : "，没找到路")
+					.append("，看了 ").append(search.nodes()).append(" 格");
+			ok &= there == open && says == open;
+		}
+		return ok ? Scenario.Outcome.pass(said.toString()) : Scenario.Outcome.fail(said.toString());
 	}
 
 	/** LV9: each a block of stone at y=22, five apart, and what's over or beside it. */

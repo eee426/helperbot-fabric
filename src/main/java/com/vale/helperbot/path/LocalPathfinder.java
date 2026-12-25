@@ -1293,9 +1293,10 @@ public final class LocalPathfinder {
 				mapReused = true;
 				mapSettledBefore = map.settled;
 				mapNanosBefore = map.nanos();
+				map.by(escape);
 			} else {
 				map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.places(),
-						favored, favor, maxDrop, canBuild, breath, Math.max(0, air.workTicks()), seen);
+						favored, favor, maxDrop, canBuild, breath, Math.max(0, air.workTicks()), seen, escape);
 			}
 		}
 		double h = map.ticks(pos, under, enough), other = elsewhere * map.perBlock();
