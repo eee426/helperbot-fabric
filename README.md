@@ -4,13 +4,13 @@
 
 *A server-side Fabric mod for Minecraft 1.21.11: a bot that is a real player on the server. Ask it for an item and it plans, gathers, crafts and brings it back, using only the tools you give it.*
 
-> **贝塔阶段。** 为了测试能力上限，默认规则是 `open`：除了基岩、TNT、紧挨岩浆的方块，**什么都能挖**，包括玩家的建筑。不要直接放到有别人建筑的正式服上，先看 [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md)。
+> **贝塔阶段。** 为了测试能力上限，它放得很开：除了基岩、TNT、挖开会让岩浆流进来的方块，**什么都能挖**，包括玩家的建筑，只有划进保护区块的它不碰。不要直接放到有别人建筑的正式服上，先看 [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md)。
 
 ## 它会做什么
 
 - **要东西**：`/bot get <物品> [数量] [模式]`。它从游戏数据里查这样东西从哪来（挖、打怪、合成、熔炼、舀水或岩浆……），算出最省时间的做法，然后自己去做。
 - **像玩家一样行动**：走、跑、游泳、挖、垫柱子、搭桥，都按原版的物理和真实刻数算；只用你给它的工具。
-- **自己保命**：换气、吃东西、打架、搭路的方块不够时去补，都在任务之外自动处理。
+- **自己保命**：掉进岩浆游出来、换气、吃东西、打架、搭路的方块不够时去补，都在任务之外自动处理。
 - **守规矩**：保护区块里它不挖不放，也不和机关互动；可以限制某种方块不挖不放。
 - **客户端遥控器（可选）**：装上 `Helper Bot Remote`，按 H 打开菜单选要什么，不用打指令；还能在俯视地图上选保护区块。
 
@@ -47,7 +47,7 @@
 
 ## 测试
 
-没有单元测试，测的是**场景**：在新建的超平坦世界里搭好地形、放好机器人，跑真实的游戏刻，看它做没做对。现在有 217 个场景（`src/main/java/com/vale/helperbot/test/Scenarios.java`，说明见 [docs/REGRESSION_TESTS.md](docs/REGRESSION_TESTS.md)）。
+没有单元测试，测的是**场景**：在新建的超平坦世界里搭好地形、放好机器人，跑真实的游戏刻，看它做没做对。现在有 276 个场景（`src/main/java/com/vale/helperbot/test/Scenarios.java`，说明见 [docs/REGRESSION_TESTS.md](docs/REGRESSION_TESTS.md)）。
 
 ```powershell
 scripts\run-scenarios.ps1               # 全部场景，报告写到 run\scenario-report.md
