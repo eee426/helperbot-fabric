@@ -111,10 +111,6 @@ final class DropFetch {
 		return way / Math.max(1, Math.min(e.getItem().getCount(), needed));
 	}
 
-	boolean active() {
-		return target != null;
-	}
-
 	void start(BotPlayer bot, ItemEntity e, Mode mode) {
 		start(bot, e, mode, 1, () -> Double.POSITIVE_INFINITY);
 	}

@@ -82,4 +82,4 @@
 - 在 `main` 上开发，不开新分支，除非玩家要。
 - 提交可以直接做（玩家同意了）；推送由玩家自己来。撤回别改历史。
 - 本地环境已经齐全（Gradle、Loom 缓存、JDK 21），先看本地有什么，别去下载工具。
-- 文档分两类：给玩家看的（`VISION.md`、行为图、演示页）讲方向和结果；给 AI 看的（这份、`ARCHITECTURE.md`、`BUGS.md`、`REGRESSION_TESTS.md`、`SOAK_FOR_AI.md`）讲做法和记录。客观的事实变了（类名、行数、结构），给 AI 看的那些要跟着更新。
+- 文档分两类：给玩家看的（`VISION.md`、行为图）讲方向和结果；给 AI 看的（这份、`ARCHITECTURE.md`、`BUGS.md`、`REGRESSION_TESTS.md`、`SOAK_FOR_AI.md`）讲做法和记录。客观的事实变了（类名、行数、结构），给 AI 看的那些要跟着更新。

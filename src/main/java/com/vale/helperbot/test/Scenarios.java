@@ -2657,7 +2657,7 @@ public final class Scenarios {
 					return null;
 				}, Scenarios::placementReasons),
 
-				// The trip-estimate ruler (docs/TRAVEL_ESTIMATE_PLAN.md, step 0): it measures, and judges only
+				// The trip-estimate ruler (docs/archive/TRAVEL_ESTIMATE_PLAN.md, step 0): it measures, and judges only
 				// the kernel's own search. Each runs one search from the bot to a cell, on a copy of the world
 				// as the background searches have it, with the kernel's estimate and, for comparison, with plain
 				// running distance and with the trip estimate in its place: the estimate at the start, what the

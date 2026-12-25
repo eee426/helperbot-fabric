@@ -136,13 +136,9 @@ public final class MineSpot {
 	 * not the cell's bottom. On a dirt path (its top 15/16 up the cell) the eye is nearly a block higher
 	 * than the cell's bottom says: an ore two down and two along was in reach by the plan (3.86) and out
 	 * of it for the mining (4.63), which sent it back to the plan, which said it was there, every tick,
-	 * for minutes. Where it can't stand (water), the cell's bottom.
+	 * for minutes. Where it can't stand (water), the cell's bottom. ({@code floor}: the height the feet are at in that
+	 * cell, if it's known; NaN if not.)
 	 */
-	public static Vec3 eyeAt(BlockGetter level, BlockPos q, double eyeHeight) {
-		return eyeAt(level, q, Double.NaN, eyeHeight);
-	}
-
-	/** {@link #eyeAt(BlockGetter, BlockPos, double)} with the feet at {@code floor} in that cell, if known. */
 	public static Vec3 eyeAt(BlockGetter level, BlockPos q, double floor, double eyeHeight) {
 		return InReach.feetAt(level, q, floor).add(0, eyeHeight, 0);
 	}

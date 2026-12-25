@@ -283,8 +283,6 @@ public class BotPlayer extends ServerPlayer {
 	}
 
 	private Layer owner = Layer.TASK;
-	/** Times control changed hands, for tests and diagnostics. */
-	private int handovers;
 
 	private void hand(Layer to) {
 		if (to == owner) {
@@ -293,11 +291,6 @@ public class BotPlayer extends ServerPlayer {
 		log("控制权：" + owner.label + " → " + to.label);
 		com.vale.helperbot.trace.Trace.event(this, "layer", "from", owner, "to", to);
 		owner = to;
-		handovers++;
-	}
-
-	public Layer owner() {
-		return owner;
 	}
 
 	// ---- restocking building blocks -----------------------------------------------------
@@ -385,10 +378,6 @@ public class BotPlayer extends ServerPlayer {
 		restocking = null;
 		restockLent = null;
 		restockFor = null;
-	}
-
-	public int handovers() {
-		return handovers;
 	}
 
 	/** In lava: the step of the way out it's on; null: it isn't in any, or sees no way out. */

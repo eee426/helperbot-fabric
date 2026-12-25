@@ -45,11 +45,6 @@ public final class Vitals {
 		return stack.get(DataComponents.ENCHANTMENTS);
 	}
 
-	/** Works as a tool (mines some blocks faster). */
-	public static boolean isTool(ItemStack stack) {
-		return stack.has(DataComponents.TOOL);
-	}
-
 	/** The kind's maximum health as it spawns, or -1 if it has none (not a living thing). */
 	@SuppressWarnings("unchecked")
 	public static double defaultMaxHealth(EntityType<?> type) {
