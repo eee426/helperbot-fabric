@@ -6,7 +6,6 @@ import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.guard.ZoneExit;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Asked;
-import com.vale.helperbot.path.BuildingBlocks;
 import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.PathGoal;
 import com.vale.helperbot.path.PathJob;
@@ -572,30 +571,6 @@ final class RouteSearch {
 		return cells;
 	}
 
-	/**
-	 * Diagnosis, when it's about to give up for lack of a path: the same search once more, on the
-	 * live world on this thread, for the log. If this one finds a way, the copy the background
-	 * search worked on was missing something. Capped, and only at giving up, so it costs nothing
-	 * otherwise.
-	 */
-	private void crossCheck() {
-		LocalPathfinder.Limits limits = levels[c.trip.minLevel];
-		LocalPathfinder live = new LocalPathfinder(c.bot.level(), c.bot.getInventory(), c.mode, c.mode.maxDropFor(c.bot.getHealth()),
-				c.feet(), c.bot.getY(), c.goal, c.target, c.horizontalOnly, limits, avoidedNow(), c.airProfile(),
-				c.lastPath.isEmpty() ? LocalPathfinder.NO_ROUTE : new it.unimi.dsi.fastutil.longs.LongOpenHashSet(c.lastPath)::contains)
-				.keeping(c.bot.movement().keptEscape()).seeing(c.trip.seen); // (it only goes by it: see PathJob, which tells)
-		long started = System.nanoTime();
-		boolean done = false;
-		while (!done && System.nanoTime() - started < 200_000_000L) {
-			done = live.step(20_000_000L);
-		}
-		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
-		String what = !done ? "200 毫秒内没搜完"
-				: !live.result().steps().isEmpty() ? "能找到 " + live.result().steps().size() + " 步（后台用的那份世界有问题！）"
-				: "也找不到：" + live.diagnose();
-		c.bot.log("对照：在真实世界上同样搜一次（±" + limits.radiusXZ() + " 格）：" + what);
-	}
-
 	/** Has the search finished? Counts its background time once, when it has. */
 	private boolean finished(PathJob job) {
 		if (!job.done()) {
@@ -711,9 +686,6 @@ final class RouteSearch {
 		if (result.steps().isEmpty()) {
 			c.bot.log("在 ±" + radius + " 格内找不到路：" + finished.diagnose());
 			c.noPathForAir = finished.airRejected() > 0;
-			if (c.trip.emptyPlans + 1 >= Budgets.Movement.MAX_EMPTY_PLANS) {
-				crossCheck(); // about to give up (see onNoPath)
-			}
 			c.onNoPath();
 			return;
 		}
