@@ -1,5 +1,6 @@
 package com.vale.helperbot.guard;
 
+import com.vale.helperbot.path.Flood;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.Estimates;
 import net.minecraft.world.level.BlockGetter;
@@ -56,10 +57,14 @@ public final class Guard {
 		return block.defaultBlockState().getFluidState().is(FluidTags.WATER) && block.defaultDestroyTime() == 0;
 	}
 
-	/** May the bot break this block, in the way or what a task collects alike? */
+	/**
+	 * May the bot break this block, in the way or what a task collects alike? Not where lava is under it, nor where any would come
+	 * in, by the gravel on it coming down, say (see Flood).
+	 */
 	public static boolean canBreak(BlockGetter level, BlockPos pos, BlockState state) {
 		return !ProtectionZones.isProtected(level, pos) && !Restrictions.isBlocked(state.getBlock()) && state.getDestroySpeed(level, pos) >= 0
-				&& !state.is(Blocks.TNT) && !isNextTo(level, pos, true);
+				&& !state.is(Blocks.TNT) && !level.getFluidState(pos.below()).is(FluidTags.LAVA)
+				&& !Flood.whenDug(level, pos, Flood.Liquid.LAVA);
 	}
 
 	/**
@@ -71,17 +76,15 @@ public final class Guard {
 		if (level.getBlockState(pos.above()).getBlock() instanceof FallingBlock) {
 			cost += Estimates.Breaking.FALLING_RISK;
 		}
-		if (isNextTo(level, pos, false)) {
+		if (besideLiquid(level, pos)) {
 			cost += Estimates.Breaking.FLOOD_RISK;
 		}
 		return cost;
 	}
 
-	/** Lava (lavaOnly) or any liquid next to this block. */
-	private static boolean isNextTo(BlockGetter level, BlockPos pos, boolean lavaOnly) {
+	private static boolean besideLiquid(BlockGetter level, BlockPos pos) {
 		for (Direction dir : Direction.values()) {
-			var fluid = level.getFluidState(pos.relative(dir));
-			if (lavaOnly ? fluid.is(FluidTags.LAVA) : !fluid.isEmpty()) {
+			if (!level.getFluidState(pos.relative(dir)).isEmpty()) {
 				return true;
 			}
 		}

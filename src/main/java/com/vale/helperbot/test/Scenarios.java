@@ -1248,6 +1248,30 @@ public final class Scenarios {
 					return y > Arena.SURFACE - 1 ? Scenario.Outcome.pass("说到不了，浮在 y=" + String.format("%.2f", y)) : Scenario.Outcome.fail("沉到 y=" + String.format("%.2f", y));
 				}),
 
+				// Lava comes in where water would (2026-12-24, see path/Flood): it used to look at the block's own six sides only.
+				new Scenario("LV8", "洞里有一块铁矿，上面压着两块沙砾，上面那块沙砾旁边是岩浆；10 格外还有一块没岩浆的：不挖会放岩浆进来的，去挖另一块", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(-6, 19, -6, 16, 33, 6, Blocks.STONE);
+					a.fill(-3, 24, -1, 12, 25, 1, Blocks.AIR); // a tunnel, the ore at its feet's height in the north wall
+					a.set(0, 24, -2, Blocks.IRON_ORE);
+					a.fill(0, 25, -2, 0, 26, -2, Blocks.GRAVEL);
+					a.fill(-1, 26, -4, 1, 26, -3, Blocks.LAVA);
+					a.set(10, 24, -2, Blocks.IRON_ORE);
+					teleport(bot, a, -2, 24, 0);
+					give(bot, Items.STONE_PICKAXE, 1);
+					give(bot, Items.BREAD, 8);
+					return new AcquireTask(me, Items.RAW_IRON, 1, Mode.NORMAL);
+				}, c -> {
+					if (!c.arena().level.getBlockState(c.arena().at(0, 24, -2)).is(Blocks.IRON_ORE)) {
+						return Scenario.Outcome.fail("把压着沙砾、旁边是岩浆的那块挖了");
+					}
+					return c.bot().getInventory().countItem(Items.RAW_IRON) >= 1 ? Scenario.Outcome.pass("挖了没岩浆的那块") : null;
+				}),
+
+				new Scenario("LV9", "哪些方块因为岩浆不许挖：贴着的、上面隔着空格的、压着的沙砾旁边有的都不许；沙砾旁边没有、中间隔着石头的可以", MINUTE, (a, bot, me) -> {
+					a.fill(-2, 19, -4, 32, 36, 4, Blocks.STONE);
+					return null;
+				}, Scenarios::lavaHeldBack),
+
 				new Scenario("DG1", "铁矿在正下方 13 格的实心石头里：一路往下挖，每挖一格不重新规划（玩家报告：每挖一块都说“不在这一步的起点”）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(-2, Arena.SURFACE - 15, -2, 2, Arena.SURFACE - 1, 2, Blocks.STONE);
 					a.set(0, Arena.SURFACE - 14, 0, Blocks.IRON_ORE);
@@ -4338,6 +4362,29 @@ public final class Scenarios {
 			}
 		}
 		return Scenario.Outcome.pass("原因都对");
+	}
+
+	/** LV9: each a block of stone at y=22, five apart, and what's over or beside it. */
+	private static Scenario.Outcome lavaHeldBack(Scenario.Context c) {
+		Arena a = c.arena();
+		String[] what = {"周围全是石头", "旁边是岩浆", "下面是岩浆", "上面空两格，再上面是岩浆", "压着两块沙砾，上面那块旁边是岩浆", "压着两块沙砾，周围没有岩浆", "压着石头，石头上面的沙砾旁边是岩浆"};
+		boolean[] may = {true, false, false, false, false, true, true};
+		a.set(5, 22, 1, Blocks.LAVA);
+		a.set(10, 21, 0, Blocks.LAVA);
+		a.fill(15, 23, 0, 15, 24, 0, Blocks.AIR);
+		a.set(20, 24, 1, Blocks.LAVA);
+		a.fill(20, 23, 0, 20, 24, 0, Blocks.GRAVEL);
+		a.fill(25, 23, 0, 25, 24, 0, Blocks.GRAVEL);
+		a.set(30, 24, 1, Blocks.LAVA);
+		a.set(30, 24, 0, Blocks.GRAVEL);
+		a.set(15, 25, 0, Blocks.LAVA); // (last: it starts to run down)
+		for (int i = 0; i < what.length; i++) {
+			BlockPos p = a.at(5 * i, 22, 0);
+			if (com.vale.helperbot.guard.Guard.canBreak(a.level, p, a.level.getBlockState(p)) != may[i]) {
+				return Scenario.Outcome.fail(what[i] + "：应该" + (may[i] ? "可以挖" : "不许挖"));
+			}
+		}
+		return Scenario.Outcome.pass(what.length + " 种都对");
 	}
 
 	/** One search from where the bot is, in that window, for 400 blocks east of the arena's middle, on this thread, to the end. */

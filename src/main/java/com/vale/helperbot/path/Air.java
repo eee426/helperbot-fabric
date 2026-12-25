@@ -204,21 +204,14 @@ public final class Air {
 	}
 
 	/**
-	 * Would this cell be water once it's dug out: water pouring in from above or beside, or ice
+	 * Would this cell be water once it's dug out: water pouring in from above or beside (see Flood), or ice
 	 * (see {@link #melts}). Ice over a pond
-	 * dug from below used to count as "head in the air"; it drowned digging it, floating. What stands
-	 * on it and falls comes down with it (see AfterRoute#topFalling), and the water round that after it.
+	 * dug from below used to count as "head in the air"; it drowned digging it, floating.
 	 * So it takes something that {@link #mayFlood} in its own column or one of the four beside it, no lower
 	 * than it and no more than {@link #FLOODS_FROM} over it (BlockMap#dry goes by that; the estimate check says if it no longer holds).
 	 */
 	public static boolean floodsWhenDug(BlockGetter level, BlockPos pos) {
-		BlockPos top = AfterRoute.topFalling(level, pos);
-		for (BlockPos c = pos; c.getY() <= top.getY(); c = c.above()) {
-			if (floodsOpen(level, c)) {
-				return true;
-			}
-		}
-		return false;
+		return melts(level, pos) || Flood.whenDug(level, pos, Flood.Liquid.WATER);
 	}
 
 	/** Water, or ice, that's water once broken (see {@link #melts}): with none of it near, nothing floods. */
@@ -228,19 +221,7 @@ public final class Air {
 
 	/** The same of this one block, whatever stands on it: open, is it water? */
 	static boolean floodsOpen(BlockGetter level, BlockPos pos) {
-		// Water right above, or above an air pocket over it (see Air#waterComing).
-		if (LocalPathfinder.isWater(level, pos.above()) || waterComing(level, pos)) {
-			return true;
-		}
-		if (melts(level, pos)) {
-			return true;
-		}
-		for (net.minecraft.core.Direction dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
-			if (LocalPathfinder.isWater(level, pos.relative(dir))) {
-				return true;
-			}
-		}
-		return false;
+		return melts(level, pos) || Flood.open(level, pos, Flood.Liquid.WATER);
 	}
 
 	/** Water a block deep in {@code feet}, over a floor: stood in there, the head out. */
@@ -254,7 +235,7 @@ public final class Air {
 				&& (level.getBlockState(pos.below()).blocksMotion() || !level.getFluidState(pos.below()).isEmpty());
 	}
 
-	/** Most open cells looked up through for water about to pour in (see {@link #waterComing}). */
+	/** Most open cells looked up through for water, or lava, about to pour in (see Flood#fromAbove). */
 	static final int POCKET_HEIGHT = 8;
 
 	/** How far over a block what floods it may be: what falls with it, and an open pocket over that. */
@@ -266,16 +247,7 @@ public final class Air {
 	 * for air, the bot planned a long dig there expecting a breath at the end of it, and ran out halfway.
 	 */
 	public static boolean waterComing(BlockGetter level, BlockPos cell) {
-		BlockPos p = cell.above();
-		for (int i = 0; i < POCKET_HEIGHT; i++, p = p.above()) {
-			if (LocalPathfinder.isWater(level, p)) {
-				return true;
-			}
-			if (!LocalPathfinder.isPassable(level, p)) {
-				return false;
-			}
-		}
-		return false;
+		return Flood.fromAbove(level, cell, Flood.Liquid.WATER);
 	}
 
 	/**
