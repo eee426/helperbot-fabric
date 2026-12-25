@@ -27,6 +27,9 @@ public final class Budgets {
 		/** Ticks between looks around for ground to dig, while low and there was none. */
 		public static final int RESTOCK_LOOK_TICKS = 100;
 
+		/** In lava, ticks between looks for a way out from the same cell (it crosses one in 25). */
+		public static final int LAVA_LOOK_TICKS = 40;
+
 		/** Stay on guard this long after the last threat before going back to the task. */
 		public static final int CALM_TICKS = 20;
 
@@ -310,6 +313,9 @@ public final class Budgets {
 
 		/** The same for a partial search: its way is planned again before its end anyway. */
 		public static final double PARTIAL_HEURISTIC_WEIGHT = 1.4;
+
+		/** Most cells looked at for a way out of lava, each time (see path/LavaExit): about 50 blocks each way over a lake. */
+		public static final int LAVA_CELLS = 8_000;
 
 		/** Expand at least this many nodes before a partial search may stop at the window edge. */
 		public static final int EARLY_STOP_MIN_NODES = 1_500;

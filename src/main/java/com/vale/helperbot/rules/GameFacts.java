@@ -105,6 +105,23 @@ public final class GameFacts {
 	/** Ticks water takes to run on a block, down or along (WaterFluid#getTickDelay). */
 	public static final int WATER_FLOWS = 5;
 
+	// ---- In lava
+
+	/**
+	 * In lava, blocks/tick across (LivingEntity#travelInLava): the same push as in water, 0.02 x 0.98 a tick, and {@link #LAVA_KEEPS}
+	 * of the speed kept, 0.0196 / (1 - 0.5). A block takes 25 ticks: it hurts every ten.
+	 */
+	public static final double LAVA_SPEED = 0.0392;
+
+	/** Up, the jump held (jumpInLiquid): 0.04 a tick, and what's kept of it goes with {@link #LAVA_PULL}, so no more than that. */
+	public static final double LAVA_UP_SPEED = 0.04;
+
+	/** Of its speed, what lava leaves a tick; then this much is taken off, up and down: gravity / 4. */
+	public static final double LAVA_KEEPS = 0.5, LAVA_PULL = GRAVITY / 4;
+
+	/** Against a shore it could stand on if it were {@link #OUT_REACH} higher, it's thrown up at this speed (LivingEntity#jumpOutOfFluid). */
+	public static final double OUT_SPEED = 0.3, OUT_REACH = 0.6;
+
 	/** Digging not standing on anything goes this much slower (Player#getDestroySpeed). */
 	public static final double DIGS_SLOWER_AFLOAT = 5;
 

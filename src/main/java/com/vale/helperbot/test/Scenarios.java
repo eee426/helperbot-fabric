@@ -1192,6 +1192,62 @@ public final class Scenarios {
 					return c.ticks() >= 50 * 20 ? Scenario.Outcome.pass("50 秒没挖开堤（拿不到也行，不能拿命换）") : null;
 				}),
 
+				// In lava (2026-12-24): it sank to the bottom and stayed, the planner had no step to take from in there.
+				new Scenario("LV3", "泡在岩浆池中间，离岸 4 格（有抗火），要去 40 格外：先游上岸，再接着走到", MINUTE, (a, bot, me) -> {
+					lavaPool(a, 4, 3);
+					teleport(bot, a, -6, Arena.SURFACE, 0);
+					fireproof(bot);
+					return first(() -> teleport(bot, a, 0, Arena.SURFACE - 2, 0), farTrip(a.at(40, Arena.SURFACE, 0), Mode.NORMAL));
+				}, c -> c.bot().getBlockX() >= c.arena().origin.getX() + 22 ? Scenario.Outcome.pass("上岸走到了（" + c.logCount("从岩浆里出来了") + " 次出岩浆）")
+						: c.ended() ? Scenario.Outcome.fail("没走到就结束了") : null),
+
+				new Scenario("LV4", "没有抗火，满血，掉进池子最边上一格的岩浆里：马上爬上岸，身上的火烧完了还活着", MINUTE, (a, bot, me) -> {
+					lavaPool(a, 4, 3);
+					teleport(bot, a, 6, Arena.SURFACE, 0);
+					return first(() -> teleport(bot, a, 4, Arena.SURFACE, 0), null);
+				}, c -> c.logCount("从岩浆里出来了") > 0 && !c.bot().isOnFire() ? Scenario.Outcome.pass("火灭时血剩 " + c.bot().getHealth())
+						: c.ticks() > 600 ? Scenario.Outcome.fail("30 秒了还没出来") : null),
+
+				new Scenario("LV5", "从 30 格高处掉进 8 格深的岩浆池（有抗火），离岸 3 格：沉不到底，不摔伤，游得上来", MINUTE, (a, bot, me) -> {
+					lavaPool(a, 3, 8);
+					teleport(bot, a, 5, Arena.SURFACE, 0);
+					fireproof(bot);
+					MAX_Y[0] = Integer.MAX_VALUE; // here: the lowest it got
+					return first(() -> teleport(bot, a, 0, Arena.SURFACE + 30, 0), null);
+				}, c -> {
+					MAX_Y[0] = Math.min(MAX_Y[0], c.bot().getBlockY());
+					if (c.bot().getHealth() < 20) {
+						return Scenario.Outcome.fail("受伤了（血 " + c.bot().getHealth() + "）");
+					}
+					// Vanilla: from 20 up 3.2 blocks down, from 45, 4.4.
+					int deep = Arena.SURFACE - MAX_Y[0];
+					return c.logCount("从岩浆里出来了") == 0 ? c.ticks() > 600 ? Scenario.Outcome.fail("30 秒了还没出来") : null
+							: deep >= 3 && deep <= 6 ? Scenario.Outcome.pass("最深到第 " + deep + " 格，用了 " + c.ticks() + " 刻")
+							: Scenario.Outcome.fail("沉到第 " + deep + " 格，应该是第 4 格上下");
+				}),
+
+				new Scenario("LV6", "站在平地上，岩浆源放在两格外流过来（有抗火）：流到脚下就走开，走到流不到的地方", MINUTE, (a, bot, me) -> {
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					fireproof(bot);
+					return first(() -> a.set(2, Arena.SURFACE, 0, Blocks.LAVA), null);
+				}, c -> c.ticks() < 400 ? null : c.bot().isInLava() ? Scenario.Outcome.fail("20 秒了还泡在里面")
+						: c.logCount("在岩浆里") == 0 ? Scenario.Outcome.fail("场景没搭对：岩浆没流到它脚下") : Scenario.Outcome.pass("出来了，在 " + c.bot().blockPosition().subtract(c.arena().origin).toShortString())),
+
+				new Scenario("LV7", "岩浆池四面是两格高的墙，上不去（有抗火），要去 40 格外：浮在面上，说到不了，不卡在那里", MINUTE, (a, bot, me) -> {
+					a.fill(-6, Arena.SURFACE - 6, -6, 6, Arena.SURFACE + 1, 6, Blocks.BEDROCK);
+					a.fill(-3, Arena.SURFACE - 5, -3, 3, Arena.SURFACE + 1, 3, Blocks.AIR);
+					a.fill(-3, Arena.SURFACE - 5, -3, 3, Arena.SURFACE - 1, 3, Blocks.LAVA);
+					teleport(bot, a, 5, Arena.SURFACE + 2, 0);
+					fireproof(bot);
+					return first(() -> teleport(bot, a, 0, Arena.SURFACE - 3, 0), farTrip(a.at(40, Arena.SURFACE, 0), Mode.NORMAL));
+				}, c -> {
+					if (!c.ended() || c.ticks() < 200) {
+						return null;
+					}
+					double y = c.bot().getY();
+					return y > Arena.SURFACE - 1 ? Scenario.Outcome.pass("说到不了，浮在 y=" + String.format("%.2f", y)) : Scenario.Outcome.fail("沉到 y=" + String.format("%.2f", y));
+				}),
+
 				new Scenario("DG1", "铁矿在正下方 13 格的实心石头里：一路往下挖，每挖一格不重新规划（玩家报告：每挖一块都说“不在这一步的起点”）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(-2, Arena.SURFACE - 15, -2, 2, Arena.SURFACE - 1, 2, Blocks.STONE);
 					a.set(0, Arena.SURFACE - 14, 0, Blocks.IRON_ORE);
@@ -4929,6 +4985,45 @@ public final class Scenarios {
 		}
 		search.tellSeen();
 		return seen.nothingLeft();
+	}
+
+	/** A square pool of lava level with the ground, that far each way from the middle, that deep, in bedrock. */
+	private static void lavaPool(Arena a, int half, int deep) {
+		a.fill(-half - 1, Arena.SURFACE - deep - 1, -half - 1, half + 1, Arena.SURFACE - 1, half + 1, Blocks.BEDROCK);
+		a.fill(-half, Arena.SURFACE - deep, -half, half, Arena.SURFACE - 1, half, Blocks.LAVA);
+	}
+
+	private static void fireproof(BotPlayer bot) {
+		bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, 20 * 600));
+	}
+
+	/** That, then {@code then} (null: standing about), for what mustn't happen before the scene has settled (falling into lava, say). */
+	private static com.vale.helperbot.bot.BotTask first(Runnable what, com.vale.helperbot.bot.BotTask then) {
+		return new com.vale.helperbot.bot.BotTask() {
+			private boolean done;
+
+			@Override
+			public Status tick(BotPlayer b) {
+				if (!done) {
+					done = true;
+					what.run();
+					return Status.RUNNING;
+				}
+				return then == null ? Status.RUNNING : then.tick(b);
+			}
+
+			@Override
+			public void onEnd(BotPlayer b, Status status) {
+				if (then != null) {
+					then.onEnd(b, status);
+				}
+			}
+
+			@Override
+			public String describe() {
+				return then == null ? "站着" : then.describe();
+			}
+		};
 	}
 
 	private static com.vale.helperbot.bot.BotTask farTrip(BlockPos far, Mode mode) {

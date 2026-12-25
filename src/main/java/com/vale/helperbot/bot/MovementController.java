@@ -427,10 +427,15 @@ public final class MovementController {
 	}
 
 	public void resume() {
+		resume("战斗结束，继续原来的路线");
+	}
+
+	/** Same, with why it was paused (for the log). */
+	public void resume(String why) {
 		if (paused) {
 			paused = false;
 			if (status == Status.MOVING) {
-				replan("战斗结束，继续原来的路线");
+				replan(why);
 			}
 		}
 	}
@@ -1241,7 +1246,7 @@ public final class MovementController {
 	/** Waiting for blocks, if building might give a way (see {@link #wantsBlocks}). False if not worth it. */
 	boolean askForBlocks() {
 		// Lent to the restock itself: it's what would answer, and it waits on this (they waited on each other).
-		if (engaged || lent || body.isInWater() || BuildingBlocks.count(bot.getInventory()) >= Conduct.Building.TOP_UP) {
+		if (engaged || lent || body.isInWater() || body.inLava() || BuildingBlocks.count(bot.getInventory()) >= Conduct.Building.TOP_UP) {
 			return false;
 		}
 		wantsBlocks = true;
@@ -1615,6 +1620,22 @@ public final class MovementController {
 
 	public boolean isInWater() {
 		return body.isInWater();
+	}
+
+	public boolean inLava() {
+		return body.inLava();
+	}
+
+	/** One tick of getting out of lava (see {@link Body#leaveLava}). */
+	public void leaveLava(com.vale.helperbot.path.LavaExit.Step step) {
+		body.leaveLava(step);
+		body.trackFallDamage();
+		bot.setOnGround(body.isGrounded());
+	}
+
+	/** Out of the lava, by that step: on the shore it was going to, or standing somewhere else. */
+	public boolean isOut(com.vale.helperbot.path.LavaExit.Step step) {
+		return !body.inLava() && (step.out() && feet().equals(step.to()) || body.isGrounded());
 	}
 
 	/** One tick of getting to air (see {@link Body#ascendStep}). */

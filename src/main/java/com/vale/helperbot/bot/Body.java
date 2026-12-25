@@ -2,9 +2,12 @@ package com.vale.helperbot.bot;
 
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.Air;
+import com.vale.helperbot.path.LavaExit;
 import com.vale.helperbot.path.LocalPathfinder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -138,9 +141,18 @@ final class Body {
 		return LocalPathfinder.isWater(bot.level(), feet());
 	}
 
-	/** Standing, or in water (where it can hover between steps, like a player treading water). */
+	private boolean feetInLava() {
+		return bot.level().getFluidState(feet()).is(FluidTags.LAVA);
+	}
+
+	/** In lava, or afloat on it (then vanilla's Entity#isInLava is off and on), or a corner of it in the next block's. */
+	boolean inLava() {
+		return feetInLava() || bot.isInLava();
+	}
+
+	/** Standing, or in water (where it can hover between steps, like a player treading water), or in lava, the same. */
 	boolean isSupported() {
-		return isGrounded() || isInWater();
+		return isGrounded() || isInWater() || feetInLava();
 	}
 
 	/**
@@ -149,6 +161,10 @@ final class Body {
 	 * @param working it's where it means to be, at a job: under water it only settles if the bottom is close
 	 */
 	void fall(boolean working) {
+		if (feetInLava()) {
+			swimLava();
+			return;
+		}
 		if (isGrounded()) {
 			verticalVelocity = 0;
 			// The rest of the way down, so the feet are on the floor itself: a bot left hovering
@@ -185,6 +201,49 @@ final class Body {
 			return;
 		}
 		drop();
+	}
+
+	/**
+	 * A tick up in lava with the jump held, as vanilla has it (LivingEntity#jumpInLiquid, travelInLava): how fast it fell in goes
+	 * first, in a few ticks. Not quite to the surface: a player bobs up and down there, in it most of the time and hurt all the
+	 * same; right on it, vanilla has it out of the lava, and it crossed a lake unhurt.
+	 */
+	private void swimLava() {
+		BlockPos f = feet();
+		double dy = verticalVelocity + GameFacts.LAVA_UP_SPEED;
+		if (dy < 0) {
+			dy = moveDown(dy) ? dy : 0;
+		} else {
+			FluidState lava = bot.level().getFluidState(f);
+			boolean deep = bot.level().getFluidState(f.above()).is(FluidTags.LAVA);
+			double left = deep ? dy : f.getY() + lava.getHeight(bot.level(), f) - GameFacts.LAVA_PULL - bot.getY();
+			dy = Math.max(0, Math.min(dy, left));
+			dy = tryMove(0, dy, 0) ? dy : 0;
+		}
+		verticalVelocity = dy * GameFacts.LAVA_KEEPS - GameFacts.LAVA_PULL;
+	}
+
+	/** One tick of getting out of lava: swimming on through it, or up its shore and onto it (see path/LavaExit). */
+	void leaveLava(LavaExit.Step step) {
+		bot.setSprinting(false);
+		BlockPos to = step.to();
+		double dx = to.getX() + 0.5 - bot.getX(), dz = to.getZ() + 0.5 - bot.getZ(), len = Math.sqrt(dx * dx + dz * dz);
+		boolean across = true, moved = false;
+		if (len > 1e-3) {
+			face(dx, dz);
+			double s = Math.min(inLava() ? GameFacts.LAVA_SPEED : GameFacts.WALK_SPEED, len) / len;
+			across = tryMove(dx * s, 0, dz * s);
+			moved = across || slide(dx * s, dz * s);
+		}
+		double up = step.out() ? LocalPathfinder.floorHeight(bot.level(), to) - bot.getY() : 0;
+		if (up > EPS && up <= GameFacts.OUT_REACH && !across) {
+			verticalVelocity = 0;
+			tryMove(0, Math.min(GameFacts.OUT_SPEED, up), 0); // against the shore: up it
+		} else if (feetInLava()) {
+			swimLava();
+		} else if (!moved || feet().equals(to)) {
+			fall(false); // (else over the edge still: on across at that height)
+		}
 	}
 
 	/** A tick of falling, through the air. */
@@ -284,6 +343,10 @@ final class Body {
 		double y = bot.getY();
 		if (LocalPathfinder.isWater(bot.level(), feet())) {
 			airborneFromY = Double.NaN;
+			return;
+		}
+		if (feetInLava()) {
+			airborneFromY = Double.isNaN(airborneFromY) ? y : y + Math.max(0, airborneFromY - y) * GameFacts.LAVA_KEEPS; // (Entity#baseTick: halves the fall)
 			return;
 		}
 		if (!isGrounded()) {

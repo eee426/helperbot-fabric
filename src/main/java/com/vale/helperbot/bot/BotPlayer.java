@@ -7,6 +7,7 @@ import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 import com.mojang.authlib.GameProfile;
 import com.vale.helperbot.path.Air;
+import com.vale.helperbot.path.LavaExit;
 import com.vale.helperbot.game.Players;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
@@ -112,7 +113,12 @@ public class BotPlayer extends ServerPlayer {
 		long started = System.nanoTime();
 		updateGhost();
 		loot.observe();
-		// Survival first: air, then fighting back. The task waits meanwhile.
+		// Survival first: out of lava, air, then fighting back. The task waits meanwhile.
+		if (leaveLava()) {
+			hand(Layer.LAVA);
+			perf.add(Perf.Part.SURVIVAL, System.nanoTime() - started);
+			return; // it moved itself this tick
+		}
 		if (breathe()) {
 			hand(Layer.BREATH);
 			perf.add(Perf.Part.SURVIVAL, System.nanoTime() - started);
@@ -258,7 +264,7 @@ public class BotPlayer extends ServerPlayer {
 	// ---- who's in charge ----------------------------------------------------------------
 
 	/**
-	 * Who drives the bot this tick, most urgent first. The reflexes (air, fighting back, eating,
+	 * Who drives the bot this tick, most urgent first. The reflexes (lava, air, fighting back, eating,
 	 * collecting drops) each decide for themselves when they're needed and when they're done; this
 	 * only keeps track of who has control, says so in the log whenever it changes hands (so a
 	 * tug-of-war shows up as such), and holds the rules between them: each one, once it has
@@ -267,7 +273,7 @@ public class BotPlayer extends ServerPlayer {
 	 * (see {@link Loot}).
 	 */
 	public enum Layer {
-		BREATH("换气"), COMBAT("打架"), EAT("吃东西"), RESTOCK("补方块"), TASK("任务");
+		LAVA("出岩浆"), BREATH("换气"), COMBAT("打架"), EAT("吃东西"), RESTOCK("补方块"), TASK("任务");
 
 		final String label;
 
@@ -383,6 +389,55 @@ public class BotPlayer extends ServerPlayer {
 
 	public int handovers() {
 		return handovers;
+	}
+
+	/** In lava: the step of the way out it's on; null: it isn't in any, or sees no way out. */
+	private LavaExit.Step lavaStep;
+	/** In lava since then (0: not), and no sooner than that another look for a way out from the same cell. */
+	private int lavaSince, lavaLookAt;
+
+	/**
+	 * In lava, however it got in (fell, it flowed over it): out of it, before anything else, whether there's health enough for
+	 * it or not, by the quickest way (see path/LavaExit); then back to what it was at. The way is looked for again from every
+	 * cell it gets to. With no shore in sight the task goes on as it can: the planner finds no way from in there, and says so.
+	 * Returns true while busy with that.
+	 */
+	private boolean leaveLava() {
+		boolean in = movement.inLava();
+		if (lavaStep != null ? movement.isOut(lavaStep) : !in) {
+			if (lavaSince != 0) {
+				log("从岩浆里出来了（" + (tickCount - lavaSince) / 20.0 + " 秒，血剩 " + (int) Math.ceil(getHealth()) + "）");
+				com.vale.helperbot.trace.Trace.event(this, "lava.end", "ticks", tickCount - lavaSince, "health", getHealth(), "at", position());
+				lavaSince = lavaLookAt = 0;
+				lavaStep = null;
+				movement.resume("从岩浆里出来了，接着走");
+			}
+			return false;
+		}
+		BlockPos feet = movement.feet();
+		if (in && (tickCount >= lavaLookAt || lavaStep != null && !feet.equals(lavaStep.from()))) {
+			LavaExit.Step before = lavaStep;
+			lavaStep = LavaExit.from(level(), feet);
+			lavaLookAt = tickCount + Budgets.Bot.LAVA_LOOK_TICKS;
+			if (lavaSince == 0 || (before == null) != (lavaStep == null)) {
+				log("在岩浆里，" + (lavaStep == null ? "看不到能上去的岸" : "先出去：最近的岸 " + lavaStep.shore().toShortString() + "，约 "
+						+ String.format("%.1f", lavaStep.ticks() / 20) + " 秒"));
+				com.vale.helperbot.trace.Trace.event(this, "lava.look", "at", position(), "health", getHealth(), "shore", lavaStep == null ? null : lavaStep.shore(),
+						"ticks", lavaStep == null ? null : lavaStep.ticks());
+			}
+			if (lavaSince == 0) {
+				lavaSince = tickCount;
+			}
+			if (lavaStep == null && before != null) {
+				movement.resume("岩浆里看不到能上去的岸了");
+			}
+		}
+		if (lavaStep == null) {
+			return false;
+		}
+		movement.pause();
+		movement.leaveLava(lavaStep);
+		return true;
 	}
 
 	/** How it's getting air: a planned way up, or straight up, digging what's overhead (no way up at all). */
