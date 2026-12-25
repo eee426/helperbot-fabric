@@ -72,8 +72,20 @@ public final class MineSpot {
 	 */
 	public static boolean isSpot(BlockGetter level, BlockPos q, BlockPos p, Vec3 center, double reach, double eyeHeight, boolean mustSee) {
 		InReach in = InReach.eye(eyeHeight, InReach.at(center), center, reach);
-		return !q.equals(p) && in.test(level, q, Double.NaN) && !Double.isNaN(LocalPathfinder.floorHeight(level, q))
+		return !q.equals(p) && in.test(level, q, Double.NaN) && holdsAfter(level, q, p) && !Double.isNaN(LocalPathfinder.floorHeight(level, q))
 				&& !ProtectionZones.isProtected(level, q) && (!mustSee || blockerOf(level, in.eye(level, q, Double.NaN), p) == null);
+	}
+
+	/**
+	 * With its feet in {@code q}, has it something to be on once {@code block} is mined? It has, unless that's its own
+	 * floor: mining that is a step down into it, so there must be somewhere to be there after, as for a step that
+	 * digs down (see DigDownMove; what's asked of a cell a route leads to, LocalPathfinder#footing). Nobody asked:
+	 * topping up on blocks on a thin shelf in the Nether, the nearest was the one underfoot, and it fell 45 blocks
+	 * into the lava sea (RB3).
+	 */
+	private static boolean holdsAfter(BlockGetter level, BlockPos q, BlockPos block) {
+		return !block.equals(q.below()) || LocalPathfinder.canBeIn(level, block)
+				|| !Double.isNaN(LocalPathfinder.footing(AfterRoute.of(level).dug(block, q), block));
 	}
 
 	/** In or under water (as opposed to on dry land, or at the water's edge from the shore). */
@@ -157,7 +169,7 @@ public final class MineSpot {
 		return new PathGoal() {
 			private boolean inReach(BlockGetter w, BlockPos p, double floor) {
 				return !p.equals(block) && !ProtectionZones.isProtected(w, p) && in.test(w, p, floor)
-						&& (!headOut || Air.breathable(w, p));
+						&& (!headOut || Air.breathable(w, p)) && holdsAfter(w, p, block);
 			}
 
 			@Override

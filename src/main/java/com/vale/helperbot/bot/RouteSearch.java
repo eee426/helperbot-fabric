@@ -248,14 +248,25 @@ final class RouteSearch {
 		if (startZoneSearch()) {
 			return;
 		}
-		if (c.trip.emptyPlans == 0 && c.askForBlocks()) {
-			// Maybe a bridge or pillar would work: get some blocks first (see MovementController#wantsBlocks).
-			exhaustedForBlocks = !job.hitNodeLimit();
-			c.trip.emptyPlans++;
+		if (blocksFirst(job)) {
 			return;
 		}
 		c.trip.provenFrom = c.feet();
 		c.fail("全量搜索到不了 " + c.target.toShortString());
+	}
+
+	/**
+	 * It went through all there was to go through and there's no way, that is, with the blocks it has: maybe a bridge or
+	 * pillar would do, so some more first, once (see MovementController#wantsBlocks). Asked before any "no way there".
+	 */
+	private boolean blocksFirst(PathJob job) {
+		if (c.trip.emptyPlans > 0 || !c.askForBlocks()) {
+			return false;
+		}
+		exhaustedForBlocks = !job.hitNodeLimit();
+		c.trip.emptyPlans++;
+		c.path = null;
+		return true;
 	}
 
 	void startPlanning(int levelIndex) {
@@ -695,6 +706,9 @@ final class RouteSearch {
 		}
 		if (proven) {
 			// Steps it could take, none of them to the goal, in the widest search there is.
+			if (blocksFirst(finished)) {
+				return; // (it was "surely no way" off an island with two blocks in the bag, standing on dirt: RB4)
+			}
 			c.trip.provenFrom = c.feet();
 			c.fail("±" + radius + " 格内搜完了，确定到不了 " + c.target.toShortString());
 			return;

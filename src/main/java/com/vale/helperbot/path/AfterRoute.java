@@ -48,6 +48,11 @@ final class AfterRoute implements BlockGetter, InDimension {
 		this.index = index;
 	}
 
+	/** This world, to go on changing: as it is if it's one a route left already (never one laid over another, see {@link #under}). */
+	static AfterRoute of(BlockGetter world) {
+		return world instanceof AfterRoute after ? after : new AfterRoute(world, null);
+	}
+
 	/**
 	 * This world with {@code pos} dug by a bot with its feet in {@code feet}: the one place that says what that
 	 * makes of it. What stands on it and falls has come down and been dug too (see {@link #topFalling}), so

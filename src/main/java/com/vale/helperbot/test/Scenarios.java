@@ -3407,6 +3407,18 @@ public final class Scenarios {
 					return null;
 				}, Scenarios::partialProgress),
 
+				// The Nether, at the end of a bridge with a few blocks left (2026-12-24): laying those further out came first,
+				// was cut to nothing for ending out there, and the way round it had found was never looked at.
+				new Scenario("PP4", "深沟里一条石梁的尽头，身上 5 块圆石，对岸还有 40 格：±64 的寻路要给出退回岸上的路，不是 0 步（只寻路）", MINUTE, (a, bot, me) -> {
+					a.fill(7, 19, -60, 61, 40, 121, Blocks.BEDROCK); // walls and floor it can't dig through
+					a.fill(8, 20, -59, 60, 40, 120, Blocks.AIR); // a ravine 53 wide, 21 deep, its north end 60 off, its south end past the window
+					a.fill(20, 40, 0, 20, 40, 40, Blocks.BEDROCK); // the way back: 40 south, then 12 west to the edge
+					a.fill(8, 40, 40, 20, 40, 40, Blocks.BEDROCK);
+					teleport(bot, a, 20, 41, 0);
+					give(bot, Items.COBBLESTONE, 5);
+					return null;
+				}, Scenarios::wayRound),
+
 				// Building blocks (2026-11-10 redesign): topped up by the restock reflex from what's
 				// around, through the gathering task, not by digging the cells next to its feet.
 				new Scenario("RB1", "站在基岩台子上、没方块，前面 3 格宽的沟（只能搭桥），能挖的泥土在身后几格外：先去补方块，再搭过去", 3 * MINUTE, (a, bot, me) -> {
@@ -3420,6 +3432,42 @@ public final class Scenarios {
 				}, c -> c.bot().position().distanceTo(c.arena().at(20, Arena.SURFACE, 0).getBottomCenter()) <= 3
 						? Scenario.Outcome.pass("补了方块搭过去了（现有 " + com.vale.helperbot.path.BuildingBlocks.count(c.bot().getInventory()) + "）")
 						: c.ended() ? Scenario.Outcome.fail("任务结束了但没过去") : null),
+
+				new Scenario("RB3", "站在一层薄土上，底下空的，再往下是岩浆，没方块，前面 3 格宽的沟只能搭桥：补方块不挖掉自己脚下那块掉下去", 3 * MINUTE, (a, bot, me) -> {
+					a.fill(-5, 1, -100, 11, Arena.SURFACE - 2, 100, Blocks.BEDROCK); // no tunnel under
+					a.fill(8, 20, -100, 10, Arena.SURFACE - 1, 100, Blocks.AIR); // the chasm, 3 wide, too long to go round
+					a.fill(7, Arena.SURFACE - 1, -100, 7, Arena.SURFACE - 1, 100, Blocks.BEDROCK);
+					a.fill(11, Arena.SURFACE - 1, -100, 11, Arena.SURFACE - 1, 100, Blocks.BEDROCK);
+					a.fill(0, 20, -3, 6, Arena.SURFACE - 2, 3, Blocks.AIR); // hollow under the ground it's on, lava at the bottom
+					a.fill(0, 20, -3, 6, 21, 3, Blocks.LAVA);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
+					me.teleportTo(a.level, a.origin.getX() + 20.5, Arena.SURFACE, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					give(bot, Items.IRON_SHOVEL, 1);
+					give(bot, Items.BREAD, 16);
+					MAX_Y[0] = Integer.MAX_VALUE; // here: the lowest it got
+					return new ComeTask(me, Mode.NORMAL);
+				}, c -> {
+					MAX_Y[0] = Math.min(MAX_Y[0], c.bot().getBlockY());
+					if (MAX_Y[0] < Arena.SURFACE - 4) {
+						return Scenario.Outcome.fail("掉下去了（最低到 y=" + MAX_Y[0] + "）");
+					}
+					if (c.bot().position().distanceTo(c.arena().at(20, Arena.SURFACE, 0).getBottomCenter()) <= 3) {
+						return Scenario.Outcome.pass("没掉下去，补了方块搭过去了（现有 " + com.vale.helperbot.path.BuildingBlocks.count(c.bot().getInventory()) + "）");
+					}
+					return c.ended() ? Scenario.Outcome.fail("任务结束了但没过去") : null;
+				}),
+
+				new Scenario("RB4", "四面是沟的泥土小岛，离岛边两格，身上 2 块圆石，要去 40 格外：不当场说确定到不了，先挖岛上的土补方块，再搭 13 格桥出去", 4 * MINUTE, (a, bot, me) -> {
+					a.fill(-20, 19, -20, 21, Arena.SURFACE - 1, 20, Blocks.BEDROCK); // walls and floor it can't dig through
+					a.fill(-19, 20, -19, 20, Arena.SURFACE - 1, 19, Blocks.AIR);
+					a.fill(-6, 20, -3, 7, Arena.SURFACE - 1, 3, Blocks.DIRT); // small enough that a search goes through all it can get to
+					teleport(bot, a, 5, Arena.SURFACE, 0);
+					give(bot, Items.COBBLESTONE, 2);
+					give(bot, Items.IRON_SHOVEL, 1);
+					give(bot, Items.BREAD, 16);
+					return farTrip(new BlockPos(a.origin.getX() + 40, Arena.SURFACE, a.origin.getZ()), Mode.NORMAL);
+				}, c -> c.bot().getBlockX() >= c.arena().origin.getX() + 21 ? Scenario.Outcome.pass("补了方块搭过去了")
+						: c.ended() ? Scenario.Outcome.fail("没过去就结束了，“确定到不了” " + c.logCount("确定到不了") + " 次") : null),
 
 				new Scenario("RB2", "去 30 格外的玩家身边，身上 40 块圆石，中间 10 格宽的沟要搭桥：搭完剩 30 块，路上补到 64 块，补完接着走到", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(7, 19, -100, 18, Arena.SURFACE - 1, 100, Blocks.BEDROCK);
@@ -4207,6 +4255,32 @@ public final class Scenarios {
 		return Scenario.Outcome.pass("原因都对");
 	}
 
+	/** One search from where the bot is, in that window, for 400 blocks east of the arena's middle, on this thread, to the end. */
+	private static com.vale.helperbot.path.LocalPathfinder searchFarEast(Scenario.Context c, com.vale.helperbot.path.LocalPathfinder.Limits window) {
+		BotPlayer bot = c.bot();
+		BlockPos target = c.arena().at(400, Arena.SURFACE, 0);
+		var search = new com.vale.helperbot.path.LocalPathfinder(c.arena().level, bot.getInventory(), Mode.NORMAL,
+				Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(), (w, p, floor) -> p.equals(target), target, true,
+				window, com.vale.helperbot.path.Avoided.NONE, bot.movement().airProfile(), com.vale.helperbot.path.LocalPathfinder.NO_ROUTE);
+		while (!search.step(50_000_000L)) {
+			// on this thread, to the end
+		}
+		return search;
+	}
+
+	/** PP4: the way it comes back with leads off the spur and ends on the ravine's bank, not out on the few blocks it has. */
+	private static Scenario.Outcome wayRound(Scenario.Context c) {
+		var search = searchFarEast(c, com.vale.helperbot.path.LocalPathfinder.LEVELS[2]);
+		var steps = search.result().steps();
+		if (steps.isEmpty()) {
+			return Scenario.Outcome.fail("0 步（搜了 " + search.nodes() + " 格）");
+		}
+		BlockPos end = steps.get(steps.size() - 1).to();
+		int x = end.getX() - c.arena().origin.getX();
+		String what = steps.size() + " 步，停在 x=" + x + "，z=" + (end.getZ() - c.arena().origin.getZ()) + "（搜了 " + search.nodes() + " 格）";
+		return x <= 7 || x >= 61 ? Scenario.Outcome.pass(what) : Scenario.Outcome.fail(what);
+	}
+
 	/**
 	 * One windowed search towards a target far off, across a ravine it has too few blocks to bridge:
 	 * the progress it reports is what walking the steps it returns gains, by the same estimate.
@@ -4214,16 +4288,8 @@ public final class Scenarios {
 	 * that of the far end it was cut from, so a few steps along the edge looked worth taking.)
 	 */
 	private static Scenario.Outcome partialProgress(Scenario.Context c) {
-		Arena a = c.arena();
-		BotPlayer bot = c.bot();
-		BlockPos start = bot.blockPosition();
-		BlockPos target = a.at(400, Arena.SURFACE, 0);
-		var search = new com.vale.helperbot.path.LocalPathfinder(a.level, bot.getInventory(), Mode.NORMAL,
-				Mode.NORMAL.maxDropFor(bot.getHealth()), start, bot.getY(), (w, p, floor) -> p.equals(target), target, true,
-				com.vale.helperbot.path.LocalPathfinder.LEVELS[0], com.vale.helperbot.path.Avoided.NONE, bot.movement().airProfile(), com.vale.helperbot.path.LocalPathfinder.NO_ROUTE);
-		while (!search.step(50_000_000L)) {
-			// on this thread, to the end
-		}
+		BlockPos start = c.bot().blockPosition();
+		var search = searchFarEast(c, com.vale.helperbot.path.LocalPathfinder.LEVELS[0]);
 		var steps = search.result().steps();
 		if (search.blocksShort() == 0) {
 			return Scenario.Outcome.fail("场景没搭对：没有哪条路因为方块不够被放弃");

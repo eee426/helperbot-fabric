@@ -380,7 +380,8 @@ public final class LocalPathfinder {
 				}
 			}
 			double h = reachOnly ? heuristic(node.pos) : (node.f - node.g) / heuristicWeight;
-			if (h < closestH) {
+			boolean mayEnd = mayEndAt(node);
+			if (mayEnd && h < closestH) {
 				closestH = h;
 				closest = node;
 			}
@@ -393,7 +394,7 @@ public final class LocalPathfinder {
 			}
 			for (int i = 0; i < Budgets.Search.PARTIAL_WEIGHTS.length; i++) {
 				double v = h + node.g / Budgets.Search.PARTIAL_WEIGHTS[i];
-				if (v < bestPartialValue[i] - 0.01) {
+				if (mayEnd && v < bestPartialValue[i] - 0.01) {
 					bestPartialValue[i] = v;
 					bestPartial[i] = node;
 				}
@@ -445,10 +446,10 @@ public final class LocalPathfinder {
 			}
 		}
 		Node end = partialEnd();
-		result = end == startNode ? Result.EMPTY : beforeBuilding(reconstruct(end, false, null), end.blocks);
+		result = end == startNode ? Result.EMPTY : reconstruct(end, false, null);
 		resultCost = end.g;
 		// What walking the steps it hands back gains: they may stop short of the node they were made
-		// for (its last tenth, or the bridge it hasn't the blocks to finish). Measured at that node, a
+		// for (its last tenth, and once the bridge it hadn't the blocks to finish). Measured at that node, a
 		// few steps along the edge of a lava lake it couldn't bridge counted as getting well closer, and
 		// were walked again and again for two minutes.
 		List<PathStep> walked = result.steps();
@@ -489,6 +490,31 @@ public final class LocalPathfinder {
 		end.done = true;
 		end.work = work;
 		return end;
+	}
+
+	/**
+	 * May a path that doesn't reach the goal end here? Not out on a block it has just laid, over whatever it's
+	 * bridging, unless it sees no further and has blocks to go on with. Asked before the end is picked: it used
+	 * to be picked first, the last few blocks laid out over a lava sea (near, and cheap), and then cut back to
+	 * before the first of them for ending there, which was nothing; the way round, 60 blocks nearer, had been found
+	 * and was never looked at, and the bot gave up at the end of its bridge (PP4).
+	 */
+	private boolean mayEndAt(Node node) {
+		return node.step == null || !node.step.lays() || node.blocks > 0 && atEdgeOfSight(node.pos);
+	}
+
+	/**
+	 * Going on laying from here, the next block may be past what it sees: the window, or what's loaded. Across or up,
+	 * as that's where laying goes: at the bottom of the window it had dug down 16, laid one block out from there and stood on it (RB4).
+	 */
+	private boolean atEdgeOfSight(BlockPos pos) {
+		for (Direction d : Direction.values()) {
+			BlockPos next = pos.relative(d);
+			if (d != Direction.DOWN && (!inWindow(next) || !Worlds.loaded(level, next))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Where a path that doesn't reach the goal should end (see {@link Budgets.Search#PARTIAL_WEIGHTS}). */
@@ -1342,26 +1368,6 @@ public final class LocalPathfinder {
 		return map == null ? 0 : (map.nanos() - mapNanosBefore) / 1e6;
 	}
 
-	/**
-	 * Out of blocks on the way, a path that doesn't get there stops short of the first one laid: out
-	 * on a bridge it can't finish, it would stand over the drop with nothing left to go on with. Only
-	 * this path's own blocks count: that other routes of the search ran short says nothing of this
-	 * one (it was cut to nothing in a house for a step up it had the blocks for, and stood there).
-	 */
-	private Result beforeBuilding(Result partial, int blocksLeft) {
-		if (blocksLeft > 0) {
-			return partial;
-		}
-		for (int i = 0; i < partial.steps().size(); i++) {
-			if (partial.steps().get(i).lays()) {
-				return i == 0 ? Result.EMPTY : new Result(new ArrayList<>(partial.steps().subList(0, i)), false,
-						new ArrayList<>(partial.ticks().subList(0, i)), new ArrayList<>(partial.air().subList(0, i)), null, null,
-						new ArrayList<>(partial.expect().subList(0, i)));
-			}
-		}
-		return partial;
-	}
-
 	private Result reconstruct(Node node, boolean reachesGoal, BlockGetter end) {
 		List<BlockPos> work = node.work;
 		List<PathStep> steps = new ArrayList<>();
@@ -1387,6 +1393,9 @@ public final class LocalPathfinder {
 		Collections.reverse(expect);
 		if (!reachesGoal && steps.size() >= Budgets.Search.CUTOFF_MIN_STEPS) {
 			int keep = (int) (steps.size() * Budgets.Search.CUTOFF_KEEP);
+			while (keep < steps.size() && steps.get(keep - 1).lays()) {
+				keep++; // (not half way over a bridge: see #mayEndAt)
+			}
 			steps = new ArrayList<>(steps.subList(0, keep));
 			ticks = new ArrayList<>(ticks.subList(0, keep));
 			air = new ArrayList<>(air.subList(0, keep));
