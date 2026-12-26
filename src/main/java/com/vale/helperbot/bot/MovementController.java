@@ -234,7 +234,6 @@ public final class MovementController {
 		routes.wayEnd = null;
 		routes.wayWorld = null;
 		routes.wayTargets = targets;
-		routes.wayOneSide = true;
 		routes.wayDug = false;
 		com.vale.helperbot.trace.Trace.event(bot, "move.findway", "targets", targets);
 	}

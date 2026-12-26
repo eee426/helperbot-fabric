@@ -282,7 +282,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（276 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（277 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
 | `SceneExport` | 把存档里的一块地形导出成 `scenes/` 里的文件（环境变量 `HELPERBOT_EXPORT`） |

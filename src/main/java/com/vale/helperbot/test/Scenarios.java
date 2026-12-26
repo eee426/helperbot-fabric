@@ -4128,7 +4128,7 @@ public final class Scenarios {
 				}, c -> c.arena().level.getBlockState(c.arena().at(8, 36, 0)).is(Blocks.DIRT) ? null
 						: Scenario.Outcome.pass("挖开逃出来了")),
 
-				new Scenario("W59", "海带比人低，但要翻过比人高 12 格的墙：只往下搜找不到，上下全部再搜一次", 3 * MINUTE, (a, bot, me) -> {
+				new Scenario("W59", "海带比人低，但要翻过比人高 12 格的墙：先看的那段高度里没有路，接着往高处看，翻过去拿到", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(7, 41, -4, 15, 53, 4, Blocks.STONE);
 					a.fill(8, 34, -3, 14, 40, 3, Blocks.WATER);
 					a.fill(8, 41, -3, 14, 53, 3, Blocks.AIR);
@@ -4140,6 +4140,24 @@ public final class Scenarios {
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
 				}, Scenario.has(Items.KELP, 1, c -> !c.logHas("都到不了"), "说到不了")),
+
+				// The flood takes what costs the least air, however far: looking over the wall from the start it went for the kelp there.
+				new Scenario("W75", "近处水塘底有海带，要潜下去；翻过比人高 12 格的墙还有一处，海带长到水面、不费气，但远得多：拿近的，不翻墙", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(4, 31, -2, 8, 40, 2, Blocks.WATER);
+					a.set(6, 31, 0, Blocks.KELP);
+					a.fill(27, 41, -4, 35, 53, 4, Blocks.STONE);
+					a.fill(28, 34, -3, 34, 40, 3, Blocks.WATER);
+					a.fill(28, 41, -3, 34, 53, 3, Blocks.AIR);
+					for (int i = 0; i < 13; i++) {
+						a.fill(i + 14, 41, -1, i + 14, 41 + i, 1, Blocks.STONE); // the ramp up to the top of the wall
+					}
+					a.fill(31, 34, 0, 31, 39, 0, Blocks.KELP_PLANT);
+					a.set(31, 40, 0, Blocks.KELP);
+					teleport(bot, a, 0, 41, 0);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
+				}, c -> c.bot().getX() > c.arena().at(12, 41, 0).getX() ? Scenario.Outcome.fail("放着近的不拿，翻墙去了远的那处")
+						: Scenario.has(Items.KELP, 1).check(c)),
 
 				new Scenario("W60", "封闭水洞顶上的气窝，浮着，头在空气里，四周是石头（玩家报告）：挖出去", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(10, 28, 0, 11, 29, 0, Blocks.WATER);

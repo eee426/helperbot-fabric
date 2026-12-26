@@ -77,6 +77,20 @@ public final class LocalPathfinder {
 	 * by cost, a wide sea took seven goes at each cell, each with a little more air than the last.
 	 */
 	private static final double MOST_AIR_FIRST = 1e6;
+	/** What's off the heights it was given comes after all the rest, whatever the air (see {@link #between}). */
+	private static final double OFF_LAST = 1e10;
+	private int lowest = Integer.MIN_VALUE, highest = Integer.MAX_VALUE;
+
+	/**
+	 * A {@link #reachOnly} search goes through what's between these heights first, and the rest only if there's no
+	 * way there. It takes the first it comes to with the most air, however far: let over the hills behind it from
+	 * the start, it went to a kelp 68 s off with one 27 s away (W75).
+	 */
+	public LocalPathfinder between(int lowest, int highest) {
+		this.lowest = lowest;
+		this.highest = highest;
+		return this;
+	}
 
 	/**
 	 * @param ticks for each step, the real time it should take (no preferences): the walker gives
@@ -1033,7 +1047,7 @@ public final class LocalPathfinder {
 			next = new Node(to, c.floor(), g, toGoal * heuristicWeight, from, c.step(), airLeft);
 			next.after(c, after, blocks, back, moved);
 			if (reachOnly) {
-				next.f += (air.full() - airLeft) * MOST_AIR_FIRST;
+				next.f += (air.full() - airLeft) * MOST_AIR_FIRST + (to.getY() < lowest || to.getY() > highest ? OFF_LAST : 0);
 			}
 			open.add(next);
 		}

@@ -44,8 +44,6 @@ final class RouteSearch {
 	BlockPos wayEnd;
 	/** The world as that route leaves it there (see LocalPathfinder.Result#end), or null. */
 	net.minecraft.world.level.BlockGetter wayWorld;
-	/** Looking only up from the bot, or only down from it (see startWay). */
-	boolean wayOneSide;
 	/** The search that digs has had its say (see endWay). */
 	boolean wayDug;
 
@@ -106,23 +104,20 @@ final class RouteSearch {
 	}
 
 	/**
-	 * See MovementController#findWay: the box is whole chunks. Everything is below the bot: from the bottom of
-	 * the world up to the bot; everything above: from the bot up over all that's in the box. That's
-	 * half of what there is to look through, usually. It can miss a way over a ridge higher than
-	 * the bot, so what it doesn't find is looked for again, top to bottom, before it's believed.
+	 * See MovementController#findWay: the box is whole chunks, from the bottom of the world up over all that's
+	 * in it, gone through once: first what's between the bot's height and the targets', then the rest (see
+	 * LocalPathfinder#between). It was two searches, that part and then everything, the same over again wherever
+	 * there was no way.
 	 */
 	void startWay() {
 		ServerLevel level = c.bot.level();
 		BlockPos from = c.feet();
 		int minX = from.getX(), maxX = minX, minZ = from.getZ(), maxZ = minZ;
-		boolean below = wayOneSide, above = wayOneSide;
 		for (BlockPos t : wayTargets) {
 			minX = Math.min(minX, t.getX());
 			maxX = Math.max(maxX, t.getX());
 			minZ = Math.min(minZ, t.getZ());
 			maxZ = Math.max(maxZ, t.getZ());
-			below &= t.getY() <= from.getY();
-			above &= t.getY() >= from.getY();
 		}
 		minX -= Budgets.Route.WAY_MARGIN;
 		maxX += Budgets.Route.WAY_MARGIN;
@@ -139,10 +134,8 @@ final class RouteSearch {
 				}
 			}
 		}
-		// (With nothing higher than the bot in the box, down from it is all there is: no second search.)
-		wayOneSide = (below && top > from.getY()) || above;
-		top = below ? from.getY() + Budgets.Route.WAY_MARGIN : top + Budgets.Route.WAY_MARGIN;
-		int lowest = above ? from.getY() - Budgets.Route.WAY_MARGIN : level.getMinY();
+		top += Budgets.Route.WAY_MARGIN;
+		int lowest = level.getMinY();
 		int side = 16 + Math.max(Math.max(from.getX() - minX, maxX - from.getX()), Math.max(from.getZ() - minZ, maxZ - from.getZ()));
 		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(side, top - from.getY(), from.getY() - lowest, Budgets.Route.WAY_NODES);
 		search = startSearch(Snapshot.box(level, minX, lowest, minZ, maxX, top, maxZ), from, c.bot.getY(), limits, c.goal, null, true, true)
@@ -157,11 +150,6 @@ final class RouteSearch {
 		PathJob job = search;
 		search = null;
 		c.resetStep();
-		if (!job.result().reachesGoal() && wayOneSide) {
-			c.bot.log("只往一个方向搜没找到（" + job.nodes() + " 格），上下全部再搜一次");
-			wayOneSide = false;
-			return; // tickMoving starts it (see startWay)
-		}
 		if (!job.result().reachesGoal() && !wayDug && !c.headUnderwater()) {
 			// The flood digs nothing: a wall of rock is the end of it, and from a dry mine that's most
 			// ways in. Once, for the nearest: going through them all takes minutes, for what's mostly no.
@@ -331,9 +319,18 @@ final class RouteSearch {
 		if (start.equals(c.feet())) {
 			favored.addAll(c.toWalk); // (thinking ahead from the path's end, all of it is behind)
 		}
-		PathJob job = new PathJob(new LocalPathfinder(world, tools, c.mode, maxDrop, start, startFloor,
+		LocalPathfinder finder = new LocalPathfinder(world, tools, c.mode, maxDrop, start, startFloor,
 				goal, c.target, c.horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
-				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.engaged ? null : c.trip.seen), c.ignoreAir)
+				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.engaged ? null : c.trip.seen);
+		if (reachOnly) {
+			int lowest = start.getY(), highest = lowest;
+			for (BlockPos t : wayTargets) {
+				lowest = Math.min(lowest, t.getY());
+				highest = Math.max(highest, t.getY());
+			}
+			finder.between(lowest - Budgets.Route.WAY_MARGIN, highest + Budgets.Route.WAY_MARGIN);
+		}
+		PathJob job = new PathJob(finder, c.ignoreAir)
 				.asked(new Asked(c.goal, world, limits, start, startFloor, tools, maxDrop, air, avoided, null));
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		return job;
