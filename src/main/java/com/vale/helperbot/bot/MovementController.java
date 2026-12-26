@@ -257,6 +257,11 @@ public final class MovementController {
 		return routes.wayEnd;
 	}
 
+	/** That route is the whole search's, the quickest there is; not the flood's, the first it came to (see RouteSearch#endWay). */
+	public boolean wayQuickest() {
+		return routes.wayDug;
+	}
+
 	/**
 	 * The world as that route leaves it where it comes out: what to ask which of the targets it reaches
 	 * (see LocalPathfinder.Result#end).

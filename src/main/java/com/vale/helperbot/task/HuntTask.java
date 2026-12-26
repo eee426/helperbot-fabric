@@ -295,8 +295,12 @@ final class HuntTask {
 		return BotTask.Status.RUNNING;
 	}
 
+	/** Where one of the prey can be hit from, as it was at {@code at} (it may have moved since). */
+	private record Spot(com.vale.helperbot.path.PathGoal goal, BlockPos at) {
+	}
+
 	/** The prey under water around here, each with where it can be hit from (see findWay). */
-	private final Map<Mob, com.vale.helperbot.path.PathGoal> wayTo = new HashMap<>();
+	private final Map<Mob, Spot> wayTo = new HashMap<>();
 
 	/**
 	 * In a closed-off cave under water it can look near and be out of reach: before going in, one
@@ -310,11 +314,11 @@ final class HuntTask {
 		for (Mob m : level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(Budgets.Hunt.SCAN_RADIUS),
 				m -> sources.containsKey(m.getType()) && m.isAlive() && !memory.rejected.contains(m.getUUID()) && !ruledOut(bot, m)
 						&& MobDrops.mayHunt(m) && !ProtectionZones.isProtected(level, m.blockPosition()) && m.isUnderWater())) {
-			wayTo.put(m, com.vale.helperbot.bot.Sight.attackSpot(bot, m));
+			wayTo.put(m, new Spot(com.vale.helperbot.bot.Sight.attackSpot(bot, m), m.blockPosition()));
 		}
 		com.vale.helperbot.trace.Trace.event(bot, "hunt.way", "mobs", new java.util.ArrayList<>(wayTo.keySet()));
-		bot.movement().findWay(wayTo.keySet().stream().map(Mob::blockPosition).toList(),
-				com.vale.helperbot.path.PathGoal.anyOf(wayTo.values()), mode);
+		bot.movement().findWay(wayTo.values().stream().map(Spot::at).toList(),
+				com.vale.helperbot.path.PathGoal.anyOf(wayTo.values().stream().map(Spot::goal).toList()), mode);
 		bot.movement().workAtGoal(Estimates.Hunt.FIGHT_UNDERWATER_TICKS);
 		setPhase(Phase.WAY);
 		return BotTask.Status.RUNNING;
@@ -325,15 +329,24 @@ final class HuntTask {
 			return BotTask.Status.RUNNING;
 		}
 		BlockPos end = bot.movement().wayEnd();
-		bot.movement().stop();
 		target = null;
-		for (Map.Entry<Mob, com.vale.helperbot.path.PathGoal> e : wayTo.entrySet()) {
-			if (end != null && e.getKey().isAlive() && e.getValue().test(bot.movement().wayWorld(), end)
+		for (Map.Entry<Mob, Spot> e : wayTo.entrySet()) {
+			if (end != null && e.getKey().isAlive() && e.getValue().goal().test(bot.movement().wayWorld(), end)
 					&& (target == null || e.getKey().distanceToSqr(bot) < target.distanceToSqr(bot))) {
 				target = e.getKey();
 			}
 		}
 		com.vale.helperbot.trace.Trace.event(bot, "hunt.way.end", "end", end, "chosen", target);
+		if (target != null && bot.movement().wayQuickest()) {
+			// On along it: thrown away, the chase began with the same search over again, from the same place.
+			// Moved off meanwhile, it's re-aimed at like any prey that has (see chase).
+			lockOn(bot);
+			Spot spot = wayTo.get(target);
+			bot.movement().settle(spot.goal(), spot.at());
+			aimedAt = spot.at();
+			return BotTask.Status.RUNNING;
+		}
+		bot.movement().stop(); // (the flood's way is the first it came to, not the quickest: the chase looks for its own)
 		if (target != null) {
 			return lockOn(bot);
 		}
@@ -343,8 +356,8 @@ final class HuntTask {
 		// nothing else near it went off to look somewhere else ("129 steps get there", then "out of
 		// reach").
 		boolean gone = false;
-		for (Map.Entry<Mob, com.vale.helperbot.path.PathGoal> e : wayTo.entrySet()) {
-			if (end != null && !e.getKey().isAlive() && e.getValue().test(bot.movement().wayWorld(), end)) {
+		for (Map.Entry<Mob, Spot> e : wayTo.entrySet()) {
+			if (end != null && !e.getKey().isAlive() && e.getValue().goal().test(bot.movement().wayWorld(), end)) {
 				gone = true;
 			}
 		}

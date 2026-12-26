@@ -1391,7 +1391,7 @@ public final class Scenarios {
 				}, c -> c.logCount("先去别处") > 3 ? Scenario.Outcome.fail("在原地来回改主意（" + c.logCount("先去别处") + " 次，第 " + c.ticks() + " 刻）")
 						: Scenario.has(Items.LEATHER, 1).check(c)),
 
-				new Scenario("HU5", "一片 30 格深的海（63×63，一半在地面上围起来），海底下 20 格的竖井通到一个小水洞，鱿鱼在洞里：从海面潜下去再回来一口气不够（洪水搜索也说游不到），能从岸上挖下去、从海底下面横着挖过去；全量搜索不再把整片海、每一档气都试一遍，撞到 100 万上限什么也没找到（实测 now-glow24，种子 18049787748125：九成寻路时间在这种搜索上）", 6 * MINUTE, (a, bot, me) -> {
+				new Scenario("HU5", "一片 30 格深的海（63×63，一半在地面上围起来），海底下 20 格的竖井通到一个小水洞，鱿鱼在洞里：从海面潜下去再回来一口气不够（洪水搜索也说游不到），能从岸上挖下去、从海底下面横着挖过去；全量搜索不再把整片海、每一档气都试一遍，撞到 100 万上限什么也没找到（实测 now-glow24，种子 18049787748125：九成寻路时间在这种搜索上）；找到能挖过去的路就照着走，不在原地从头再搜一遍", 6 * MINUTE, (a, bot, me) -> {
 					// The sea: walled in over the ground, its bottom 15 into it; the surface at y=55.
 					a.fill(8, Arena.SURFACE, -32, 72, 56, 32, Blocks.STONE);
 					a.fill(9, 26, -31, 71, 55, 31, Blocks.WATER);
@@ -1414,6 +1414,10 @@ public final class Scenarios {
 					}
 					if (c.log().contains("到上限也没搜到")) {
 						return Scenario.Outcome.fail("搜到上限也没找到：" + c.log().lines().filter(l -> l.contains("到上限也没搜到")).findFirst().orElse(""));
+					}
+					// The way it found was thrown away, and the same search done over before the first step (12 runs, 10 times, 54 s).
+					if (c.logHas("步能到") && c.logHas("（全量，能到终点）") && c.bot().position().distanceTo(c.arena().at(0, Arena.SURFACE, 0).getBottomCenter()) < 1) {
+						return Scenario.Outcome.fail("找到了路，没走，在原地又从头搜了一遍");
 					}
 					return Scenario.has(Items.GLOW_INK_SAC, 1).check(c);
 				}),
