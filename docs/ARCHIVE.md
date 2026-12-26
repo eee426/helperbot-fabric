@@ -75,3 +75,11 @@
 | `BARITONE_LESSONS_2026-12-15.md` | 从 Baritone 提交历史里找坑 | 查完了，结论进了 `BUGS.md`；原始记录在 `docs/data/baritone-lessons-2026-12-15.txt` |
 | `TRAVEL_ESTIMATE_PLAN.md` | 赶路估计为什么重做、怎么做的 | 2026-11-23 做完了；TE 尺子场景的来历在里面 |
 | `soak-simple.txt` | 11-22 的一份实测清单（发光墨囊、海带干，各三个新世界），原来在 `scripts/` | 没有脚本用它；要再跑，用 `scripts\run-soak.ps1` 指到这个文件 |
+
+## 6. 别人的代码，只看不抄：`refs/`（不进 git）
+
+| 文件夹 | 是什么 | 怎么用 |
+|---|---|---|
+| `refs/baritone` | Baritone 主仓库的完整克隆（2026-12-26），检出在 `1.21.11`，跟咱们的游戏版本一样（它自己的默认分支是 `1.21.4`） | 寻路在 `src/main/java/baritone/pathing/`。别的分支不用切，`git -C refs/baritone show origin/<分支>:<文件>` 直接看；`builder-2` 的 `src/main/java/baritone/builder/README.md`、`PLAN.md` 讲了“带着整个世界去搜”为什么行不通。没了就重新克隆：`git clone --branch 1.21.11 https://github.com/cabaletta/baritone.git refs/baritone` |
+
+以前看的服务端分支 Automatone 1.20 在项目外面：`E:\MC\ModDev\refs\pathfinding\automatone-1.20`。Baritone 是 LGPL-3.0，只学做法，不抄代码。

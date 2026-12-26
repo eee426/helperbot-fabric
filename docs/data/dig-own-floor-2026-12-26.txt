@@ -1,0 +1,356 @@
+路上把后面要站的地方挖掉了：有路说没路，几种修法对着量，2026-12-26，代码 2daca82（正式代码没改）
+
+起因：low-estimates-2026-12-24.txt 第七、十一节，3000 个随机目标漏 7 个，脚下那块都是路线自己挖掉的。玩家问：会把目标脚下挖掉的路，直接划掉行不行？
+做法：在副本里加开关，同一次运行里同一个目标每种都搜一遍。还是那 6 个洞（KM1～6）、同样的随机目标，要站到正好那一格；另外带 1 块、4 块圆石各一遍（KN、KO，每个洞前 250 个目标）。
+
+## 一、随机目标
+
+| | 没带方块，3000 个 | 带 1 块，1500 个 | 带 4 块，1500 个 | 看的格子（三组合起来） |
+|---|---|---|---|---|
+| 现在 | 2835 | 1434 | 1482 | 320 万 |
+| 目标脚下没了就划掉 | 见下一行 | +12 | +6 | |
+| 脚下没了、手里也没方块了才划掉 | +7，丢 4 | +11 | +5 | |
+| 不划掉，脚下还在的和挖掉的各留一条 | +7 | +12 | +6 | 287 万 |
+
+（没带方块时前两种划法是一回事。）“各留一条”一个没丢，格子还少一成：以前到不了就得把整个窗口看完，多半的数是这么省的。路价差不到 1%。
+带着一两块方块反而漏得多（12 / 1500，没带是 7 / 3000）。以前写的“有 4 块就都到得了”只对那 5 个目标成立，带 4 块照样漏 6 / 1500，例如 0,6,-1、0,6,1、-1,7,1、5,5,2。
+
+## 二、“划掉”为什么会丢
+
+- 方块能放回去（KH2）：基岩竖井，正上方 3 格，带 8 块。只能挖开脚下要站的那块再垫上去，87 刻；一律划掉就没路。
+- 水能托住人（KW5，KM5 那 4 个：-2,-4,7；3,-7,-7；4,-8,-7；-1,-5,7）：从底下挖上去，水灌进来，浮在目标那格，脚下不用有东西。
+要划得准，还得加“有没有方块、会不会来水、上面有没有沙砾补下来”，一条接一条。各留一条不用问这些。
+
+## 三、不只是终点
+
+半路上只有一格能过、它脚下那块又被自己先挖掉，一样漏。搭出来了（KH1）：石头里爬到 0,3,0，再进基岩隧道去 0,3,5。现在说没路，先挪一格就有路，214 刻。只管目标脚下的几种修法都治不了它。
+试了一种通用的：说没路时，查有哪些格子是因为路线自己挖了它脚下才没人进得去，把这几块也各留一条，再搜一遍。KH1 找到了。可在随机目标上（1347 个）没有比“只管目标脚下”多找到一个，真没路的都要重搜一两遍，看的格子 89 万 → 296 万，3.3 倍。不值得。
+
+## 四、顺带看到的：剩几块方块也没比
+
+KH3、KH4：和 KH1 一样，隧道里多一个坑，要用 1 块方块搭过去。带 1 块，通用的那种找到了（220 刻）；带 2 块，哪种都说没路。路是有的（带 1 块能走，带 2 块当然也能）。
+推测：多一块，就有更快的路是垫着上去的，到同一格时脚下也在，只是方块花光了；留下的是它，还剩方块的那条扔了（LocalPathfinder#arrive 比时间和气，不比剩几块）。
+
+（同一天证实了：到同一格时把“还剩几块”也比进去，KH4 就有路，220 刻，见第七节。）
+
+## 五、给出来的路有没有自相矛盾的
+
+玩家问：先挖掉一块、后面又要踩它，这种路怎么会规划出来？重走核对：把搜索给的每条路从原来的世界起一步步照着挖、照着放，看每一步脚下是不是真有东西（没水的 3 个洞）。
+没带方块 1405 条、带 2 块 1449 条，踩空 0 条（头一遍报了 379 条，是核对漏认了“往上垫”也是放方块，改对以后 0）。第七节那轮又核对了 4210 条，也是 0。
+代码里：每一步从上一步走完的世界开始看（LocalPathfinder.Doings，here = there = worldAt(node)），脚下没了当场不许走（onto）。毛病不在给错路，在扔掉了好路。
+
+## 六、通用的规矩：身边一样才算同一个地方
+
+到同一格的两条路，身边 1 格内（上下 2 格）被自己挖掉的、能站人的方块一样，才许一条顶掉另一条（挖得少的可以顶掉挖得多的）。不分终点和半路，目标不用说自己要站哪。
+- 有路的时候好用：KH1 950 格没找到 → 38 格找到；200 个随机目标里有路的那些，格子多六成（4700 → 7600）。
+- 真没路的时候停不下来：5 个洞各 40 个目标，13 个没路的，现在平均 1.2 万格搜完，它全部撞 4 万格上限；另一个撞了 15 万格还没完。看 2 格、3 格一样。身边的样子太多，搜不完。
+所以不能拿它当平时的规矩。
+
+## 七、两样合起来：平时照旧，要说“没路”之前用通用的再找一遍，最多花同样多的格子
+
+比的是：身边 1 格挖成什么样，加上还剩几块方块。同一次运行，同一批目标（每个洞限时，没带方块的没跑满 500）。
+
+| | 没带方块，1439 个 | 带 1 块，1428 个 | 带 4 块，1500 个 | 合计多找到 |
+|---|---|---|---|---|
+| 现在找到 | 1366 | 1365 | 1482 | |
+| 只管目标脚下，各留一条 | +6 | +12 | +6 | 24 |
+| 没路之前用通用的再找一遍 | +6 | +22 | +17 | 45 |
+
+一个没丢（找得到的照旧走第一遍）。多出来的那些多半是“还剩几块方块”没比漏掉的：这一样在随机目标里就有，不只是搭的场景。
+再找那一遍花的格子：记下来的 44 个里 41 个不到 2000 格，多数一两百；另外 3 个 6534、8539、9151。真没路的一遍平均 1.3 万格，所以再找一遍给两三千格就够捞回绝大多数，不用翻倍。
+带 4 块还剩 1 个谁都没找到。预算有限，不能保证一个不漏。
+
+没量的：这些都是要站到正好那一格的目标。真任务（挖、打、捡）是够得着就行，漏得多半少，得拿真任务的“没路”量过才知道值不值得加。
+
+## 八、剪掉的先存着，没路了接着走（玩家的想法）
+
+第一遍被剪掉的，只要身边挖成的样子不一样、或者还剩更多方块，就存起来；走完说没路，再把存的放回去接着试。和“从头再找一遍”用同一批目标、同一次运行比（每个洞最多 250 个目标，三组共 4207 个，第一遍说没路的 142 个，两边最多都看和第一遍一样多的格子）：
+
+| | 捞回 | 捞回的那些一共看了 | 第二遍一共用时 | 第一遍慢多少 |
+|---|---|---|---|---|
+| 从头再找一遍（新规矩） | 44 | 3.67 万格 | 95 秒 | 不慢 |
+| 存着接着走，规矩不变 | 28 | | 123 秒 | 慢 14% |
+| 存着接着走，换成新规矩 | 44 | 3.30 万格 | 125 秒 | 慢 14% |
+
+- 规矩不换就少捞 16 个：放回去的走一两步，又碰到被占住的格子，再被剪一次。KH1、KH4 也是这样没找到。
+- 换了规矩，和从头再找捞回的一样多，格子只省一成。
+- 贵在存：一次没路的搜索平均看 1.2 万格，存下 9 万多条（最多 10.6 万），一格约 8 条。真任务最多看 100 万格，照这个比例是几百万条（推算）。存要比较、要占内存，每次搜索都要付，有路的也付。
+- 从头再找不贵：有路的那些，中位数只看一两百格。两种做法的大头都是真没路的那些，花多少只看上限定多少，和从哪开始没关系。
+
+草稿脚本 work/shelf.py。
+
+## 九、拉远了看：真任务里有没有这回事（结论：不值得加）
+
+玩家问：旧剪法原样再试能救多少？真的是这里的问题吗？
+
+一、第一遍说没路的，换各种办法再找一遍（要站到正好那一格，每个洞 125 或 250 个目标）：
+
+| | 没带方块 750 个 | 带 1 块 750 个 | 带 4 块 1500 个 | 合计救回 |
+|---|---|---|---|---|
+| 第一遍没路 | 33 | 30 | 18 | 81 |
+| 旧剪法原样再搜 | 0 | 0 | 0 | 0 |
+| 旧剪法，步子的先后反过来 | 0 | 0 | 1 | 1 |
+| 旧剪法，估计不放大（1.3 → 1） | 4 | 2 | 2 | 8 |
+| 旧剪法，不看估计 | 4 | 1 | 1 | 6 |
+| 新剪法，最多 2000 格 | 5 | 13 | 15 | 33 |
+
+二、换成真任务的样子，就没有这回事了：
+
+| | 目标 | 第一遍没路 | 新剪法救回 |
+|---|---|---|---|
+| 要站到正好那一格，带 64 块 | 1500 | 3 | 0 |
+| 够得着、看得见就行（MineSpot.reachGoal，挖矿用的目标），没带方块 | 1423 | 0 | |
+| 同上，带 64 块 | 1423 | 0 | |
+
+三、实测记录（soak 里 51 局，大多是发光墨囊，还有钻石、铁、红石、黏土等；开头两三局的记录没有“挖没挖过”这一项，没到的里有 41 次）：全量搜索 10094 次，没到 811 次。
+- “挖过、能走的都搜完了、没路”只有 1 次。这个毛病以“没路”的样子出现，只能是这种。
+- 811 次里 741 次搜索中有路因为气不够被拒（多数是 12-20 以前的代码）。最近两轮 12 局（12-22）1781 次里 5 次没到。
+- 出发时带 32 块以上的 7794 次，没带的 1760 次。
+- 地狱两轮（nxc4242、nxc777）全量 464 次，全到了。
+
+四、全部场景（gall，12-25）里“挖过、搜完了、没路”的只有 8 个场景。给所有搜索接上“没路就用新剪法再看 2000 格”，重跑这 8 个：11 次没路，救回 0，每次多花 0.07～1.3 秒。（KH1 接上以后救回来了，说明接对了。）
+
+所以：要两个条件凑齐才会出事，站到正好那一格，而且手里没几块方块。现在没有任务是前一种，机器人平常带着 32 块以上。加了救不回东西，还多一条剪法、每次真没路多花时间。
+做“给个坐标就走过去”时再看：先试“走到旁边也算到”（没量过）；非要正好那一格，再加第七节那种。
+
+草稿脚本 work/last.py。
+
+## 十、笨办法：走到指定坐标用的（玩家要的，不用新剪法）
+
+玩家：以后要开“走到指定坐标”的接口，想先把这种情况弄好；能不能只管这一种，或者有没有不用新算法的笨办法。
+
+一、现在的代码会怎样（游戏里真走，要站到正好那一格）：到得了。全量搜完说没路，会去附近把方块补到 64 块再搜（RouteSearch#blocksFirst），补完就有路了。试了 8 个漏掉的坐标或搭的场景（KG1～3、5～9），都站到了。难受的是先要搜到底才敢说没路：28 万～44 万格，50～90 秒。
+
+二、没路以后再找一遍，笨的和新剪法比（每组 1500 个，再找最多 2000 格）：
+| | 第一遍没路 | 新剪法 | 脚下那块当挖不动 |
+|---|---|---|---|
+| 没带方块 | 77 | 5 | 5 |
+| 带 1 块 | 66 | 21 | 12 |
+| 带 4 块 | 18 | 15 | 6 |
+差的那些是方块被花光造成的，补到 64 块以后就没有了（第九节，1500 个里救回 0）。
+
+三、换个顺序更好：**先**把目标脚下那块当成挖不动的找，最多 2000 格；找不到，再照原来的搜（每组 900 个）：
+| | 现在找到 | 先笨后原样 | 弄丢 | 格子 | 平均路价 | 各洞最差的一条 |
+|---|---|---|---|---|---|---|
+| 没带方块 | 858 | 863 | 0 | 52.7 万 → 46.6 万 | 0.9996 | 贵 10% |
+| 带 1 块 | 862 | 871 | 0 | 49.7 万 → 38.3 万 | 0.9961 | 贵 11% |
+| 带 64 块 | 899 | 899 | 0 | 3.30 万 → 3.47 万 | 1.0039 | 贵 69% |
+900 个里 854 个头一步就找到了。最差的是近处的：本来挖开脚下再垫上去更快，它绕了一下。
+
+四、游戏里真走（秒，游戏时间，等搜索也算）：
+| | 现在 | 先笨后原样 |
+|---|---|---|
+| KG1 正上方 3 格，铁镐，没方块 | 111 | 6 |
+| KG2 同上，快镐 | 95 | 3 |
+| KG3 -3,8,2 | 138 | 13 |
+| KG0 竖井，非挖脚下再垫不可，带 8 块 | 4 | 3 |
+| KG8 半路必经的一格 | 60 | 53 |
+| KG9 同上，后面还有个坑，带 2 块 | 61 | 52 |
+| KG7 5,9,8，带 4 块（方块花光那种） | 153 | 125 |
+后三个两边都靠补方块，时间差不多，差的那点不算数。
+
+五、会不会误判：头一步只会说“找到了”，找到的路每一步照样按规矩查；没找到不算没路，照原来的再搜。目标脚下本来就空着、不是整块的，跳过头一步。只有目标自己说“我要站在正好这一格”才走这条（PathGoal 加一问），现在的任务都不说，一点不变。
+没试的：很远的坐标（一段一段走，最后一段才轮到它）；真实地形里的坐标。
+
+草稿脚本 work/dumb.py、walk.py、first.py。
+
+## 十一、结论：不加（玩家 2026-12-26 定）
+
+玩家想到的：就算真碰上，任务会不会因此失败？读了代码，不会，外面本来就有补救：
+- 搜完说没路，方块不到 64 块、不在水里也不在岩浆里，先去附近补到 64 块，再搜一遍（RouteSearch#blocksFirst，全量和窗口两条都经过它；MovementController#askForBlocks、#takeBack）。第十节真走的 8 个都是这样站到的。
+- 正好互补：这个毛病只在方块少的时候出，补救也只在方块少的时候做；带 64 块时，1500 个目标里没有一个是它造成的。
+- 任务那层还有一道：采集、打猎换下一个目标，回玩家身边的原地等、过一会再试。
+补救不到的：人在水里；附近没有能挖的地（保护区、站在自己搭的桥上）；这时才会误报没路。代价是慢：先搜到底要 50～90 秒。
+以后真做“走到指定坐标”，嫌慢或者碰上补救不到的，再用第十节的办法。
+
+## 十二、草稿
+
+“各留一条”约 15 行：节点多记一位（目标脚下那块被这条路弄没了没有），LocalPathfinder#arrive 里，已经弄没的不能顶掉还在的。要目标自己说站哪一格。
+通用的那种：TMP_R（身边几格）、TMP_B（比还剩几块），也在 arrive。副本 = 仓库代码 + rnd.py（随机洞）+ 下面这份改动（对 LocalPathfinder.java，2daca82）。
+
+--- src/main/java/com/vale/helperbot/path/LocalPathfinder.java	2026-12-25 01:06:37.046694800 -0800
++++ work/ct/java/com/vale/helperbot/path/LocalPathfinder.java	2026-12-26 00:59:20.528203200 -0800
+@@ -154,6 +154,8 @@
+ 		boolean done;
+ 		/** The work in place the goal asked for from here first, checked (see {@link #workHere}); null if none. */
+ 		List<BlockPos> work;
++		long mask;
++		long[] near = NONE_DUG;
+ 
+ 		Node(BlockPos pos, double floor, double g, double h, Node parent, PathStep step, int air) {
+ 			this.pos = pos;
+@@ -209,6 +211,8 @@
+ 	 */
+ 	private final boolean partial;
+ 	/** How much what's left counts for over what it's estimated at (see {@link Budgets.Search#HEURISTIC_WEIGHT}). */
++	public static boolean TMP_COST_ONLY;
++	public double tmpCost = Double.NaN;
+ 	private final double heuristicWeight;
+ 	/**
+ 	 * Goes through the window to the end, however far: no stopping at its edge. If the
+@@ -292,7 +296,7 @@
+ 		this.partial = !whole && (horizontalOnly
+ 				? Math.max(Math.abs(target.getX() - start.getX()), Math.abs(target.getZ() - start.getZ())) > limits.radiusXZ()
+ 				: !inWindow(target));
+-		this.heuristicWeight = partial ? Budgets.Search.PARTIAL_HEURISTIC_WEIGHT : Budgets.Search.HEURISTIC_WEIGHT;
++		this.heuristicWeight = TMP_COST_ONLY ? 1e-4 : partial ? Budgets.Search.PARTIAL_HEURISTIC_WEIGHT : Budgets.Search.HEURISTIC_WEIGHT;
+ 		this.travel = new TravelEstimate(level, inventory, mode, target, horizontalOnly, goal.reach());
+ 
+ 		// The breath it really has: where it needs more before going under, the plan says so (see breathe).
+@@ -300,6 +304,7 @@
+ 		// (Its way up and its estimate on the first step, on the searches' thread: see #prime.)
+ 		startNode = new Node(start, startFloor, 0, 0, null, null, startAir);
+ 		startNode.blocks = BuildingBlocks.count(inventory);
++		if (TMP_MODE == 5 && TMP_FLOOR != null && isSupport(level, TMP_FLOOR)) matters.add(TMP_FLOOR);
+ 		open.add(startNode);
+ 		keep(start, startNode);
+ 		closest = startNode;
+@@ -440,6 +445,11 @@
+ 					blocksShort++; // none left to lay
+ 					continue;
+ 				}
++				if ((TMP_MODE == 1 || TMP_MODE == 2 && blocks == 0) && TMP_FLOOR != null && after.changes != null
++						&& isSupport(level, TMP_FLOOR) && !isSupport(after, TMP_FLOOR) && !isWater(after, TMP_FLOOR.above())) {
++					tmpCuts++;
++					continue;
++				}
+ 				long key = c.step().to().asLong();
+ 				double g = node.g + c.cost() * (favored.test(key) ? Budgets.Search.FAVOR_PREVIOUS : 1);
+ 				arrive(node, c, after, g, airLeft, blocks, back);
+@@ -466,6 +476,7 @@
+ 		if (CHECK_ESTIMATE && !everyArrival) {
+ 			checkNothingMissed();
+ 		}
++		again();
+ 		return true;
+ 	}
+ 
+@@ -473,6 +484,8 @@
+ 	private boolean finish(Node node) {
+ 		result = reconstruct(node, true, afterRoute(node));
+ 		resultCost = node.g;
++		tmpCost = node.g;
++		tmpNodes = expanded;
+ 		if (CHECK_ESTIMATE) {
+ 			checkEstimate(node);
+ 		}
+@@ -993,7 +1006,11 @@
+ 	private void arrive(Node from, Candidate c, AfterRoute after, double g, int airLeft, int blocks, double back) {
+ 		BlockPos to = c.step().to();
+ 		boolean soonest = true;
++		long mask = matters.isEmpty() ? 0 : mask(after);
++		long[] near = dugNear(after, to);
+ 		for (Node n = kept(to); n != null; n = n.also) {
++			if ((n.mask & ~mask) != 0) continue; // it has dug what this one hasn't: no better than it
++			if (TMP_R > 0 && more(n.near, near) || TMP_B && n.blocks < blocks) continue;
+ 			// (The flood goes by the air alone: it only asks if it can get there.)
+ 			boolean asSoon = n.g <= g || reachOnly;
+ 			if (asSoon && n.air >= airLeft) {
+@@ -1013,7 +1030,7 @@
+ 		Node next = null, left = null;
+ 		for (Node n = kept(to), also; n != null; n = also) {
+ 			also = n.also;
+-			if (n.air > airLeft || n.g < g && !reachOnly) {
++			if (n.air > airLeft || n.g < g && !reachOnly || (mask & ~n.mask) != 0 || TMP_R > 0 && more(near, n.near) || TMP_B && blocks < n.blocks) {
+ 				n.also = left;
+ 				left = n;
+ 			} else if (next == null && n.heapIndex >= 0 && !reachOnly && g + toGoal * heuristicWeight <= n.f) {
+@@ -1037,6 +1054,8 @@
+ 			}
+ 			open.add(next);
+ 		}
++		next.mask = mask;
++		next.near = near;
+ 		next.atLeast = more;
+ 		next.also = left;
+ 		keep(to, next);
+@@ -1082,6 +1101,89 @@
+ 
+ 	/** Goes on from every way of reaching a cell that has more air than those before it: for {@link #checkNothingMissed}. */
+ 	private boolean everyArrival;
++	public static int TMP_MODE;
++	/** Two ways into a cell are only the same place if the floors dug within this of it are; 0 for not asked. And with as many blocks left. */
++	public static int TMP_R;
++	public static boolean TMP_B;
++	private static final long[] NONE_DUG = {};
++
++	/** The floors this route has dug within TMP_R of a cell, that something could stand on. */
++	private long[] dugNear(AfterRoute after, BlockPos to) {
++		if (TMP_R == 0 || after.changes == null) return NONE_DUG;
++		long[] out = NONE_DUG;
++		next:
++		for (Changes ch = after.changes; ch != null; ch = ch.next()) {
++			BlockPos b = ch.pos();
++			if (Math.abs(b.getX() - to.getX()) > TMP_R || Math.abs(b.getZ() - to.getZ()) > TMP_R || Math.abs(b.getY() - to.getY()) > TMP_R + 1
++					|| !isSupport(level, b) || isSupport(after, b)) continue;
++			long k = b.asLong();
++			for (long o : out) if (o == k) continue next;
++			out = java.util.Arrays.copyOf(out, out.length + 1);
++			out[out.length - 1] = k;
++		}
++		return out;
++	}
++
++	/** Has the first dug something the other hasn't? */
++	private static boolean more(long[] a, long[] b) {
++		next:
++		for (long x : a) {
++			for (long y : b) if (x == y) continue next;
++			return true;
++		}
++		return false;
++	}
++	public static BlockPos TMP_FLOOR;
++	private List<BlockPos> matters = new java.util.ArrayList<>();
++	public int tmpRounds, tmpCuts, tmpNodes;
++
++	private long mask(AfterRoute after) {
++		long m = 0;
++		if (after.changes != null) {
++			for (int i = 0; i < matters.size(); i++) {
++				if (!isSupport(after, matters.get(i))) m |= 1L << i;
++			}
++		}
++		return m;
++	}
++
++	/** The floors routes have dug themselves that kept a cell next to them from being got to by any. */
++	private List<BlockPos> dugFloors() {
++		java.util.LinkedHashSet<BlockPos> found = new java.util.LinkedHashSet<>();
++		here = before;
++		for (Cells.Section sec : new java.util.ArrayList<>(cells.sections.values())) {
++			if (sec.nodes == null) continue;
++			for (Node first : sec.nodes) {
++				for (Node n = first; n != null; n = n.also) {
++					for (Changes ch = n.changes; ch != null; ch = ch.next()) {
++						BlockPos b = ch.pos(), q = b.above();
++						if (Math.abs(q.getX() - n.pos.getX()) > 1 || Math.abs(q.getZ() - n.pos.getZ()) > 1 || Math.abs(q.getY() - n.pos.getY()) > 2
++								|| found.contains(b) || matters.contains(b) || !inWindow(q) || kept(q) != null
++								|| !isSupport(level, b) || isSupport(worldAt(n), b)) continue;
++						if ((isPassable(level, q) || breakTicks(q) >= 0) && (isPassable(level, q.above()) || breakTicks(q.above()) >= 0)) found.add(b);
++					}
++				}
++			}
++		}
++		return new java.util.ArrayList<>(found);
++	}
++
++	private void again() {
++		tmpNodes = expanded;
++		if (TMP_MODE != 3 || result.reachesGoal() || partial || reachOnly || !open.isEmpty() || matters.size() >= 60) return;
++		List<BlockPos> more = dugFloors();
++		if (more.isEmpty()) return;
++		LocalPathfinder next = new LocalPathfinder(level, inventory, mode, maxDrop, origin, startNode.floor, goal, target, horizontalOnly, limits,
++				avoid, air, favored, whole, ahead, false);
++		next.matters.addAll(matters);
++		for (BlockPos b : more) if (next.matters.size() < 60) next.matters.add(b);
++		while (!next.step(Long.MAX_VALUE / 2)) {
++		}
++		tmpRounds = next.tmpRounds + 1;
++		tmpNodes += next.tmpNodes;
++		tmpCost = next.tmpCost;
++		result = next.result;
++	}
+ 
+ 	private static final int CHECK_AGAIN = 300_000;
+ 
