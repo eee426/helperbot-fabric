@@ -36,6 +36,8 @@ public final class ScenarioRunner {
 	}
 
 	private final MinecraftServer server;
+	/** The server's own, put back after each scene, however it ends: a scene may change it (E5). */
+	private final int viewDistance;
 	private final List<Scenario> scenarios;
 	private final List<String> rows = new ArrayList<>();
 	private final List<String> details = new ArrayList<>();
@@ -49,6 +51,7 @@ public final class ScenarioRunner {
 
 	private ScenarioRunner(MinecraftServer server, List<Scenario> scenarios) {
 		this.server = server;
+		this.viewDistance = server.getPlayerList().getViewDistance();
 		this.scenarios = scenarios;
 	}
 
@@ -252,6 +255,7 @@ public final class ScenarioRunner {
 			saveFailLog(s, reason, measured);
 		}
 		BotPlayer.logTap = null;
+		server.getPlayerList().setViewDistance(viewDistance);
 		unload();
 		step = Step.WAIT;
 		ticks = 0;

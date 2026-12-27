@@ -333,7 +333,7 @@ public final class StructureIndex {
 			if (id == null) {
 				return;
 			}
-			Set<String> words = Set.of(id.getPath().split("_"));
+			Set<String> words = words(id.getPath());
 			if (c.blocks.isEmpty()) {
 				for (Identifier template : templateIds) {
 					String folder = template.getPath().split("/")[0];

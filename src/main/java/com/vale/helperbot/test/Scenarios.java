@@ -1232,7 +1232,12 @@ public final class Scenarios {
 					if (c.bot().getInventory().countItem(Items.RAW_IRON) >= 1) {
 						return Scenario.Outcome.pass("从别处安全地挖到了，堤没挖开");
 					}
-					return c.ticks() >= 50 * 20 ? Scenario.Outcome.pass("50 秒没挖开堤（拿不到也行，不能拿命换）") : null;
+					if (c.ticks() < 50 * 20) {
+						return null;
+					}
+					return c.logHas("到不了 " + c.arena().at(6, Arena.SURFACE - 2, 0).toShortString())
+							? Scenario.Outcome.pass("找过去铁矿的路，50 秒没挖开堤（拿不到也行，不能拿命换）")
+							: Scenario.Outcome.fail("50 秒里没去找到铁矿的路");
 				}),
 
 				// In lava (2026-12-24): it sank to the bottom and stayed, the planner had no step to take from in there.
@@ -2627,7 +2632,9 @@ public final class Scenarios {
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.KELP, 1, Mode.AGGRESSIVE);
 				}, c -> c.logCount("该换气了") > 2 ? Scenario.Outcome.fail("来回下潜了")
-						: c.ended() ? Scenario.Outcome.pass("结束了：" + c.bot().lastTaskStatus()) : null),
+						: !c.ended() ? null
+						: c.bot().lastTaskStatus() == com.vale.helperbot.bot.BotTask.Status.FAILED && java.util.regex.Pattern.compile("不算记下到不了的 [1-9]").matcher(c.log()).find()
+						? Scenario.Outcome.pass("记下了到不了，放弃了") : Scenario.Outcome.fail("结束了（" + c.bot().lastTaskStatus() + "），没说到不了")),
 
 				new Scenario("W47", "决策测试（不走路）：把 2026-11-04 海带日志的气量和位置灌进去，反复决策，不选同一根", MINUTE, (a, bot, me) -> {
 					kelpInACrack(a);
@@ -2688,7 +2695,6 @@ public final class Scenarios {
 					if (!to.find() && c.ticks() < 45 * 20) {
 						return null;
 					}
-					c.arena().level.getServer().getPlayerList().setViewDistance(6); // (as the scenes have it, see run-scenarios.ps1)
 					if (!c.logHas(" 找")) {
 						return Scenario.Outcome.fail("没去找");
 					}

@@ -99,7 +99,7 @@ public final class Arena {
 
 	private static String line(java.io.DataInputStream in) throws java.io.IOException {
 		StringBuilder s = new StringBuilder();
-		for (int c = in.read(); c != '\n'; c = in.read()) {
+		for (int c = in.readUnsignedByte(); c != '\n'; c = in.readUnsignedByte()) { // (a file cut short: throws, and is said by paste)
 			s.append((char) c);
 		}
 		return s.toString();

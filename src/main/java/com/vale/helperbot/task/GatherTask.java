@@ -293,7 +293,7 @@ public class GatherTask implements BotTask {
 	private List<BlockPos> scan(BotPlayer bot, int chunkRadius) {
 		ServerLevel level = bot.level();
 		return BlockScanner.find(level, bot.blockPosition(), chunkRadius,
-				state -> toolFor.containsKey(state.getBlock()) && DropAnalysis.dropsFrom(item, state),
+				this::gives,
 				pos -> !outOfReach(bot, pos) && Guard.canBreak(level, pos, level.getBlockState(pos))
 						&& (onlyFrom == null || !bot.movement().hands().laid(pos)), // not its own bridge
 				64);
@@ -322,9 +322,7 @@ public class GatherTask implements BotTask {
 				&& bestItemCost <= cheapestBlock(bot)) {
 			return fetch(bot, bestItem);
 		}
-		// Also drops ones that changed since the scan (berries picked, crop trampled).
-		targets.removeIf(p -> outOfReach(bot, p) || !toolFor.containsKey(level.getBlockState(p).getBlock())
-				|| !DropAnalysis.dropsFrom(item, level.getBlockState(p)));
+		targets.removeIf(p -> !stillGood(bot, p));
 		if (targets.isEmpty()) {
 			if (bestItem != null) {
 				return fetch(bot, bestItem);
@@ -395,6 +393,16 @@ public class GatherTask implements BotTask {
 		return Status.RUNNING;
 	}
 
+	/** Still one to go for: not found out of reach, nor changed since the scan (berries picked, crop trampled). */
+	private boolean stillGood(BotPlayer bot, BlockPos p) {
+		return gives(bot.level().getBlockState(p)) && !outOfReach(bot, p);
+	}
+
+	/** Mined with a tool it has, this gives the item. */
+	private boolean gives(BlockState state) {
+		return toolFor.containsKey(state.getBlock()) && DropAnalysis.dropsFrom(item, state);
+	}
+
 	/**
 	 * What the cheapest of the nearest few blocks costs now (see MineCost#cost), infinite if none: what an
 	 * item on the ground is weighed against while it's being fetched (see DropFetch#start).
@@ -404,8 +412,7 @@ public class GatherTask implements BotTask {
 		BlockPos here = bot.blockPosition();
 		Escape escape = bot.movement().newEscape();
 		double best = Double.POSITIVE_INFINITY;
-		List<BlockPos> nearest = targets.stream()
-				.filter(p -> toolFor.containsKey(level.getBlockState(p).getBlock()) && DropAnalysis.dropsFrom(item, level.getBlockState(p)))
+		List<BlockPos> nearest = targets.stream().filter(p -> stillGood(bot, p))
 				.sorted(Comparator.comparingDouble(p -> p.distSqr(here))).limit(Budgets.Gather.TARGETS_COMPARED).toList();
 		for (BlockPos p : nearest) {
 			double cost = MineCost.cost(bot, p, item, toolFor.getOrDefault(level.getBlockState(p).getBlock(), Hands.HAND), wanted - collected(bot), escape);
@@ -770,8 +777,7 @@ public class GatherTask implements BotTask {
 		}
 		// (Not counted as getting on: only a block mined is. Reset here, a plan that kept missing a
 		// block went round and round for good: V1.)
-		if (behind == null && toolFor.containsKey(blockerState.getBlock()) && DropAnalysis.dropsFrom(item, blockerState)
-				&& Guard.canBreak(level, blocker, blockerState)) {
+		if (behind == null && gives(blockerState) && Guard.canBreak(level, blocker, blockerState)) {
 			// The blocker is something we want too: take it first, and the one behind it next
 			// (back on the list: it was taken off when picked, and used to be forgotten, leaving
 			// part of an ore vein behind).

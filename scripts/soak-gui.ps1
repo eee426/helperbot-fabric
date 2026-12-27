@@ -600,18 +600,18 @@ $openReport.Add_Click({
 	$f = Join-Path $d "soak\report.md"
 	if (Test-Path $f) { Start-Process notepad.exe $f }
 })
-# The full record of the job chosen (see scripts	race.ps1): what's in it, how much of each, and how to pick from it.
+# The full record of the job chosen (see scripts\trace.ps1): what's in it, how much of each, and how to pick from it.
 $openTrace.Add_Click({
 	$d = Get-SelectedJobDir
 	if (-not $d) { [void][System.Windows.Forms.MessageBox]::Show("先在上面选一份工作"); return }
-	$f = Join-Path $d "soak	race.jsonl"
+	$f = Join-Path $d "soak\trace.jsonl"
 	if (-not (Test-Path $f)) { $detail.Text = "这份工作没有详细记录（加详细记录以前跑的实测没有）。"; return }
 	$form.Cursor = 'WaitCursor'
 	try {
 		$counts = & (Join-Path $PSScriptRoot "trace.ps1") -File $f -Count | Out-String
 		$text = "详细记录：$f`n大小 {0:N1} MB。每行一条，带游戏刻、类型和这条的全部数据。`n`n各类有多少条：`n{1}`n" -f ((Get-Item $f).Length / 1MB), $counts
-		$text += "筛选（在 PowerShell 里）：`n  scripts	race.ps1 -File `"$f`" -Type search.end -Fields t,kind,target,nodes,hitLimit,closest`n"
-		$text += "  scripts	race.ps1 -File `"$f`" -Type memory`n  scripts	race.ps1 -File `"$f`" -Type hunt. -Last 20`n"
+		$text += "筛选（在 PowerShell 里）：`n  scripts\trace.ps1 -File `"$f`" -Type search.end -Fields t,kind,target,nodes,hitLimit,closest`n"
+		$text += "  scripts\trace.ps1 -File `"$f`" -Type memory`n  scripts\trace.ps1 -File `"$f`" -Type hunt. -Last 20`n"
 		$detail.Text = $text.Replace("`r`n", "`n").Replace("`n", "`r`n")
 	} finally { $form.Cursor = 'Default' }
 })
