@@ -277,6 +277,11 @@ public final class Air {
 
 	/** Blocks a plain breath is good for, up: how far off air may be and matter. */
 	static int plainReach() {
-		return (int) Math.ceil(mostUp(plainFull()) * GameFacts.UNDER_WATER_TOP_SPEED);
+		return blocks(mostUp(plainFull()));
+	}
+
+	/** How far off, each way, a way up of {@code up} ticks may go: the whole of it is within that. 0 if there's none. */
+	public static int blocks(double up) {
+		return Double.isInfinite(up) ? 0 : (int) Math.ceil(up * GameFacts.UNDER_WATER_TOP_SPEED);
 	}
 }

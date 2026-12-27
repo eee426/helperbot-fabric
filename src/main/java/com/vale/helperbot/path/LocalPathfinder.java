@@ -43,6 +43,10 @@ import java.util.function.ToDoubleFunction;
 public final class LocalPathfinder {
 	/** Search window around the bot and how many nodes may be expanded in it. */
 	public record Limits(int radiusXZ, int up, int down, int maxNodes) {
+		/** The same window, but at least {@code blocks} each way. */
+		public Limits holding(int blocks) {
+			return new Limits(Math.max(radiusXZ, blocks), Math.max(up, blocks), Math.max(down, blocks), maxNodes);
+		}
 	}
 
 	/** Escalation levels: tried in order when the smaller window finds nothing useful. */
@@ -275,6 +279,19 @@ public final class LocalPathfinder {
 						   PathGoal goal, BlockPos target, boolean horizontalOnly, Limits limits,
 						   Avoided avoid, Air.Profile air, LongPredicate favored) {
 		this(level, inventory, mode, maxDrop, start, startFloor, goal, target, horizontalOnly, limits, avoid, air, favored, false, null, false);
+	}
+
+	/** See {@link #forAir}. */
+	private boolean forAir;
+
+	/**
+	 * After a breath, wherever it is: what's left from a cell is its way up, by the same table that let it come down here
+	 * (see Escape). With no estimate at all (see PathGoal#anywhere) it went out every way alike, and 40 blocks down in
+	 * the open sea it had used up its nodes before it got to the top (AF11).
+	 */
+	public LocalPathfinder forAir() {
+		forAir = true;
+		return this;
 	}
 
 	/** @param whole see {@link #whole}; @param ahead see {@link #ahead}, or null; @param reachOnly see {@link #reachOnly} */
@@ -1286,6 +1303,10 @@ public final class LocalPathfinder {
 		}
 		if (reachOnly) {
 			return travel.straight(pos);
+		}
+		if (forAir) {
+			double up = escape.ticks(pos);
+			return Double.isInfinite(up) ? 0 : up; // (no way up that it knows of: nothing to say)
 		}
 		// Where else the goal may hold (see PathGoal#elsewhere): anywhere, and there's nothing to say.
 		double elsewhere = goal.elsewhere(pos);

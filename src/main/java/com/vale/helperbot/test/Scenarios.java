@@ -848,6 +848,29 @@ public final class Scenarios {
 					return null;
 				}, Scenarios::airPastTheEdge),
 
+				// The way up for air is looked for as far as it was let go from it, and by the same table (2026-12-26): it might be 54 blocks
+				// off, the windows went 24 up and 32 down, and past that there was "no way": straight up, digging.
+				comesUp("AF11", "开阔的海，40 格深，头顶 3 格处一块 9×9 的石板挡着，空手，气快不够了：绕过石板游上来，用不着最后一招（直着往上挖）", 1, 250, (a, bot) -> {
+					a.fill(-44, 1, -44, 44, 40, 44, Blocks.WATER);
+					a.fill(-4, 5, -4, 4, 5, 4, Blocks.STONE);
+				}),
+
+				comesUp("AF12", "基岩包着的竖井灌满水，顶上封死，空气在 40 格底下拐个弯的气室里，气快不够了：往下游过去", 37, 230, (a, bot) -> {
+					a.fill(-3, -6, -3, 6, 44, 3, Blocks.BEDROCK);
+					a.fill(0, -3, 0, 0, 38, 0, Blocks.WATER);
+					a.fill(1, -3, 0, 3, -2, 0, Blocks.WATER);
+					a.fill(2, -1, 0, 3, 1, 0, Blocks.AIR);
+				}),
+
+				comesUp("AF13", "水 60 格深，戴着水下呼吸 III 的头盔（一口气更长，敢去得更远），气快不够了：自己找到路游上来", -19, 80, (a, bot) -> {
+					a.fill(-13, -20, -13, 13, 40, 13, Blocks.STONE);
+					a.fill(-12, -19, -12, 12, 40, 12, Blocks.WATER);
+					var helmet = new net.minecraft.world.item.ItemStack(Items.IRON_HELMET);
+					helmet.enchant(a.level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+							.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.RESPIRATION), 3);
+					bot.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helmet);
+				}),
+
 				// Trips that go part of the way at a time, and what they remember of it (see path/Seen; docs/data/back-and-forth-2026-12-23.txt).
 				new Scenario("LP1", "基岩里的走廊：直着往目标去 44 格是死胡同，真正的路在第 8 格的岔口，绕 30 格过去，目标 110 格外：要走到", 4 * MINUTE, (a, bot, me) -> {
 					a.fill(-3, 38, -4, 116, 46, 36, Blocks.BEDROCK);
@@ -2631,6 +2654,26 @@ public final class Scenarios {
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.BEEF, 1, Mode.NORMAL);
 				}, Scenario.has(Items.BEEF, 1)),
+
+				new Scenario("E4", "要蒲公英，附近没有，先往 480 格外的玩家那边找；快到时玩家换到半路旁边 60 格处：路过那里时只看了 48 格，没看过的不能算看过，下一处就该去那里", 3 * MINUTE, (a, bot, me) -> {
+					teleport(bot, a, 0, 41, 0);
+					me.setPos(a.origin.getX() - 479.5, Arena.SURFACE, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
+					E4_PLAYER[0] = me;
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.DANDELION, 1, Mode.NORMAL);
+				}, c -> {
+					// It goes by the shortest way there and on to the player. It crossed off 96 blocks round all along the way.
+					if (c.bot().getX() < c.arena().origin.getX() - 300) {
+						E4_PLAYER[0].setPos(c.arena().origin.getX() - 239.5, Arena.SURFACE, c.arena().origin.getZ() + 60.5);
+					}
+					var to = java.util.regex.Pattern.compile("去 (-?\\d+), (-?\\d+) 找").matcher(c.log());
+					if (!to.find() || !to.find()) {
+						return null;
+					}
+					int along = Integer.parseInt(to.group(1)) - c.arena().origin.getX(), off = Integer.parseInt(to.group(2)) - c.arena().origin.getZ();
+					String said = "下一处去了 " + along + ", " + off;
+					return off == 48 && along > -380 && along < -100 ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail(said);
+				}),
 
 				new Scenario("M9", "站在一排栅栏顶上（矿井的支撑架）：能走下来，不卡死", 2 * MINUTE, (a, bot, me) -> {
 					// A line of fences with walls of stone beside them: no way off but along the top, or down the end.
@@ -4985,6 +5028,8 @@ public final class Scenarios {
 		return estimate > again.cost() * 1.05 + 1 ? Scenario.Outcome.fail("第二次的起点估计比路的代价还大：" + said) : Scenario.Outcome.pass(said);
 	}
 
+	/** E4's player, who goes elsewhere while it's on the way. */
+	private static final net.minecraft.server.level.ServerPlayer[] E4_PLAYER = {null};
 	/** HU5's squid, put back if vanilla takes it (see W70_FAR). */
 	private static final net.minecraft.world.entity.Entity[] HU5_SQUID = {null};
 	/** The seed of the player's world 新的世界 (2), whose Nether NE5 walks (2026-11-09 log). */
@@ -5062,6 +5107,25 @@ public final class Scenarios {
 
 	/** For the LP scenes: how far each has got. */
 	private static final int[] LP = new int[5];
+
+	/**
+	 * AF11-AF13: under water with nothing to do, its breath running low, the air further off than the search windows go by themselves:
+	 * its head out again by a way it planned, not by the last resort.
+	 */
+	private static Scenario comesUp(String id, String title, int y, int air, java.util.function.BiConsumer<Arena, BotPlayer> water) {
+		return new Scenario(id, title, MINUTE, (a, bot, me) -> {
+			water.accept(a, bot);
+			teleport(bot, a, 0, y, 0);
+			give(bot, Items.BREAD, 16);
+			bot.setAirSupply(air);
+			return null;
+		}, c -> {
+			if (c.logHas("直接往上")) {
+				return Scenario.Outcome.fail("找不到路，用了最后一招");
+			}
+			return c.logHas("换好气了") ? Scenario.Outcome.pass("换到气了，第 " + c.ticks() + " 刻，血 " + (int) c.bot().getHealth()) : null;
+		});
+	}
 
 	/**
 	 * AF1-AF8: a flooded cave under bedrock, in by a stone to dig out at one end, a squid that doesn't move 20 blocks along: there

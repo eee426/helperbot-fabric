@@ -162,7 +162,6 @@ public final class Budgets {
 
 		public static final int TRAVEL_SCAN_INTERVAL = 100;
 
-		/** Looked through when already standing in the right biome (about the usual view distance). */
 		public static final int MAX_TRAVEL_FAILURES = 4;
 
 		/** Items lying within this are sources: the same range it looks for blocks in. */
@@ -458,7 +457,7 @@ public final class Budgets {
 		private Restock() {
 		}
 
-		/** Chunks round it looked through for ground: what gathering scans. */
+		/** Chunks round it looked through for ground: no more than the gathering that then digs it looks through (Gather#SCAN_CHUNKS). */
 		public static final int SCAN_CHUNKS = 4;
 	}
 
@@ -492,7 +491,7 @@ public final class Budgets {
 		/** Found closer than this (horizontally): it's the biome it stands in, not a trip. */
 		public static final int HERE = 48;
 
-		/** Already in it: how far round to look through what's loaded, chunks. */
+		/** Already in it: how far round to look through what's loaded, chunks (about the usual view distance). */
 		public static final int WIDE_SCAN_CHUNKS = 10;
 
 		/** On the trip there, blocked this many times it sets off again from where it got to; once more, it gives the trip up. */

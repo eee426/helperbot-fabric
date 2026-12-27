@@ -37,7 +37,7 @@ public final class Explorer {
 
 	private final BlockPos origin;
 	private final CompletableFuture<List<Spot>> map;
-	/** Places within this of where it has been count as seen (it would have spotted what it's after). */
+	/** Where it stops, places within this count as seen (it would have spotted what it's after). */
 	private final int sight;
 	/** Blocks a tick, as it really goes. */
 	private final double speed;
@@ -242,15 +242,20 @@ public final class Explorer {
 		}
 	}
 
-	/** It's here now: what's around here is seen. */
+	/** It has looked all round here, as far as it does where it stops (see {@link #sight}): that's seen. */
 	void look(BlockPos here) {
-		int r = sight / Budgets.Explore.GRID + 1;
+		look(here, sight);
+	}
+
+	/** The same, but it has only looked {@code far} blocks round: on the way it looks less far, and only that is seen. */
+	void look(BlockPos here, int far) {
+		int r = far / Budgets.Explore.GRID + 1;
 		int cx = Math.round((float) (here.getX() - origin.getX()) / Budgets.Explore.GRID);
 		int cz = Math.round((float) (here.getZ() - origin.getZ()) / Budgets.Explore.GRID);
 		for (int gx = cx - r; gx <= cx + r; gx++) {
 			for (int gz = cz - r; gz <= cz + r; gz++) {
 				double dx = origin.getX() + gx * Budgets.Explore.GRID - here.getX(), dz = origin.getZ() + gz * Budgets.Explore.GRID - here.getZ();
-				if (dx * dx + dz * dz <= sight * sight) {
+				if (dx * dx + dz * dz <= far * far) {
 					seen.add(key(gx, gz));
 				}
 			}

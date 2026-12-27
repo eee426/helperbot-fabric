@@ -1663,13 +1663,13 @@ public final class CraftPlanner {
 
 	private double[] weapon;
 
-	/** How many of this prey are within 64 blocks. */
+	/** How many of this prey are around: as far as the hunt looks. */
 	private int nearbyPrey(Map<EntityType<?>, Double> prey) {
 		if (nearbyTypes == null) {
 			// One look around per plan (it used to search for mobs every time a hunt was costed).
 			nearbyTypes = new HashMap<>();
 			nearbyAt = new HashMap<>();
-			for (Mob m : level.getEntitiesOfClass(Mob.class, breaker.getBoundingBox().inflate(64),
+			for (Mob m : level.getEntitiesOfClass(Mob.class, breaker.getBoundingBox().inflate(Budgets.Hunt.SCAN_RADIUS),
 					m -> m.isAlive() && MobDrops.mayHunt(m))) {
 				nearbyTypes.merge(m.getType(), 1, Integer::sum);
 				nearbyAt.computeIfAbsent(m.getType(), k -> new ArrayList<>()).add(m.blockPosition());
@@ -1682,7 +1682,7 @@ public final class CraftPlanner {
 		return n;
 	}
 
-	/** Huntable mobs within 64 blocks, by kind, looked up once per plan; and where they are. */
+	/** Huntable mobs around (see {@link #nearbyPrey}), by kind, looked up once per plan; and where they are. */
 	private Map<EntityType<?>, Integer> nearbyTypes;
 	private Map<EntityType<?>, List<BlockPos>> nearbyAt;
 

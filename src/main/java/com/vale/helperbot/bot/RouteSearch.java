@@ -278,11 +278,21 @@ final class RouteSearch {
 		// goal is anywhere to breathe, and the place it heads for is only straight up. As a partial
 		// search it stopped at the window's edge, under a lid of rock 18 up, with the air 8 blocks off
 		// to the side under a wall, and drowned there.
-		search = startSearch(c.feet(), c.bot.getY(), levels[levelIndex], c.goal, null, c.ignoreAir).trace(c.bot, "level-" + levelIndex);
+		search = startSearch(c.feet(), c.bot.getY(), window(levelIndex), c.goal, null, c.ignoreAir).trace(c.bot, "level-" + levelIndex);
 		long started = System.nanoTime();
 		search.await(Budgets.Route.PLAN_WAIT_NANOS);
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		plannedAt = c.bot.tickCount;
+	}
+
+	/**
+	 * The window of that level. On the way up for air it holds all of the way up there is, as long as the table says it
+	 * takes: that's what let it come down here (see Air#enough), and what's looked through after may not be less. It
+	 * may be 54 blocks off on a plain breath, and the widest window went 24 up and 32 down: past that there was "no
+	 * way", and straight up it went, digging (AF11-AF13).
+	 */
+	private LocalPathfinder.Limits window(int level) {
+		return c.ignoreAir ? levels[level].holding(Air.blocks(c.escapeTicks())) : levels[level];
 	}
 
 	/**
@@ -329,6 +339,9 @@ final class RouteSearch {
 				highest = Math.max(highest, t.getY());
 			}
 			finder.between(lowest - Budgets.Route.WAY_MARGIN, highest + Budgets.Route.WAY_MARGIN);
+		}
+		if (c.ignoreAir) {
+			finder.forAir();
 		}
 		PathJob job = new PathJob(finder, c.ignoreAir)
 				.asked(new Asked(c.goal, world, limits, start, startFloor, tools, maxDrop, air, avoided, null));
@@ -668,7 +681,7 @@ final class RouteSearch {
 					+ (result.steps().isEmpty() ? "，一步也没有" : deadEnd != null ? "，" + result.steps().size() + " 步回到 " + deadEnd.toShortString() + "，那里走不下去"
 					: back ? "，" + result.steps().size() + " 步停在这趟去过的地方"
 					: "，" + result.steps().size() + " 步只近了 " + String.format("%.1f", search.progressBlocks()) + " 格") + "），扩大到 ±"
-					+ levels[searchLevel + 1].radiusXZ() + " 格，目标 " + (c.target == null ? "（无）" : c.target.toShortString()));
+					+ window(searchLevel + 1).radiusXZ() + " 格，目标 " + (c.target == null ? "（无）" : c.target.toShortString()));
 			startPlanning(searchLevel + 1);
 			return;
 		}

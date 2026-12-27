@@ -654,12 +654,13 @@ public class GatherTask implements BotTask {
 				exploring = null;
 				return nextTarget(bot);
 			}
+			// Only what it has looked through is seen. It crossed off twice as far, swimming too, when it doesn't look at all.
+			if (exploring != null) {
+				exploring.look(bot.blockPosition(), Budgets.Gather.TRAVEL_SCAN_CHUNKS * 16);
+			}
 		}
 		if (exploring != null) {
 			exploring.tick();
-			if (travelTicks % Budgets.Gather.TRAVEL_SCAN_INTERVAL == 0) {
-				exploring.look(bot.blockPosition());
-			}
 		}
 		MovementController.Status status = bot.movement().status();
 		if (status == MovementController.Status.ARRIVED || (exploring != null && exploring.timeUp())) {
