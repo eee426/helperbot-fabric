@@ -1,8 +1,8 @@
 # HelperBot 架构
 
-> 最后更新：2026-12-27（对着 61e6585 的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
+> 最后更新：2026-12-27（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
-服务端约 3.45 万行（135 个文件，其中测试 `test/` 约 6,600 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
+服务端约 3.45 万行（136 个文件，其中测试 `test/` 约 6,600 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
 每条任务链实际怎么走、每个函数被测试跑过多少，看 `HelperBot 行为图.html`。
 
@@ -64,7 +64,9 @@
 
 ### 每件事只问谁
 
-写代码前先查这张表：下面每件事只有一处回答，直接问它，**别自己另写、别在外面再加减一点**。表里没有的，看后面的类表，再按关键词搜代码。新收成一处的，在这里加一行。
+这是单一事实来源（single source of truth）的索引。写代码前先查：下面每件事只有一处回答，直接问它，**别自己另写、别在外面再加减一点**。表里没有的，看后面的类表，再按关键词搜代码。
+
+这些函数按职责分在各自的类里，不集中成一个工具类；什么能放进一个类，写在那个类开头的注释里。什么时候该把一个函数提升成公共的，见 `DEV_GUIDELINES.md` 第 1 节；提升以后在这里加一行。
 
 | 想知道什么 | 问谁 |
 |---|---|
@@ -88,15 +90,15 @@
 | 头在水下许不许挖 | `MoveRules.mayDig` |
 | 挖开会不会灌水；水或岩浆从哪边流进来 | `Air.floodsWhenDug`；`Flood` |
 | **方块** | |
-| 撞不撞；能不能穿过去；是不是水 | `BlockTable.empty`；`LocalPathfinder.isPassable`；`LocalPathfinder.isWater` |
+| 撞不撞；是不是水；能不能穿过去 | `BlockTable.empty`；`BlockTable.water`；`Foothold.isPassable` |
 | 危不危险（岩浆、火……） | `Guard.isDangerous`；搜索里问查表的 `BlockTable.dangerous`，答案一样，快 |
 | 能不能挖 | `Guard.canBreak` |
 | 能不能放 | 这个地方行不行 `Placement`；这种方块让不让用 `Restrictions.isBlocked`；真动手放走 `Hands`：`placeBlock` 两样都问，`place` 不问地方行不行，得自己先问 |
 | 什么方块能搭路；包里有几个能用的 | `BuildingBlocks#layable`；`BuildingBlocks.count` |
 | 附近哪里有某种方块 | `BlockScanner.find`，由近到远，不加载区块 |
 | 这一格加载了没有；有没有顶（地狱）；地面多高 | `Worlds.loaded`；`Worlds.hasCeiling`；`Worlds.surfaceY`（没加载的也能问） |
-| 这格进不进得去（空的或者能游的水） | `LocalPathfinder.canBeIn` |
-| 站得住吗、脚在多高 | 只看一格 `LocalPathfinder.floorHeight`；路线要去的那格 `LocalPathfinder.footing`（多一种“水还没流到，等等”）；判断目标时 `PathGoal.floorAt`（先用规划给的高度） |
+| 这格进不进得去（空的或者能游的水）；是不是能游的水 | `Foothold.canBeIn`；`Foothold.isOpenWater` |
+| 站得住吗、脚在多高 | 只看一格 `Foothold.floorHeight`；路线要去的那格 `Foothold.footing`（多一种“水还没流到，等等”）；判断目标时 `PathGoal.floorAt`（先用规划给的高度） |
 | 挖掉一块以后世界变成什么样；上面会掉下来几块沙砾 | `AfterRoute#dug`；`AfterRoute.topFalling` |
 | **要多久** | |
 | 挖一块；浮着挖慢多少；头在水里再慢多少 | `BreakTimes`（背后是 `game/Digging`）；`Air.digPenalty`；`Digging#under` |
@@ -104,7 +106,7 @@
 | 游一格；游好几格最少要多久 | `Stroke.ticks`；`Stroke.between` |
 | 横着走一格最少要多久（粗估远近） | 只算地面 `Moves.acrossOpenGround`；连水里也算 `LocalPathfinder.leastAcross` |
 | 一步按先后做下来要多久、多少气 | `LocalPathfinder.Doings`（步子用 `Recipe` 说） |
-| 现在能不能跑 | `Mode#runs` |
+| 现在能不能跑；上这一格是不是走楼梯、不用跳 | `Mode#runs`；`MoveRules.stairStep`、`climbsStair` |
 | **物品和生物** | |
 | 挖它掉不掉要的东西、掉几成；用包里哪件工具 | `DropAnalysis.dropsFrom`、`rate`；`DropAnalysis.toolSlotFor` |
 | 挖得最快的工具；是不是快坏了、不能再用 | `BreakTimes.bestToolSlot`；`BreakTimes.usedUp` |
@@ -258,7 +260,7 @@
 | `moves/AtLeast` | 同一份配方，估计那边怎么读：只看得见进的那格和它上面一格（横着又上下的步子多看一格），看得见的照实算，看不见的按最好的算，所以只会说少。跟规划对不上时 `-Hcheck` 报 `HCHECK step over` |
 | `moves/Stroke` | **怎么游一格，只有这一份**。`SwimMove` 用它生成步骤，换气表和“原路游回去”（`LocalPathfinder#wayBack`）用它算时间；加一种游法只改这里 |
 | `moves/MoveTimes` | **跳上、走下、直着落、垫高、放一块各几刻，只有这一份**，规划和估计都查它。它是把身体的做法另说一遍，改了 `WalkStep`、`FallStep`、`PillarStep` 要跟着改，场景 MT1 会报 |
-| `moves/MoveRules` | **动作的规矩，只有这一份**：能掉多高、落地的代价、水里怎么走、什么时候能冲刺游泳、头在水下能挖什么 |
+| `moves/MoveRules` | **动作的规矩，只有这一份**：能掉多高、落地的代价、水里怎么走、什么时候能冲刺游泳、头在水下能挖什么、上楼梯不用跳 |
 | `BlockMap` | 估计（A* 先看哪里）在窗口里的部分：从目标往回，逐块算每一格到目标最少还要多少，每一步问 `Moves.least`，自己没有规矩。只排顺序，不加进路的代价，只许估低（`-Hcheck` 验证，场景 TE1～TE27）。头在水下的格子按“已经憋了多久”记几条。上一条路没走完的部分打五折（`Budgets.Search#FAVOR_PREVIOUS`） |
 | `KeptMaps` | 每个机器人一份：下一次搜索问的和看到的全都一样时，接着用上一张 `BlockMap`，不重算 |
 | `TravelEstimate` | 估计在窗口外的部分（`BlockMap` 在窗口边上从它起算），还有走路时“有没有在靠近”的检查：读得到的方块读真的，读不到的按世界生成的地面和海床猜。一路挖过去、先上地面再跑，取便宜的。每一格也问 `Moves.least`，自己没有价格和规矩 |
@@ -275,10 +277,11 @@
 | `MineSpot` | **站在哪能挖到这一块**：选目标、规划器、走过去都问它。要挖的正好是自己脚下那块时，挖掉以后还得有地方落脚（`holdsAfter`） |
 | `InReach` | **站在这一格够不够得着某样东西，只有这一份**：挖矿、装水、打怪、捡东西都用它，范围多远、从哪量起也由它交给估计 |
 | `Mode` | 安全 / 普通 / 激进三种移动模式的参数：能跳多高、跑不跑、挖东西的顾虑、离岩浆多远 |
-| `BlockTable` | 开服和 `/reload` 时给每种方块状态算好“空不空、多高、干不干净、是不是海里的”，寻路查表 |
+| `Foothold` | **机器人能不能待在这一格、脚在多高，只有这一份**：进不进得去、站不站得住、浮在水面多高。真实世界、副本、路线改过的世界都能问，自己什么都不记。只收回答这个问题的函数，方块本身是什么归 `BlockTable`，加载了没有归 `Worlds`，能不能挖归 `Guard`，一步怎么走归 `MoveRules` |
+| `BlockTable` | 开服和 `/reload` 时给每种方块状态算好“空不空、多高、有没有水、危不危险、是不是海里的”，寻路查表。只看是什么方块，不看周围 |
 | `BreakTimes`, `BuildingBlocks` | 挖一块要多久、用哪把工具最快（按游戏自己的公式 `game/Digging`）；背包里哪些方块可以拿来搭路、留多少 |
 
-能攀爬的方块（梯子、藤蔓）现在一律不当地面，是个补丁，做爬梯子时要重新看（`PERF_BACKLOG.md` 新动作表第 8 行）。
+能攀爬的方块（梯子、藤蔓）现在一律不当地面（`Foothold.climbable`），是个补丁，做爬梯子时要重新看（`PERF_BACKLOG.md` 新动作表第 8 行）。
 
 ### 规则 `guard/`
 
@@ -395,7 +398,7 @@
 
 | 现象 | 多半在 |
 |---|---|
-| 卡住、走歪、悬空、掉坑 | `MovementController`（走路线、看门狗）、`WalkStep`/`Body`（执行和碰撞）或 `LocalPathfinder`（规划） |
+| 卡住、走歪、悬空、掉坑 | `MovementController`（走路线、看门狗）、`WalkStep`/`Body`（执行和碰撞）、`LocalPathfinder`（规划）或 `Foothold`（那格能不能站） |
 | 水下：憋气、换气 | `BotPlayer.breathe`（什么时候换气，封在水里时开 `digOut`），`LocalPathfinder.forAir`（怎么上去），`Air`/`Escape`（够不够） |
 | 泡在岩浆里不出来，或者往外游得不对 | `BotPlayer.leaveLava`（什么时候），`LavaExit`（往哪游），`Body.leaveLava`（身体怎么动） |
 | 水下：路线、目标选择 | `LocalPathfinder.airAfter`，`RouteSearch`，`GatherTask.spent` |
