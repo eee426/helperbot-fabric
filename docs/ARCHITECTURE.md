@@ -71,30 +71,53 @@
 | **站位和目标** | |
 | 站在哪能挖到这一块；手多长 | `MineSpot.reachGoal`；`MineSpot.reach` |
 | 站在这一格够不够得着某样东西（挖、装、打、捡都是） | `InReach`：只描述机器人这边是什么、目标在哪、距离多少，判断和范围都由它推出来 |
-| 规划落脚点时机器人多高多宽 | `MineSpot#standing` |
+| 规划落脚点时机器人多高多宽；站哪能打到它 | `MineSpot#standing`；`Sight.attackSpot` |
 | 给目标加条件，或者“或”上别的地方 | `PathGoal.and`、`orAlso`、`withReach`，范围、“别处多远”、“到这算不算完”会一起带过去；手写新的 lambda 就全丢了。`anywhere`、`anywhereFrom` 只带一部分，用前看它们自己写的 |
+| 一堆目标里有没有到得了的、是哪个（不挖） | `MovementController#findWay` 配 `PathGoal.anyOf`，一次搜完，别一个一个试 |
 | 目标在哪成立（估计要靠它） | `PathGoal` 的 `reach`（目标周围多远都算）、`elsewhere`（别处至少多远，0 是哪儿都行）、`done`（到这里这一趟算不算完） |
 | 手上的路线是不是去现在这个目标的 | `MovementController#routeReachesGoal` |
-| 走出保护区往哪走 | `ZoneExit` |
-| 去远处时该走到什么高度 | `Habitat` |
+| 这里是不是保护区；走出去往哪走 | `ProtectionZones.isProtected`；`ZoneExit` |
+| 去远处 | `Habitat`：走到哪 `target`，怎样算到了 `arrived`，高度准不准 `heightKnown`；到没到地面上 `onSurface` |
+| 要暂时绕开一格 | `MovementController#learnObstacle`（撞上了规划没想到的东西）、`giveUpOn`（同一步反复失败），名单只有这两处写 |
 | **水和岩浆** | |
 | 这格头在不在水里；脚和头都在水里（能冲刺游泳）；机器人自己的眼睛在不在水里 | `Air.headUnder`；`Air.submerged`；`Air.eyesUnder` |
 | 这格能不能呼吸；头上的空气马上要被水灌满吗 | `Air.breathable`；`Air.waterComing`（`AirField` 为了快照着另有一份，改了要一起改） |
-| 从这格游到能呼吸要多久 | `Escape`，路线改过的世界里问 `EscapeAfter` |
+| 从这格游到能呼吸要多久 | `Escape`，路线改过的世界里问 `EscapeAfter`；机器人自己现在的，`MovementController#escapeTicks`、`newEscape` |
+| 还有多少气；够不够；在水下干好几份活一共要多久（一趟趟上来换气） | `Air.budget`、`fullBudget`；`Air.enough`；`Air.diving` |
+| 机器人现在的气和冲刺情况，给搜索用 | `MovementController#airProfile` |
 | 头在水下许不许挖 | `MoveRules.mayDig` |
 | 挖开会不会灌水；水或岩浆从哪边流进来 | `Air.floodsWhenDug`；`Flood` |
 | **方块** | |
-| 撞不撞 | `BlockTable.empty` |
-| 能不能挖；能不能放 | `Guard`；`Placement` |
-| 什么方块能搭路 | `BuildingBlocks#layable` |
+| 撞不撞；能不能穿过去；是不是水 | `BlockTable.empty`；`LocalPathfinder.isPassable`；`LocalPathfinder.isWater` |
+| 危不危险（岩浆、火……） | `Guard.isDangerous`；搜索里问查表的 `BlockTable.dangerous`，答案一样，快 |
+| 能不能挖 | `Guard.canBreak` |
+| 能不能放 | 这个地方行不行 `Placement`；这种方块让不让用 `Restrictions.isBlocked`；真动手放走 `Hands`：`placeBlock` 两样都问，`place` 不问地方行不行，得自己先问 |
+| 什么方块能搭路；包里有几个能用的 | `BuildingBlocks#layable`；`BuildingBlocks.count` |
+| 附近哪里有某种方块 | `BlockScanner.find`，由近到远，不加载区块 |
+| 这一格加载了没有；有没有顶（地狱）；地面多高 | `Worlds.loaded`；`Worlds.hasCeiling`；`Worlds.surfaceY`（没加载的也能问） |
 | 这格进不进得去（空的或者能游的水） | `LocalPathfinder.canBeIn` |
-| 路线要去的那格现在能不能去、脚落在多高、是不是水还没流到 | `LocalPathfinder.footing` |
-| 挖掉一块以后世界变成什么样 | `AfterRoute#dug` |
+| 站得住吗、脚在多高 | 只看一格 `LocalPathfinder.floorHeight`；路线要去的那格 `LocalPathfinder.footing`（多一种“水还没流到，等等”）；判断目标时 `PathGoal.floorAt`（先用规划给的高度） |
+| 挖掉一块以后世界变成什么样；上面会掉下来几块沙砾 | `AfterRoute#dug`；`AfterRoute.topFalling` |
 | **要多久** | |
 | 挖一块；浮着挖慢多少；头在水里再慢多少 | `BreakTimes`（背后是 `game/Digging`）；`Air.digPenalty`；`Digging#under` |
-| 跳、落、垫、放各几刻；游一格 | `MoveTimes`；`Stroke` |
+| 跳、落、垫、放各几刻；起落每刻多快 | `MoveTimes`；`GameFacts.inAir`，身体和规划都按它 |
+| 游一格；游好几格最少要多久 | `Stroke.ticks`；`Stroke.between` |
+| 横着走一格最少要多久（粗估远近） | 只算地面 `Moves.acrossOpenGround`；连水里也算 `LocalPathfinder.leastAcross` |
 | 一步按先后做下来要多久、多少气 | `LocalPathfinder.Doings`（步子用 `Recipe` 说） |
 | 现在能不能跑 | `Mode#runs` |
+| **物品和生物** | |
+| 挖它掉不掉要的东西、掉几成；用包里哪件工具 | `DropAnalysis.dropsFrom`、`rate`；`DropAnalysis.toolSlotFor` |
+| 挖得最快的工具；是不是快坏了、不能再用 | `BreakTimes.bestToolSlot`；`BreakTimes.usedUp` |
+| 包里有几个 | 原版的 `Inventory#countItem`，别自己数 |
+| 这东西生存能不能拿到、服务器让不让 | `Obtainability.refusal` |
+| 这一只能不能打（宠物、有名字的、幼崽……不打）；拿上最好的武器 | `MobDrops.mayHunt`；`BotPlayer#holdWeapon` |
+| 群系里有多少某种方块；刷什么怪 | `BiomeHints.perChunk`、`biomesFor`；`Spawning.spawns` |
+| 哪些结构有它；去哪一个 | `StructureIndex.holding`（方块）、`spawning`（生物）；找方块 `StructureOdds.nearestWorthIt`，找生物只比距离 `StructureIndex.nearest` |
+| **任务** | |
+| 下单的玩家现在在哪 | `BotPlayer#current`：死过、重进过以后，原来那个玩家对象就停在老地方了；跟玩家说话 `BotPlayer#say` 已经用它 |
+| 走不出去，是不是被困住了 | 每趟出门失败都问 `Stuck.here`，要说的话在 `Stuck.say` |
+| 这一单已经知道到不了的 | `OutOfReach#covers` |
+| 失败时人在保护区里怎么办 | `AcquireTask#tryLeavingZone` 统一管：走出去重来。各步骤只管报失败 |
 | **往哪放** | |
 | 数字和清单 | `rules/` 里对应的一份，代码里用名字引用 |
 | 运行时要记住的东西（名单、失败几次、试过没有） | `memory/Memory.java` 里按它活多久对应的那一层，不在各个类里另开字段；一趟路的计数进 `Memory.Trip` |
@@ -120,7 +143,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `HelperBotClient` | 注册 H 键 |
+| `HelperBotClient` | 注册 H 键；发指令都走 `send`（发完关菜单）、`sendQuietly`（留在界面上） |
 | `BotMenuScreen` | 第一级菜单 |
 | `ItemPickerScreen` | 选物品：先按维度（数据来自 `/bot where`，见 `ClientWhere`），再按创造模式物品栏分类 |
 | `AmountScreen` | 选数量和模式，发出 `/bot get` |
@@ -143,7 +166,7 @@
 | `CraftStep` / `SmeltStep` / `Station` | 合成、熔炼；需要时自己放工作台/熔炉（身边放不下就找干地），用完收回 |
 | `UseStep` | 用东西做出来：斧子去皮、混凝土粉末浇水、空地图 |
 | `ScoopStep` | 用容器装：桶装水、岩浆和细雪，玻璃瓶装水 |
-| `Stuck` | 被困在原地：每趟出行失败时都问它。没走出 4 格算一次，同一个地方连着 3 次就是被困，这一单结束，要方块或挖路 |
+| `Stuck` | 被困在原地：出门失败时问它（装水去远处的路上漏了，见 `BUGS.md`）。没走出 4 格算一次，同一个地方连着 3 次就是被困，这一单结束，要方块或挖路 |
 | `ComeTask` | `/bot come`，也是一单结束后的回程：走到玩家身边，到不了就原地等 |
 | `MineCost` | 这只机器人挖这一块要花多少：用它手里的工具和气，给采集目标排序 |
 | `RestockStep` | 补方块反射层的活：用采集任务在附近、只从地面挖，补到够数 |
@@ -166,7 +189,7 @@
 | `Interactions` ★ | 对方块或生物用东西能得到什么：去皮、混凝土粉末遇水、桶能装的方块和流体、拿桶和碗对生物用。都是问游戏要的答案；只有玻璃瓶装水和空地图写在游戏代码里问不到，单独写明 |
 | `WhereFrom` | 每个物品从哪来：只靠主世界、要去地狱、要去末地、拿不到。给遥控器的选物品界面用（`/bot where`） |
 | `StructureIndex` ★ | 哪些结构里有什么方块和生物：结构 → 模板池 → 模板。规划器只在别处拿不到时才去结构里找 |
-| `StructureOdds` ★ | 结构里**有它的机会**：开服后在后台让游戏在内存里把每种结构拼 100 次，数出来的。结果存进存档，下次开服对得上就直接读。去哪个结构按“距离 ÷ 机会”比。它没算好之前不接 spawn / come / get / where |
+| `StructureOdds` ★ | 结构里**有它的机会**：开服后在后台让游戏在内存里把每种结构拼 100 次，数出来的。结果存进存档，下次开服对得上就直接读。只数方块，不数生物：采集去哪个结构按“距离 ÷ 机会”比，打猎只比距离。它没算好之前不接 spawn / come / get / where |
 | `PlanBench` | 开发工具：设了环境变量 `HELPERBOT_BENCH`，开服时规划几样东西、记下用时，然后关服 |
 
 ## ④ 身体层：怎么做
@@ -337,6 +360,20 @@
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
 | `SceneExport` | 把存档里的一块地形导出成 `scenes/` 里的文件（环境变量 `HELPERBOT_EXPORT`） |
+
+写场景时有这些现成的，都在 `Scenarios` 里（除了写明的），先找再写：
+
+| 要做什么 | 用什么 |
+|---|---|
+| 摆地形 | `Arena` 的 `set`、`fill`、`tree`、`spawn`、`paste`（贴真实存档的一块） |
+| 放好机器人；给东西；附魔工具；受伤挨饿；抗火 | `teleport`；`give`；`efficient`；`hungry`；`fireproof` |
+| 只走路，不干活 | 走到附近 `farTrip`，走到那一格 `toCell`；先等场景稳了再开始 `first` |
+| 判过没过 | `Scenario.has`；`Context` 的 `ended`、`count`、`logHas`、`logCount`；`staysDry`、`roundTheEdge` |
+| 直接问寻路一次 | `searched`、`searchFor`；挖某一块站哪 `mineRoute`；量估计准不准 `ruler` |
+| 每一步和计划对时间 | `timeSteps`、`timeDoings`、`dugOnTime`；整趟合计 `timeWay`、`onTime`。背后只有一个钩子（`MovementController.stepTap`），后开的会顶掉先开的 |
+| 保护区；岩浆池；地窖；瀑布悬崖；水洞 | `protect`、`zoneWithDeadEnds`；`lavaPool`；`cellar`；`cliffWithWaterfall`；`airHole` |
+
+改了整个服务器的设置（视距之类）要能自己恢复，场景可能中途就结束：放在 `ScenarioRunner` 的收尾里。
 
 ### 详细记录 `trace/`
 
