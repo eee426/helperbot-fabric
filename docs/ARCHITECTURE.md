@@ -1,6 +1,6 @@
 # HelperBot 架构
 
-> 最后更新：2026-12-27（对着 61e6585 的代码核过；各类的职责表随改动更新）。开发时的做法和踩过的坑见 `DEV_GUIDELINES.md`。
+> 最后更新：2026-12-27（对着 61e6585 的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
 服务端约 3.45 万行（135 个文件，其中测试 `test/` 约 6,600 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
@@ -61,6 +61,45 @@
 | 反射 | 出岩浆、换气、自卫、吃东西 | `bot/BotPlayer` 的 `leaveLava` / `breathe` / `combat` / `tryEat` |
 
 内核外面的代码不自己判断“到不了”“做不出”（`DEV_GUIDELINES.md` 第 3 节）。
+
+### 每件事只问谁
+
+写代码前先查这张表：下面每件事只有一处回答，直接问它，**别自己另写、别在外面再加减一点**。表里没有的，看后面的类表，再按关键词搜代码。新收成一处的，在这里加一行。
+
+| 想知道什么 | 问谁 |
+|---|---|
+| **站位和目标** | |
+| 站在哪能挖到这一块；手多长 | `MineSpot.reachGoal`；`MineSpot.reach` |
+| 站在这一格够不够得着某样东西（挖、装、打、捡都是） | `InReach`：只描述机器人这边是什么、目标在哪、距离多少，判断和范围都由它推出来 |
+| 规划落脚点时机器人多高多宽 | `MineSpot#standing` |
+| 给目标加条件，或者“或”上别的地方 | `PathGoal.and`、`orAlso`、`withReach`，范围、“别处多远”、“到这算不算完”会一起带过去；手写新的 lambda 就全丢了。`anywhere`、`anywhereFrom` 只带一部分，用前看它们自己写的 |
+| 目标在哪成立（估计要靠它） | `PathGoal` 的 `reach`（目标周围多远都算）、`elsewhere`（别处至少多远，0 是哪儿都行）、`done`（到这里这一趟算不算完） |
+| 手上的路线是不是去现在这个目标的 | `MovementController#routeReachesGoal` |
+| 走出保护区往哪走 | `ZoneExit` |
+| 去远处时该走到什么高度 | `Habitat` |
+| **水和岩浆** | |
+| 这格头在不在水里；脚和头都在水里（能冲刺游泳）；机器人自己的眼睛在不在水里 | `Air.headUnder`；`Air.submerged`；`Air.eyesUnder` |
+| 这格能不能呼吸；头上的空气马上要被水灌满吗 | `Air.breathable`；`Air.waterComing`（`AirField` 为了快照着另有一份，改了要一起改） |
+| 从这格游到能呼吸要多久 | `Escape`，路线改过的世界里问 `EscapeAfter` |
+| 头在水下许不许挖 | `MoveRules.mayDig` |
+| 挖开会不会灌水；水或岩浆从哪边流进来 | `Air.floodsWhenDug`；`Flood` |
+| **方块** | |
+| 撞不撞 | `BlockTable.empty` |
+| 能不能挖；能不能放 | `Guard`；`Placement` |
+| 什么方块能搭路 | `BuildingBlocks#layable` |
+| 这格进不进得去（空的或者能游的水） | `LocalPathfinder.canBeIn` |
+| 路线要去的那格现在能不能去、脚落在多高、是不是水还没流到 | `LocalPathfinder.footing` |
+| 挖掉一块以后世界变成什么样 | `AfterRoute#dug` |
+| **要多久** | |
+| 挖一块；浮着挖慢多少；头在水里再慢多少 | `BreakTimes`（背后是 `game/Digging`）；`Air.digPenalty`；`Digging#under` |
+| 跳、落、垫、放各几刻；游一格 | `MoveTimes`；`Stroke` |
+| 一步按先后做下来要多久、多少气 | `LocalPathfinder.Doings`（步子用 `Recipe` 说） |
+| 现在能不能跑 | `Mode#runs` |
+| **往哪放** | |
+| 数字和清单 | `rules/` 里对应的一份，代码里用名字引用 |
+| 运行时要记住的东西（名单、失败几次、试过没有） | `memory/Memory.java` 里按它活多久对应的那一层，不在各个类里另开字段；一趟路的计数进 `Memory.Trip` |
+| 任务的移动状态，借出去（换气、打架、补方块）再还回来 | `MovementController.TaskState`，整份收起、整份还回；新的状态加进它 |
+| 要问游戏要东西、让游戏做事，用到的又不是稳定的游戏类型 | `game/`：有的先用，没有就在那里加一个我们起名的方法。改完跑 `scripts\check-game-layer.ps1` |
 
 ## ① 入口层：听玩家说什么
 
@@ -179,6 +218,8 @@
 | `Perf` | 只测量：每刻时间花在哪（`/bot perf`） |
 
 加一种新的移动方式：`path/moves` 里加一个动作，用 `Recipe` 的词把它的步子按先后说一遍（`Move#tell`），在 `Moves.ALL` 登记一行，寻路和估计就都会用它。缺一个词，就在 `Recipe` 加，三处各说它是什么：`LocalPathfinder.Doings`（真做要多久、之后世界什么样）、`moves/AtLeast`（最少多少）、`MovementController.DOERS`（谁来做，漏了一启动就报错）。
+
+写步子时记住：条件用 `Recipe` 的词说，不用 `if` 另问；新词在 `AtLeast` 里的说法不能比实际贵；每一步要能拆成“走进相邻的 26 格之一”，一步跨两格的用 `through` 说路过哪格，不跨的用 `by`，不拆。
 
 ## ⑤ 底层
 
