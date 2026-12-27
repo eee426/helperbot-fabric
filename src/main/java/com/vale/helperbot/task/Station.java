@@ -7,8 +7,9 @@ import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.Placement;
 import com.vale.helperbot.knowledge.Habitat;
+import com.vale.helperbot.path.BlockTable;
+import com.vale.helperbot.path.Foothold;
 import com.vale.helperbot.path.Air;
-import com.vale.helperbot.path.LocalPathfinder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -242,13 +243,13 @@ final class Station {
 	 * puts it goes by the world: that block is really going there, it needs something under it now.
 	 */
 	private static boolean roomBeside(BlockGetter level, BlockPos q, double floor) {
-		if (LocalPathfinder.isWater(level, q) || com.vale.helperbot.path.Air.headUnder(level, q)
+		if (BlockTable.water(level, q) || com.vale.helperbot.path.Air.headUnder(level, q)
 				|| Double.isNaN(com.vale.helperbot.path.PathGoal.floorAt(level, q, floor))) {
 			return false;
 		}
 		for (Direction dir : Direction.Plane.HORIZONTAL) {
 			BlockPos spot = q.relative(dir);
-			if (Placement.allowed(level, spot, Placement.Kind.STATION) && LocalPathfinder.isSupport(level, spot.below())) {
+			if (Placement.allowed(level, spot, Placement.Kind.STATION) && Foothold.isSupport(level, spot.below())) {
 				return true;
 			}
 		}
@@ -271,7 +272,7 @@ final class Station {
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				BlockPos spot = feet.relative(d).above(dy);
 				if (Placement.allowed(level, spot, Placement.Kind.STATION)
-						&& ((dy == 1 && !falls) || LocalPathfinder.isSupport(level, spot.below()))
+						&& ((dy == 1 && !falls) || Foothold.isSupport(level, spot.below()))
 						&& tryPlace(bot, spot, slot)) {
 					return true;
 				}

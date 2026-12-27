@@ -71,10 +71,6 @@ public final class LocalPathfinder {
 	public static Limits[] levels(boolean underwater) {
 		return underwater ? WATER_LEVELS : LEVELS;
 	}
-	/** Within this above a floor it is on it: the one measure, for the body (see Body#isGrounded) and the search alike. */
-	public static final double ON_GROUND = 0.03;
-	/** Feet height above the cell bottom when floating at a water surface. */
-	public static final double SWIM_FLOOR = 0.1;
 	/**
 	 * A {@link #reachOnly} search goes on from whatever has the most air left, a tick of air outweighing
 	 * any cost. So a cell first comes up with the best it will get, and is gone through once: going
@@ -407,7 +403,7 @@ public final class LocalPathfinder {
 			expanded++;
 			if (traceCells != null) {
 				traceCells.add(node.pos.asLong());
-				if (isWater(worldAt(node), node.pos.above())) {
+				if (BlockTable.water(worldAt(node), node.pos.above())) {
 					expandedWet++;
 				}
 				if (node.step != null && node.step.digs()) {
@@ -743,10 +739,10 @@ public final class LocalPathfinder {
 		}
 		String avoided = avoid.givenUp(p.asLong()) ? "（绕开中，不往里走）" : avoid.closed(p.asLong()) ? "（绕开中）" : "";
 		BlockState state = level.getBlockState(p);
-		if (isPassable(level, p)) {
+		if (Foothold.isPassable(level, p)) {
 			return "空" + avoided;
 		}
-		if (isWater(level, p)) {
+		if (BlockTable.water(level, p)) {
 			return "水" + avoided;
 		}
 		return state.getBlock().getName().getString() + (Guard.canBreak(level, p, state) ? "" : "（不能挖）") + avoided;
@@ -960,7 +956,7 @@ public final class LocalPathfinder {
 	}
 
 	private static boolean roomToSwim(BlockGetter world, BlockPos feet) {
-		return canBeIn(world, feet) && canBeIn(world, feet.above());
+		return Foothold.canBeIn(world, feet) && Foothold.canBeIn(world, feet.above());
 	}
 
 	/** The way back up the last {@link #airAfter} reckoned with (see Node#back). */
@@ -1462,7 +1458,7 @@ public final class LocalPathfinder {
 			AfterRoute world = worldAt(n);
 			List<BlockPos> dry = new ArrayList<>();
 			for (BlockPos b : n.step.toBreak()) {
-				if (!isWater(world, b)) {
+				if (!BlockTable.water(world, b)) {
 					dry.add(b);
 				}
 			}
@@ -1553,7 +1549,7 @@ public final class LocalPathfinder {
 
 		@Override
 		public boolean inWater() {
-			return wetThere || isWater(there, at.pos.above());
+			return wetThere || BlockTable.water(there, at.pos.above());
 		}
 
 		@Override
@@ -1569,13 +1565,13 @@ public final class LocalPathfinder {
 
 		@Override
 		public Recipe water(BlockPos c) {
-			refused = refused || !isWater(here, c);
+			refused = refused || !BlockTable.water(here, c);
 			return this;
 		}
 
 		@Override
 		public Recipe noWater(BlockPos c) {
-			refused = refused || isWater(here, c);
+			refused = refused || BlockTable.water(here, c);
 			return this;
 		}
 
@@ -1599,7 +1595,7 @@ public final class LocalPathfinder {
 
 		@Override
 		public Recipe onto(BlockPos c) {
-			refused = refused || !isSupport(here, c.below()) || nearLava(c);
+			refused = refused || !Foothold.isSupport(here, c.below()) || nearLava(c);
 			return this;
 		}
 
@@ -1658,7 +1654,7 @@ public final class LocalPathfinder {
 		 */
 		@Override
 		public Recipe dig(BlockPos b) {
-			if (refused || passable(b) || here != there && isWater(here, b) && !isWater(there, b)) {
+			if (refused || passable(b) || here != there && BlockTable.water(here, b) && !BlockTable.water(there, b)) {
 				return this; // (open, or was before this step let the water in)
 			}
 			BlockState state = here.getBlockState(b);
@@ -1746,8 +1742,8 @@ public final class LocalPathfinder {
 					double dy = f - floor;
 					boolean up = dy > GameFacts.STEP_HEIGHT, down = dy < -GameFacts.STEP_HEIGHT;
 					if (dy > GameFacts.JUMP_HEIGHT || down && !entryClear || diagonal && (up || down)
-							|| !MoveRules.mayDrop(-dy, isWater(here, c), maxDrop)
-							|| up && !headroom(climbsStair(here, c, dx, dz, dy) ? dy : GameFacts.JUMP_HEIGHT)) {
+							|| !MoveRules.mayDrop(-dy, BlockTable.water(here, c), maxDrop)
+							|| up && !headroom(MoveRules.climbsStair(here, c, dx, dz, dy) ? dy : GameFacts.JUMP_HEIGHT)) {
 						break;
 					}
 					return walk(c, f);
@@ -1794,27 +1790,27 @@ public final class LocalPathfinder {
 				// Starting in water it goes down at swimming speed, not like a fall: charged as a fall, every block
 				// down under water was planned 7 ticks short, and deep down the breath ran out before the plan's.
 				t += Air.swimTicks(0, -dy, 0);
-			} else if (dy <= GameFacts.STEP_HEIGHT || !climbsStair(here, to, dx, dz, dy)) {
+			} else if (dy <= GameFacts.STEP_HEIGHT || !MoveRules.climbsStair(here, to, dx, dz, dy)) {
 				t += MoveTimes.rise(dy, across);
 			}
 			// Water breaks the fall, so only solid landings pay for damage: what it's loath to, not time.
-			cost += MoveRules.landing(-dy, isWater(here, to));
+			cost += MoveRules.landing(-dy, BlockTable.water(here, to));
 			return go(Doing.Kind.WALK, to, toFloor, t);
 		}
 
 		/** A block across on foot, the first half in this cell and the second in the next. Into water that was there before it's all charged as a swim, as the estimate has it. */
 		private double across(BlockPos to) {
-			if (wetThere || isWater(there, to)) {
+			if (wetThere || BlockTable.water(there, to)) {
 				return MoveRules.acrossOnFoot(true, walkCost);
 			}
-			return here != there && isWater(here, to) ? (walkCost + MoveRules.acrossOnFoot(true, walkCost)) / 2 : walkCost;
+			return here != there && BlockTable.water(here, to) ? (walkCost + MoveRules.acrossOnFoot(true, walkCost)) / 2 : walkCost;
 		}
 
 		@Override
 		public Recipe swim(Stroke s) {
 			BlockPos c = s.from(at.pos);
 			double f;
-			if (!isWater(here, c) || !s.pastCorners(at.pos, swimmable) || Double.isNaN(f = LocalPathfinder.this.floor(c))) {
+			if (!BlockTable.water(here, c) || !s.pastCorners(at.pos, swimmable) || Double.isNaN(f = LocalPathfinder.this.floor(c))) {
 				refused = true;
 				return this;
 			}
@@ -1823,7 +1819,7 @@ public final class LocalPathfinder {
 
 		@Override
 		public Recipe swimUp(BlockPos to) {
-			return refused ? this : swim(to, swimHeight(here, to));
+			return refused ? this : swim(to, Foothold.swimHeight(here, to));
 		}
 
 		private Recipe swim(BlockPos to, double toFloor) {
@@ -1837,10 +1833,10 @@ public final class LocalPathfinder {
 			if (refused) {
 				return this;
 			}
-			double toFloor = isWater(here, to) ? swimHeight(here, to) : to.getY(), block = Air.swimTicks(0, 1, 0), t;
+			double toFloor = BlockTable.water(here, to) ? Foothold.swimHeight(here, to) : to.getY(), block = Air.swimTicks(0, 1, 0), t;
 			// In water it goes down at swimming speed, not like a fall; and so through what was ice. Into water
 			// it's there once it's in, but for a block of it to stand in, down on its bottom.
-			boolean ice = Air.melts(there, via != null ? via : to), wet = isWater(there, to);
+			boolean ice = Air.melts(there, via != null ? via : to), wet = BlockTable.water(there, to);
 			if (wetThere) {
 				t = Air.swimTicks(0, floor - toFloor, 0);
 			} else {
@@ -1853,7 +1849,7 @@ public final class LocalPathfinder {
 		@Override
 		public Recipe pillar() {
 			// (Not in water, what a dig has let in by now neither.)
-			if (refused || isWater(here, pos) || !Placement.allowed(here, pos, Placement.Kind.BUILD)) {
+			if (refused || BlockTable.water(here, pos) || !Placement.allowed(here, pos, Placement.Kind.BUILD)) {
 				refused = true;
 				return this;
 			}
@@ -1886,7 +1882,7 @@ public final class LocalPathfinder {
 
 	private static final double ROOT2 = Math.sqrt(2);
 	private final Doings doings = new Doings();
-	private final Predicate<BlockPos> swimmable = c -> passable(c) || isOpenWater(here, c); // (#canBeIn, less what it's steering round)
+	private final Predicate<BlockPos> swimmable = c -> passable(c) || Foothold.isOpenWater(here, c); // (Foothold#canBeIn, less what it's steering round)
 
 	/**
 	 * What it can do from {@code node}, standing or afloat there: dig, build. What's asked from now on is of
@@ -1898,24 +1894,24 @@ public final class LocalPathfinder {
 		dryThere = !Air.headUnder(there, node.pos);
 		BlockPos p = node.pos;
 		double cur = node.floor;
-		boolean feetWet = isWater(here, p);
+		boolean feetWet = BlockTable.water(here, p);
 		// In a protected chunk it's a ghost: it can pass through, but not dig or build from there.
 		// Digging and building assume we stand on a full block (or hold still in water).
 		// (On top of a fence it's standing too, half a block up: from there digging may be the only way off.)
 		// On the ground of this cell: its bottom, or the top of a low block in it (a path, mud, soul
-		// sand: the ground itself, see floorHeight). Only the bottom counted, so on a path at the
+		// sand: the ground itself, see Foothold#floorHeight). Only the bottom counted, so on a path at the
 		// bottom of a pit it wasn't standing, couldn't dig or build, and had no first step at all.
 		BlockState in = here.getBlockState(p);
 		boolean empty = BlockTable.empty(in, here, p);
 		double ground = empty ? p.getY() : p.getY() + BlockTable.top(in, here, p);
-		boolean standing = Math.abs(cur - ground) < ON_GROUND || Math.abs(cur - p.getY()) < ON_GROUND
+		boolean standing = Math.abs(cur - ground) < Foothold.ON_GROUND || Math.abs(cur - p.getY()) < Foothold.ON_GROUND
 				|| (!feetWet && BlockTable.top(here.getBlockState(p.below()), here, p.below()) > 1 + 1e-6);
 		// A height alone isn't a floor, there must be one under it: sinking through water it passed whole
-		// heights, within ON_GROUND of each it was "standing", and bridged out of the water over a
+		// heights, within Foothold#ON_GROUND of each it was "standing", and bridged out of the water over a
 		// drop, against nothing, over and over till it drowned.
 		if (standing && empty) {
 			BlockState under = here.getBlockState(p.below());
-			double top = BlockTable.empty(under, here, p.below()) || climbable(under) ? 0 : BlockTable.top(under, here, p.below());
+			double top = BlockTable.empty(under, here, p.below()) || Foothold.climbable(under) ? 0 : BlockTable.top(under, here, p.below());
 			standing = top >= 1 - 1e-3 || (!feetWet && top > 1 + 1e-6);
 		}
 		// Still in the water where it is, it may dig sideways as it always could from there (what
@@ -1978,223 +1974,17 @@ public final class LocalPathfinder {
 		return air.sprintBlocks() > 0;
 	}
 
-	/**
-	 * Is standing in {@code onto} reached by walking up a stair, moving (dx, dz)? The block under
-	 * it is a bottom-half stair rising that way: its lower half is a half step, then the top.
-	 */
-	/** Up onto that by its half steps, no jump: {@code dy} up, going ({@code dx}, {@code dz}) (see Doings#headroom). */
-	public static boolean climbsStair(BlockGetter level, BlockPos onto, int dx, int dz, double dy) {
-		return dy <= 1 + 1e-3 && stairStep(level, onto, dx, dz);
-	}
-
-	public static boolean stairStep(BlockGetter level, BlockPos onto, int dx, int dz) {
-		BlockState state = level.getBlockState(onto.below());
-		if (!(state.getBlock() instanceof net.minecraft.world.level.block.StairBlock)
-				|| state.getValue(net.minecraft.world.level.block.StairBlock.HALF) != net.minecraft.world.level.block.state.properties.Half.BOTTOM) {
-			return false;
-		}
-		Direction up = state.getValue(net.minecraft.world.level.block.StairBlock.FACING);
-		return up.getStepX() == dx && up.getStepZ() == dz;
-	}
-
-	public static boolean isWater(BlockGetter level, BlockPos pos) {
-		// The block's own fluid: what every world here gives for getFluidState too (see BlockTable#water).
-		return BlockTable.water(level.getBlockState(pos));
-	}
-
 	private boolean inWindow(BlockPos pos) {
 		return !pastASide(pos) && pos.getY() - origin.getY() <= limits.up()
 				&& origin.getY() - pos.getY() <= limits.down();
 	}
 
-	// ---- terrain queries ----------------------------------------------------------------
-
-	/**
-	 * Height the feet rest at when standing with feet in cell {@code c}, or NaN if the bot
-	 * can't stand there (no ground, no headroom, liquid, hazard, or a block it must not step on).
-	 */
-	public static double floorHeight(BlockGetter level, BlockPos c) {
-		if (!Worlds.loaded(level, c)) {
-			return Double.NaN;
-		}
-		BlockState state = level.getBlockState(c);
-		boolean empty = BlockTable.empty(state, level, c);
-		double base;
-		if (empty && isWater(level, c)) {
-			if (BlockTable.dangerous(state)) {
-				return Double.NaN;
-			}
-			if (Air.headUnder(level, c)) {
-				// Fully under water. How deep it may go is up to its air (see Air), not a fixed limit.
-				return isOpenWater(level, c.above()) ? c.getY() : Double.NaN;
-			}
-			// Head out of the water: on the bottom of water a block deep, or swimming at the surface.
-			base = surfaceFeet(level, c);
-		} else if (empty) {
-			double under = BlockTable.top(level.getBlockState(c.below()), level, c.below());
-			if (under > 1 + 1e-6 && BlockTable.clean(state)) {
-				// On top of a fence or a wall, half a block up in this cell: where it is if it dropped
-				// onto one, the props of a mineshaft say. Not standable, it was stuck there for good,
-				// with no first step to take. (Only got to from above: it's higher than a jump.)
-				base = c.getY() + under - 1;
-			} else if (!isPassable(level, c) || !isSupport(level, c.below())) {
-				return Double.NaN;
-			} else {
-				base = c.getY();
-			}
-		} else {
-			// A low block in the feet cell (slab, path, snow layer, carpet) is the ground itself.
-			if (!low(state, level, c)) {
-				return Double.NaN;
-			}
-			base = c.getY() + BlockTable.top(state, level, c);
-		}
-		// Headroom: air, or water it can be in (feet in an air pocket under water, say: a block just
-		// dug out before the water flows in, where its drop lies). Breath is the air rules' business
-		// (see Air), not whether it fits.
-		int headTop = (int) Math.floor(base + GameFacts.PLAYER_HEIGHT - 1e-4);
-		for (int y = c.getY() + 1; y <= headTop; y++) {
-			BlockPos h = new BlockPos(c.getX(), y, c.getZ());
-			if (!isPassable(level, h) && !isOpenWater(level, h)) {
-				return Double.NaN;
-			}
-		}
-		return base;
-	}
-
-	/** Not in that cell yet, but the water it will swim in is on its way (see {@link #footing}). */
-	public static final double WATER_COMING = Double.POSITIVE_INFINITY;
-
-	/**
-	 * How high the feet go in cell {@code c}, standing or swimming, as the world is now; NaN: they can't, there's
-	 * nothing there to be on or in; {@link #WATER_COMING}: they can't yet. The one place whoever walks a route asks
-	 * that of a cell it leads to: a route has the water a dig lets in there at once (see AfterRoute#dug), in the game
-	 * it takes 5 ticks a block, and it's on its way by what the route went by (Air#floodsOpen). Asked apart, each
-	 * place took the cell for gone, and the route was planned again (RC7, RC8).
-	 */
-	public static double footing(BlockGetter level, BlockPos c) {
-		double floor = floorHeight(level, c);
-		if (Double.isNaN(floor) && isOpenWater(level, c)) {
-			floor = swimHeight(level, c); // (nowhere to stand up in, but water: swum through all the same)
-		}
-		return Double.isNaN(floor) && isPassable(level, c) && Air.floodsOpen(level, c) ? WATER_COMING : floor;
-	}
-
-	/** Feet height when swimming in water cell {@code c}: at the surface, or fully under. */
-	public static double swimHeight(BlockGetter level, BlockPos c) {
-		return Air.headUnder(level, c) ? c.getY() : surfaceFeet(level, c);
-	}
-
-	/**
-	 * Feet height in water cell {@code c} with the head out of it: on what's under it if that holds
-	 * the feet in this cell (a full block, or a fence or wall half a block up into it), as a player
-	 * stands in water a block deep, else afloat. It used to be afloat whatever was under: a little
-	 * over the bottom of a shallow sea, never on the ground, it dug five times slower than planned and
-	 * couldn't dig down or build from there. Under something lower (a slab, a chest) the feet are down in that cell, not this one.
-	 */
-	static double surfaceFeet(BlockGetter level, BlockPos c) {
-		BlockState in = level.getBlockState(c);
-		if (!BlockTable.empty(in, level, c)) {
-			// A block in the water here (waterlogged): on it, if it's low enough to be the ground.
-			return c.getY() + (low(in, level, c) ? BlockTable.top(in, level, c) : SWIM_FLOOR);
-		}
-		double ground = groundUnder(level, c);
-		return Double.isNaN(ground) ? c.getY() + SWIM_FLOOR : ground;
-	}
-
-	/** Where the feet rest in {@code c} on the block under it, or NaN if that doesn't reach up into it. */
-	public static double groundUnder(BlockGetter level, BlockPos c) {
-		BlockPos b = c.below();
-		BlockState under = level.getBlockState(b);
-		if (!Worlds.loaded(level, b) || BlockTable.empty(under, level, b) || !ground(under) || climbable(under)) {
-			return Double.NaN;
-		}
-		double top = BlockTable.top(under, level, b);
-		return top > 1 + 1e-6 ? c.getY() + top - 1 : top >= 1 - 1e-3 ? c.getY() : Double.NaN;
-	}
-
-	/**
-	 * May be stood on: nothing that hurts or that it must not step on. Water in it is no reason: a
-	 * chest in a wreck, a slab or stairs in the sea are waterlogged, and were taken for nothing to
-	 * stand on while the body stood on them all the same. (Lava never fills a block.)
-	 */
-	static boolean ground(BlockState state) {
-		if (BlockTable.clean(state)) {
-			return true;
-		}
-		return BlockTable.water(state) && !BlockTable.dangerous(state) && !Guard.isNoStep(state);
-	}
-
-	/** Of a block that isn't empty: stood on with the feet in its own cell, low enough (a slab, a path, a chest) and ground. */
-	static boolean low(BlockState state, BlockGetter level, BlockPos pos) {
-		return BlockTable.top(state, level, pos) <= 0.9375 + 1e-4 && ground(state);
-	}
-
-	/** Water the bot can swim through: no collision, no bubble column or other hazard. */
-	public static boolean isOpenWater(BlockGetter level, BlockPos pos) {
-		if (!Worlds.loaded(level, pos) || !isWater(level, pos)) {
-			return false;
-		}
-		return openWater(level.getBlockState(pos), level, pos);
-	}
-
-	/** {@link #isOpenWater} of water that's loaded, its state in hand. */
-	static boolean openWater(BlockState state, BlockGetter level, BlockPos pos) {
-		return BlockTable.empty(state, level, pos) && !BlockTable.dangerous(state);
-	}
-
-	/** The bot can be in it: open, or water it can swim. The one place a cell is asked that. */
-	public static boolean canBeIn(BlockGetter level, BlockPos pos) {
-		return isPassable(level, pos) || isOpenWater(level, pos);
-	}
-
-	public static boolean isPassable(BlockGetter level, BlockPos pos) {
-		if (!Worlds.loaded(level, pos)) {
-			return false;
-		}
-		BlockState state = level.getBlockState(pos);
-		if (!BlockTable.empty(state, level, pos)) {
-			return false; // (most often; the one below needn't be read)
-		}
-		BlockPos below = pos.below();
-		return passable(state, level, pos, level.getBlockState(below), below);
-	}
-
-	/** {@link #isPassable} of a block that's loaded, its state and that of the one below in hand: for whoever reads them by the column. */
-	static boolean passable(BlockState state, BlockGetter level, BlockPos pos, BlockState under, BlockPos below) {
-		// Fences and walls are 1.5 blocks tall: the one below sticks half a block up into this cell.
-		return BlockTable.empty(state, level, pos) && BlockTable.clean(state) && BlockTable.top(under, level, below) <= 1.0 + 1e-6;
-	}
-
-	/** A full-height block that can be stood on. */
-	public static boolean isSupport(BlockGetter level, BlockPos pos) {
-		if (!Worlds.loaded(level, pos)) {
-			return false;
-		}
-		BlockState state = level.getBlockState(pos);
-		return !BlockTable.empty(state, level, pos)
-				&& BlockTable.top(state, level, pos) >= 0.999
-				&& BlockTable.clean(state)
-				&& !climbable(state);
-	}
-
-	/**
-	 * A ladder, a vine (the game's climbable tag): never a floor to stand on. A ladder's box is a
-	 * block tall, so it looked like one, but it's a thin plate against the wall: the middle of the
-	 * cell above it, where the plan has the feet, stands on nothing. Over the top of a long ladder in
-	 * a trial chamber it fell eleven blocks down the shaft, twice, and the second time died of it.
-	 *
-	 * <p>A patch until climbing is a move of its own (see PERF_BACKLOG.md, docs/BUGS.md): with that,
-	 * a ladder is the way up and down, and this may well have to go, or the plan will never take one.
-	 */
-	public static boolean climbable(BlockState state) {
-		return state.is(net.minecraft.tags.BlockTags.CLIMBABLE);
-	}
+	// ---- a cell, as far as this search knows (its own changes, what it steers round; see Foothold) ----
 
 	/** Feet height when standing in this cell, or NaN if it can't stand there, as far as this search knows. */
 	private double floor(BlockPos c) {
 		if (here.changedNear(c, 1, 2)) {
-			return floorIn(here, c); // (all the blocks floorHeight reads: what's under it to the head's, on a low block)
+			return floorIn(here, c); // (all the blocks Foothold#floorHeight reads: what's under it to the head's, on a low block)
 		}
 		Cells.Section s = cells.at(c);
 		int i = Cells.index(c);
@@ -2211,14 +2001,14 @@ public final class LocalPathfinder {
 	}
 
 	private double floorIn(BlockGetter world, BlockPos c) {
-		double floor = floorHeight(world, c);
+		double floor = Foothold.floorHeight(world, c);
 		return !Double.isNaN(floor) && (nearLava(c) || avoid.closed(c.asLong()) || avoid.closed(c.above().asLong())) ? Double.NaN : floor;
 	}
 
 	/** Feet may be in this cell (no collision, no liquid, nothing harmful), as far as this search knows. */
 	private boolean passable(BlockPos pos) {
 		if (here.changedNear(pos, 1, 0)) {
-			return isPassable(here, pos) && !avoid.closed(pos.asLong());
+			return Foothold.isPassable(here, pos) && !avoid.closed(pos.asLong());
 		}
 		Cells.Section s = cells.at(pos);
 		int i = Cells.index(pos);
@@ -2227,7 +2017,7 @@ public final class LocalPathfinder {
 		}
 		byte cached = s.passable[i];
 		if (cached == 0) {
-			cached = isPassable(level, pos) && !avoid.closed(pos.asLong()) ? (byte) 1 : (byte) 2;
+			cached = Foothold.isPassable(level, pos) && !avoid.closed(pos.asLong()) ? (byte) 1 : (byte) 2;
 			s.passable[i] = cached;
 		}
 		return cached == 1;

@@ -4,6 +4,7 @@ import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.guard.ZoneExit;
+import com.vale.helperbot.path.Foothold;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Asked;
 import com.vale.helperbot.path.LocalPathfinder;
@@ -788,7 +789,7 @@ final class RouteSearch {
 			}
 		}
 		BlockPos end = c.path.get(c.path.size() - 1).to();
-		double endFloor = LocalPathfinder.footing(c.bot.level(), end);
+		double endFloor = Foothold.footing(c.bot.level(), end);
 		if (!Double.isFinite(endFloor)) {
 			return; // (nowhere to go on from yet)
 		}

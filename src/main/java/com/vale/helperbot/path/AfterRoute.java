@@ -71,16 +71,16 @@ final class AfterRoute implements BlockGetter, InDimension {
 	AfterRoute dug(BlockPos pos, BlockPos top, BlockPos feet) {
 		AfterRoute w = this;
 		for (BlockPos c = top; c.getY() >= pos.getY(); c = c.below()) {
-			w = w.with(c, LocalPathfinder.isWater(w, c) || Air.floodsOpen(w, c) ? WATER : OPEN);
+			w = w.with(c, BlockTable.water(w, c) || Air.floodsOpen(w, c) ? WATER : OPEN);
 		}
-		return LocalPathfinder.isWater(w, pos) ? w.poured(pos).reaching(feet, pos) : w;
+		return BlockTable.water(w, pos) ? w.poured(pos).reaching(feet, pos) : w;
 	}
 
 	/** Water in {@code from} come down through what's open under it. */
 	private AfterRoute poured(BlockPos from) {
 		AfterRoute w = this;
 		BlockPos c = from.below();
-		for (int i = 0; i < Air.POCKET_HEIGHT && LocalPathfinder.isPassable(w, c); i++, c = c.below()) {
+		for (int i = 0; i < Air.POCKET_HEIGHT && Foothold.isPassable(w, c); i++, c = c.below()) {
 			w = w.with(c, WATER);
 		}
 		return w;
@@ -109,7 +109,7 @@ final class AfterRoute implements BlockGetter, InDimension {
 		}
 		for (int up = 2; up >= 1; up--) {
 			BlockPos c = feet.above(up), beside = new BlockPos(by.getX(), c.getY(), by.getZ());
-			if (LocalPathfinder.isPassable(this, c) && LocalPathfinder.isWater(this, beside) && !runsInto(this, beside.below())) {
+			if (Foothold.isPassable(this, c) && BlockTable.water(this, beside) && !runsInto(this, beside.below())) {
 				return with(c, WATER).poured(c);
 			}
 		}
@@ -118,7 +118,7 @@ final class AfterRoute implements BlockGetter, InDimension {
 
 	/** Water over this cell goes down into it. */
 	private static boolean runsInto(BlockGetter world, BlockPos pos) {
-		return LocalPathfinder.isPassable(world, pos) || LocalPathfinder.isWater(world, pos);
+		return Foothold.isPassable(world, pos) || BlockTable.water(world, pos);
 	}
 
 	/** The highest of the blocks standing on {@code pos} that come down when it's dug (sand, gravel); {@code pos} itself for none. */

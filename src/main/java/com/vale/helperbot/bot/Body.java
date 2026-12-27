@@ -1,9 +1,10 @@
 package com.vale.helperbot.bot;
 
 import com.vale.helperbot.rules.GameFacts;
+import com.vale.helperbot.path.BlockTable;
+import com.vale.helperbot.path.Foothold;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.LavaExit;
-import com.vale.helperbot.path.LocalPathfinder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
@@ -134,11 +135,11 @@ final class Body {
 	}
 
 	boolean isGrounded() {
-		return !bot.level().noCollision(bot, bot.getBoundingBox().move(0, -LocalPathfinder.ON_GROUND, 0));
+		return !bot.level().noCollision(bot, bot.getBoundingBox().move(0, -Foothold.ON_GROUND, 0));
 	}
 
 	boolean isInWater() {
-		return LocalPathfinder.isWater(bot.level(), feet());
+		return BlockTable.water(bot.level(), feet());
 	}
 
 	private boolean feetInLava() {
@@ -171,14 +172,14 @@ final class Body {
 			// 0.009 over a pit's floor counted as on the ground here and not as standing for the
 			// search, and could neither dig nor build its way out.
 			if (!collides(bot.getBoundingBox().move(0, -1e-4, 0))) {
-				moveDown(-LocalPathfinder.ON_GROUND);
+				moveDown(-Foothold.ON_GROUND);
 			}
 			return;
 		}
 		BlockPos f = feet();
-		if (LocalPathfinder.isWater(bot.level(), f)) {
+		if (BlockTable.water(bot.level(), f)) {
 			verticalVelocity = 0;
-			if (LocalPathfinder.isWater(bot.level(), f.above())) {
+			if (BlockTable.water(bot.level(), f.above())) {
 				// Fully under water and idle: sink slowly to the bottom, like a player not swimming.
 				// (Floating up used to lift it away from whatever it was mining, over and over.)
 				// Running out of air is handled separately, see BotPlayer#breathe.
@@ -190,8 +191,8 @@ final class Body {
 				}
 				return;
 			}
-			// Head out: on the bottom of water a block deep, as the plan has it, or afloat (see swimHeight).
-			double surface = LocalPathfinder.swimHeight(bot.level(), f);
+			// Head out: on the bottom of water a block deep, as the plan has it, or afloat (see Foothold#swimHeight).
+			double surface = Foothold.swimHeight(bot.level(), f);
 			double dy = Math.max(-SWIM_UP_SPEED, Math.min(SWIM_UP_SPEED, surface - bot.getY()));
 			if (dy < 0) {
 				moveDown(dy);
@@ -235,7 +236,7 @@ final class Body {
 			across = tryMove(dx * s, 0, dz * s);
 			moved = across || slide(dx * s, dz * s);
 		}
-		double up = step.out() ? LocalPathfinder.floorHeight(bot.level(), to) - bot.getY() : 0;
+		double up = step.out() ? Foothold.floorHeight(bot.level(), to) - bot.getY() : 0;
 		if (up > EPS && up <= GameFacts.OUT_REACH && !across) {
 			verticalVelocity = 0;
 			tryMove(0, Math.min(GameFacts.OUT_SPEED, up), 0); // against the shore: up it
@@ -258,7 +259,7 @@ final class Body {
 	public int waterAbove() {
 		BlockPos head = BlockPos.containing(bot.getEyePosition());
 		int n = 0;
-		while (n < 64 && LocalPathfinder.isWater(bot.level(), head.above(n))) {
+		while (n < 64 && BlockTable.water(bot.level(), head.above(n))) {
 			n++;
 		}
 		return n;
@@ -266,7 +267,7 @@ final class Body {
 
 	void settleToGround() {
 		for (int i = 0; i < 40 && !isSupported(); i++) {
-			if (LocalPathfinder.isWater(bot.level(), feet())) {
+			if (BlockTable.water(bot.level(), feet())) {
 				fall(false);
 			} else {
 				moveDown(-0.5);
@@ -277,7 +278,7 @@ final class Body {
 	/** Vanilla-style fall damage, measured from the highest point since leaving the ground. Water breaks the fall. */
 	void trackFallDamage() {
 		double y = bot.getY();
-		if (LocalPathfinder.isWater(bot.level(), feet())) {
+		if (BlockTable.water(bot.level(), feet())) {
 			airborneFromY = Double.NaN;
 			return;
 		}

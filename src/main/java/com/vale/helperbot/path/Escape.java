@@ -206,7 +206,7 @@ public sealed class Escape permits EscapeAfter {
 
 	/** Changed by the route, and not open now. */
 	private static boolean shut(AfterRoute world, BlockPos pos) {
-		return world.changedNear(pos, 0, 0) && !LocalPathfinder.canBeIn(world, pos);
+		return world.changedNear(pos, 0, 0) && !Foothold.canBeIn(world, pos);
 	}
 
 	/** Does the bot fit in {@code cell}, feet and head, as this table's world has it? */
@@ -284,9 +284,9 @@ public sealed class Escape permits EscapeAfter {
 				break;
 			}
 			BlockPos next = head.above();
-			boolean sprinting = i + 1 <= sprint && LocalPathfinder.isWater(level, head) && LocalPathfinder.isWater(level, next);
+			boolean sprinting = i + 1 <= sprint && BlockTable.water(level, head) && BlockTable.water(level, next);
 			if (!open(next)) {
-				int dig = fromAbove && LocalPathfinder.isPassable(level, next.above()) ? digTicks(next) : -1;
+				int dig = fromAbove && Foothold.isPassable(level, next.above()) ? digTicks(next) : -1;
 				if (dig < 0) {
 					break;
 				}
@@ -312,14 +312,14 @@ public sealed class Escape permits EscapeAfter {
 
 	/** Under water now, or would be once dug out (water next to it pours in). */
 	private boolean wet(BlockPos pos) {
-		if (LocalPathfinder.isWater(level, pos)) {
+		if (BlockTable.water(level, pos)) {
 			return true;
 		}
-		return !LocalPathfinder.isPassable(level, pos) && Air.floodsWhenDug(level, pos);
+		return !Foothold.isPassable(level, pos) && Air.floodsWhenDug(level, pos);
 	}
 
 	final boolean open(BlockPos pos) {
-		return LocalPathfinder.canBeIn(level, pos);
+		return Foothold.canBeIn(level, pos);
 	}
 
 	/** Ticks to dig this cell with the best tool (no penalties), or -1 if it can't or mustn't. */

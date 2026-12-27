@@ -47,7 +47,7 @@ public interface PathGoal {
 	 * floor as the world has it now (NaN if it can't stand there now). The one place that decides it.
 	 */
 	static double floorAt(BlockGetter world, BlockPos feet, double floor) {
-		return Double.isNaN(floor) ? LocalPathfinder.floorHeight(world, feet) : floor;
+		return Double.isNaN(floor) ? Foothold.floorHeight(world, feet) : floor;
 	}
 
 	/**

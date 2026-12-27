@@ -16,10 +16,10 @@ import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.moves.MoveRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import com.vale.helperbot.path.BlockTable;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.BreakTimes;
 import com.vale.helperbot.path.Escape;
-import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
 import net.minecraft.network.chat.Component;
@@ -829,8 +829,8 @@ public final class CraftPlanner {
 		if (Double.isInfinite(work)) {
 			return Double.POSITIVE_INFINITY;
 		}
-		BlockPos feet = LocalPathfinder.isWater(level, p) ? p : p.above();
-		if (!LocalPathfinder.isWater(level, feet) || Air.breathable(level, feet)) {
+		BlockPos feet = BlockTable.water(level, p) ? p : p.above();
+		if (!BlockTable.water(level, feet) || Air.breathable(level, feet)) {
 			return down + work;
 		}
 		// (Out of reach, by the estimate? A way round it is the search's to find: see MineCost#cost.)

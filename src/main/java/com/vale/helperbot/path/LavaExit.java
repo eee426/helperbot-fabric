@@ -49,7 +49,7 @@ public final class LavaExit {
 	private Step look(BlockPos start) {
 		if (kind(start) != LAVA) {
 			// Beside it, a corner of the body in it: to the middle of the cell it's in.
-			return Double.isNaN(LocalPathfinder.floorHeight(level, start)) ? null : new Step(start, start, true, start, 0);
+			return Double.isNaN(Foothold.floorHeight(level, start)) ? null : new Step(start, start, true, start, 0);
 		}
 		PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingDouble(Node::ticks));
 		LongOpenHashSet done = new LongOpenHashSet();
@@ -88,10 +88,10 @@ public final class LavaExit {
 
 	/** Out of the lava in {@code from} onto {@code to}, beside it: somewhere to stand, or water, no higher than the lava's block. */
 	private boolean climbsOut(BlockPos from, BlockPos to) {
-		if (kind(to) == OPEN && kind(to.below()) != SHUT && !LocalPathfinder.isWater(level, to)) {
+		if (kind(to) == OPEN && kind(to.below()) != SHUT && !BlockTable.water(level, to)) {
 			return false; // over the lava, or nothing (most cells: worth saying first)
 		}
-		double floor = LocalPathfinder.floorHeight(level, to);
+		double floor = Foothold.floorHeight(level, to);
 		if (Double.isNaN(floor) || floor > from.getY() + 1 + 1e-3) {
 			return false;
 		}

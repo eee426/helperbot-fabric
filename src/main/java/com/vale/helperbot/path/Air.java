@@ -118,7 +118,7 @@ public final class Air {
 	 * head under is the gate's to say, see Guard#ofTheSea; breathing there is {@link #breathable}'s).
 	 */
 	public static boolean headUnder(BlockGetter level, BlockPos feet) {
-		return LocalPathfinder.isWater(level, feet.above());
+		return BlockTable.water(level, feet.above());
 	}
 
 	/** The bot's own eyes are in water now: the one place the live body is asked that. */
@@ -132,7 +132,7 @@ public final class Air {
 	 * back went by the head alone).
 	 */
 	public static boolean submerged(BlockGetter level, BlockPos feet) {
-		return LocalPathfinder.isWater(level, feet) && headUnder(level, feet);
+		return BlockTable.water(level, feet) && headUnder(level, feet);
 	}
 
 	/**
@@ -198,19 +198,19 @@ public final class Air {
 
 	/** The same with the feet at that height in the cell: over the bottom, not on it, it's afloat (NaN: on it, if there is one). */
 	static double digPenalty(BlockGetter level, BlockPos feet, double floor) {
-		if (!LocalPathfinder.isWater(level, feet)) {
+		if (!BlockTable.water(level, feet)) {
 			return 1;
 		}
 		BlockState in = level.getBlockState(feet);
-		double ground = !BlockTable.empty(in, level, feet) && LocalPathfinder.ground(in) ? feet.getY() + BlockTable.top(in, level, feet)
-				: LocalPathfinder.groundUnder(level, feet);
-		return ground == ground && !(Math.abs(floor - ground) >= LocalPathfinder.ON_GROUND) ? 1 : GameFacts.DIGS_SLOWER_AFLOAT;
+		double ground = !BlockTable.empty(in, level, feet) && Foothold.ground(in) ? feet.getY() + BlockTable.top(in, level, feet)
+				: Foothold.groundUnder(level, feet);
+		return ground == ground && !(Math.abs(floor - ground) >= Foothold.ON_GROUND) ? 1 : GameFacts.DIGS_SLOWER_AFLOAT;
 	}
 
 	/** With feet in this cell (standing, or floating at the surface), is the head out of the water? */
 	public static boolean breathable(BlockGetter level, BlockPos feet) {
 		BlockPos head = feet.above();
-		return !LocalPathfinder.isWater(level, head) && !waterComing(level, head);
+		return !BlockTable.water(level, head) && !waterComing(level, head);
 	}
 
 	/**
@@ -236,7 +236,7 @@ public final class Air {
 
 	/** Water a block deep in {@code feet}, over a floor: stood in there, the head out. */
 	public static boolean standsIn(BlockGetter level, BlockPos feet) {
-		return LocalPathfinder.isWater(level, feet) && !headUnder(level, feet) && !Double.isNaN(LocalPathfinder.groundUnder(level, feet));
+		return BlockTable.water(level, feet) && !headUnder(level, feet) && !Double.isNaN(Foothold.groundUnder(level, feet));
 	}
 
 	/** Ice that is water the tick it's broken: over anything solid or liquid (vanilla). */

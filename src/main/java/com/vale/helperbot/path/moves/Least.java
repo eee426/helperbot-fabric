@@ -59,7 +59,7 @@ public final class Least {
 		public Landing landing = Landing.UNKNOWN;
 		/**
 		 * Not open, and stood in as it is: a low block (a slab, a path, a carpet, dry or in the water, see
-		 * LocalPathfinder#low), or the cell over a fence, which reaches half a block up into it. (It was a block in
+		 * Foothold#low), or the cell over a fence, which reaches half a block up into it. (It was a block in
 		 * the way: from a path up onto a slab, the slab had to be dug out first, TE23.)
 		 */
 		public boolean low;

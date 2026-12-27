@@ -2,7 +2,7 @@ package com.vale.helperbot.bot;
 
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.GameFacts;
-import com.vale.helperbot.path.LocalPathfinder;
+import com.vale.helperbot.path.BlockTable;
 import com.vale.helperbot.path.Doing;
 import com.vale.helperbot.path.PathStep;
 import net.minecraft.core.BlockPos;
@@ -41,7 +41,7 @@ final class WalkStep implements Doer {
 		BlockPos to = step.to();
 		double tx = to.getX() + 0.5;
 		double tz = to.getZ() + 0.5;
-		if (m.body.isInWater() && LocalPathfinder.isWater(bot.level(), to)) {
+		if (m.body.isInWater() && BlockTable.water(bot.level(), to)) {
 			return m.swimTowards(tx, ty, tz, d.kind() == Doing.Kind.SWIM);
 		}
 		boolean whole = m.tickLeft >= 1;
@@ -54,7 +54,7 @@ final class WalkStep implements Doer {
 		// 1. Up: vanilla step-up for small rises, a real jump arc for bigger ones.
 		double rise = ty - bot.getY();
 		BlockPos from = step.from();
-		boolean stair = LocalPathfinder.stairStep(bot.level(), to, to.getX() - from.getX(), to.getZ() - from.getZ());
+		boolean stair = com.vale.helperbot.path.moves.MoveRules.stairStep(bot.level(), to, to.getX() - from.getX(), to.getZ() - from.getZ());
 		if (rise > EPS) {
 			boolean grounded = m.body.isSupported();
 			if (rise <= GameFacts.STEP_HEIGHT + EPS && grounded) {

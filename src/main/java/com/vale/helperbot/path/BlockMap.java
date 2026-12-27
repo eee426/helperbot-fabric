@@ -1007,7 +1007,7 @@ final class BlockMap {
 			} else {
 				what = BLOCK;
 				// (What the search won't stand on is no floor here either. Lava was: a lake of it, a plain to walk across, TE26, TE27.)
-				depth = LocalPathfinder.ground(s) ? 0 : noFloor();
+				depth = Foothold.ground(s) ? 0 : noFloor();
 				under = Least.Landing.HARD;
 			}
 			if (i >= 0) {
@@ -1028,7 +1028,7 @@ final class BlockMap {
 	}
 
 	/**
-	 * LocalPathfinder#isPassable of the block {@link #at}, its state {@code s}, loaded, with the block
+	 * Foothold#isPassable of the block {@link #at}, its state {@code s}, loaded, with the block
 	 * under it {@code under} if that's known (loaded, read just before), else read.
 	 */
 	private boolean passable(BlockState s, BlockState under) {
@@ -1036,7 +1036,7 @@ final class BlockMap {
 			return false;
 		}
 		below.set(at.getX(), at.getY() - 1, at.getZ());
-		return LocalPathfinder.passable(s, level, at, under != null ? under : level.getBlockState(below), below);
+		return Foothold.passable(s, level, at, under != null ? under : level.getBlockState(below), below);
 	}
 
 	/** The block there, as the moves see it (see Least.Cell): open, water to swim, or a block and what digging it costs. */
@@ -1095,10 +1095,10 @@ final class BlockMap {
 		c.underWater = over == WATER || over == OPEN_WATER;
 	}
 
-	/** How high the feet stand in the cell {@link #at}, its state {@code s} not open to walk: on a low block in it, or on a fence under it (as LocalPathfinder#floorHeight has it); NaN: they can't. */
+	/** How high the feet stand in the cell {@link #at}, its state {@code s} not open to walk: on a low block in it, or on a fence under it (as Foothold#floorHeight has it); NaN: they can't. */
 	private double floorIn(BlockState s) {
 		if (!BlockTable.empty(s, level, at)) {
-			return LocalPathfinder.low(s, level, at) ? BlockTable.top(s, level, at) : Double.NaN;
+			return Foothold.low(s, level, at) ? BlockTable.top(s, level, at) : Double.NaN;
 		}
 		below.set(at.getX(), at.getY() - 1, at.getZ());
 		double under = BlockTable.top(level.getBlockState(below), level, below);
@@ -1116,13 +1116,13 @@ final class BlockMap {
 		c.water = false;
 		c.dig = INF;
 		c.sea = false;
-		if (LocalPathfinder.isWater(level, at)) {
-			if (LocalPathfinder.isOpenWater(level, at)) {
+		if (BlockTable.water(level, at)) {
+			if (Foothold.isOpenWater(level, at)) {
 				c.water = true;
 				c.dig = 0;
 				return;
 			}
-		} else if (LocalPathfinder.isPassable(level, at)) {
+		} else if (Foothold.isPassable(level, at)) {
 			c.open = true;
 			c.dig = 0;
 			return;

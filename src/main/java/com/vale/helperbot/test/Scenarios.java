@@ -3862,7 +3862,7 @@ public final class Scenarios {
 								nether.getChunk((c0.getX() + dx) >> 4, (c0.getZ() + dz) >> 4); // generated and loaded
 								for (int y = 110; y > 32; y--) {
 									BlockPos q = new BlockPos(c0.getX() + dx, y, c0.getZ() + dz);
-									if (!Double.isNaN(com.vale.helperbot.path.LocalPathfinder.floorHeight(nether, q)) && poor.test(nether.getBiome(q))
+									if (!Double.isNaN(com.vale.helperbot.path.Foothold.floorHeight(nether, q)) && poor.test(nether.getBiome(q))
 											&& !nether.getBlockState(q.below()).is(Blocks.LAVA)) {
 										at = q;
 										break search;
@@ -5379,7 +5379,7 @@ public final class Scenarios {
 	private static String verdictOn(Arena a, BotPlayer bot, BlockPos block, BlockPos from, int air, int full) {
 		var goal = com.vale.helperbot.path.MineSpot.reachGoal(block, bot.blockInteractionRange() - 0.3, bot.getEyeHeight(), true, false, 0);
 		for (BlockPos p : BlockPos.betweenClosed(block.offset(-5, -5, -5), block.offset(5, 5, 5))) {
-			if (!Double.isNaN(com.vale.helperbot.path.LocalPathfinder.floorHeight(a.level, p)) && goal.test(a.level, p)) {
+			if (!Double.isNaN(com.vale.helperbot.path.Foothold.floorHeight(a.level, p)) && goal.test(a.level, p)) {
 				return "能站在 " + p.toShortString() + " 挖到";
 			}
 		}

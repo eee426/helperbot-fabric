@@ -16,7 +16,7 @@ public final class Flood {
 		WATER, LAVA;
 
 		boolean in(BlockGetter level, BlockPos pos) {
-			return this == WATER ? LocalPathfinder.isWater(level, pos) : level.getFluidState(pos).is(FluidTags.LAVA);
+			return this == WATER ? BlockTable.water(level, pos) : level.getFluidState(pos).is(FluidTags.LAVA);
 		}
 	}
 
@@ -57,7 +57,7 @@ public final class Flood {
 			if (liquid.in(level, p)) {
 				return true;
 			}
-			if (!LocalPathfinder.isPassable(level, p)) {
+			if (!Foothold.isPassable(level, p)) {
 				return false;
 			}
 		}

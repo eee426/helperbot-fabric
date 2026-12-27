@@ -27,7 +27,7 @@ public final class MineSpot {
 	 * is now: planned while it swam, prone (eyes 0.4 up, 0.6 tall), a spot was reckoned for that, but it
 	 * stops to do the thing and stands up; an item under the ice was out of reach of every cell (W42,
 	 * W70), a squid hit at was reckoned from the eyes of a swimmer (W64). Standing, since routes only go
-	 * where there's room to stand (see LocalPathfinder#floorHeight: the headroom of a player standing),
+	 * where there's room to stand (see Foothold#floorHeight: the headroom of a player standing),
 	 * and so does every spot one ends at; a route through a one-high gap, prone, isn't planned (see
 	 * BUGS.md), and if it ever is, the size there is to come from here, by the cell.
 	 */
@@ -72,25 +72,25 @@ public final class MineSpot {
 	 */
 	public static boolean isSpot(BlockGetter level, BlockPos q, BlockPos p, Vec3 center, double reach, double eyeHeight, boolean mustSee) {
 		InReach in = InReach.eye(eyeHeight, InReach.at(center), center, reach);
-		return !q.equals(p) && in.test(level, q, Double.NaN) && holdsAfter(level, q, p) && !Double.isNaN(LocalPathfinder.floorHeight(level, q))
+		return !q.equals(p) && in.test(level, q, Double.NaN) && holdsAfter(level, q, p) && !Double.isNaN(Foothold.floorHeight(level, q))
 				&& !ProtectionZones.isProtected(level, q) && (!mustSee || blockerOf(level, in.eye(level, q, Double.NaN), p) == null);
 	}
 
 	/**
 	 * With its feet in {@code q}, has it something to be on once {@code block} is mined? It has, unless that's its own
 	 * floor: mining that is a step down into it, so there must be somewhere to be there after, as for a step that
-	 * digs down (see DigDownMove; what's asked of a cell a route leads to, LocalPathfinder#footing). Nobody asked:
+	 * digs down (see DigDownMove; what's asked of a cell a route leads to, Foothold#footing). Nobody asked:
 	 * topping up on blocks on a thin shelf in the Nether, the nearest was the one underfoot, and it fell 45 blocks
 	 * into the lava sea (RB3).
 	 */
 	private static boolean holdsAfter(BlockGetter level, BlockPos q, BlockPos block) {
-		return !block.equals(q.below()) || LocalPathfinder.canBeIn(level, block)
-				|| !Double.isNaN(LocalPathfinder.footing(AfterRoute.of(level).dug(block, q), block));
+		return !block.equals(q.below()) || Foothold.canBeIn(level, block)
+				|| !Double.isNaN(Foothold.footing(AfterRoute.of(level).dug(block, q), block));
 	}
 
 	/** In or under water (as opposed to on dry land, or at the water's edge from the shore). */
 	public static boolean inWater(ServerLevel level, BlockPos p) {
-		return LocalPathfinder.isWater(level, p) || Air.headUnder(level, p);
+		return BlockTable.water(level, p) || Air.headUnder(level, p);
 	}
 
 	public static boolean nearWater(ServerLevel level, BlockPos p) {
@@ -120,7 +120,7 @@ public final class MineSpot {
 	public static boolean exposed(BlockGetter level, BlockPos block) {
 		for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
 			BlockPos n = block.relative(d);
-			if (LocalPathfinder.isPassable(level, n) || LocalPathfinder.isWater(level, n)) {
+			if (Foothold.isPassable(level, n) || BlockTable.water(level, n)) {
 				return true;
 			}
 		}

@@ -270,7 +270,7 @@ public final class TravelEstimate {
 			int x = (int) Math.floor(from.getX() + dx * t), z = (int) Math.floor(from.getZ() + dz * t);
 			int surface = Worlds.surfaceY(level, x, z);
 			p.set(x, surface - 1, z);
-			boolean water = known(p) == null ? Worlds.seaFloorY(level, x, z) < surface - 1 : LocalPathfinder.isWater(level, p);
+			boolean water = known(p) == null ? Worlds.seaFloorY(level, x, z) < surface - 1 : BlockTable.water(level, p);
 			if (water) {
 				sea++;
 			}

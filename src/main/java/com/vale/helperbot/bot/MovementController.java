@@ -7,6 +7,8 @@ import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.guard.Placement;
 import com.vale.helperbot.guard.ZoneExit;
+import com.vale.helperbot.path.BlockTable;
+import com.vale.helperbot.path.Foothold;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Escape;
 import com.vale.helperbot.path.BuildingBlocks;
@@ -613,7 +615,7 @@ public final class MovementController {
 		// Anywhere to breathe (see PathGoal#anywhere): the place it heads for is only straight up, and
 		// priced to there the estimate was "no way" by the air hole beside it, under bedrock (WB3).
 		engage(PathGoal.anywhere((w, p, floor) -> Air.breathable(w, p)
-				&& (LocalPathfinder.isPassable(w, p.above()) || !Air.floodsWhenDug(w, p.above()))),
+				&& (Foothold.isPassable(w, p.above()) || !Air.floodsWhenDug(w, p.above()))),
 				f.above(Math.max(2, body.waterAbove())), "去换气");
 		// Anywhere to breathe, not a place: up the windows, whatever gets nearer (see BotPlayer#breathe).
 		tracking = false;
@@ -1108,7 +1110,7 @@ public final class MovementController {
 			off.append("计划说头在水外，实际在水里");
 		}
 		for (BlockPos b : expect.dry()) {
-			if (LocalPathfinder.isWater(level, b)) {
+			if (BlockTable.water(level, b)) {
 				off.append(off.isEmpty() ? "" : "；").append("计划说 ").append(b.toShortString()).append(" 挖开是干的，实际进了水");
 			}
 		}
@@ -1191,7 +1193,7 @@ public final class MovementController {
 			if (s.changesWorld()) {
 				for (BlockPos b : s.toBreak()) {
 					BlockState state = level.getBlockState(b);
-					if (!LocalPathfinder.isPassable(level, b) && !LocalPathfinder.isOpenWater(level, b)
+					if (!Foothold.isPassable(level, b) && !Foothold.isOpenWater(level, b)
 							&& !Guard.canBreak(level, b, state)) {
 						replan("前方第 " + (i - index) + " 步要挖的方块现在不能挖了");
 						return true;
@@ -1199,7 +1201,7 @@ public final class MovementController {
 				}
 				return false;
 			}
-			if (Double.isNaN(LocalPathfinder.footing(level, s.to()))) {
+			if (Double.isNaN(Foothold.footing(level, s.to()))) {
 				replan("前方第 " + (i - index) + " 步走不通了（那里变了）");
 				return true;
 			}
@@ -1433,7 +1435,7 @@ public final class MovementController {
 	}
 
 	private static boolean open(ServerLevel level, BlockPos pos) {
-		return LocalPathfinder.canBeIn(level, pos);
+		return Foothold.canBeIn(level, pos);
 	}
 
 	/**
@@ -1519,7 +1521,7 @@ public final class MovementController {
 
 		@Override
 		public boolean tick(MovementController m, PathStep step, Doing d) {
-			if (!LocalPathfinder.isWater(m.bot.level(), step.to().above())) {
+			if (!BlockTable.water(m.bot.level(), step.to().above())) {
 				m.replan("等着从上面下来的水没了");
 			}
 			return false;
@@ -1568,8 +1570,8 @@ public final class MovementController {
 	 */
 	boolean setOff(PathStep step) {
 		if (Double.isNaN(stepFloor)) {
-			double floor = LocalPathfinder.footing(bot.level(), step.to());
-			if (floor == LocalPathfinder.WATER_COMING) {
+			double floor = Foothold.footing(bot.level(), step.to());
+			if (floor == Foothold.WATER_COMING) {
 				return false;
 			}
 			if (Double.isNaN(floor)) {

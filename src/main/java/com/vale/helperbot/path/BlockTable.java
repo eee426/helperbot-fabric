@@ -110,7 +110,12 @@ public final class BlockTable {
 		return state.getFluidState().isEmpty() && !Guard.isDangerous(state) && !Guard.isNoStep(state);
 	}
 
-	/** Holds water (its fluid is of the water tag), as LocalPathfinder#isWater asks. */
+	/** Is there water in this cell? By the block's own fluid: what every world here gives for getFluidState too. */
+	public static boolean water(BlockGetter level, BlockPos pos) {
+		return water(level.getBlockState(pos));
+	}
+
+	/** Holds water: its fluid is of the water tag. */
 	public static boolean water(BlockState state) {
 		Table t = table;
 		if (t != null) {

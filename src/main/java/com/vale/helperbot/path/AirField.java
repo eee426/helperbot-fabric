@@ -37,7 +37,7 @@ import java.util.function.ToDoubleFunction;
  * For one thread at a time.
  */
 final class AirField {
-	/** What a block is to a swimmer: it can be in it (see LocalPathfinder#canBeIn), it's water, it's open and dry (LocalPathfinder#isPassable). */
+	/** What a block is to a swimmer: it can be in it (see Foothold#canBeIn), it's water, it's open and dry (Foothold#isPassable). */
 	static final byte OPEN = 1, WATER = 2, PASSABLE = 4;
 	/** {@link #next} where the head's out, or it goes straight up through a lid from there. */
 	static final byte OUT = -1;
@@ -193,9 +193,9 @@ final class AirField {
 				for (int y = 0; y < SIDE; y++) {
 					BlockState b = level.getBlockState(at.set(s.x + x, s.y + y, s.z + z));
 					below.set(s.x + x, s.y + y - 1, s.z + z);
-					boolean water = BlockTable.water(b), passable = LocalPathfinder.passable(b, level, at, under, below);
+					boolean water = BlockTable.water(b), passable = Foothold.passable(b, level, at, under, below);
 					under = b;
-					if (passable || water && LocalPathfinder.openWater(b, level, at)) {
+					if (passable || water && Foothold.openWater(b, level, at)) {
 						open = true;
 						if (!water) {
 							if (air == null) {

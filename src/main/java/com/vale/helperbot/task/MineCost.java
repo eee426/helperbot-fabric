@@ -4,10 +4,10 @@ import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.game.DropAnalysis;
+import com.vale.helperbot.path.Foothold;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.BreakTimes;
 import com.vale.helperbot.path.Escape;
-import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
 import net.minecraft.core.BlockPos;
@@ -113,7 +113,7 @@ final class MineCost {
 		double ticks = 0;
 		for (double d = 0; d < length && seen.size() < Budgets.Mining.MAX_TUNNEL; d += 0.5) {
 			BlockPos c = BlockPos.containing(from.add(to.subtract(from).scale(d / length)));
-			if (c.equals(p) || !seen.add(c) || LocalPathfinder.isPassable(level, c)) {
+			if (c.equals(p) || !seen.add(c) || Foothold.isPassable(level, c)) {
 				continue;
 			}
 			BlockState s = level.getBlockState(c);

@@ -62,7 +62,7 @@ final class EscapeAfter extends Escape {
 				opened.add(c.pos());
 				opened.add(c.pos().below());
 			}
-			closes |= !open(c.pos()) || LocalPathfinder.isWater(world, c.pos()) && fillsPocket(c.pos());
+			closes |= !open(c.pos()) || BlockTable.water(world, c.pos()) && fillsPocket(c.pos());
 		}
 		for (long k : cells) {
 			BlockPos p = BlockPos.of(k);
@@ -109,10 +109,10 @@ final class EscapeAfter extends Escape {
 	/** Water at {@code pos} takes away air that was there before the route: in it, or under it, down through open cells. */
 	private boolean fillsPocket(BlockPos pos) {
 		for (int i = 0; i <= Air.POCKET_HEIGHT; i++, pos = pos.below()) {
-			if (LocalPathfinder.isPassable(before.level, pos)) {
+			if (Foothold.isPassable(before.level, pos)) {
 				return true;
 			}
-			if (i > 0 && !LocalPathfinder.isPassable(world, pos)) {
+			if (i > 0 && !Foothold.isPassable(world, pos)) {
 				return false;
 			}
 		}
@@ -326,7 +326,7 @@ final class EscapeAfter extends Escape {
 
 	/** For the check (see LocalPathfinder#checkWayUp): the soonest way out, gone through from {@code from} with nothing known beforehand; infinite past {@code atMost}. */
 	static double goneThrough(AfterRoute world, BlockPos from, boolean sprints, double atMost) {
-		java.util.function.Predicate<BlockPos> open = p -> LocalPathfinder.canBeIn(world, p);
+		java.util.function.Predicate<BlockPos> open = p -> Foothold.canBeIn(world, p);
 		Long2FloatOpenHashMap been = new Long2FloatOpenHashMap();
 		been.defaultReturnValue(Float.POSITIVE_INFINITY);
 		ObjectHeapPriorityQueue<Entry> todo = new ObjectHeapPriorityQueue<>();
