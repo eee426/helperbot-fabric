@@ -1,8 +1,8 @@
 # HelperBot 架构
 
-> 最后更新：2026-12-25（数字按 2bb4bb3 的代码；各类的职责表随改动更新）。开发时的做法和踩过的坑见 `DEV_GUIDELINES.md`。
+> 最后更新：2026-12-27（对着 61e6585 的代码核过；各类的职责表随改动更新）。开发时的做法和踩过的坑见 `DEV_GUIDELINES.md`。
 
-服务端约 3.4 万行（135 个文件，其中测试 `test/` 约 6,400 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
+服务端约 3.45 万行（135 个文件，其中测试 `test/` 约 6,600 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
 每条任务链实际怎么走、每个函数被测试跑过多少，看 `HelperBot 行为图.html`。
 
@@ -35,15 +35,18 @@
                             └──────────────┘  └──────────────┘
 ```
 
-依赖只能往下走，同层之间也不能绕回来（2026-11-10 按 import 核对过，没有违反的）：
+上面几层只能往下用，不能往上用（2026-12-27 按代码核对过，没有违反的）：
 
 | 这一层 | 可以用 | 不能用 |
 |---|---|---|
-| `guard` | 只用游戏本身 | 其他所有层 |
-| `path` | `guard` | `knowledge`、`bot`、`task` |
-| `knowledge` | `path`、`guard` | `bot`、`task` |
-| `bot` | `path`、`guard` | `knowledge`、`task` |
-| `task` | 以上全部 | |
+| ② `task` | 下面全部 | |
+| ③ `knowledge` | ⑤ | `bot`、`task` |
+| ④ `bot` | ⑤、`memory` | `knowledge`、`task` |
+| ⑤ `path`、`guard`、`game`、`rules` | 互相可以用，例如 `Guard`（能不能挖）要问 `path/Flood`（岩浆会不会流进来），寻路也要问 `Guard`；`rules` 只放数字和清单，谁也不用 | `knowledge`、`bot`、`task`（下面两个例外） |
+
+- `game` 的例外：背包界面和 `game/mixin` 是游戏反过来找机器人的地方，要认得 `BotPlayer`；`BiomeHints` 用了 `knowledge/Habitat` 的分层名字。
+- `memory` 只存东西，所以放得下任务层的 `Explorer`、`OutOfReach` 和身体层的 `Loot`；用它的是 `bot` 和 `task`。
+- `trace` 只记录，谁都可以往里记，它不用别的层。
 
 下层要用上层的东西时，把它放到下层：`bot/BotTask` 是身体层定的接口，任务层来实现；`guard/InDimension` 是规则层定的接口，`path/Snapshot` 来实现；`path/moves/Recipe` 是动作用的词（要什么、做什么），`LocalPathfinder.Doings`（规划）和 `moves/AtLeast`（估计）各实现一份。各层都可以用 `HelperBot.LOGGER`，它只是日志，不算依赖。
 
@@ -146,6 +149,10 @@
 捡掉落物不再是单独一层：地上的东西是任务的一个来源（`task/DropFetch`）。`bot/Loot` 只在方块挖掉的那一刻记下掉了什么，给 `GatherTask.checkDrop` 核对掉落表。
 
 上层（自卫）要临时去别的地方时，用 `engage` 借用移动；结束时用 `disengage` 把任务原来的目的地还回去。补方块用 `lend` / `takeBack`，同样把任务原来的目的地原样还回去，任务不知道被打断过。
+
+### 在保护区里：灵魂状态
+
+身体只要有一点在保护区块里，机器人就是“灵魂”（`BotPlayer#isGhost`，每次问都现算，不存）：服务器当它是旁观者，所以不挖、不放、不捡、不打，不触发机关，怪不盯它；玩家照样看得见它，它照样按自己的碰撞走路，不穿墙。改挖、放、打、捡的代码，都要想到它在里面时什么都碰不了。
 
 ### 搭路的方块
 
@@ -297,6 +304,7 @@
 | `PathJob` / `LocalPathfinder#traceStart`、`#traceEnd` | `search.start`、`search.end` | 每次搜路：从哪、到哪、窗口、气、方块；搜了多少格、到上限还是搜完、离目标最近到过哪、还差多少、路线 |
 | `MovementController` | `move.*` | 去哪、找到的路线、每一步用了多少刻（和计划的比）、气剩多少（和计划的比）、对账对不上的（`off`）、到了、失败（连同这一趟的计数）、重新规划 |
 | `AcquireTask` / `CraftPlanner#traceOptions` | `plan` | 计划；每个物品考虑过的每种做法和估价，没选的为什么（`skipped` 是下限已经比最好的贵） |
+| `BotPlayer#leaveLava` | `lava.look`、`lava.end` | 泡在岩浆里：看到的岸在哪、要游多久；出来时过了多久、剩多少血 |
 | `HuntTask`、`GatherTask` | `hunt.*`、`gather.*` | 挑目标时看到的每个候选、估价或被排除的原因、选了谁；一次找所有目标的路，结果 |
 | `Trace.remember`（各处） | `memory` | 往 `memory/` 的清单里放了什么、在哪、为什么 |
 
