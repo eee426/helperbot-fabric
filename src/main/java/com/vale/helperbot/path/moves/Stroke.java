@@ -94,7 +94,7 @@ public record Stroke(int index, int dx, int dy, int dz, List<Vec3i> corners, dou
 		return true;
 	}
 
-	private static final Stroke ACROSS = of(1, 0, 0), UP = of(0, 1, 0), DIAGONAL = of(1, 0, 1), SLANTED = of(1, 1, 0);
+	static final Stroke ACROSS = of(1, 0, 0), UP = of(0, 1, 0), DIAGONAL = of(1, 0, 1), SLANTED = of(1, 1, 0);
 
 	private static Stroke of(int dx, int dy, int dz) {
 		return ALL.stream().filter(s -> s.dx == dx && s.dy == dy && s.dz == dz).findFirst().orElseThrow();

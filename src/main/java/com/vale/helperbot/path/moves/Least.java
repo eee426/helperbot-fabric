@@ -133,6 +133,6 @@ public final class Least {
 		if (c.clear()) {
 			return 0;
 		}
-		return MoveRules.mayDig(wet, c.sea) ? c.dig : NONE;
+		return MoveRules.mayDig(wet, c.sea, false) ? c.dig : NONE;
 	}
 }

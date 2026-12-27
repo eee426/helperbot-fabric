@@ -13,13 +13,14 @@ import net.minecraft.world.level.block.state.BlockState;
  * How fast a player digs, whatever the tool: what's theirs of the game's sum (Player#getDestroySpeed), effects
  * and attributes, as they were when it was asked. The game only does the sum for the tool in hand, there and
  * then; plans ask it of any tool in the bag, and in the background, so it's written out here, the one place.
- * It's standing, with the eyes out of the water: what being afloat or under does is the asker's to say (see
- * Air#digPenalty). A scene holds it against the game's own answer (DG2): a version that digs otherwise shows.
+ * It's standing, with the eyes out of the water: what being afloat does is the asker's to say (see
+ * Air#digPenalty), and whether they're under. A scene holds it against the game's own answer (DG2): a version that digs otherwise shows.
  *
  * @param hand  speed added to whatever tool digs the block (the mining efficiency attribute, without the tool's own)
  * @param times all of it times this: haste, conduit power, mining fatigue, the block break speed attribute
+ * @param under and times this with the eyes in water: a fifth, or all of it with Aqua Affinity (an attribute too)
  */
-public record Digging(float hand, float times) {
+public record Digging(float hand, float times, float under) {
 	public static Digging of(Player p) {
 		float times = (float) p.getAttributeValue(Attributes.BLOCK_BREAK_SPEED);
 		if (MobEffectUtil.hasDigSpeed(p)) {
@@ -34,7 +35,7 @@ public record Digging(float hand, float times) {
 				default -> 8.1e-4f;
 			};
 		}
-		return new Digging((float) p.getAttributeBaseValue(Attributes.MINING_EFFICIENCY), times);
+		return new Digging((float) p.getAttributeBaseValue(Attributes.MINING_EFFICIENCY), times, (float) p.getAttributeValue(Attributes.SUBMERGED_MINING_SPEED));
 	}
 
 	/** Whoever carries this bag: as they are now, or for a copy ({@link #copyBag}) as they were when it was made. */

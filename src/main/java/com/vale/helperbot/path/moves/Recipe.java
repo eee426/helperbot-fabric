@@ -37,6 +37,9 @@ public interface Recipe {
 	/** Its feet or its head is in water. */
 	boolean inWater();
 
+	/** Shut in under water, it's digging its way out: the one time it digs with its head under (see Hands#digOut). */
+	boolean digsOut();
+
 	// ---- a step: what must be so, before anything is done
 
 	/** A step of its own, from where it stands: the first word of each. */

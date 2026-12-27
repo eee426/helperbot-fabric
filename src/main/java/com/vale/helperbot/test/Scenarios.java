@@ -2500,17 +2500,10 @@ public final class Scenarios {
 					a.set(5, 40, 0, Blocks.WATER); // the one hole
 					// In the hole's column, but 0.35 off its centre: the body pokes under the ice beside it.
 					bot.teleportTo(a.level, a.origin.getX() + 5.85, 38, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
-					// Water breathing: its own breathing layer stays out of it (otherwise, running low,
-					// it plans a way up and that's what gets tested).
-					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 20 * 600));
+					bot.setAirSupply(60);
 					give(bot, Items.BREAD, 16);
 					return null;
-				}, c -> {
-					// Drives the last-resort "straight up" ascent itself, every tick, as the breathing
-					// layer does when the planned way up stalls (with low air it would plan a route
-					// instead, and this part wouldn't be tested).
-					return c.bot().movement().ascendStep() ? Scenario.Outcome.pass("浮上来了") : null;
-				}),
+				}, c -> c.logHas("水下也挖") ? Scenario.Outcome.fail("有洞不走，要挖") : c.logHas("换好气了") ? Scenario.Outcome.pass("浮上来了") : null),
 
 				new Scenario("D1", "采牡丹（两格高的花：先够到的是上半截）", 2 * MINUTE, (a, bot, me) -> {
 					// A step one block up, so the flowers' top halves are level with its feet: the
@@ -3504,15 +3497,46 @@ public final class Scenarios {
 					a.fill(5, 38, 0, 5, 39, 0, Blocks.WATER);
 					a.fill(7, 38, 0, 7, 40, 0, Blocks.WATER);
 					teleport(bot, a, 5, 38, 0);
-					// As in W28: its breathing layer would plan a way out, and this is what's left when there's none.
-					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 20 * 600));
 					give(bot, Items.IRON_PICKAXE, 1);
 					give(bot, Items.BREAD, 16);
 					return null;
-				}, c -> {
-					c.bot().movement().hands().digOut(true); // as the breathing layer does for this (see BotPlayer#breathe)
-					return c.bot().movement().ascendStep() ? Scenario.Outcome.pass("挖开头顶，浮上来了") : null;
-				}),
+				}, Scenarios::gotOut),
+
+				// Shut in under water, it digs its way out by the planner, whichever way is soonest (2026-12-27). It only dug straight up.
+				new Scenario("W77", "封死的一小格水，头顶一格石头，旁边一格泥土，泥土后面是空洞；空手：挖泥土出去，不去挖头顶的石头（空手在水下挖石头要 37 秒，会淹死）", MINUTE, (a, bot, me) -> {
+					a.fill(-6, 18, -6, 6, 40, 6, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 0, 21, 0, Blocks.WATER);
+					a.set(0, 22, 0, Blocks.STONE);
+					a.fill(-4, 23, -4, 4, 40, 4, Blocks.AIR);
+					a.fill(1, 20, 0, 1, 21, 0, Blocks.DIRT);
+					a.fill(2, 20, -1, 4, 21, 1, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.BREAD, 16);
+					return null;
+				}, c -> c.arena().level.getBlockState(c.arena().at(0, 22, 0)).is(Blocks.STONE) ? gotOut(c) : Scenario.Outcome.fail("挖了头顶的石头")),
+
+				new Scenario("W78", "敞着口的水，45 格深，海底一格泥土，下面是空洞；血只剩 12，按一口气算够不着水面：照样往上游，不去挖海底", MINUTE, (a, bot, me) -> {
+					a.fill(-13, -10, -13, 13, 40, 13, Blocks.STONE);
+					a.fill(-12, -4, -12, 12, 40, 12, Blocks.WATER);
+					a.fill(-12, -5, -12, 12, -5, 12, Blocks.DIRT);
+					a.fill(-12, -9, -12, 12, -6, 12, Blocks.AIR);
+					teleport(bot, a, 0, -4, 0);
+					give(bot, Items.BREAD, 16);
+					give(bot, Items.DIAMOND_SHOVEL, 1);
+					bot.setHealth(12);
+					return null;
+				}, c -> c.logHas("水下也挖") ? Scenario.Outcome.fail("上面是水，却要挖") : gotOut(c)),
+
+				new Scenario("W79", "封死的一小格水，四面和底下是基岩，头顶三格石头，再上面是空气；铁镐：挖上去", MINUTE, (a, bot, me) -> {
+					a.fill(-6, 18, -6, 6, 40, 6, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 0, 21, 0, Blocks.WATER);
+					a.fill(0, 22, 0, 0, 24, 0, Blocks.STONE);
+					a.fill(-4, 25, -4, 4, 40, 4, Blocks.AIR);
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					give(bot, Items.BREAD, 16);
+					return null;
+				}, Scenarios::gotOut),
 
 				new Scenario("W72", "基岩里封死的一池水，没有空气，玩家在里头 16 格远，机器人在旁边的干洞里，隔两格泥土：从侧面挖开，游到玩家身边，玩家回到干洞，它从自己挖开的口子回来，不淹死，不半路掉头（内核现在把侧口算作出口，见 RG7：在游戏里真回得来）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(-6, 14, -6, 24, 30, 6, Blocks.BEDROCK);
@@ -5157,11 +5181,13 @@ public final class Scenarios {
 			bot.setAirSupply(air);
 			return null;
 		}, c -> {
-			if (c.logHas("直接往上")) {
-				return Scenario.Outcome.fail("找不到路，用了最后一招");
-			}
-			return c.logHas("换好气了") ? Scenario.Outcome.pass("换到气了，第 " + c.ticks() + " 刻，血 " + (int) c.bot().getHealth()) : null;
+			return c.logHas("水下也挖") ? Scenario.Outcome.fail("找不到路，用了最后一招") : gotOut(c);
 		});
+	}
+
+	/** Its head came out and it had its breath, whichever way (dead, the scene ends by itself). */
+	private static Scenario.Outcome gotOut(Scenario.Context c) {
+		return c.logHas("换好气了") ? Scenario.Outcome.pass("换到气了，第 " + c.ticks() + " 刻，血 " + (int) c.bot().getHealth()) : null;
 	}
 
 	/**

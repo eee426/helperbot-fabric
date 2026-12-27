@@ -136,7 +136,7 @@
 | 顺序 | 层 | 什么时候接管 |
 |---|---|---|
 | 1 | 出岩浆 `leaveLava` | 泡在岩浆里，而且看得到能上去的岸（`path/LavaExit`）；看不到就不接管 |
-| 2 | 换气 `breathe` | 水下气只够游上去；游不出去时才能挖开头顶 |
+| 2 | 换气 `breathe` | 水下气只够游上去；游不出去时才能在水下挖（还是用寻路，哪边快往哪边） |
 | 3 | 自卫 `combat` | 有怪在打它、盯上它（远程 10 格内追过去 / 近战够得着） |
 | 4 | 吃东西 `tryEat` | 吃了能用上至少 75% 的东西才吃（边走边吃，走着就能开始） |
 | 5 | 补方块 `restock` | 搭路的方块少于 32 个，或者寻路说"要搭路、方块不够"，而且附近有能挖的地面（每 5 秒看一次）：补到 64 个。只在两步之间、站稳的时候接管（走路是连着走的，想接管就先说一声，它走到下一格中间停下）|
@@ -166,8 +166,8 @@
 | `MovementController` | 跟着路线走：对外的 `goTo`、`status`、`follow`，照清单一件件做一步（`executeStep`，做到第几件是 `now`；一步走完这一刻还剩的时间接着走下一步，`tickLeft`，只有走和游能接，跳、落、挖、放从整刻开始）、看门狗、借用移动（打架、补方块）；没路又缺方块时停下等补方块。每走完一步对一次账（`checkStep`）：规划以为的世界（`LocalPathfinder.Expect`：头在不在水外、挖开的格干不干）和真实比，对不上记一条，只记不管；每件事计划几刻、实际几刻进详细记录（`move.step` 的 `doings`） |
 | `RouteSearch` | 选哪种搜索、怎么看结果：全量搜索、窗口、洪水、保护区、边走边算下一段。全量搜索没找到路、又有路从左右通到框外，就放大再看一次（`lookWider`）；没有路通到框外，不用再看。去换气时窗口至少放大到换气表说的那么远（`window`），搜索也按那张表定方向（`LocalPathfinder#forAir`）。一段路值不值得走只由 `worthIt` 说（能到，或者真的近了几格）。远路走一段看一段时：停的地方这趟去过，就放大一档再看（`endsWhereItHasBeen`）；走得到的都看过了、没有口子剩下，当场算没路（`nothingLeft`） |
 | `Doer` 和 `WalkStep` / `FallStep` / `PillarStep` / `BreatheStep` | 一步里的每件事（`path/Doing`）怎么一刻一刻做，每种一个，登记在 `MovementController.DOERS`：走和游（`WalkStep`，在水里、去的也是水就游；只有清单上写着“游”才冲刺）、直着落（`FallStep`）、往上垫、停下换气；挖、放、等水下来写在 `MovementController` 里 |
-| `Hands` | 挖和放，全局总闸的执行层，工具选择 |
-| `Body` | 碰撞、重力、摔伤、浮沉、直接往上游；被挡住时沿没挡的方向滑只有 `slide` 一处（没真挪就是没挪成，W74） |
+| `Hands` | 挖和放，全局总闸的执行层，工具选择。头在水下不许挖，只有封在水里时例外（`digOut`，只有换气层开关） |
+| `Body` | 碰撞、重力、摔伤、浮沉；被挡住时沿没挡的方向滑只有 `slide` 一处（没真挪就是没挪成，W74） |
 | `Sight` | 能不能打到一个实体：够得着且看得见，当作寻路目标用 |
 | `Perf` | 只测量：每刻时间花在哪（`/bot perf`） |
 
@@ -253,7 +253,7 @@
 | `Players`, `FakeConnection` | 造假玩家、读存档、登录登出、给测试造假人。假连接没有网络通道，其余照原版：记下监听器，登出时照真实客户端掉线的顺序走（先 `channelInactive`，Fabric 在那里把连接从它的全局表里删掉、发断开事件，再通知监听器）。以前跳过了这一步，每个移除的机器人连同它留下的代价图都放不掉（2026-12-10） |
 | `Internals` | 游戏不公开的东西（经 `mixin/` 里的 accessor）：去皮表、混凝土粉末变成什么、饥饿消耗；方块状态在 `BlockTable` 里的位置；玩家的连接、连接的监听器（只给 `game/` 自己用） |
 | `Hand` | 客户端的手会发给服务器的动作：开始 / 完成 / 放弃挖、右键方块、右键空气、裂纹 |
-| `Digging` | 挖一块要几刻：游戏自己的公式（工具、附魔、急迫、挖掘疲劳、在水里、脚不着地），`path/BreakTimes` 问它；后台搜索用的背包副本也在这里抄（2026-12-21） |
+| `Digging` | 挖一块要几刻：游戏自己的公式（工具、附魔、急迫、挖掘疲劳、头在水里；脚不着地由 `Air.digPenalty` 说），`path/BreakTimes` 问它；后台搜索用的背包副本也在这里抄（2026-12-21） |
 | `Rays` | 视线：碰撞箱挡不挡、准星先碰到哪块、桶能对准哪格水 |
 | `CraftingGrid`, `Furnace` | 合成格子（背包 2×2、工作台 3×3），熔炉的三个槽、点没点着、燃料值 |
 | `Vitals` | 药水效果、属性（呼吸、攻击、生物默认血量）、物品带的数据（食物、附魔、是不是工具） |
@@ -282,7 +282,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（284 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（287 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
 | `SceneExport` | 把存档里的一块地形导出成 `scenes/` 里的文件（环境变量 `HELPERBOT_EXPORT`） |
@@ -307,7 +307,7 @@
 | 现象 | 多半在 |
 |---|---|
 | 卡住、走歪、悬空、掉坑 | `MovementController`（走路线、看门狗）、`WalkStep`/`Body`（执行和碰撞）或 `LocalPathfinder`（规划） |
-| 水下：憋气、换气 | `BotPlayer.breathe`（什么时候、怎么换气），`Air`/`Escape`（够不够） |
+| 水下：憋气、换气 | `BotPlayer.breathe`（什么时候换气，封在水里时开 `digOut`），`LocalPathfinder.forAir`（怎么上去），`Air`/`Escape`（够不够） |
 | 泡在岩浆里不出来，或者往外游得不对 | `BotPlayer.leaveLava`（什么时候），`LavaExit`（往哪游），`Body.leaveLava`（身体怎么动） |
 | 水下：路线、目标选择 | `LocalPathfinder.airAfter`，`RouteSearch`，`GatherTask.spent` |
 | 说到不了，其实到得了（或反过来） | `RouteSearch.endLocked` / `endWay`，`OutOfReach` |

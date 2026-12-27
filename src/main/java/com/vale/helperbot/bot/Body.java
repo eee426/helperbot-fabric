@@ -14,7 +14,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * The bot's body: where it is and how it may move, by vanilla's rules for a player. Collisions,
- * gravity and fall damage, floating and sinking, and swimming straight up for air. It knows nothing of
+ * gravity and fall damage, floating and sinking. It knows nothing of
  * routes: the movement controller and the step executors say where to go, a tick at a time.
  */
 final class Body {
@@ -262,70 +262,6 @@ final class Body {
 			n++;
 		}
 		return n;
-	}
-
-	/** Off a column's centre by at most this (per axis), the 0.6 wide body fits inside it. */
-	private static final double IN_COLUMN = 0.18;
-
-	/**
-	 * One tick of getting to air: swim straight up; under a ceiling, sidestep towards the nearest
-	 * column that's open upwards (its own one too: off its centre, the body is partly under the
-	 * next column's ceiling, e.g. the ice beside the hole it just made); with none, dig through
-	 * the ceiling. Works while paused. Returns true once the head is out of the water (then it
-	 * just floats at the surface).
-	 */
-	boolean ascendStep(boolean canSprint, Hands hands) {
-		ServerLevel level = bot.level();
-		if (!Air.eyesUnder(bot)) {
-			fall(false);
-			return true;
-		}
-		// As fast as the plan reckons (see Escape), or its way up takes longer than the air was kept for.
-		BlockPos f = feet();
-		boolean sprint = canSprint && Air.submerged(level, f) && Air.submerged(level, f.above());
-		bot.setSprinting(sprint);
-		if (tryMove(0, sprint ? GameFacts.SPRINT_SWIM_UP_SPEED : GameFacts.SWIM_UP_SPEED, 0)) {
-			return false;
-		}
-		BlockPos best = null;
-		for (int r = 0; r <= 4 && best == null; r++) {
-			for (int dx = -r; dx <= r; dx++) {
-				for (int dz = -r; dz <= r; dz++) {
-					if (Math.max(Math.abs(dx), Math.abs(dz)) != r) {
-						continue;
-					}
-					BlockPos c = f.offset(dx, 0, dz);
-					if (swimmable(level, c) && swimmable(level, c.above()) && swimmable(level, c.above(2))
-							&& (best == null || c.distSqr(f) < best.distSqr(f))) {
-						best = c;
-					}
-				}
-			}
-		}
-		if (best != null) {
-			double dx = best.getX() + 0.5 - bot.getX(), dz = best.getZ() + 0.5 - bot.getZ();
-			double len = Math.sqrt(dx * dx + dz * dz);
-			if (Math.abs(dx) > IN_COLUMN || Math.abs(dz) > IN_COLUMN) {
-				double s = Math.min(GameFacts.SWIM_SPEED, len);
-				// Can't get over there (something in between): dig up instead of trying forever.
-				if (slide(dx / len * s, dz / len * s)) {
-					return false;
-				}
-			}
-		}
-		// The ceiling over its own column: the first cell above the head that isn't open.
-		for (int k = 1; k <= 3; k++) {
-			BlockPos c = f.above(k);
-			if (!swimmable(level, c)) {
-				hands.mineTarget(c, level.getBlockState(c).getBlock(), Hands.AUTO_TOOL);
-				return false;
-			}
-		}
-		return false;
-	}
-
-	private static boolean swimmable(ServerLevel level, BlockPos pos) {
-		return LocalPathfinder.canBeIn(level, pos);
 	}
 
 	void settleToGround() {

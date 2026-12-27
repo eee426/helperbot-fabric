@@ -36,8 +36,8 @@ public final class MoveRules {
 		return mayRun && fromUnder && toUnder;
 	}
 
-	/** Digging a block: with the head under water only what's of the sea (see Guard#ofTheSea). */
-	public static boolean mayDig(boolean headUnderWater, boolean ofTheSea) {
-		return !headUnderWater || ofTheSea;
+	/** Digging a block: with the head under water only what's of the sea (see Guard#ofTheSea), but shut in there, digging its way out (see Hands#digOut). */
+	public static boolean mayDig(boolean headUnderWater, boolean ofTheSea, boolean digsOut) {
+		return !headUnderWater || ofTheSea || digsOut;
 	}
 }

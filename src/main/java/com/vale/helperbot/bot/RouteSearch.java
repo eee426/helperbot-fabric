@@ -368,7 +368,7 @@ final class RouteSearch {
 			finder.between(lowest - Budgets.Route.WAY_MARGIN, highest + Budgets.Route.WAY_MARGIN);
 		}
 		if (c.ignoreAir) {
-			finder.forAir();
+			finder.forAir(c.hands.digOut());
 		}
 		PathJob job = new PathJob(finder, c.ignoreAir)
 				.asked(new Asked(c.goal, world, limits, start, startFloor, tools, maxDrop, air, avoided, null));

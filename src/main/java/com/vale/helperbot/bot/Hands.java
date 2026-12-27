@@ -5,6 +5,7 @@ import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.guard.Placement;
 import com.vale.helperbot.path.BreakTimes;
 import com.vale.helperbot.path.BuildingBlocks;
+import com.vale.helperbot.path.moves.MoveRules;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -53,9 +54,13 @@ public final class Hands {
 	/** No way out by swimming: the one time it may dig with its head under water. */
 	private boolean digOut;
 
-	/** See {@link #digOut}: only the breathing layer sets this, and no plan counts on it. */
+	/** See {@link #digOut}: only the breathing layer sets this, and only its own way out is planned on it (see RouteSearch). */
 	public void digOut(boolean allowed) {
 		digOut = allowed;
+	}
+
+	boolean digOut() {
+		return digOut;
 	}
 
 	/**
@@ -157,9 +162,9 @@ public final class Hands {
 		if (bot.isGhost()) {
 			return MineResult.FAILED; // in a protected chunk it touches nothing (plans shouldn't ask)
 		}
-		// Checked every tick: water may come in halfway through. Plans never get here (see
+		// Checked every tick: water may come in halfway through. No other plan gets here (see
 		// LocalPathfinder.Doings): it's for what they couldn't know.
-		if (headUnderwater() && !Guard.ofTheSea(state) && !digOut) {
+		if (!MoveRules.mayDig(headUnderwater(), Guard.ofTheSea(state), digOut)) {
 			abortBreaking();
 			return MineResult.FAILED;
 		}

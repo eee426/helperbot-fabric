@@ -26,5 +26,9 @@ final class DigMove implements Move {
 		BlockPos head = p.above(), roof = head.above();
 		r.step().noWater(head).water(roof.above()).noWater(roof).safe(roof)
 				.dig(head).dig(roof).awaitWater().through(head).swimUp(roof).addDug();
+		// Shut in under water: up through what's over its head.
+		if (r.digsOut()) {
+			r.step().dig(roof).swim(Stroke.UP).addDug();
+		}
 	}
 }

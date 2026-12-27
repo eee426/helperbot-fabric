@@ -82,6 +82,11 @@ public final class Air {
 	private Air() {
 	}
 
+	/** For a way up as long as {@code life} (see {@link #life}), nothing kept in hand: the full breath that's good for that much (see {@link #mostUp}). */
+	public static Profile lastProfile(double life, double sprintBlocks) {
+		return new Profile((int) life, (int) Math.ceil(reserve(life)), false, 0, GameFacts.AIR_REFILL, sprintBlocks);
+	}
+
 	public static Profile profile(LivingEntity e, boolean limited, double workTicks, double sprintBlocks) {
 		return new Profile(budget(e), fullBudget(e), limited, workTicks, GameFacts.AIR_REFILL * airStretch(e), sprintBlocks);
 	}
@@ -149,6 +154,11 @@ public final class Air {
 		return (int) (Math.max(0, e.getAirSupply()) * airStretch(e)) + spareHealthTicks(e);
 	}
 
+	/** Ticks it lives with its head under from now: the air left, and then all its health, not just what it may spend. */
+	public static double life(LivingEntity e) {
+		return Math.max(0, e.getAirSupply()) * airStretch(e) + Math.ceil(e.getHealth() / GameFacts.DROWN_DAMAGE_PER_HIT) * GameFacts.DROWN_TICKS_PER_HIT;
+	}
+
 	/** Same, after a full breath. */
 	public static int fullBudget(LivingEntity e) {
 		return unlimited(e) ? UNLIMITED : (int) (e.getMaxAirSupply() * airStretch(e)) + spareHealthTicks(e);
@@ -179,8 +189,8 @@ public final class Air {
 	 * Mining slowdown with feet in {@code feet}: vanilla's 5x for not standing on anything. That goes
 	 * for floating at the surface too, head out: it used to count as dry land, so a block under 3 of
 	 * water looked as cheap as one on the shore. On the bottom of water a block deep, or on a block in
-	 * the water (a chest in a wreck), it stands: full speed. (With the head under, it doesn't mine:
-	 * see Guard#ofTheSea.)
+	 * the water (a chest in a wreck), it stands: full speed. (With the head under it only digs to get
+	 * out of where it's shut in, and that's slower again: see Digging#under.)
 	 */
 	public static double digPenalty(BlockGetter level, BlockPos feet) {
 		return digPenalty(level, feet, Double.NaN);

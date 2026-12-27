@@ -13,8 +13,8 @@
 #   -Last 50                   only the last so many lines (of each record)
 # Types: log, body, bag, layer, plan, hunt.find, hunt.weigh, hunt.way, hunt.way.end, gather.pick,
 # gather.way, gather.way.end, search.start, search.end, move.goto, move.findway, move.route,
-# move.step, move.arrived, move.fail, move.replan, move.engage, move.leavezone, memory,
-# fight.start, fight.end, breath.start, breath.end, pickup, soak, scene.start, scene.end.
+# move.step, move.arrived, move.fail, move.replan, move.engage, move.leavezone, move.wider, memory,
+# fight.start, fight.end, breath.start, breath.digout, breath.end, pickup, soak, scene.start, scene.end.
 param([string]$Name = "", [switch]$Scenes, [string]$File = "", [string[]]$Type = @(), [string]$Ctx = "",
 	[long]$From = -1, [long]$To = -1, [string[]]$Where = @(), [string[]]$Fields = @(), [switch]$Count, [int]$Last = 0)
 

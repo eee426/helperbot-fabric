@@ -596,12 +596,18 @@ public final class MovementController {
 	}
 
 	/**
-	 * Head for the nearest place to breathe, by the normal planner (so it can dig up, go around an
-	 * overhang...), remembering what it was doing; {@link #disengage()} goes back to that.
+	 * Head for the nearest place to breathe, by the normal planner (so it can go around an overhang, and dig its way out if the
+	 * breathing layer lets it: see Hands#digOut), remembering what it was doing; {@link #disengage()} goes back to that.
 	 */
 	public void headForAir() {
 		BlockPos f = feet();
+		if (!ignoreAir) {
+			life = 0;
+		}
 		ignoreAir = true; // read when it plans, next tick
+		if (Double.isInfinite(escapeTicks())) {
+			life = Air.life(bot);
+		}
 		// A cell whose head space is still a block to dig only counts if it won't be water once dug
 		// (the goal sees the world as it is now, not as the path will leave it).
 		// Anywhere to breathe (see PathGoal#anywhere): the place it heads for is only straight up, and
@@ -781,8 +787,15 @@ public final class MovementController {
 	ZoneExit leaving;
 
 	public Air.Profile airProfile() {
-		return Air.profile(bot, !ignoreAir, engaged ? 0 : goalWork, mode.runs(bot) ? Air.sprintBlocks(bot) : 0);
+		double sprint = mode.runs(bot) ? Air.sprintBlocks(bot) : 0;
+		return ignoreAir && life > 0 ? Air.lastProfile(life, sprint) : Air.profile(bot, !ignoreAir, engaged ? 0 : goalWork, sprint);
 	}
+
+	/**
+	 * On the way up for air, with none as near as a breath is good for: how long it lives (see Air#life), and the way up is looked
+	 * for as far as that. Hurt, a breath is good for less, and 45 blocks down in open sea there was "no way up" (W78). 0: a breath will do.
+	 */
+	private double life;
 
 	/** It may sprint now (see Mode#runs). */
 	private boolean canSprintSwim() {
@@ -1646,11 +1659,6 @@ public final class MovementController {
 	/** Out of the lava, by that step: on the shore it was going to, or standing somewhere else. */
 	public boolean isOut(com.vale.helperbot.path.LavaExit.Step step) {
 		return !body.inLava() && (step.out() && feet().equals(step.to()) || body.isGrounded());
-	}
-
-	/** One tick of getting to air (see {@link Body#ascendStep}). */
-	public boolean ascendStep() {
-		return body.ascendStep(canSprintSwim(), hands);
 	}
 
 	private void showPath() {

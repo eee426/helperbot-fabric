@@ -179,6 +179,11 @@ final class AtLeast implements Recipe {
 	}
 
 	@Override
+	public boolean digsOut() {
+		return false; // (that search goes by the way up to air, not by this: see LocalPathfinder#forAir)
+	}
+
+	@Override
 	public boolean mayDigDown() {
 		return true;
 	}

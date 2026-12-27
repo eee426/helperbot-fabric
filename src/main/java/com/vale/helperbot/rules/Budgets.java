@@ -30,6 +30,9 @@ public final class Budgets {
 		/** In lava, ticks between looks for a way out from the same cell (it crosses one in 25). */
 		public static final int LAVA_LOOK_TICKS = 40;
 
+		/** Shut in under water with no way to dig out either, ticks between looks: what's round it may change. */
+		public static final int DIG_OUT_LOOK_TICKS = 100;
+
 		/** Stay on guard this long after the last threat before going back to the task. */
 		public static final int CALM_TICKS = 20;
 

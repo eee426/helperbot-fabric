@@ -282,15 +282,18 @@ public final class LocalPathfinder {
 	}
 
 	/** See {@link #forAir}. */
-	private boolean forAir;
+	private boolean forAir, digOut;
 
 	/**
 	 * After a breath, wherever it is: what's left from a cell is its way up, by the same table that let it come down here
 	 * (see Escape). With no estimate at all (see PathGoal#anywhere) it went out every way alike, and 40 blocks down in
 	 * the open sea it had used up its nodes before it got to the top (AF11).
+	 *
+	 * @param digOut there's no swimming out: it may dig with its head under water, slowly, whichever way gets it to air soonest
 	 */
-	public LocalPathfinder forAir() {
+	public LocalPathfinder forAir(boolean digOut) {
 		forAir = true;
+		this.digOut = digOut;
 		return this;
 	}
 
@@ -306,6 +309,7 @@ public final class LocalPathfinder {
 		this.favored = favored;
 		this.air = air;
 		this.escape = new Escape(level, inventory, air);
+		this.slowerUnder = 1 / com.vale.helperbot.game.Digging.of(inventory).under();
 		this.level = level;
 		this.inventory = inventory;
 		this.mode = mode;
@@ -1321,7 +1325,9 @@ public final class LocalPathfinder {
 		}
 		if (forAir) {
 			double up = escape.ticks(pos);
-			return Double.isInfinite(up) ? 0 : up; // (no way up that it knows of: nothing to say)
+			// (No way up that it knows of: nothing to say. Digging, there may be a sooner one than it knows, but then it has just
+			// come to nothing by the ones it knows, and a way out is what counts.)
+			return Double.isInfinite(up) ? 0 : up;
 		}
 		// Where else the goal may hold (see PathGoal#elsewhere): anywhere, and there's nothing to say.
 		double elsewhere = goal.elsewhere(pos);
@@ -1536,6 +1542,11 @@ public final class LocalPathfinder {
 		}
 
 		@Override
+		public boolean digsOut() {
+			return digOut;
+		}
+
+		@Override
 		public boolean mayBuild() {
 			return mayActThere && firmThere && canBuild;
 		}
@@ -1643,7 +1654,7 @@ public final class LocalPathfinder {
 		/**
 		 * If it may be dug, it's dug, and the next is judged by the world that leaves. A step's blocks used to
 		 * be judged all by where it stood before the first, and with the water let in by that one, the rest
-		 * were refused half way (DW2). The gate (see Guard#ofTheSea): never with the head under water, whatever for.
+		 * were refused half way (DW2). The gate (see Guard#ofTheSea): not with the head under water, but to get out of where it's shut in.
 		 */
 		@Override
 		public Recipe dig(BlockPos b) {
@@ -1651,16 +1662,17 @@ public final class LocalPathfinder {
 				return this; // (open, or was before this step let the water in)
 			}
 			BlockState state = here.getBlockState(b);
-			int mine = reachOnly || !MoveRules.mayDig(!dry, Guard.ofTheSea(state)) ? -1 : breakTicks(b);
+			int mine = reachOnly || !MoveRules.mayDig(!dry, Guard.ofTheSea(state), digOut) ? -1 : breakTicks(b);
 			BlockPos top = mine < 0 ? b : AfterRoute.topFalling(here, b);
-			if (mine < 0 || !top.equals(b) && here.floodedBefore(b, at.pos)) {
+			if (mine < 0 || !digOut && !top.equals(b) && here.floodedBefore(b, at.pos)) {
 				refused = true; // (or the rest of what comes down would be dug with the head under)
 				return this;
 			}
 			// Sand or gravel overhead falls into the gap, one block after another: each must be dug too.
-			double t = slower == 1 ? mine : mining(here, b, state, slower), wear = wear(b);
+			double slow = dry ? slower : slower * slowerUnder;
+			double t = slow == 1 ? mine : mining(here, b, state, slow), wear = wear(b);
 			for (BlockPos c = b.above(); c.getY() <= top.getY(); c = c.above()) {
-				int more = mining(here, c, here.getBlockState(c), slower);
+				int more = mining(here, c, here.getBlockState(c), slow);
 				t += more == Integer.MAX_VALUE ? 0 : more;
 				wear += wear(c);
 			}
@@ -1943,7 +1955,7 @@ public final class LocalPathfinder {
 			if (passable(b)) {
 				// A flower, tall grass: nothing to walking, but in the way of the eye. Gone at a touch.
 				BlockState state = here.getBlockState(b);
-				if (!Guard.canBreak(here, b, state) || !MoveRules.mayDig(!work.dry, Guard.ofTheSea(state))) {
+				if (!Guard.canBreak(here, b, state) || !MoveRules.mayDig(!work.dry, Guard.ofTheSea(state), digOut)) {
 					return;
 				}
 				work.gone(b, b, 0);
@@ -2253,16 +2265,13 @@ public final class LocalPathfinder {
 
 	/** Ticks to mine a block like this, where digging goes {@code slower} times slower (see BreakTimes#ticks): worked out once a kind. */
 	private int mining(BlockGetter world, BlockPos pos, BlockState state, double slower) {
-		Integer known = (slower == 1 ? mineTimes : slowTimes).get(state);
-		if (known == null) {
-			known = BreakTimes.ticks(inventory, world, pos, state, slower);
-			(slower == 1 ? mineTimes : slowTimes).put(state, known);
-		}
-		return known;
+		return mineTimes.computeIfAbsent(slower, k -> new java.util.IdentityHashMap<>()).computeIfAbsent(state, s -> BreakTimes.ticks(inventory, world, pos, s, slower));
 	}
 
-	/** Standing, and afloat (the one way there is to dig slower: see {@link #stance}). */
-	private final java.util.Map<BlockState, Integer> mineTimes = new java.util.IdentityHashMap<>(), slowTimes = new java.util.IdentityHashMap<>();
+	/** By how much slower: standing, afloat (see {@link #stance}), and either with the head under (see {@link #slowerUnder}). */
+	private final java.util.Map<Double, java.util.Map<BlockState, Integer>> mineTimes = new java.util.HashMap<>();
+	/** How many times slower it digs with its eyes in water (see Digging#under). */
+	private final double slowerUnder;
 
 	/** Tool wear of digging this cell (a preference, not time: see {@link BreakTimes#wearCost}). */
 	private double wear(BlockPos pos) {

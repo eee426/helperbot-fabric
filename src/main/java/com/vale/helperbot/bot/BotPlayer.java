@@ -268,7 +268,7 @@ public class BotPlayer extends ServerPlayer {
 	 * collecting drops) each decide for themselves when they're needed and when they're done; this
 	 * only keeps track of who has control, says so in the log whenever it changes hands (so a
 	 * tug-of-war shows up as such), and holds the rules between them: each one, once it has
-	 * control, keeps it until it says it's done (see e.g. {@link Breath}, {@link Budgets.Bot#CALM_TICKS}),
+	 * control, keeps it until it says it's done (see e.g. {@link #breathing}, {@link Budgets.Bot#CALM_TICKS}),
 	 * and a reflex that has just handed control back doesn't grab it again for the same thing
 	 * (see {@link Loot}).
 	 */
@@ -429,12 +429,8 @@ public class BotPlayer extends ServerPlayer {
 		return true;
 	}
 
-	/** How it's getting air: a planned way up, or straight up, digging what's overhead (no way up at all). */
-	private enum Breath {
-		NONE, ROUTE, CLIMB
-	}
-
-	private Breath breath = Breath.NONE;
+	/** On its way to a breath, or having one (see {@link #breathe}). */
+	private boolean breathing;
 	private int breathTicks;
 
 	/**
@@ -444,9 +440,12 @@ public class BotPlayer extends ServerPlayer {
 	 * left), it goes for air: up the quickest way the planner finds, swimming. The way is the planner's
 	 * alone: it plans again as it goes, steps round what fails, and says when there's no way at all.
 	 * Only then, something having changed behind it (ice formed over the hole, a block put over it:
-	 * plans don't go where digging is the only way out), it swims straight up and digs what's
-	 * overhead, the one time it digs with its head under water. Then a full breath, and back to what
-	 * it was doing. Returns true while busy with that.
+	 * plans don't go where digging is the only way out), it may dig its way out, whichever way is
+	 * soonest, by the same planner: the one time it digs with its head under water. Then a full
+	 * breath, and back to what it was doing. Returns true while busy with that.
+	 * <p>
+	 * (Digging out was a thing of its own, straight up and nothing else: with a block of dirt beside it and a cave behind,
+	 * it dug at the stone overhead with its bare hands till it drowned (W77).)
 	 * <p>
 	 * (It also swam straight up when the planned way seemed to get no nearer for 3 seconds. That was
 	 * the right way only with air straight overhead, where the planned way goes anyway; four times it
@@ -456,7 +455,7 @@ public class BotPlayer extends ServerPlayer {
 	 */
 	private boolean breathe() {
 		boolean underwater = movement.headUnderwater();
-		if (breath == Breath.NONE) {
+		if (!breathing) {
 			if (!underwater) {
 				return false;
 			}
@@ -471,50 +470,54 @@ public class BotPlayer extends ServerPlayer {
 				return false;
 			}
 			breathTicks = 0;
-			breath = Breath.ROUTE;
+			breathing = true;
 			String plan = movement.planAirNote();
 			log("该换气了（还能撑 " + budget / 20 + " 秒，上去要 "
 					+ (Double.isInfinite(escape) ? "?" : String.valueOf((int) Math.ceil(escape / 20))) + " 秒；实际 " + budget + " 刻"
 					+ (plan != null ? "；路线" + plan : "") + "）");
 			com.vale.helperbot.trace.Trace.event(this, "breath.start", "budget", budget, "escape", escape, "air", getAirSupply(), "at", position(), "routePlan", plan);
 			movement.headForAir();
+			if (Double.isInfinite(movement.escapeTicks())) {
+				digOut("换气表说游不出去");
+			}
 		}
 		breathTicks++;
 		if (underwater) {
-			if (breath == Breath.ROUTE) {
-				// Taken away meanwhile (a new task started, and that stops the movement): heading for air
-				// again, or it stood there on the way up, its route gone, until it gave up on it.
-				if (!movement.isEngaged()) {
+			// Taken away meanwhile (a new task started, and that stops the movement): heading for air
+			// again, or it stood there on the way up, its route gone, until it gave up on it.
+			if (!movement.isEngaged()) {
+				movement.headForAir();
+			}
+			movement.tick();
+			if (movement.status() == MovementController.Status.FAILED) {
+				if (!movement.hands().digOut()) {
+					digOut("找不到游上去的路");
 					movement.headForAir();
+				} else if (breathTicks % Budgets.Bot.DIG_OUT_LOOK_TICKS == 0) {
+					movement.headForAir(); // (what shuts it in may have changed)
 				}
-				movement.tick();
-				if (movement.status() == MovementController.Status.FAILED) {
-					log("找不到上去的路，直接往上，需要就挖开");
-					breath = Breath.CLIMB;
-					movement.pause();
-				}
-			} else {
-				movement.hands().digOut(true);
-				movement.ascendStep();
 			}
 			return true;
 		}
 		// Head in air: a full breath first.
 		if (getAirSupply() < getMaxAirSupply()) {
-			if (breath == Breath.CLIMB) {
-				movement.ascendStep(); // floats at the surface
-			} else {
-				movement.tick();
-			}
+			movement.tick();
 			return true;
 		}
 		log("换好气了，继续");
 		com.vale.helperbot.trace.Trace.event(this, "breath.end", "ticks", breathTicks, "air", getAirSupply(), "at", position());
-		breath = Breath.NONE;
+		breathing = false;
 		movement.hands().digOut(false);
 		movement.disengage();
 		movement.resume();
 		return false;
+	}
+
+	/** Till it has had its breath, it may dig with its head under water, and its way out is planned so. */
+	private void digOut(String why) {
+		log(why + "，这次在水下也挖，哪边快往哪边");
+		com.vale.helperbot.trace.Trace.event(this, "breath.digout", "why", why, "air", getAirSupply(), "health", getHealth(), "at", position());
+		movement.hands().digOut(true);
 	}
 
 	private boolean inCombat;
