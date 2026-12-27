@@ -37,7 +37,7 @@ final class RouteSearch {
 	PathJob lookahead;
 	/** The search under way is {@link #startLocked}'s. */
 	boolean lockedSearch;
-	/** How many nodes the last whole search took (its most: Memory.Trip#lockNodes). */
+	/** How many nodes the last whole search took, both times if it looked twice (their most: Memory.Trip#lockNodes). */
 	int searchedNodes;
 	/** Set while it's yet to know if there's a way to these (see MovementController#findWay). */
 	List<BlockPos> wayTargets;
@@ -159,7 +159,10 @@ final class RouteSearch {
 			return;
 		}
 		if (lockedSearch) {
-			searchedNodes = job.nodes();
+			searchedNodes += job.nodes();
+			if (lookWider(job)) {
+				return;
+			}
 		}
 		lockedSearch = false;
 		int targets = wayTargets.size();
@@ -184,14 +187,41 @@ final class RouteSearch {
 		c.trip.emptyPlans = 0;
 	}
 
-	/** The box around the bot and the target, one search, to the end: see {@link #locked}. */
+	/** The box around the bot and the target, one search, to the end (and maybe a wider one: {@link #lookWider}): see {@link #locked}. */
 	void startLocked() {
+		searchedNodes = 0;
+		startLocked(Budgets.Route.LOCK_MARGIN, c.trip.lockNodes);
+	}
+
+	/** How far past the bot and the target, to the sides, the whole search under way looks. */
+	private int lockedMargin;
+
+	/**
+	 * It found no way, but from somewhere it got to there was one on past a side of the box: whether that one leads round to
+	 * the target it hasn't seen, and "surely no way there" was said of a target behind a long wall (LP16). So once more, further to the
+	 * sides, as far as the box of the furthest target goes and no further. Where nothing led out of the box, shut in, that's
+	 * the answer: it's most of them. False if it's not to be looked at again.
+	 */
+	private boolean lookWider(PathJob job) {
+		int across = Math.max(Math.abs(c.target.getX() - c.feet().getX()), Math.abs(c.target.getZ() - c.feet().getZ()));
+		int wider = Math.min(Budgets.Route.LOCK_WIDER, Budgets.Movement.LOCK_RANGE + Budgets.Route.LOCK_MARGIN - across);
+		if (job.result().reachesGoal() || job.hitNodeLimit() || !job.moreToTheSides() || lockedMargin >= wider) {
+			return false;
+		}
+		c.bot.log("框外 " + lockedMargin + " 格内没有路（" + job.nodes() + " 格，用了 " + (c.bot.tickCount - plannedAt) / 20.0 + " 秒），但还有路通到框外，放大到框外 " + wider + " 格再看一次");
+		com.vale.helperbot.trace.Trace.event(c.bot, "move.wider", "target", c.target, "from", c.feet(), "margin", lockedMargin, "wider", wider, "nodes", job.nodes());
+		startLocked(wider, Math.min(Budgets.Route.LOCK_WIDER_NODES, Math.max(1, c.trip.lockNodes - searchedNodes)));
+		return true;
+	}
+
+	private void startLocked(int margin, int nodes) {
+		lockedMargin = margin;
 		zoneSearch = false;
 		zoneRoute = false;
 		BlockPos from = c.feet();
 		int across = Math.max(Math.abs(c.target.getX() - from.getX()), Math.abs(c.target.getZ() - from.getZ()));
-		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(across + Budgets.Route.LOCK_MARGIN, Math.max(0, c.target.getY() - from.getY()) + Budgets.Route.LOCK_MARGIN,
-				Math.max(0, from.getY() - c.target.getY()) + Budgets.Route.LOCK_MARGIN, c.trip.lockNodes);
+		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(across + margin, Math.max(0, c.target.getY() - from.getY()) + Budgets.Route.LOCK_MARGIN,
+				Math.max(0, from.getY() - c.target.getY()) + Budgets.Route.LOCK_MARGIN, nodes);
 		long started = System.nanoTime();
 		Snapshot world = Snapshot.around(c.bot.level(), from, limits, c.airProfile().limited());
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
@@ -212,7 +242,7 @@ final class RouteSearch {
 		search = null;
 		lockedSearch = false;
 		c.resetStep();
-		searchedNodes = job.nodes();
+		searchedNodes += job.nodes();
 		LocalPathfinder.Result result = job.result();
 		if (result.reachesGoal()) {
 			if (result.steps().isEmpty()) {
@@ -233,10 +263,7 @@ final class RouteSearch {
 			c.airRequested = true; // with its breath running, that says little: again from up there
 			return;
 		}
-		if (startZoneSearch()) {
-			return;
-		}
-		if (blocksFirst(job)) {
+		if (startZoneSearch() || lookWider(job) || blocksFirst(job)) {
 			return;
 		}
 		c.trip.provenFrom = c.feet();

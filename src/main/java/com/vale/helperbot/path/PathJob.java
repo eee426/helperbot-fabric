@@ -224,6 +224,11 @@ public final class PathJob {
 		return search.nodes();
 	}
 
+	/** See {@link LocalPathfinder#moreToTheSides()}. */
+	public boolean moreToTheSides() {
+		return search.moreToTheSides();
+	}
+
 	/** See {@link LocalPathfinder#hitNodeLimit()}. */
 	public boolean hitNodeLimit() {
 		return search.hitNodeLimit();

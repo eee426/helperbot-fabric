@@ -871,6 +871,16 @@ public final class Scenarios {
 					bot.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helmet);
 				}),
 
+				// "Surely no way there" only where nothing it hasn't seen may lead round (2026-12-27).
+				new Scenario("LP16", "20 格外的你，中间一堵基岩墙，左右各 60 格：绕得过去，不能只看框外 32 格就说到不了", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(10, 0, -60, 10, 80, 60, Blocks.BEDROCK);
+					teleport(bot, a, 0, 41, 0);
+					me.setPos(a.origin.getX() + 20.5, Arena.SURFACE, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
+					give(bot, Items.BREAD, 16);
+					return new ComeTask(me, Mode.NORMAL);
+				}, c -> c.logHas("我过不去") || c.ended() && c.bot().getX() < c.arena().at(12, 41, 0).getX() ? Scenario.Outcome.fail("说到不了")
+						: c.ended() ? Scenario.Outcome.pass("绕过去了") : null),
+
 				// Trips that go part of the way at a time, and what they remember of it (see path/Seen; docs/data/back-and-forth-2026-12-23.txt).
 				new Scenario("LP1", "基岩里的走廊：直着往目标去 44 格是死胡同，真正的路在第 8 格的岔口，绕 30 格过去，目标 110 格外：要走到", 4 * MINUTE, (a, bot, me) -> {
 					a.fill(-3, 38, -4, 116, 46, 36, Blocks.BEDROCK);
@@ -1445,7 +1455,7 @@ public final class Scenarios {
 					return Scenario.has(Items.GLOW_INK_SAC, 1).check(c);
 				}),
 
-				new Scenario("W70", "两只鱿鱼关在附近基岩封死的水洞里（最近），另一边 55 格外、石头围住的水洞里有一只（游不进去，能挖进去，在第一次挖掘搜索的范围外）：最近的到不了，不把别处的一起放弃，挖进去打", 3 * MINUTE, (a, bot, me) -> {
+				new Scenario("W70", "两只鱿鱼关在附近基岩封死的水洞里（最近），另一边 55 格外、石头围住的水洞里有一只（游不进去，能挖进去，在第一次挖掘搜索的范围外）：最近的到不了，不把别处的一起放弃，挖进去打", 5 * MINUTE, (a, bot, me) -> {
 					a.fill(-14, Arena.SURFACE - 8, -3, -8, Arena.SURFACE - 1, 3, Blocks.BEDROCK);
 					a.fill(-13, Arena.SURFACE - 7, -2, -9, Arena.SURFACE - 2, 2, Blocks.WATER);
 					a.spawn(EntityType.SQUID, -11, Arena.SURFACE - 5, 0);
@@ -2673,6 +2683,25 @@ public final class Scenarios {
 					int along = Integer.parseInt(to.group(1)) - c.arena().origin.getX(), off = Integer.parseInt(to.group(2)) - c.arena().origin.getZ();
 					String said = "下一处去了 " + along + ", " + off;
 					return off == 48 && along > -380 && along < -100 ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail(said);
+				}),
+
+				new Scenario("E5", "要蒲公英，附近没有，服务器视距只有 3 个区块（48 格）：只看得到 48 格，下一处就该在 96 格以内，不能把没加载的也当看过了", MINUTE, (a, bot, me) -> {
+					bot.level().getServer().getPlayerList().setViewDistance(3);
+					teleport(bot, a, 0, 41, 0);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.DANDELION, 1, Mode.NORMAL);
+				}, c -> {
+					var to = java.util.regex.Pattern.compile("去 (-?\\d+), (-?\\d+) 找").matcher(c.log());
+					if (!to.find() && c.ticks() < 45 * 20) {
+						return null;
+					}
+					c.arena().level.getServer().getPlayerList().setViewDistance(6); // (as the scenes have it, see run-scenarios.ps1)
+					if (!c.logHas(" 找")) {
+						return Scenario.Outcome.fail("没去找");
+					}
+					double far = Math.hypot(Integer.parseInt(to.group(1)) - c.arena().origin.getX(), Integer.parseInt(to.group(2)) - c.arena().origin.getZ());
+					String said = "下一处在 " + (int) far + " 格外";
+					return far < 96 ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail(said);
 				}),
 
 				new Scenario("M9", "站在一排栅栏顶上（矿井的支撑架）：能走下来，不卡死", 2 * MINUTE, (a, bot, me) -> {
@@ -4234,18 +4263,11 @@ public final class Scenarios {
 					return new AcquireTask(me, Items.COAL, 1, Mode.NORMAL);
 				}, Scenario.has(Items.COAL, 1, c -> !(WET[0] |= c.bot().movement().headUnderwater() && c.bot().getY() < 39), "潜下去了")),
 
-				new Scenario("W63", "玩家在大海底下封闭的矿洞里（到不了）：不下潜，说明后在上面等", 2 * MINUTE, (a, bot, me) -> {
-					a.fill(-60, 30, -60, 60, 40, 60, Blocks.WATER);
-					a.fill(-2, 22, -2, 2, 29, 2, Blocks.STONE);
-					a.fill(-1, 23, -1, 1, 25, 1, Blocks.AIR);
-					me.teleportTo(a.level, a.origin.getX() + 0.5, 23, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
-					teleport(bot, a, 12, 40, 0);
-					give(bot, Items.IRON_PICKAXE, 1);
-					give(bot, Items.BREAD, 16);
-					WET[0] = false;
-					return new ComeTask(me, Mode.NORMAL);
-				}, c -> (WET[0] |= c.bot().movement().headUnderwater() && c.bot().getY() < 39) ? Scenario.Outcome.fail("潜下去了")
-						: c.ticks() > 800 && c.logHas("过不去") ? Scenario.Outcome.pass("说明了，在上面等") : c.ended() ? Scenario.Outcome.fail("任务结束了") : null),
+				seaMine("W63", "玩家在大海底下封闭的矿洞里，岸在 60 格外：不下潜，从岸上挖过去（以前只看框外 32 格，看不到岸，说过不去）", Blocks.STONE,
+						c -> c.ended() ? c.bot().getY() < 30 ? Scenario.Outcome.pass("从岸上挖过来了") : Scenario.Outcome.fail("任务结束了，没到") : null),
+
+				seaMine("W76", "同上，矿洞外面一圈基岩（真到不了）：放大再看一次，还是没有，就说明，在上面等，不下潜", Blocks.BEDROCK,
+						c -> c.ticks() > 800 && c.logHas("过不去") ? Scenario.Outcome.pass("说明了，在上面等") : c.ended() ? Scenario.Outcome.fail("任务结束了") : null),
 
 				new Scenario("W64", "干洞穴隔着石头，旁边封闭水洞里有几只鱿鱼（玩家报告）：挖进去一只只打完，掉的都捡", 6 * MINUTE, (a, bot, me) -> {
 					a.fill(8, 28, -3, 14, 35, 3, Blocks.WATER);
@@ -4271,7 +4293,7 @@ public final class Scenarios {
 					give(bot, Items.IRON_PICKAXE, 1);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.COAL, 1, Mode.NORMAL);
-				}, c -> c.logCount("全量搜了") > 8 ? Scenario.Outcome.fail("一块块搜了") // (the budget of a place is in cells: at some 150 thousand a search it goes to seven)
+				}, c -> c.logCount("全量搜了") - c.logCount("放大到框外") > 8 ? Scenario.Outcome.fail("一块块搜了") // (blocks, not looks. The budget of a place is in cells: at some 150 thousand a search it goes to seven)
 						: c.bot().position().distanceTo(c.arena().at(0, 40, 0).getBottomCenter()) > 40 ? Scenario.Outcome.pass("走开了")
 						: c.ended() ? Scenario.Outcome.fail("任务结束了") : null),
 
@@ -5107,6 +5129,21 @@ public final class Scenarios {
 
 	/** For the LP scenes: how far each has got. */
 	private static final int[] LP = new int[5];
+
+	/** W63, W76: the player in a closed mine under a wide sea, the bot afloat over it. It doesn't dive for it. */
+	private static Scenario seaMine(String id, String title, net.minecraft.world.level.block.Block shell, Scenario.Check check) {
+		return new Scenario(id, title, 5 * MINUTE, (a, bot, me) -> {
+			a.fill(-60, 30, -60, 60, 40, 60, Blocks.WATER);
+			a.fill(-2, 22, -2, 2, 29, 2, shell);
+			a.fill(-1, 23, -1, 1, 25, 1, Blocks.AIR);
+			me.teleportTo(a.level, a.origin.getX() + 0.5, 23, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+			teleport(bot, a, 12, 40, 0);
+			give(bot, Items.IRON_PICKAXE, 1);
+			give(bot, Items.BREAD, 16);
+			WET[0] = false;
+			return new ComeTask(me, Mode.NORMAL);
+		}, c -> (WET[0] |= c.bot().movement().headUnderwater() && c.bot().getY() < 39 && Math.abs(c.bot().getX() - c.arena().origin.getX()) < 55) ? Scenario.Outcome.fail("潜下去了") : check.check(c));
+	}
 
 	/**
 	 * AF11-AF13: under water with nothing to do, its breath running low, the air further off than the search windows go by themselves:

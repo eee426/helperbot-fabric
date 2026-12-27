@@ -164,7 +164,7 @@
 | 文件 | 只负责 |
 |---|---|
 | `MovementController` | 跟着路线走：对外的 `goTo`、`status`、`follow`，照清单一件件做一步（`executeStep`，做到第几件是 `now`；一步走完这一刻还剩的时间接着走下一步，`tickLeft`，只有走和游能接，跳、落、挖、放从整刻开始）、看门狗、借用移动（打架、补方块）；没路又缺方块时停下等补方块。每走完一步对一次账（`checkStep`）：规划以为的世界（`LocalPathfinder.Expect`：头在不在水外、挖开的格干不干）和真实比，对不上记一条，只记不管；每件事计划几刻、实际几刻进详细记录（`move.step` 的 `doings`） |
-| `RouteSearch` | 选哪种搜索、怎么看结果：全量搜索、窗口、洪水、保护区、边走边算下一段。去换气时窗口至少放大到换气表说的那么远（`window`），搜索也按那张表定方向（`LocalPathfinder#forAir`）。一段路值不值得走只由 `worthIt` 说（能到，或者真的近了几格）。远路走一段看一段时：停的地方这趟去过，就放大一档再看（`endsWhereItHasBeen`）；走得到的都看过了、没有口子剩下，当场算没路（`nothingLeft`） |
+| `RouteSearch` | 选哪种搜索、怎么看结果：全量搜索、窗口、洪水、保护区、边走边算下一段。全量搜索没找到路、又有路从左右通到框外，就放大再看一次（`lookWider`）；没有路通到框外，不用再看。去换气时窗口至少放大到换气表说的那么远（`window`），搜索也按那张表定方向（`LocalPathfinder#forAir`）。一段路值不值得走只由 `worthIt` 说（能到，或者真的近了几格）。远路走一段看一段时：停的地方这趟去过，就放大一档再看（`endsWhereItHasBeen`）；走得到的都看过了、没有口子剩下，当场算没路（`nothingLeft`） |
 | `Doer` 和 `WalkStep` / `FallStep` / `PillarStep` / `BreatheStep` | 一步里的每件事（`path/Doing`）怎么一刻一刻做，每种一个，登记在 `MovementController.DOERS`：走和游（`WalkStep`，在水里、去的也是水就游；只有清单上写着“游”才冲刺）、直着落（`FallStep`）、往上垫、停下换气；挖、放、等水下来写在 `MovementController` 里 |
 | `Hands` | 挖和放，全局总闸的执行层，工具选择 |
 | `Body` | 碰撞、重力、摔伤、浮沉、直接往上游；被挡住时沿没挡的方向滑只有 `slide` 一处（没真挪就是没挪成，W74） |
@@ -282,7 +282,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（281 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（284 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
 | `SceneExport` | 把存档里的一块地形导出成 `scenes/` 里的文件（环境变量 `HELPERBOT_EXPORT`） |

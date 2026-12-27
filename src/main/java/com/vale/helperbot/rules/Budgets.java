@@ -285,6 +285,12 @@ public final class Budgets {
 		/** Around the bot and the target: the way may lead a little off the straight line. */
 		public static final int LOCK_MARGIN = 32;
 
+		/** The same to the sides, the second time, when there was no way inside but one on past a side (see RouteSearch#lookWider). */
+		public static final int LOCK_WIDER = 64;
+
+		/** And most cells it takes for that: of 80 ways the whole search found in the soak worlds, 78 came up within this many; no way takes all there is. */
+		public static final int LOCK_WIDER_NODES = 100_000;
+
 		/** Most cells of a search through everything: it's what a window of a hundred blocks of deep sea comes to. */
 		public static final int WAY_NODES = 2_000_000;
 

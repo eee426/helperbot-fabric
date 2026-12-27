@@ -50,12 +50,13 @@ public final class Explorer {
 	 * @param worth what's to be found per chunk of each biome (0: none); read off the server thread, so not changed after this
 	 * @param below it lives underground, or anywhere: look at cave biomes too, not just the surface
 	 * @param landOnly it's not after what's under water: oceans and rivers are out, and so is what lies below them
-	 * @param sight how far around itself it finds what it's after
+	 * @param sight how far around itself it looks for what it's after, where it stops
 	 * @param speed blocks a tick, as it really goes
 	 */
 	Explorer(ServerLevel level, BlockPos origin, Map<Holder<Biome>, Double> worth, boolean below, boolean landOnly, int sight, double speed) {
 		this.origin = origin;
-		this.sight = sight;
+		// No further than what the server keeps loaded round it: past that there's nothing to look through.
+		this.sight = Math.min(sight, level.getServer().getPlayerList().getViewDistance() * 16);
 		this.speed = speed;
 		Terrain.Generation generation = Terrain.Generation.of(level);
 		int sea = level.getSeaLevel(), lowest = level.getMinY();
@@ -247,9 +248,9 @@ public final class Explorer {
 		look(here, sight);
 	}
 
-	/** The same, but it has only looked {@code far} blocks round: on the way it looks less far, and only that is seen. */
-	void look(BlockPos here, int far) {
-		int r = far / Budgets.Explore.GRID + 1;
+	/** The same, but it has only looked {@code blocks} round: on the way it looks less far, and only that is seen. */
+	void look(BlockPos here, int blocks) {
+		int far = Math.min(blocks, sight), r = far / Budgets.Explore.GRID + 1;
 		int cx = Math.round((float) (here.getX() - origin.getX()) / Budgets.Explore.GRID);
 		int cz = Math.round((float) (here.getZ() - origin.getZ()) / Budgets.Explore.GRID);
 		for (int gx = cx - r; gx <= cx + r; gx++) {

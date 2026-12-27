@@ -253,7 +253,7 @@ public final class Memory {
 		public int minLevel;
 		/** How far off it was when {@link #minLevel} was raised. */
 		public double escalatedAtDistance;
-		/** Most nodes for the next whole search (MovementController#limitSearch). */
+		/** Most nodes for the next whole search, for both its looks if it takes two (MovementController#limitSearch, RouteSearch#lookWider). */
 		public int lockNodes = Budgets.Movement.LOCK_NODES;
 		/** Where it was when a whole search with the head out proved there's no way: "no" is only believed so. */
 		public BlockPos provenFrom;

@@ -452,6 +452,7 @@ public final class LocalPathfinder {
 				// one ahead and ended a block over or under it, outside: there the estimate was the trip
 				// estimate's, over (W64).
 				if (!inWindow(c.step().to())) {
+					pastASide |= pastASide(c.step().to());
 					if (seen != null) {
 						ends.add(node.pos.asLong());
 					}
@@ -620,8 +621,8 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * The answer is no: the target was in the window, and it went through every cell it could get
-	 * to, breaths included, without coming to the goal. A partial path out of such a search leads
+	 * The answer is no, inside the window (there may be a way round outside: see {@link #moreToTheSides}): the target was
+	 * in it, and it went through every cell it could get to, breaths included, without coming to the goal. A partial path out of such a search leads
 	 * nowhere; one that stopped at {@link #hitNodeLimit} or at the window's edge doesn't know yet.
 	 */
 	public boolean provenUnreachable() {
@@ -636,6 +637,20 @@ public final class LocalPathfinder {
 	/** Cells it has been through. */
 	public int nodes() {
 		return expanded;
+	}
+
+	private boolean pastASide;
+
+	private boolean pastASide(BlockPos pos) {
+		return Math.abs(pos.getX() - origin.getX()) > limits.radiusXZ() || Math.abs(pos.getZ() - origin.getZ()) > limits.radiusXZ();
+	}
+
+	/**
+	 * From somewhere it got to it could have gone on past a side of the window: a way round out there it hasn't seen. If it
+	 * found none and this is false, there's none, however wide it looks.
+	 */
+	public boolean moreToTheSides() {
+		return pastASide;
 	}
 
 	/** It stopped for its node limit, with cells still to look at. */
@@ -1976,9 +1991,7 @@ public final class LocalPathfinder {
 	}
 
 	private boolean inWindow(BlockPos pos) {
-		return Math.abs(pos.getX() - origin.getX()) <= limits.radiusXZ()
-				&& Math.abs(pos.getZ() - origin.getZ()) <= limits.radiusXZ()
-				&& pos.getY() - origin.getY() <= limits.up()
+		return !pastASide(pos) && pos.getY() - origin.getY() <= limits.up()
 				&& origin.getY() - pos.getY() <= limits.down();
 	}
 

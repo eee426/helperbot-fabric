@@ -167,7 +167,7 @@ public final class MovementController {
 		trip.lockNodes = Math.max(1, nodes);
 	}
 
-	/** Nodes the last whole search went through. */
+	/** Nodes the last whole search went through, both times if it looked twice (see RouteSearch#lookWider). */
 	public int searchedNodes() {
 		return routes.searchedNodes;
 	}
@@ -1244,7 +1244,7 @@ public final class MovementController {
 	public void noBlocksAround() {
 		wantsBlocks = false;
 		if (lookedEnough()) {
-			// The whole search went through everything (see RouteSearch#endLocked) and blocks to
+			// The whole search went through all it looks at (see RouteSearch#endLocked) and blocks to
 			// build a way were all it wanted: not "no way there", a way it can't lay yet.
 			if (routes.exhaustedForBlocks) {
 				trip.shortOfBlocksAt = feet();
