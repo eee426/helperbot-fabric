@@ -7,8 +7,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Can the bot be in this cell, and how high are its feet there: the one place that says, for the search, the
- * estimates, the way up to air and the body alike. Asked of any world, the real one, a copy, or one a route has
+ * Can the bot be in this cell, and how high are its feet there (and which of them is its body in now): the one place that says,
+ * for the search, the estimates, the way up to air and the body alike. Asked of any world, the real one, a copy, or one a route has
  * changed (see AfterRoute), as it is there and then; it remembers nothing.
  *
  * <p>Only what answers that goes in here, however many ask it. What a kind of block is, wherever it stands, is
@@ -107,6 +107,41 @@ public final class Foothold {
 	 */
 	private static double atSurface(BlockPos c, double ground) {
 		return Double.isNaN(ground) ? c.getY() + SWIM_FLOOR : ground;
+	}
+
+	/** The cell the body is in, and how high its feet are once in the middle of it: what a plan from where it is sets off with. */
+	public record Spot(BlockPos cell, double feet) {
+	}
+
+	/**
+	 * Which cell the body itself is in, its feet at this point. Standing on something: of those it's over, if only partly, and may
+	 * be in (see {@link #floorHeight}), the one whose ground is nearest to the height of its feet, no more than a step up or down,
+	 * with room to go to the middle there; the nearest, if that's the same. Falling or afloat: the nearest with room. None: the one its feet are over.
+	 *
+	 * <p>So beside a fence it's in the next cell, as no step can set off from the middle of the fence's; on the low half of a stair,
+	 * on top of it; and on the edge of a cliff in the cell of the block it stands on: going to the middle of the other, it would fall.
+	 */
+	public static Spot spot(BlockGetter level, double x, double y, double z) {
+		int cy = (int) Math.floor(y + BodyBox.NEXT_CELL);
+		boolean held = BodyBox.stands(level, x, y, z);
+		int lowest = held ? (int) Math.floor(y - GameFacts.STEP_HEIGHT) : cy, highest = held ? (int) Math.floor(y + GameFacts.STEP_HEIGHT) : cy;
+		Spot best = null;
+		double least = GameFacts.STEP_HEIGHT, nearest = Double.POSITIVE_INFINITY;
+		for (int bx = BodyBox.first(x); bx <= BodyBox.last(x); bx++) {
+			for (int bz = BodyBox.first(z); bz <= BodyBox.last(z); bz++) {
+				double dx = bx + 0.5 - x, dz = bz + 0.5 - z, far = dx * dx + dz * dz;
+				for (int by = lowest; by <= highest; by++) {
+					BlockPos c = new BlockPos(bx, by, bz);
+					double feet = !held ? y : Double.isNaN(floorHeight(level, c)) ? Double.NaN : groundIn(level, c), step = Math.abs(feet - y);
+					if ((step < least || step == least && far < nearest) && BodyBox.fits(level, bx + 0.5, Math.max(y, feet), bz + 0.5)) {
+						least = step;
+						nearest = far;
+						best = new Spot(c, feet);
+					}
+				}
+			}
+		}
+		return best == null ? new Spot(BlockPos.containing(x, cy, z), y) : best;
 	}
 
 	/**

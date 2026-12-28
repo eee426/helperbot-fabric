@@ -23,6 +23,8 @@ final class Body {
 	/** Degrees below the horizon the bot looks while walking. */
 	private static final float WALK_PITCH = 20f;
 	static final double EPS = 1e-4;
+	/** No further than this from the middle of a cell counts as standing in the middle. */
+	private static final double OFF_CENTRE = 0.05;
 
 	private final BotPlayer bot;
 	double verticalVelocity;
@@ -32,26 +34,49 @@ final class Body {
 		this.bot = bot;
 	}
 
-	/** The cell the feet are in: what everything about where the bot is goes by (see MovementController#feet). */
+	/** Where it is, as plans have it (see MovementController#feet, #floor). */
+	Foothold.Spot spot() {
+		return Foothold.spot(bot.level(), bot.getX(), bot.getY(), bot.getZ());
+	}
+
+	/** See MovementController#feet. */
 	BlockPos feet() {
+		return spot().cell();
+	}
+
+	/** The cell the point between its feet is in: for what they're in right now, water or lava; a plan goes by {@link #feet}. */
+	private BlockPos atFeet() {
 		return BlockPos.containing(bot.getX(), bot.getY() + 0.01, bot.getZ());
 	}
 
+	/** Over this cell, and off the middle of it. */
 	boolean offCentre(BlockPos cell) {
-		double dx = cell.getX() + 0.5 - bot.getX(), dz = cell.getZ() + 0.5 - bot.getZ();
-		return dx * dx + dz * dz > 0.05 * 0.05 && feet().getX() == cell.getX() && feet().getZ() == cell.getZ();
+		BlockPos at = atFeet();
+		return fromMiddle(cell) > OFF_CENTRE && at.getX() == cell.getX() && at.getZ() == cell.getZ();
 	}
 
-	/** Walk towards the centre of {@code cell}. True while still on the way there. */
+	private double fromMiddle(BlockPos cell) {
+		return Math.hypot(cell.getX() + 0.5 - bot.getX(), cell.getZ() + 0.5 - bot.getZ());
+	}
+
+	/** Off the middle of the cell it's in: a step back towards it. True while still on the way there. */
+	boolean recentre() {
+		BlockPos cell = feet();
+		return fromMiddle(cell) > OFF_CENTRE && recentre(cell);
+	}
+
+	/** Walk towards the centre of {@code cell}, up the rest of a stair if that's where it is. True while still on the way there. */
 	boolean recentre(BlockPos cell) {
 		double dx = cell.getX() + 0.5 - bot.getX(), dz = cell.getZ() + 0.5 - bot.getZ();
-		double len = Math.sqrt(dx * dx + dz * dz);
+		double len = fromMiddle(cell);
 		if (len < 1e-3) {
 			return false;
 		}
-		double s = Math.min(GameFacts.WALK_SPEED, len);
+		double s = Math.min(GameFacts.WALK_SPEED, len), mx = dx / len * s, mz = dz / len * s;
+		double up = Foothold.floorHeight(bot.level(), cell) - bot.getY();
+		// (Up and across at once: straight up from the low half of a stair it would have nothing under it.)
 		// Blocked (shouldn't happen, the cell's centre is where we planned to stand): go on as is.
-		return tryMove(dx / len * s, 0, dz / len * s) && len > s;
+		return (tryMove(mx, 0, mz) || up > EPS && up <= GameFacts.STEP_HEIGHT && isGrounded() && tryMove(mx, up, mz)) && len > s;
 	}
 
 	boolean tryMove(double dx, double dy, double dz) {
@@ -138,11 +163,11 @@ final class Body {
 	}
 
 	boolean isInWater() {
-		return BlockTable.water(bot.level(), feet());
+		return BlockTable.water(bot.level(), atFeet());
 	}
 
 	private boolean feetInLava() {
-		return bot.level().getFluidState(feet()).is(FluidTags.LAVA);
+		return bot.level().getFluidState(atFeet()).is(FluidTags.LAVA);
 	}
 
 	/** In lava, or afloat on it (then vanilla's Entity#isInLava is off and on), or a corner of it in the next block's. */
@@ -175,7 +200,7 @@ final class Body {
 			}
 			return;
 		}
-		BlockPos f = feet();
+		BlockPos f = atFeet();
 		if (BlockTable.water(bot.level(), f)) {
 			verticalVelocity = 0;
 			if (BlockTable.water(bot.level(), f.above())) {
@@ -209,7 +234,7 @@ final class Body {
 	 * same; right on it, vanilla has it out of the lava, and it crossed a lake unhurt.
 	 */
 	private void swimLava() {
-		BlockPos f = feet();
+		BlockPos f = atFeet();
 		double dy = verticalVelocity + GameFacts.LAVA_UP_SPEED;
 		if (dy < 0) {
 			dy = moveDown(dy) ? dy : 0;
@@ -266,7 +291,7 @@ final class Body {
 
 	void settleToGround() {
 		for (int i = 0; i < 40 && !isSupported(); i++) {
-			if (BlockTable.water(bot.level(), feet())) {
+			if (isInWater()) {
 				fall(false);
 			} else {
 				moveDown(-0.5);
@@ -277,7 +302,7 @@ final class Body {
 	/** Vanilla-style fall damage, measured from the highest point since leaving the ground. Water breaks the fall. */
 	void trackFallDamage() {
 		double y = bot.getY();
-		if (BlockTable.water(bot.level(), feet())) {
+		if (isInWater()) {
 			airborneFromY = Double.NaN;
 			return;
 		}

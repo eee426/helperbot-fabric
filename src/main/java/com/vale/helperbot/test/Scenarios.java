@@ -2656,6 +2656,50 @@ public final class Scenarios {
 					return new ComeTask(me, Mode.NORMAL);
 				}, c -> c.bot().getX() - c.arena().origin.getX() > 9 ? Scenario.Outcome.pass("挖出来了，" + c.ticks() + " 刻") : null),
 
+				new Scenario("BB5", "石头里一个两格的坑，机器人紧贴着坑里的栅栏站，要挖路去 40 格外：算它在旁边那格，不从栅栏正中间规划，不对着栅栏白试", 30 * 20, (a, bot, me) -> {
+					a.fill(-1, 20, 0, 0, 22, 0, Blocks.AIR);
+					a.set(0, 20, 0, Blocks.OAK_FENCE);
+					bot.teleportTo(a.level, a.origin.getX() + 0.05, 20, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					give(bot, Items.STONE_PICKAXE, 1);
+					give(bot, Items.BREAD, 8);
+					return farTrip(a.at(0, 21, -40), Mode.NORMAL);
+				}, c -> c.logHas("前进方向被挡住") ? Scenario.Outcome.fail("对着栅栏走，被挡住了")
+						: c.bot().getZ() - c.arena().origin.getZ() < -6 ? Scenario.Outcome.pass("挖出去了，" + c.ticks() + " 刻") : null),
+
+				new Scenario("BB6", "同 BB5，换成楼梯，站在矮的那半边，往楼梯低的一头挖出去：算它在旁边那格，脚高也按那格的地面算，不当它悬着（悬着挖慢 5 倍，它会先爬上楼梯再挖）", 20 * 20, (a, bot, me) -> {
+					a.fill(-1, 20, 0, 0, 22, 0, Blocks.AIR);
+					a.set(0, 20, 0, stairs(net.minecraft.core.Direction.EAST));
+					bot.teleportTo(a.level, a.origin.getX() + 0.19, 20.5, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					give(bot, Items.STONE_PICKAXE, 1);
+					give(bot, Items.BREAD, 8);
+					return farTrip(a.at(-40, 21, 0), Mode.NORMAL);
+				}, c -> c.bot().getX() - c.arena().origin.getX() < -7 ? Scenario.Outcome.pass("挖出去了，" + c.ticks() + " 刻") : null),
+
+				new Scenario("BB7", "基岩里一条楼梯，机器人站在半路一级的矮半边，玩家在上面：直接往上走，不先退回下面一级", 200, (a, bot, me) -> {
+					a.fill(-2, 15, -1, 12, 36, 1, Blocks.BEDROCK);
+					a.fill(-1, 20, 0, -1, 23, 0, Blocks.AIR);
+					for (int i = 0; i <= 10; i++) {
+						a.fill(i, 20 + i, 0, i, 23 + i, 0, Blocks.AIR);
+						a.set(i, 20 + i, 0, stairs(net.minecraft.core.Direction.EAST));
+					}
+					a.fill(11, 31, 0, 11, 33, 0, Blocks.AIR);
+					bot.teleportTo(a.level, a.origin.getX() + 5.15, 25.5, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					me.setPos(a.origin.getX() + 11.5, 31, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
+					return new ComeTask(me, Mode.NORMAL);
+				}, c -> c.bot().getY() < 25.4 ? Scenario.Outcome.fail("先往下退了")
+						: c.bot().getX() - c.arena().origin.getX() > 9.4 ? Scenario.Outcome.pass("走上去了，" + c.ticks() + " 刻") : null),
+
+				new Scenario("BB8", "离地 50 格的一块平台，机器人被推到边上，身子大半在外面，要放工作台合成木镐：往里站，不往外走掉下去", 200, (a, bot, me) ->
+						onLedge(a, bot, me, 4.1, 91), Scenarios::stayedUp),
+
+				new Scenario("BB9", "同 BB8，边上是一级楼梯，机器人站在矮的那半边，外面齐平的一格是岩浆，身子碰着：往上迈到楼梯顶上，不站着烧死", 200, (a, bot, me) -> {
+					com.vale.helperbot.bot.BotTask task = onLedge(a, bot, me, 3.81, 91.5);
+					a.set(3, 91, 0, stairs(net.minecraft.core.Direction.WEST));
+					a.fill(4, 90, -1, 5, 91, 1, Blocks.STONE);
+					a.set(4, 91, 0, Blocks.LAVA);
+					return task;
+				}, c -> c.ticks() < 40 ? null : c.bot().movement().inLava() ? Scenario.Outcome.fail("还在岩浆里") : Scenario.Outcome.pass("上来了，剩 " + c.bot().getHealth() + " 点血")),
+
 				new Scenario("M9", "站在一排栅栏顶上（矿井的支撑架）：能走下来，不卡死", 2 * MINUTE, (a, bot, me) -> {
 					// A line of fences with walls of stone beside them: no way off but along the top, or down the end.
 					a.fill(3, 41, -3, 3, 41, 3, Blocks.OAK_FENCE);
@@ -5329,6 +5373,25 @@ public final class Scenarios {
 
 	/** It sets off for a place that may have what it wants (what the steps log then). */
 	private static final java.util.regex.Pattern GOES_TO_LOOK = java.util.regex.Pattern.compile("去 -?\\d+, -?\\d+ 找");
+
+	private static net.minecraft.world.level.block.state.BlockState stairs(net.minecraft.core.Direction up) {
+		return Blocks.OAK_STAIRS.defaultBlockState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING, up);
+	}
+
+	/** A platform high up, its edge at 4, the bot there with what a wooden pickaxe takes and a crafting table to put down. */
+	private static com.vale.helperbot.bot.BotTask onLedge(Arena a, BotPlayer bot, net.minecraft.server.level.ServerPlayer me, double x, double y) {
+		a.fill(0, 90, -1, 3, 90, 1, Blocks.STONE);
+		bot.teleportTo(a.level, a.origin.getX() + x, y, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+		give(bot, Items.OAK_PLANKS, 5);
+		give(bot, Items.STICK, 2);
+		give(bot, Items.CRAFTING_TABLE, 1);
+		return new AcquireTask(me, Items.WOODEN_PICKAXE, 1, Mode.NORMAL);
+	}
+
+	private static Scenario.Outcome stayedUp(Scenario.Context c) {
+		return c.bot().getY() < 90.9 ? Scenario.Outcome.fail("往外走了，第 " + c.ticks() + " 刻")
+				: c.count(Items.WOODEN_PICKAXE) > 0 ? Scenario.Outcome.pass("做出来了，" + c.ticks() + " 刻") : null;
+	}
 
 	/** Off to {@code far} and nothing else; ends when the movement arrives or fails (and logs why). */
 	private static com.vale.helperbot.bot.BotTask farTrip(BlockPos far, Mode mode) {

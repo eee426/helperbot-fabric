@@ -386,7 +386,7 @@ public class BotPlayer extends ServerPlayer {
 	 */
 	private boolean leaveLava() {
 		boolean in = movement.inLava();
-		if (lavaStep != null ? movement.isOut(lavaStep) : !in) {
+		if (lavaStep != null ? movement.isOut() : !in) {
 			if (lavaSince != 0) {
 				log("从岩浆里出来了（" + (tickCount - lavaSince) / 20.0 + " 秒，血剩 " + (int) Math.ceil(getHealth()) + "）");
 				com.vale.helperbot.trace.Trace.event(this, "lava.end", "ticks", tickCount - lavaSince, "health", getHealth(), "at", position());

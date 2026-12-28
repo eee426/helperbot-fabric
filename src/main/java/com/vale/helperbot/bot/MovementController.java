@@ -404,7 +404,7 @@ public final class MovementController {
 	 * ("someone or something in the way": itself, U2).
 	 */
 	public boolean recentre() {
-		return status != Status.MOVING && body.offCentre(feet()) && body.recentre(feet());
+		return status != Status.MOVING && body.recentre();
 	}
 
 	/**
@@ -416,8 +416,14 @@ public final class MovementController {
 		return hands.breaking() == null && body.isSupported() && (!underWay || d != null && (d.kind() == Doing.Kind.WALK || d.kind() == Doing.Kind.SWIM));
 	}
 
+	/** The cell it's in, as plans and goals have it (see Foothold#spot): not always the one its feet are right over. */
 	public BlockPos feet() {
 		return body.feet();
+	}
+
+	/** How high its feet are in the middle of that cell: what a plan from here sets off with. */
+	double floor() {
+		return body.spot().feet();
 	}
 
 	private boolean paused;
@@ -726,12 +732,13 @@ public final class MovementController {
 			// Where the plan leaves work to do (see work()) the goal holds once it's done: the route's end is the arrival.
 			// Where that work goes slower than elsewhere (see PathGoal#extraWork) it's only there if the route ends there.
 			boolean atEnd = path != null && index >= path.size();
-			if (goal.test(bot.level(), feet(), bot.getY()) && (atEnd && routeReachesGoal() || goal.extraWork(bot.level(), feet(), bot.getY()) <= 0)
+			Foothold.Spot at = body.spot();
+			if (goal.test(bot.level(), at.cell(), at.feet()) && (atEnd && routeReachesGoal() || goal.extraWork(bot.level(), at.cell(), at.feet()) <= 0)
 					|| atEnd && work != null) {
 				// Arrived means at the middle of the cell, which is where plans and goals take it to
 				// stand (what it sees and reaches from there). Pushed or shuffled off it (after picking
 				// something up, say), it saw a block from the middle that was hidden from where it was.
-				if (body.offCentre(feet()) && body.recentre(feet())) {
+				if (body.recentre()) {
 					return false;
 				}
 				status = Status.ARRIVED;
@@ -1665,9 +1672,9 @@ public final class MovementController {
 		bot.setOnGround(body.isGrounded());
 	}
 
-	/** Out of the lava, by that step: on the shore it was going to, or standing somewhere else. */
-	public boolean isOut(com.vale.helperbot.path.LavaExit.Step step) {
-		return !body.inLava() && (step.out() && feet().equals(step.to()) || body.isGrounded());
+	/** Out of the lava, and it stays out: standing on something, or in water. Only up level with the shore, it would slide back in (BB9). */
+	public boolean isOut() {
+		return !body.inLava() && body.isSupported();
 	}
 
 	private void showPath() {

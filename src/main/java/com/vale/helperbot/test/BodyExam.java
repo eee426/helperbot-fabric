@@ -98,7 +98,7 @@ final class BodyExam {
 		same("fits", fits, BodyBox.fits(cells, x, y, z), x, y, z);
 		same("stands", held(x, y, z), BodyBox.stands(cells, x, y, z), x, y, z);
 		if (fits) {
-			askCell(x, y, z);
+			askSpot(x, y, z);
 		}
 		if (!holeInTop(CELL) && !holeInTop(CELL.below())) {
 			askTable();
@@ -117,26 +117,50 @@ final class BodyExam {
 	}
 
 	/**
-	 * The game knows of no cell a body counts as being in: the rule (see BodyBox#cell), gone through here by trying every
-	 * cell, with each "is there room" asked of the game.
+	 * The game knows of no cell a body counts as being in: the rule (see Foothold#spot), gone through here by trying every
+	 * cell, with "is there room" and "how far up or down" asked of the game. (Whether it may stand on that kind
+	 * of block is Foothold's to say, not the game's.)
 	 */
-	private void askCell(double x, double y, double z) {
-		BlockPos said = BodyBox.cell(cells, x, y, z), under = BlockPos.containing(x, y + 0.01, z), right = null;
-		double nearest = Double.POSITIVE_INFINITY;
+	private void askSpot(double x, double y, double z) {
+		BlockPos right = BlockPos.containing(x, y + 0.01, z);
+		boolean held = held(x, y, z), found = false;
+		double feet = y, nearest = Double.POSITIVE_INFINITY, least = GameFacts.STEP_HEIGHT;
 		for (int bx = 0; bx < SIDE; bx++) {
 			for (int bz = 0; bz < SIDE; bz++) {
-				boolean over = Math.abs(bx + 0.5 - x) < 0.5 + GameFacts.PLAYER_WIDTH / 2 && Math.abs(bz + 0.5 - z) < 0.5 + GameFacts.PLAYER_WIDTH / 2;
-				double far = Math.hypot(bx + 0.5 - x, bz + 0.5 - z);
-				if (over && far < nearest && free(bx + 0.5, y, bz + 0.5)) {
+				if (Math.abs(bx + 0.5 - x) >= 0.5 + GameFacts.PLAYER_WIDTH / 2 || Math.abs(bz + 0.5 - z) >= 0.5 + GameFacts.PLAYER_WIDTH / 2) {
+					continue;
+				}
+				double there = held ? stepTo(bx + 0.5, y, bz + 0.5) : free(bx + 0.5, y, bz + 0.5) ? y : Double.NaN;
+				if (Double.isNaN(there)) {
+					continue;
+				}
+				BlockPos c = new BlockPos(bx, (int) Math.floor(there + 0.01), bz);
+				if (held && (holeInTop(c) || holeInTop(c.below()))) {
+					return;
+				}
+				double far = Math.hypot(bx + 0.5 - x, bz + 0.5 - z), step = Math.abs(there - y);
+				if ((step < least - 1e-6 || step < least + 1e-6 && far < nearest) && (!held || !Double.isNaN(Foothold.floorHeight(cells, c)))) {
+					found = true;
 					nearest = far;
-					right = new BlockPos(bx, under.getY(), bz);
+					least = step;
+					right = c;
+					feet = there;
 				}
 			}
 		}
-		if (free(under.getX() + 0.5, y, under.getZ() + 0.5)) {
-			right = under;
+		Foothold.Spot said = Foothold.spot(cells, x, y, z);
+		same(!found ? "cell, none to be in" : held ? "cell" : "cell, in the air", right, said.cell(), x, y, z);
+		same("feet in the middle of the cell", feet, said.feet(), x, y, z);
+	}
+
+	/** The game's: how high the feet are there, from this height a step up at most, then as far down as it goes; NaN: no room. */
+	private double stepTo(double x, double y, double z) {
+		for (int i = (int) (GameFacts.STEP_HEIGHT * 100); i >= 0; i--) {
+			if (free(x, y + i / 100.0, z)) {
+				return below(x, y + i / 100.0, z);
+			}
 		}
-		same(right == null ? "cell, none has room" : "cell", right == null ? under : right, said, x, y, z);
+		return Double.NaN;
 	}
 
 	/**
@@ -177,13 +201,19 @@ final class BodyExam {
 		for (int i = 98; i >= 0; i--) {
 			double from = CELL.getY() + i / 100.0;
 			if (free(x, from, z)) {
-				List<VoxelShape> below = new ArrayList<>();
-				cells.getBlockCollisions(bot, box(x, from, z).expandTowards(0, -1.5, 0)).forEach(below::add);
-				double y = from + Shapes.collide(Direction.Axis.Y, box(x, from, z), below, -1.5);
+				double y = below(x, from, z);
 				return y >= CELL.getY() - 0.01 && held(x, y, z) ? y : Double.NaN;
 			}
 		}
 		return Double.NaN;
+	}
+
+	/** The game's: how far down it gets from there, up to a block and a half. */
+	private double below(double x, double from, double z) {
+		bot.setPos(x, from, z);
+		List<VoxelShape> below = new ArrayList<>();
+		cells.getBlockCollisions(bot, box(x, from, z).expandTowards(0, -1.5, 0)).forEach(below::add);
+		return from + Shapes.collide(Direction.Axis.Y, box(x, from, z), below, -1.5);
 	}
 
 	private static AABB box(double x, double y, double z) {
@@ -283,8 +313,9 @@ final class BodyExam {
 		double x = bot.getX(), y = bot.getY(), z = bot.getZ();
 		boolean stands = BodyBox.stands(a.level, x, y, z);
 		double rest = BodyBox.rest(a.level, BlockPos.containing(x, y + 0.01, z), x, z, s -> true);
-		BlockPos cell = BodyBox.cell(a.level, x, y, z);
-		boolean right = stands == bot.onGround() && (!stands || Math.abs(rest - y) < 1e-3) && BodyBox.fits(a.level, cell.getX() + 0.5, y, cell.getZ() + 0.5);
+		Foothold.Spot spot = Foothold.spot(a.level, x, y, z);
+		BlockPos cell = spot.cell();
+		boolean right = stands == bot.onGround() && (!stands || Math.abs(rest - y) < 1e-3) && BodyBox.fits(a.level, cell.getX() + 0.5, spot.feet(), cell.getZ() + 0.5);
 		com.vale.helperbot.HelperBot.LOGGER.info("BB2 {} {}: over its cell {}, {}; said {}, rests at {}, in cell {}", right ? "right" : "WRONG", pose.name,
 				String.format(java.util.Locale.ROOT, "%.3f", y - c.getY()), bot.onGround() ? "on the ground" : "not on the ground", stands, String.format(java.util.Locale.ROOT, "%.3f", rest - c.getY()),
 				cell.subtract(c).toShortString());

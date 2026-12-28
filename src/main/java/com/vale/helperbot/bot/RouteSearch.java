@@ -93,7 +93,7 @@ final class RouteSearch {
 		if (search != null) {
 			search.cancel();
 		}
-		search = startSearch(from, c.bot.getY(), new LocalPathfinder.Limits(radius, last.up(), last.down(), Budgets.Route.ZONE_NODES), searchGoal, ahead).trace(c.bot, "zone");
+		search = startSearch(from, c.floor(), new LocalPathfinder.Limits(radius, last.up(), last.down(), Budgets.Route.ZONE_NODES), searchGoal, ahead).trace(c.bot, "zone");
 		zoneSearch = true;
 		plannedAt = c.bot.tickCount;
 		return true;
@@ -139,7 +139,7 @@ final class RouteSearch {
 		int lowest = level.getMinY();
 		int side = 16 + Math.max(Math.max(from.getX() - minX, maxX - from.getX()), Math.max(from.getZ() - minZ, maxZ - from.getZ()));
 		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(side, top - from.getY(), from.getY() - lowest, Budgets.Route.WAY_NODES);
-		search = startSearch(Snapshot.box(level, minX, lowest, minZ, maxX, top, maxZ), from, c.bot.getY(), limits, c.goal, null, true, true)
+		search = startSearch(Snapshot.box(level, minX, lowest, minZ, maxX, top, maxZ), from, c.floor(), limits, c.goal, null, true, true)
 				.trace(c.bot, wayDug ? "way-dig" : "way");
 		zoneSearch = false;
 		zoneRoute = false;
@@ -228,7 +228,7 @@ final class RouteSearch {
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		// The kernel's own estimate, from the blocks (see BlockMap). It was the trip estimate, which took
 		// the sea for rock: 21 blocks down in a pool was 10000 ticks off, and the way was never found (W34).
-		search = startSearch(world, from, c.bot.getY(), limits, c.goal, null, true, false).trace(c.bot, "locked");
+		search = startSearch(world, from, c.floor(), limits, c.goal, null, true, false).trace(c.bot, "locked");
 		lockedSearch = true;
 		search.await(Budgets.Route.PLAN_WAIT_NANOS);
 		plannedAt = c.bot.tickCount;
@@ -300,13 +300,13 @@ final class RouteSearch {
 			search.cancel();
 		}
 		searchFrom = c.feet();
-		searchFloor = c.bot.getY();
+		searchFloor = c.floor();
 		searchBreath = Air.budget(c.bot);
 		// On the way up for air the window is gone through to the end (see LocalPathfinder#whole): the
 		// goal is anywhere to breathe, and the place it heads for is only straight up. As a partial
 		// search it stopped at the window's edge, under a lid of rock 18 up, with the air 8 blocks off
 		// to the side under a wall, and drowned there.
-		search = startSearch(c.feet(), c.bot.getY(), window(levelIndex), c.goal, null, c.ignoreAir).trace(c.bot, "level-" + levelIndex);
+		search = startSearch(c.feet(), c.floor(), window(levelIndex), c.goal, null, c.ignoreAir).trace(c.bot, "level-" + levelIndex);
 		long started = System.nanoTime();
 		search.await(Budgets.Route.PLAN_WAIT_NANOS);
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
@@ -388,7 +388,7 @@ final class RouteSearch {
 			return false;
 		}
 		Air.Profile air = c.airProfile();
-		return then.same(new Asked(c.goal, Snapshot.around(c.bot.level(), c.feet(), then.limits(), air.limited()), then.limits(), c.feet(), c.bot.getY(),
+		return then.same(new Asked(c.goal, Snapshot.around(c.bot.level(), c.feet(), then.limits(), air.limited()), then.limits(), c.feet(), c.floor(),
 				com.vale.helperbot.game.Digging.copyBag(c.bot), c.mode.maxDropFor(c.bot.getHealth()), air, avoidedNow(), null));
 	}
 
@@ -448,7 +448,7 @@ final class RouteSearch {
 	 * False if there's nothing to ask: no way up at all, or no more breath to be had back here than now.
 	 */
 	boolean startAirCheck() {
-		return startAirCheck(c.feet(), c.bot.getY(), levels[searchLevel], Air.budget(c.bot), c.escapeTicks(), "现在");
+		return startAirCheck(c.feet(), c.floor(), levels[searchLevel], Air.budget(c.bot), c.escapeTicks(), "现在");
 	}
 
 	/** The same from {@code from}, where it had {@code breathThen} and the way up takes {@code up} ticks. */
