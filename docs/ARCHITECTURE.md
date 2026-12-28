@@ -99,7 +99,7 @@
 | 附近哪里有某种方块 | `BlockScanner.find`，由近到远，不加载区块 |
 | 这一格加载了没有；有没有顶（地狱）；地面多高 | `Worlds.loaded`；`Worlds.hasCeiling`；`Worlds.surfaceY`（没加载的也能问） |
 | 这格进不进得去（空的或者能游的水）；是不是能游的水 | `Foothold.canBeIn`；`Foothold.isOpenWater` |
-| 站得住吗、脚在多高 | 只看一格 `Foothold.floorHeight`；路线要去的那格 `Foothold.footing`（多一种“水还没流到，等等”）；判断目标时 `PathGoal.floorAt`（先用规划给的高度） |
+| 站得住吗、脚在多高 | 只看一格 `Foothold.floorHeight`；在水里 `Foothold.swimHeight`（有底就站底上，没底才浮着）；路线要去的那格 `Foothold.footing`（多一种“水还没流到，等等”）；判断目标时 `PathGoal.floorAt`（先用规划给的高度） |
 | 挖掉一块以后世界变成什么样；上面会掉下来几块沙砾 | `AfterRoute#dug`；`AfterRoute.topFalling` |
 | **要多久** | |
 | 挖一块；浮着挖慢多少；头在水里再慢多少 | `BreakTimes`（背后是 `game/Digging`）；`Air.digPenalty`；`Digging#under` |
@@ -367,7 +367,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（292 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（293 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
 | `SceneExport` | 把存档里的一块地形导出成 `scenes/` 里的文件（环境变量 `HELPERBOT_EXPORT`） |

@@ -3084,6 +3084,18 @@ public final class Scenarios {
 					return null;
 				}, c -> digsAsTheGame(c)),
 
+				new Scenario("DG3", "一格深的水里有栅栏，机器人漂在栅栏旁边：落到底上站着挖铁矿，不浮着挖（浮着慢 5 倍）", 200, (a, bot, me) -> {
+					a.set(-1, 20, 0, Blocks.WATER);
+					a.fill(-1, 21, 0, 0, 22, 0, Blocks.AIR);
+					a.set(0, 20, 0, Blocks.OAK_FENCE.defaultBlockState()
+							.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true));
+					a.set(0, 21, -1, Blocks.IRON_ORE);
+					bot.teleportTo(a.level, a.origin.getX() + 0.05, 20.3, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					give(bot, Items.STONE_PICKAXE, 1);
+					return new AcquireTask(me, Items.RAW_IRON, 1, Mode.NORMAL);
+				}, c -> c.count(Items.RAW_IRON) < 1 ? null : c.ticks() <= 60 ? Scenario.Outcome.pass("站着挖的，" + c.ticks() + " 刻")
+						: Scenario.Outcome.fail("浮着挖的，" + c.ticks() + " 刻")),
+
 				new Scenario("MT1", "对时间：基岩里一条只能一种走法的路，跑、跳上、走下、搭桥、挖隧道、挖台阶上、垫高、往下挖都有：每一步实际用的刻数和计划差不到 1 刻（以前挖和搭只用计划的一半）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(-3, 4, -3, 34, 40, 3, Blocks.BEDROCK);
 					a.fill(0, 20, 0, 3, 22, 0, Blocks.AIR); // along

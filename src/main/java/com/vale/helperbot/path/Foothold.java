@@ -104,17 +104,14 @@ public final class Foothold {
 	/**
 	 * Feet height in water cell {@code c} with the head out of it: on what's under it if that holds
 	 * the feet in this cell (a full block, or a fence or wall half a block up into it), as a player
-	 * stands in water a block deep, else afloat. It used to be afloat whatever was under: a little
-	 * over the bottom of a shallow sea, never on the ground, it dug five times slower than planned and
-	 * couldn't dig down or build from there. Under something lower (a slab, a chest) the feet are down in that cell, not this one.
+	 * stands in water a block deep, else afloat. Afloat over a bottom it could stand on, it would dig five
+	 * times slower than planned, and couldn't dig down or build from there. Under something lower (a slab, a chest)
+	 * the feet are down in that cell, not this one: on it, if it's low enough to be the ground. Beside a tall one (a
+	 * fence) it's on the same bottom as without it (DG3).
 	 */
-	static double surfaceFeet(BlockGetter level, BlockPos c) {
+	private static double surfaceFeet(BlockGetter level, BlockPos c) {
 		BlockState in = level.getBlockState(c);
-		if (!BlockTable.empty(in, level, c)) {
-			// A block in the water here (waterlogged): on it, if it's low enough to be the ground.
-			return c.getY() + (low(in, level, c) ? BlockTable.top(in, level, c) : SWIM_FLOOR);
-		}
-		double ground = groundUnder(level, c);
+		double ground = !BlockTable.empty(in, level, c) && low(in, level, c) ? c.getY() + BlockTable.top(in, level, c) : groundUnder(level, c);
 		return Double.isNaN(ground) ? c.getY() + SWIM_FLOOR : ground;
 	}
 
