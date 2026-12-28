@@ -5,6 +5,7 @@ import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.MovementController;
+import com.vale.helperbot.path.BuildingBlocks;
 import com.vale.helperbot.path.Mode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,7 +25,9 @@ public class ComeTask implements BotTask {
 	private final Mode mode;
 	private BlockPos lastTarget;
 	private int waited;
-	private boolean told;
+	/** Why it can't come, as it last told them. */
+	private MovementController.Why told;
+	private int mishaps;
 
 	public ComeTask(ServerPlayer player, Mode mode) {
 		this.player = player;
@@ -53,14 +56,25 @@ public class ComeTask implements BotTask {
 		if (bot.distanceTo(player) <= Conduct.Come.ARRIVE_DISTANCE && movement.status() != MovementController.Status.MOVING) {
 			return Status.DONE;
 		}
-		// No way to them, a mine under the sea, say. It doesn't dive to find out again: it stays where
-		// it is, and when they've moved, or dug a way through, the next look finds that by itself.
-		if (movement.provenFrom() != null) {
-			if (!state.told) {
-				state.told = true;
-				bot.say(player, "你那里我过不去。你上来，或者挖一条通路，我就过去。");
+		MovementController.Why why = movement.whyFailed();
+		if (why == MovementController.Why.MISHAP) {
+			if (++state.mishaps >= Budgets.OutOfReach.TRIES) {
+				bot.say(player, "回不去：" + movement.failReason());
+				return Status.FAILED;
 			}
-			if (++state.waited < Budgets.Steps.RETRY_TICKS && state.lastTarget != null && state.lastTarget.distSqr(playerPos) <= 16) {
+			bot.log("去你那里的路上出了岔子（" + movement.failReason() + "），再走一次");
+			state.lastTarget = null;
+		} else if (why != null) {
+			// No way to them, a mine under the sea, say. It doesn't dive to find out again: it stays where
+			// it is, and when they've moved, or dug a way through, or given it blocks, the next look finds that by itself.
+			boolean needsBlocks = why == MovementController.Why.SHORT_OF_BLOCKS;
+			if (state.told != why) {
+				state.told = why;
+				bot.say(player, needsBlocks ? "你那里我现在过不去。搭路也许行，可我的方块不够（现有 " + BuildingBlocks.count(bot.getInventory()) + " 个）。给我一些圆石、泥土，或者你过来。"
+						: "你那里我过不去。你上来，或者挖一条通路，我就过去。");
+			}
+			if (++state.waited < Budgets.Steps.RETRY_TICKS && state.lastTarget != null && state.lastTarget.distSqr(playerPos) <= 16
+					&& !(needsBlocks && BuildingBlocks.stocked(bot.getInventory()))) {
 				return Status.RUNNING;
 			}
 			state.waited = 0;
@@ -73,14 +87,7 @@ public class ComeTask implements BotTask {
 			movement.redirect(near(playerPos), playerPos);
 			state.lastTarget = playerPos;
 		}
-		return switch (movement.status()) {
-			case ARRIVED -> Status.DONE;
-			case FAILED -> {
-				bot.say(player, "回不去：" + movement.failReason());
-				yield Status.FAILED;
-			}
-			default -> Status.RUNNING;
-		};
+		return movement.status() == MovementController.Status.ARRIVED ? Status.DONE : Status.RUNNING;
 	}
 
 	@Override

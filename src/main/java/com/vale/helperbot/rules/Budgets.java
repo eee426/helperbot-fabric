@@ -145,8 +145,6 @@ public final class Budgets {
 
 		public static final int RESCAN_INTERVAL = 100;
 
-		public static final double CLOSER = 8;
-
 		public static final int MAX_STRUCTURES = 3;
 	}
 
@@ -480,7 +478,7 @@ public final class Budgets {
 
 		/**
 		 * What a thorough finding rules out around what was found out of reach, this far each way (5 x 5 x 5
-		 * with it in the middle): the rest of that pocket, or it dives once for each. For blocks (see OutOfReach#proven),
+		 * with it in the middle): the rest of that pocket, or it dives once for each. For blocks (see OutOfReach#noWay),
 		 * and for mobs under water (see HuntTask#way): one number, so the two can't drift apart. It was 4 each
 		 * way, 9 x 9 x 9: more than a pocket, and a lot to lose when the finding was wrong.
 		 */
@@ -488,6 +486,12 @@ public final class Budgets {
 
 		/** Past this from where it found out, it may come at it some way it never saw; and that's past what it scans for targets. */
 		public static final int SEARCHED = 100;
+
+		/** A mob or an item there was no way to: this much closer at least before it looks again (see OutOfReach#tooFar). */
+		public static final double CLOSER = 8;
+
+		/** Trips to one thing that may have a mishap on the way (stuck, digs that wouldn't go), before it's left alone. */
+		public static final int TRIES = 3;
 	}
 
 	/** From task/RestockStep.java. */

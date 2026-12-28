@@ -1,6 +1,7 @@
 package com.vale.helperbot.memory;
 
 import com.vale.helperbot.bot.Loot;
+import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.path.Asked;
 import com.vale.helperbot.path.PathStep;
 import com.vale.helperbot.path.Seen;
@@ -102,11 +103,9 @@ public final class Memory {
 
 	/**
 	 * One order (/bot get, task/AcquireTask), from given to done or given up. The steps it plans are
-	 * handed the lists they share from here; a restock in the middle of it borrows {@link #outOfReach}.
+	 * handed the lists they share from here.
 	 */
 	public static final class Order {
-		/** Blocks a whole search proved out of reach, and from where (task/OutOfReach): every step of the order. */
-		public final OutOfReach outOfReach = new OutOfReach();
 		/** Per item looked for, the map of where it has looked (task/Explorer), so a new step doesn't look there again. */
 		public final Map<Item, Explorer> explorers = new HashMap<>();
 		/** What the plan makes or uses: picked up as the order's own (AcquireTask#wantsPickup). */
@@ -136,10 +135,8 @@ public final class Memory {
 		public final Set<Item> noGather = new HashSet<>();
 		/** Items not to hunt any more this order: spiders it couldn't get to are no reason to leave the cobwebs alone. */
 		public final Set<Item> noHunt = new HashSet<>();
-		/** Mobs a search proved out of reach, and how far off they were then (task/HuntTask#unreachable). */
-		public final Map<UUID, Double> unreachableMobs = new HashMap<>();
-		/** Mobs it could only get to by building, with how many blocks it had then (task/HuntTask#shortOfBlocks). */
-		public final Map<UUID, Integer> shortOfBlocksMobs = new HashMap<>();
+		/** What it can't get to, blocks, mobs and items, and on what grounds (task/OutOfReach): every step of the order, and a restock in the middle of it. */
+		public final OutOfReach outOfReach = new OutOfReach();
 		/** Structures a hunt has gone to (task/HuntTask). */
 		public final List<BlockPos> structuresTried = new ArrayList<>();
 		/** Per item gathered, the structures done with (task/GatherTask#structuresDone). */
@@ -153,8 +150,7 @@ public final class Memory {
 			failures.clear();
 			noGather.clear();
 			noHunt.clear();
-			unreachableMobs.clear();
-			shortOfBlocksMobs.clear();
+			outOfReach.clear();
 			structuresTried.clear();
 			structuresDone.clear();
 			lastAction = null;
@@ -174,14 +170,16 @@ public final class Memory {
 
 	/** Hunting, or using something on a mob (task/HuntTask). */
 	public static final class Hunting {
-		/** Mobs given up on this step (out of reach, a fight that went nowhere). */
+		/** Mobs given up on this step: it couldn't catch them, or got nothing from them. */
 		public final Set<UUID> rejected = new HashSet<>();
 	}
 
 	/** Filling a bucket or a bottle (task/ScoopStep). */
 	public static final class Scooping {
-		/** Places it couldn't fill from: at Budgets.Scoop MAX_TRIES the step fails. */
+		/** Places it got to and couldn't fill from. */
 		public final Set<BlockPos> rejected = new HashSet<>();
+		/** Places tried in vain, those it couldn't get to too: at Budgets.Scoop MAX_TRIES the step fails. */
+		public int inVain;
 	}
 
 	/** Looking far off, inside a gathering, hunting or filling step (task/Expedition). */
@@ -200,8 +198,6 @@ public final class Memory {
 
 	/** Going for items on the ground, inside a gathering or hunting step (task/DropFetch). */
 	public static final class Fetching {
-		/** Items (by UUID) it found no way to, or arrived by and couldn't take: not gone for again this step. */
-		public final Set<UUID> unreachable = new HashSet<>();
 		/**
 		 * Items it has had a route to: the ticks the planner last gave for the way there, with where the
 		 * item was. They're weighed by that while the item stays put (DropFetch#cost), not given up for good.
@@ -249,10 +245,8 @@ public final class Memory {
 		public double escalatedAtDistance;
 		/** Most nodes for the next whole search, for both its looks if it takes two (MovementController#limitSearch, RouteSearch#lookWider). */
 		public int lockNodes = Budgets.Movement.LOCK_NODES;
-		/** Where it was when a whole search with the head out proved there's no way: "no" is only believed so. */
-		public BlockPos provenFrom;
-		/** Where it was when it found the way needed blocks it hadn't got. */
-		public BlockPos shortOfBlocksAt;
+		/** Why it failed, once it has (MovementController#whyFailed). */
+		public MovementController.Why why;
 		/** Where it stood when it set off (MovementController#goTo): a trip that fails close by never got going. */
 		public BlockPos from;
 		/**
@@ -330,8 +324,7 @@ public final class Memory {
 			t.minLevel = minLevel;
 			t.escalatedAtDistance = escalatedAtDistance;
 			t.lockNodes = lockNodes;
-			t.provenFrom = provenFrom;
-			t.shortOfBlocksAt = shortOfBlocksAt;
+			t.why = why;
 			t.from = from;
 			t.deadEnds.addAll(deadEnds);
 			t.seen = seen;

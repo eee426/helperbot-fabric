@@ -47,6 +47,8 @@ final class ScoopStep {
 	private final int count;
 	private final Mode mode;
 	private final Map<Item, Explorer> explorers;
+	/** The order's: what it can't get to. */
+	private final OutOfReach unreachable;
 	/** What this step remembers (see Memory.Scooping). */
 	private final Memory.Scooping memory = new Memory.Scooping();
 	private Stage stage = Stage.FIND;
@@ -57,12 +59,13 @@ final class ScoopStep {
 	private int before = -1;
 	private String failure;
 
-	ScoopStep(ServerPlayer requester, Interactions.Way way, int count, Mode mode, Map<Item, Explorer> explorers) {
+	ScoopStep(ServerPlayer requester, Interactions.Way way, int count, Mode mode, Map<Item, Explorer> explorers, OutOfReach unreachable) {
 		this.requester = requester;
 		this.way = way;
 		this.count = count;
 		this.mode = mode;
 		this.explorers = explorers;
+		this.unreachable = unreachable;
 	}
 
 	String failure() {
@@ -85,7 +88,7 @@ final class ScoopStep {
 		if (bot.getInventory().findSlotMatchingItem(new ItemStack(way.input())) < 0) {
 			return fail("背包里没有" + CraftPlanner.name(way.input()).getString());
 		}
-		if (memory.rejected.size() >= Budgets.Scoop.MAX_TRIES) {
+		if (memory.inVain >= Budgets.Scoop.MAX_TRIES) {
 			return fail("试了 " + Budgets.Scoop.MAX_TRIES + " 处都装不到" + CraftPlanner.name(way.result()).getString());
 		}
 		return switch (stage) {
@@ -95,15 +98,16 @@ final class ScoopStep {
 		};
 	}
 
-	private boolean usable(ServerLevel level, BlockPos p, BlockState state) {
+	private boolean usable(BotPlayer bot, BlockPos p, BlockState state) {
+		ServerLevel level = bot.level();
 		return way.at().contains(state.getBlock()) && (state.getFluidState().isEmpty() || state.getFluidState().isSource())
-				&& !memory.rejected.contains(p) && !ProtectionZones.isProtected(level, p) && MineSpot.exposed(level, p);
+				&& !memory.rejected.contains(p) && !unreachable.covers(bot, p) && !ProtectionZones.isProtected(level, p) && MineSpot.exposed(level, p);
 	}
 
 	private BlockPos scan(BotPlayer bot, int chunks) {
 		ServerLevel level = bot.level();
 		List<BlockPos> found = BlockScanner.find(level, bot.blockPosition(), chunks,
-				state -> way.at().contains(state.getBlock()), p -> usable(level, p, level.getBlockState(p)), 1);
+				state -> way.at().contains(state.getBlock()), p -> usable(bot, p, level.getBlockState(p)), 1);
 		return found.isEmpty() ? null : found.get(0);
 	}
 
@@ -180,13 +184,10 @@ final class ScoopStep {
 		if (status == MovementController.Status.ARRIVED) {
 			return fill(bot);
 		}
-		if ((status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) && Stuck.here(bot)) {
-			return fail(Stuck.say(bot.movement().failReason()));
-		}
 		if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
 			bot.log("去 " + target.toShortString() + " 的路走不通（" + bot.movement().failReason() + "），换一处");
-			com.vale.helperbot.trace.Trace.remember(bot, "scooping.rejected", way.input(), target, "no way: " + bot.movement().failReason());
-			memory.rejected.add(target);
+			unreachable.tripFailed(bot, target);
+			memory.inVain++;
 			stage = Stage.FIND;
 		}
 		return BotTask.Status.RUNNING;
@@ -201,11 +202,9 @@ final class ScoopStep {
 		Vec3 end = eye.add(aim.subtract(eye).normalize().scale(bot.blockInteractionRange()));
 		BlockPos hit = Rays.firstBlockOrSource(level, eye, end, bot);
 		// Any one of them the container would hit will do (the one next to it, say).
-		if (hit == null || !usable(level, hit, level.getBlockState(hit))) {
+		if (hit == null || !usable(bot, hit, level.getBlockState(hit))) {
 			bot.log("对不准 " + target.toShortString() + "（被挡住了），换一处");
-			com.vale.helperbot.trace.Trace.remember(bot, "scooping.rejected", way.input(), target, "can't aim at it, hit " + hit);
-			memory.rejected.add(target);
-			stage = Stage.FIND;
+			reject(bot, "can't aim at it, hit " + hit);
 			return BotTask.Status.RUNNING;
 		}
 		int slot = bot.getInventory().findSlotMatchingItem(new ItemStack(way.input()));
@@ -214,11 +213,18 @@ final class ScoopStep {
 		Hand.use(bot);
 		if (bot.getInventory().countItem(way.result()) <= had) {
 			bot.log("在 " + target.toShortString() + " 没装到，换一处");
-			com.vale.helperbot.trace.Trace.remember(bot, "scooping.rejected", way.input(), target, "filled nothing");
-			memory.rejected.add(target);
+			reject(bot, "filled nothing");
 		}
 		stage = Stage.FIND;
 		return BotTask.Status.RUNNING;
+	}
+
+	/** It got there and it's no good: another. */
+	private void reject(BotPlayer bot, String why) {
+		com.vale.helperbot.trace.Trace.remember(bot, "scooping.rejected", way.input(), target, why);
+		memory.rejected.add(target);
+		memory.inVain++;
+		stage = Stage.FIND;
 	}
 
 	private BotTask.Status fail(String why) {

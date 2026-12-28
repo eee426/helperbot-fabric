@@ -1,6 +1,7 @@
 package com.vale.helperbot.bot;
 
 import com.vale.helperbot.game.Terrain;
+import com.vale.helperbot.path.BuildingBlocks;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.guard.ZoneExit;
@@ -173,8 +174,7 @@ final class RouteSearch {
 				+ (result.reachesGoal() ? result.steps().size() + " 步能到" : job.hitNodeLimit() ? "到上限也没搜到" : "都到不了"));
 		if (!result.reachesGoal()) {
 			c.bot.log(job.diagnose());
-			c.trip.provenFrom = c.feet();
-			c.fail("一次搜完了，都到不了");
+			c.fail(why(job), "一次搜完了，都到不了" + unfinished(job));
 			return;
 		}
 		wayEnd = result.steps().isEmpty() ? c.feet() : result.steps().get(result.steps().size() - 1).to();
@@ -186,6 +186,17 @@ final class RouteSearch {
 		}
 		c.adopt(result);
 		c.trip.emptyPlans = 0;
+	}
+
+	/** What a whole search that found nothing says: with steps it had too few blocks for, that more of them might do. */
+	private MovementController.Why why(PathJob job) {
+		return job.shortOfBlocks() && !BuildingBlocks.stocked(c.bot.getInventory())
+				? MovementController.Why.SHORT_OF_BLOCKS : MovementController.Why.NO_WAY;
+	}
+
+	/** Said along with a no from a search that stopped at its limit: it's taken for one all the same, the same again would take as long. */
+	private static String unfinished(PathJob job) {
+		return job.hitNodeLimit() ? "（搜到上限，没搜完）" : "";
 	}
 
 	/** The box around the bot and the target, one search, to the end (and maybe a wider one: {@link #lookWider}): see {@link #locked}. */
@@ -234,10 +245,10 @@ final class RouteSearch {
 		plannedAt = c.bot.tickCount;
 	}
 
-	/** The whole search that sent it waiting for blocks had gone through everything (see MovementController#noBlocksAround). */
-	boolean exhaustedForBlocks;
+	/** It was a whole search that sent it waiting for blocks, not one of the small windows (see MovementController#noBlocksAround). */
+	boolean wholeForBlocks;
 
-	/** What {@link #startLocked} came to. No is only believed with the head out: see {@link #provenFrom}. */
+	/** What {@link #startLocked} came to. No is only believed with the head out: see {@link MovementController.Why#NO_WAY}. */
 	private void endLocked() {
 		PathJob job = search;
 		search = null;
@@ -267,19 +278,18 @@ final class RouteSearch {
 		if (startZoneSearch() || lookWider(job) || blocksFirst(job)) {
 			return;
 		}
-		c.trip.provenFrom = c.feet();
-		c.fail("全量搜索到不了 " + c.target.toShortString());
+		c.fail(why(job), "全量搜索到不了 " + c.target.toShortString() + unfinished(job));
 	}
 
 	/**
-	 * It went through all there was to go through and there's no way, that is, with the blocks it has: maybe a bridge or
-	 * pillar would do, so some more first, once (see MovementController#wantsBlocks). Asked before any "no way there".
+	 * It went through all there was to go through and there's no way, that is, with the blocks it has: where it had too few for
+	 * a bridge or a pillar, that might do, so some more first, once (see MovementController#wantsBlocks). Asked before any "no way there".
 	 */
 	private boolean blocksFirst(PathJob job) {
-		if (c.trip.emptyPlans > 0 || !c.askForBlocks()) {
+		if (!job.shortOfBlocks() || c.trip.emptyPlans > 0 || !c.askForBlocks()) {
 			return false;
 		}
-		exhaustedForBlocks = !job.hitNodeLimit();
+		wholeForBlocks = true;
 		c.trip.emptyPlans++;
 		c.path = null;
 		return true;
@@ -696,7 +706,7 @@ final class RouteSearch {
 		// nearer, come up, and start over from the same answer.
 		boolean proven = !wasZone && search.provenUnreachable();
 		String ended = (search.hitNodeLimit() ? "，节点到上限，没搜完" : proven ? "，搜完了" : "")
-				+ (search.blocksShort() > 0 ? "，方块不够" : "");
+				+ (search.shortOfBlocks() ? "，方块不够" : "");
 		if (!wasZone && !result.reachesGoal() && nothingLeft()) {
 			// (Wider windows have nothing to add: none of what it could get to is at the edge of this one.)
 			c.bot.log("走得到的地方都看过了，没有别的出口，到不了 " + (c.target == null ? "（无）" : c.target.toShortString()));
@@ -750,8 +760,7 @@ final class RouteSearch {
 			if (blocksFirst(finished)) {
 				return; // (it was "surely no way" off an island with two blocks in the bag, standing on dirt: RB4)
 			}
-			c.trip.provenFrom = c.feet();
-			c.fail("±" + radius + " 格内搜完了，确定到不了 " + c.target.toShortString());
+			c.fail(why(finished), "±" + radius + " 格内搜完了，确定到不了 " + c.target.toShortString());
 			return;
 		}
 		c.noPathForAir = finished.airRejected() > 0;

@@ -1,5 +1,6 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Conduct;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.player.Inventory;
@@ -69,6 +70,11 @@ public final class BuildingBlocks {
 			}
 		}
 		return best;
+	}
+
+	/** It has a full stock of them, what a restock tops up to: with that it's never short of blocks for a way. */
+	public static boolean stocked(Inventory inventory) {
+		return count(inventory) >= Conduct.Building.TOP_UP;
 	}
 
 	/** What it lays next, for the plan's world (the bag may run on to another kind half way: as full a block). Null if there is none. */

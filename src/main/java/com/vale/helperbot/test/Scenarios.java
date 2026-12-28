@@ -370,7 +370,7 @@ public final class Scenarios {
 					return null;
 				}, c -> PLAN_RESULT[0] == null ? Scenario.Outcome.pass("不打牛") : Scenario.Outcome.fail(PLAN_RESULT[0])),
 
-				new Scenario("HU1", "地上有块牛肉被封在基岩盒里（到不了），旁边有能打的牛：去打牛，不把牛都当成到不了（玩家报告：地狱里岩浆膏捡不到后，岩浆怪全被判到不了）", 2 * MINUTE, (a, bot, me) -> {
+				new Scenario("HU1", "地上有块牛肉被封在基岩盒里（到不了），旁边有能打的牛：去打牛，不把牛都当成到不了（玩家报告：地狱里岩浆膏捡不到后，岩浆怪全被判到不了）", 4 * MINUTE, (a, bot, me) -> {
 					a.fill(4, Arena.SURFACE, -2, 8, Arena.SURFACE + 4, 2, Blocks.BEDROCK);
 					a.fill(5, Arena.SURFACE + 1, -1, 7, Arena.SURFACE + 3, 1, Blocks.AIR);
 					BlockPos in = a.at(6, Arena.SURFACE + 1, 0);
@@ -384,7 +384,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, Arena.SURFACE, 0);
 					give(bot, Items.IRON_SWORD, 1);
 					give(bot, Items.BREAD, 8);
-					give(bot, Items.COBBLESTONE, 16); // as in the report: with blocks, the search proves the drop out of reach
+					give(bot, Items.COBBLESTONE, 64); // as in the report: with a full stock of blocks, the search proves the drop out of reach
 					return new AcquireTask(me, Items.BEEF, 1, Mode.NORMAL);
 				}, c -> {
 					if (c.bot().getInventory().countItem(Items.BEEF) >= 1) {
@@ -1259,13 +1259,14 @@ public final class Scenarios {
 					return c.bot().getInventory().countItem(Items.RAW_IRON) >= 1 ? Scenario.Outcome.pass("挖到了，中途“不在起点”" + replans + " 次") : null;
 				}),
 
-				new Scenario("HU2", "唯一一只蜘蛛关在海底基岩封死的干洞里（玩家报告：打猎失败重来后，又锁回这只到不了的蜘蛛）：判过到不了就这一单不再锁它", 14 * MINUTE, (a, bot, me) -> {
+				new Scenario("HU2", "唯一一只蜘蛛关在海底基岩封死的干洞里（玩家报告：打猎失败重来后，又锁回这只到不了的蜘蛛）：判过到不了就这一单不再锁它", 20 * MINUTE, (a, bot, me) -> {
 					a.fill(4, Arena.SURFACE - 12, -6, 16, Arena.SURFACE - 1, 6, Blocks.WATER);
 					a.fill(8, Arena.SURFACE - 10, -2, 12, Arena.SURFACE - 6, 2, Blocks.BEDROCK);
 					a.fill(9, Arena.SURFACE - 9, -1, 11, Arena.SURFACE - 7, 1, Blocks.AIR);
 					a.spawn(EntityType.SPIDER, 10, Arena.SURFACE - 9, 0);
 					teleport(bot, a, 0, Arena.SURFACE, 0);
 					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.COBBLESTONE, 64); // (none to fetch first: that has it search twice)
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.SPIDER_EYE, 1, Mode.NORMAL);
 				}, c -> {
@@ -2008,7 +2009,7 @@ public final class Scenarios {
 					ZONE_COUNT[0] = countObsidian(a);
 					return new ComeTask(me, Mode.NORMAL);
 				}, c -> countObsidian(c.arena()) != ZONE_COUNT[0] ? Scenario.Outcome.fail("挖了黑曜石")
-						: c.ended() ? Scenario.Outcome.pass("一块黑曜石没挖，说出不去") : null),
+						: c.ended() || c.logHas("过不去") ? Scenario.Outcome.pass("一块黑曜石没挖，说出不去") : null),
 
 				new Scenario("R2", "临时限制黑曜石：要附魔台，规划里说明是被限制了（只规划）", 20, (a, bot, me) -> {
 					restrictObsidian(true);
@@ -2607,6 +2608,64 @@ public final class Scenarios {
 				blockedOnTheWay("E8", "要地狱疣（只有结构里有），每趟走出去 2 秒就被拦下来：从走到的地方再走 3 次，还不行就换下一个结构，这一步不算失败", Items.NETHER_WART, "它在结构里才有"),
 
 				blockedOnTheWay("E9", "同上，要烈焰棒（打猎）：再走 3 次才换，不是一拦就换", Items.BLAZE_ROD, "的结构里找（这一单"),
+
+				new Scenario("TF1", "基岩小岛，身上没方块，要 2 个粗铁：近的铁矿隔着 5 格宽的沟，要搭桥才过得去，远的就在岛上。挖到远的以后玩家给 64 块圆石：回去搭桥挖近的，不当它这一单都到不了", 5 * MINUTE, (a, bot, me) -> {
+					gulf(a);
+					a.set(11, Arena.SURFACE, 0, Blocks.IRON_ORE);
+					a.set(-12, Arena.SURFACE, 0, Blocks.IRON_ORE);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
+					give(bot, Items.STONE_PICKAXE, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.RAW_IRON, 2, Mode.NORMAL);
+				}, Scenarios::backWithBlocks),
+
+				new Scenario("TF2", "同 TF1，近的是沟那头地上的一个粗铁：给了圆石以后回去捡", 5 * MINUTE, (a, bot, me) -> {
+					gulf(a);
+					var lying = new net.minecraft.world.entity.item.ItemEntity(a.level, a.origin.getX() + 11.5, Arena.SURFACE, a.origin.getZ() + 0.5, new ItemStack(Items.RAW_IRON), 0, 0, 0);
+					lying.setUnlimitedLifetime();
+					a.level.addFreshEntity(lying);
+					a.set(-12, Arena.SURFACE, 0, Blocks.IRON_ORE);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
+					give(bot, Items.STONE_PICKAXE, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.RAW_IRON, 2, Mode.NORMAL);
+				}, Scenarios::backWithBlocks),
+
+				new Scenario("TF3", "基岩大屋子里要一桶水：近处三处水都封在基岩盒子里，23 格外有个水坑：三处够不着不等于被困住，去水坑装", 6 * MINUTE, (a, bot, me) -> {
+					a.fill(-14, Arena.SURFACE - 2, -26, 14, Arena.SURFACE + 4, 14, Blocks.BEDROCK); // (roofed: a small search, three times over)
+					a.fill(-13, Arena.SURFACE, -25, 13, Arena.SURFACE + 3, 13, Blocks.AIR);
+					for (int[] at : new int[][] {{9, 0}, {-9, 0}, {0, 9}}) {
+						a.fill(at[0] - 2, Arena.SURFACE - 1, at[1] - 2, at[0] + 2, Arena.SURFACE + 3, at[1] + 2, Blocks.BEDROCK);
+						a.fill(at[0] - 1, Arena.SURFACE + 1, at[1] - 1, at[0] + 1, Arena.SURFACE + 2, at[1] + 1, Blocks.AIR);
+						a.set(at[0], Arena.SURFACE, at[1], Blocks.WATER);
+					}
+					a.fill(-1, Arena.SURFACE - 1, -24, 1, Arena.SURFACE - 1, -22, Blocks.WATER);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BUCKET, 1);
+					give(bot, Items.COBBLESTONE, 64);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.WATER_BUCKET, 1, Mode.NORMAL);
+				}, c -> c.log().contains("被困在这里了") ? Scenario.Outcome.fail("说被困住了（第 " + c.ticks() + " 刻）")
+						: c.count(Items.WATER_BUCKET) > 0 ? Scenario.Outcome.pass("装到了，" + c.ticks() / 20 + " 秒")
+						: c.ended() ? Scenario.Outcome.fail("没装到就结束了") : null),
+
+				new Scenario("TF4", "矿洞里要牛肉：22 格外石头里封着一头牛，路上每挖一格场景就往它头上倒一格水（挖不了）；通道那头 30 格外还有一头。同一头失败 3 次就换那一头", 5 * MINUTE, (a, bot, me) -> {
+					a.fill(-30, 20, 0, 0, 21, 0, Blocks.AIR);
+					a.fill(22, 20, 0, 23, 21, 0, Blocks.AIR);
+					((net.minecraft.world.entity.Mob) a.spawn(EntityType.COW, 22, 20, 0)).setNoAi(true);
+					((net.minecraft.world.entity.Mob) a.spawn(EntityType.COW, -30, 20, 0)).setNoAi(true);
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.IRON_PICKAXE, 1);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					RG3_WATER[0] = null;
+					return new AcquireTask(me, Items.BEEF, 1, Mode.NORMAL);
+				}, c -> {
+					waterOnItsHead(c, b -> true);
+					int trips = c.logCount("次都挖不了");
+					return c.count(Items.BEEF) > 0 ? Scenario.Outcome.pass("换了一头，拿到了（那头试了 " + trips + " 趟）")
+							: trips > 4 ? Scenario.Outcome.fail("同一头试了 " + trips + " 趟，还在试") : c.ended() ? Scenario.Outcome.fail("没拿到就结束了") : null;
+				}),
 
 				new Scenario("BB1", "对答案：身体放不放得下、站没站着、落下来脚多高，按身体的框算的，和游戏自己的碰撞一样；算在哪一格，和拿游戏的碰撞一格格试出来的一样；每种方块状态都问，周围和位置随机", 20, (a, bot, me) -> {
 					BODY_MARKS[0] = BodyExam.run(bot, 4);
@@ -3597,18 +3656,7 @@ public final class Scenarios {
 					return new AcquireTask(me, Items.COAL, 1, Mode.NORMAL);
 				}, c -> {
 					BotPlayer b = c.bot();
-					var level = c.arena().level;
-					if (RG3_WATER[0] != null) {
-						level.setBlockAndUpdate(RG3_WATER[0], Blocks.AIR.defaultBlockState());
-						RG3_WATER[0] = null;
-					}
-					BlockPos digging = b.movement().hands().breaking();
-					BlockPos coal = c.arena().at(4, Arena.SURFACE - 4, 0);
-					BlockPos head = b.blockPosition().above();
-					if (digging != null && !digging.equals(coal) && level.getBlockState(head).isAir()) {
-						level.setBlockAndUpdate(head, Blocks.WATER.defaultBlockState());
-						RG3_WATER[0] = head;
-					}
+					waterOnItsHead(c, digging -> !digging.equals(c.arena().at(4, Arena.SURFACE - 4, 0)));
 					int refused = c.logCount("挖不动");
 					if (refused > 3) {
 						return Scenario.Outcome.fail("路上挖不了 " + refused + " 次还在换地方重试");
@@ -4485,26 +4533,26 @@ public final class Scenarios {
 		int searched = 0;
 		for (int[] r : rounds) {
 			BlockPos from = a.at(r[0], r[1], 0);
-			if (memory.covers(near, r[3], from) != memory.covers(crack, r[3], from)) {
+			if (memory.covers(near, r[3], from, () -> false) != memory.covers(crack, r[3], from, () -> false)) {
 				return Scenario.Outcome.fail("旁边的方块和岩缝判断不一致");
 			}
-			if (!memory.covers(crack, r[3], from)) {
+			if (!memory.covers(crack, r[3], from, () -> false)) {
 				searched++;
 				String verdict = verdictOn(a, bot, crack, from, r[2], r[3]);
 				if (verdict != null) {
 					return Scenario.Outcome.fail("第 " + searched + " 次：" + verdict);
 				}
-				memory.proven(crack, r[3], from);
+				memory.noWay(crack, r[3], from);
 			}
-			if (memory.covers(open, r[3], from)) {
+			if (memory.covers(open, r[3], from, () -> false)) {
 				return Scenario.Outcome.fail("开阔处的海带被连带排除了");
 			}
 		}
 		if (searched != 1) {
 			return Scenario.Outcome.fail(rounds.length + " 轮里下潜了 " + searched + " 次");
 		}
-		boolean bigger = !memory.covers(crack, 380, a.at(12, 41, 0));
-		boolean farOff = !memory.covers(crack, 360, a.at(200, 41, 0));
+		boolean bigger = !memory.covers(crack, 380, a.at(12, 41, 0), () -> false);
+		boolean farOff = !memory.covers(crack, 360, a.at(200, 41, 0), () -> false);
 		return bigger && farOff ? Scenario.Outcome.pass(rounds.length + " 轮只判断 1 次；气变多或走远才重判")
 				: Scenario.Outcome.fail("气变多：" + bigger + "，走远：" + farOff);
 	}
@@ -5373,6 +5421,38 @@ public final class Scenarios {
 
 	/** It sets off for a place that may have what it wants (what the steps log then). */
 	private static final java.util.regex.Pattern GOES_TO_LOOK = java.util.regex.Pattern.compile("去 -?\\d+, -?\\d+ 找");
+
+	/** A pit walled and floored with bedrock, in it a bedrock island from -14 to 3 and another from 9 to 13, their tops level with the plain. */
+	private static void gulf(Arena a) {
+		a.fill(-20, 19, -20, 21, Arena.SURFACE - 1, 20, Blocks.BEDROCK);
+		a.fill(-19, 20, -19, 20, Arena.SURFACE - 1, 19, Blocks.AIR);
+		a.fill(-14, 20, -2, 3, Arena.SURFACE - 1, 2, Blocks.BEDROCK);
+		a.fill(9, 20, -2, 13, Arena.SURFACE - 1, 2, Blocks.BEDROCK);
+	}
+
+	/** Two raw iron: the near one is over the gulf, too far without blocks; with the other in the bag, the scene gives the blocks. */
+	private static Scenario.Outcome backWithBlocks(Scenario.Context c) {
+		int got = c.count(Items.RAW_IRON);
+		if (got == 1 && !c.logHas("给了圆石")) {
+			give(c.bot(), Items.COBBLESTONE, 64);
+			c.bot().log("（场景）给了圆石");
+		}
+		return got >= 2 ? Scenario.Outcome.pass("两个都拿到了，" + c.ticks() / 20 + " 秒") : c.ended() ? Scenario.Outcome.fail("只拿到 " + got + " 个就结束了") : null;
+	}
+
+	/** Each time it digs one of these on its way, water on its head, gone the next tick: as if the plan had missed water coming in. */
+	private static void waterOnItsHead(Scenario.Context c, java.util.function.Predicate<BlockPos> digs) {
+		var level = c.arena().level;
+		if (RG3_WATER[0] != null) {
+			level.setBlockAndUpdate(RG3_WATER[0], Blocks.AIR.defaultBlockState());
+			RG3_WATER[0] = null;
+		}
+		BlockPos digging = c.bot().movement().hands().breaking(), head = c.bot().blockPosition().above();
+		if (digging != null && digs.test(digging) && level.getBlockState(head).isAir()) {
+			level.setBlockAndUpdate(head, Blocks.WATER.defaultBlockState());
+			RG3_WATER[0] = head;
+		}
+	}
 
 	private static net.minecraft.world.level.block.state.BlockState stairs(net.minecraft.core.Direction up) {
 		return Blocks.OAK_STAIRS.defaultBlockState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING, up);

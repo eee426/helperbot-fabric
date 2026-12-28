@@ -58,7 +58,7 @@ public class GatherTask implements BotTask {
 	private final int wanted;
 	private Phase phase = Phase.PREPARE;
 	/** Items on the ground are sources too (see DropFetch): the one it's fetching, in FETCH. */
-	private final DropFetch drops = new DropFetch();
+	private final DropFetch drops;
 	/** What this step remembers (see Memory.Gathering), and about the block it's going for (Memory.Target). */
 	private final Memory.Gathering memory = new Memory.Gathering();
 	private Memory.Target forTarget = new Memory.Target();
@@ -72,21 +72,13 @@ public class GatherTask implements BotTask {
 	 * means a bug somewhere or another mod changing drops: reported in detail, not guessed at.
 	 */
 	private int anomalies;
-	/**
-	 * What's out of reach (no spot to mine it from, or not on one breath), for the whole order: a new gathering step starting over would only find
-	 * it out again. With the breath it had then (full, health it may spend included): under water
-	 * a bigger breath (health back) may bring them in reach again. It used to be for good: after
-	 * spending some health under water, every deep block was out of reach for the rest of the task.
-	 */
+	/** What's out of reach, for the whole order: a new gathering step starting over would only find it out again. */
 	private final OutOfReach unreachable;
 	/** See the constructor: null for an ordinary gathering. */
 	private final Set<Block> onlyFrom;
 	/** For this item, the whole order long (see Explorer). */
 	private final Map<Item, Explorer> explorers;
 
-	private boolean outOfReach(BotPlayer bot, BlockPos pos) {
-		return unreachable.covers(pos, Air.fullBudget(bot), bot.blockPosition());
-	}
 	/** Search nodes left for this place: spent on what turns out out of reach, whole again once it gets somewhere. */
 	private int budget = Budgets.Movement.LOCK_NODES;
 
@@ -122,6 +114,7 @@ public class GatherTask implements BotTask {
 		this.structuresDone = structuresDone;
 		this.onlyFrom = onlyFrom;
 		this.unreachable = unreachable;
+		this.drops = new DropFetch(unreachable);
 		this.explorers = explorers;
 		this.requester = requester;
 		this.item = item;
@@ -265,7 +258,7 @@ public class GatherTask implements BotTask {
 		ServerLevel level = bot.level();
 		return BlockScanner.find(level, bot.blockPosition(), chunkRadius,
 				this::gives,
-				pos -> !outOfReach(bot, pos) && Guard.canBreak(level, pos, level.getBlockState(pos))
+				pos -> !unreachable.covers(bot, pos) && Guard.canBreak(level, pos, level.getBlockState(pos))
 						&& (onlyFrom == null || !bot.movement().hands().laid(pos)), // not its own bridge
 				64);
 	}
@@ -366,7 +359,7 @@ public class GatherTask implements BotTask {
 
 	/** Still one to go for: not found out of reach, nor changed since the scan (berries picked, crop trampled). */
 	private boolean stillGood(BotPlayer bot, BlockPos p) {
-		return gives(bot.level().getBlockState(p)) && !outOfReach(bot, p);
+		return gives(bot.level().getBlockState(p)) && !unreachable.covers(bot, p);
 	}
 
 	/** Mined with a tool it has, this gives the item. */
@@ -425,9 +418,7 @@ public class GatherTask implements BotTask {
 		com.vale.helperbot.trace.Trace.event(bot, "gather.way.end", "end", bot.movement().wayEnd(), "chosen", reached);
 		if (reached == null) {
 			bot.log("这 " + wayTo.size() + " 处" + itemName().getString() + "都到不了，记下，去别处找");
-			BlockPos from = bot.movement().feet();
-			wayTo.keySet().forEach(p -> com.vale.helperbot.trace.Trace.remember(bot, "order.outOfReach", item, p, "the way to all of them found none, from " + from));
-			wayTo.keySet().forEach(p -> unreachable.proven(p, Air.fullBudget(bot), from));
+			wayTo.keySet().forEach(p -> unreachable.noWay(bot, p));
 			targets.removeAll(wayTo.keySet());
 			bot.movement().stop();
 			return spent(bot);
@@ -572,22 +563,14 @@ public class GatherTask implements BotTask {
 			return behind != null ? backToTarget(bot) : nextTarget(bot);
 		}
 		MovementController.Status status = bot.movement().status();
-		BlockPos from = bot.movement().provenFrom();
-		if (from != null) {
-			// Known, not a mishap on the way: nothing to count, and no going back for the same again.
-			bot.log(current.toShortString() + " 确定到不了（" + from.toShortString() + " 发现的），记下，换下一个目标");
-			com.vale.helperbot.trace.Trace.remember(bot, "order.outOfReach", item, realTarget(), "a whole search proved it, from " + from);
-			unreachable.proven(realTarget(), Air.fullBudget(bot), from);
-			bot.movement().stop();
-			behind = null;
-			return spent(bot);
-		}
 		if (status == MovementController.Status.ARRIVED) {
 			budget = Budgets.Movement.LOCK_NODES;
 			phase = Phase.MINE;
 		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
 			bot.log("走不到 " + current.toShortString() + "（" + bot.movement().failReason() + "），换下一个目标");
-			dropTarget(bot);
+			unreachable.tripFailed(bot, realTarget());
+			behind = null;
+			bot.movement().stop();
 			return spent(bot);
 		}
 		return Status.RUNNING;
@@ -836,8 +819,7 @@ public class GatherTask implements BotTask {
 
 	private void reject(BotPlayer bot, BlockPos pos) {
 		if (pos != null) {
-			com.vale.helperbot.trace.Trace.remember(bot, "order.outOfReach", item, pos, "failed there: " + bot.movement().failReason());
-			unreachable.failed(pos, Air.fullBudget(bot), bot.movement().feet());
+			unreachable.refused(bot, pos, "couldn't be mined from where it stood");
 		}
 	}
 

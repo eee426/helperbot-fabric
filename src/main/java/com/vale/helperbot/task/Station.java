@@ -9,7 +9,6 @@ import com.vale.helperbot.guard.Placement;
 import com.vale.helperbot.knowledge.Habitat;
 import com.vale.helperbot.path.BlockTable;
 import com.vale.helperbot.path.Foothold;
-import com.vale.helperbot.path.Air;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -107,14 +106,7 @@ final class Station {
 			failure = Stuck.say(bot.movement().failReason());
 			return BotTask.Status.FAILED;
 		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
-			BlockPos from = bot.movement().provenFrom();
-			if (from != null) {
-				com.vale.helperbot.trace.Trace.remember(bot, "order.outOfReach", item, heading, "a whole search proved the place for the station out of reach, from " + from);
-				unreachable.proven(heading, Air.fullBudget(bot), from);
-			} else if (!seeking) {
-				failure = "去能放" + new ItemStack(item).getHoverName().getString() + "的地方，路走不通（" + bot.movement().failReason() + "）";
-				return BotTask.Status.FAILED;
-			}
+			unreachable.tripFailed(bot, heading);
 			bot.log("去不了那里（" + bot.movement().failReason() + "），换一处");
 			arrived();
 		}
@@ -190,7 +182,6 @@ final class Station {
 		ServerLevel level = bot.level();
 		boolean ceiling = com.vale.helperbot.path.Worlds.hasCeiling(level);
 		BlockPos feet = bot.movement().feet();
-		int breath = Air.fullBudget(bot);
 		int cx = feet.getX() >> 4, cz = feet.getZ() >> 4;
 		BlockPos best = null;
 		double bestDist = Double.MAX_VALUE;
@@ -208,7 +199,7 @@ final class Station {
 								for (int dy = -Budgets.Steps.DRY_GROUND_HEIGHT; dy <= Budgets.Steps.DRY_GROUND_HEIGHT; dy++) {
 									BlockPos q = new BlockPos(x * 16 + i, feet.getY() + dy, z * 16 + j);
 									double d = q.distSqr(feet);
-									if (d < bestDist && roomBeside(level, q) && !unreachable.covers(q, breath, feet)) {
+									if (d < bestDist && roomBeside(level, q) && !unreachable.covers(bot, q)) {
 										best = q;
 										bestDist = d;
 									}
@@ -217,7 +208,7 @@ final class Station {
 							}
 							BlockPos q = new BlockPos(x * 16 + i, Terrain.columnTop(chunk, i, j, Terrain.Height.GROUND) + 1, z * 16 + j);
 							double d = q.distSqr(feet);
-							if (d < bestDist && roomBeside(level, q) && !unreachable.covers(q, breath, feet)) {
+							if (d < bestDist && roomBeside(level, q) && !unreachable.covers(bot, q)) {
 								best = q;
 								bestDist = d;
 							}
@@ -331,7 +322,7 @@ final class Station {
 				pos = null;
 				return BotTask.Status.DONE; // (picked up already)
 			}
-			fetch = new DropFetch();
+			fetch = new DropFetch(unreachable);
 			fetch.start(bot, drops.get(0), com.vale.helperbot.path.Mode.DEFAULT);
 		}
 		if (fetch.tick(bot, com.vale.helperbot.path.Mode.DEFAULT) == DropFetch.Result.RUNNING) {

@@ -6,8 +6,9 @@ import com.vale.helperbot.rules.Budgets;
 import net.minecraft.core.BlockPos;
 
 /**
- * Stuck where it stands: the one judgement for every trip a task sends it on (a structure, a place to
- * explore, a far biome, a source, room for a station, water to scoop). A trip that never got going
+ * Stuck where it stands: asked of the trips on which any place would do (a structure, a place to explore, a far
+ * biome, room for a station). Three pools shut in bedrock, one after another, say nothing of the spot it stands on (TF3): what
+ * a trip to one certain thing comes to is {@link OutOfReach}'s. A trip that never got going
  * (see MovementController#failedWhereItSetOff) may be the place it was going to, out of reach; three
  * in a row from the same spot, it's the spot. Once was taken for stuck at first (structures only): a
  * structure sealed off failed the whole order. Not checked at all for the rest, it went on to the next

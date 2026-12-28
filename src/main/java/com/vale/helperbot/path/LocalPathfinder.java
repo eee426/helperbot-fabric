@@ -616,6 +616,11 @@ public final class LocalPathfinder {
 		return blocksShort;
 	}
 
+	/** More blocks might get it somewhere it couldn't: it turned routes down for want of them, or had none and looked at no building at all. */
+	public boolean shortOfBlocks() {
+		return blocksShort > 0 || !canBuild && !reachOnly;
+	}
+
 	/** Cells it has been through. */
 	public int nodes() {
 		return expanded;

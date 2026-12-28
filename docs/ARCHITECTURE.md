@@ -1,6 +1,6 @@
 # HelperBot 架构
 
-> 最后更新：2026-12-27（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
+> 最后更新：2026-12-28（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
 服务端约 3.42 万行（137 个文件，其中测试 `test/` 约 6,500 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
@@ -95,7 +95,7 @@
 | 危不危险（岩浆、火……） | `Guard.isDangerous`；搜索里问查表的 `BlockTable.dangerous`，答案一样，快 |
 | 能不能挖 | `Guard.canBreak` |
 | 能不能放 | 这个地方行不行 `Placement`；这种方块让不让用 `Restrictions.isBlocked`；真动手放走 `Hands`：`placeBlock` 两样都问，`place` 不问地方行不行，得自己先问 |
-| 什么方块能搭路；包里有几个能用的 | `BuildingBlocks#layable`；`BuildingBlocks.count` |
+| 什么方块能搭路；包里有几个能用的；够不够一份 | `BuildingBlocks#layable`；`BuildingBlocks.count`；`BuildingBlocks.stocked` |
 | 附近哪里有某种方块 | `BlockScanner.find`，由近到远，不加载区块 |
 | 这一格加载了没有；有没有顶（地狱）；地面多高 | `Worlds.loaded`；`Worlds.hasCeiling`；`Worlds.surfaceY`（没加载的也能问） |
 | 这格进不进得去（空的或者能游的水）；是不是能游的水 | `Foothold.canBeIn`；`Foothold.isOpenWater` |
@@ -125,8 +125,9 @@
 | **任务** | |
 | 下单的玩家现在在哪 | `BotPlayer#current`：死过、重进过以后，原来那个玩家对象就停在老地方了；跟玩家说话 `BotPlayer#say` 已经用它 |
 | 这件东西是不是任务要的；路过捡不捡 | `BotPlayer#taskWants`；`BotPlayer#wantsPickup`（多一样：存一些搭路的方块） |
-| 走不出去，是不是被困住了 | 每趟出门失败都问 `Stuck.here`，要说的话在 `Stuck.say` |
-| 这一单已经知道到不了的 | `OutOfReach#covers` |
+| 一趟路为什么没走成 | `MovementController#whyFailed`，只有三种（`Why`）：没有路（全搜过了，搜到上限也算）、缺方块、这次没走成（没找到、绕圈、卡住、半路挖不了）。别看失败的那句话猜 |
+| 没走成的那个目标，还去不去、什么时候再去 | 走不成就告诉 `OutOfReach#tripFailed`，去之前问 `OutOfReach#covers`；方块、地方、怪、掉落物都是它 |
+| 走不出去，是不是被困住了 | `Stuck.here`，只在“去哪都行”的路上问（去远处、找地方放工作台）：近处几个目标都到不了，不等于被困。要说的话在 `Stuck.say` |
 | 失败时人在保护区里怎么办 | `AcquireTask#tryLeavingZone` 统一管：走出去重来。各步骤只管报失败 |
 | **往哪放** | |
 | 数字和清单 | `rules/` 里对应的一份，代码里用名字引用 |
@@ -173,12 +174,12 @@
 | `Expedition` | 附近没有时出远门：去哪、怎么走、半路走不动怎么办，采集、打猎、装东西共用这一份；路上看什么、到了干什么是各步骤自己的。半路走不动：① 先问 `Stuck`，被困住了这一步就失败，要方块；② 去的是探索点，直接换下一处；③ 去的是远处群系或结构，从走到的地方再走，最多 3 次；④ 还不行就放弃那里，群系就从走到的地方重新找一圈，结构让步骤换下一个 |
 | `Explorer` | 2000 格内去哪找：用种子算 2000 格内的群系地图（每 48 格一个点，不加载区块），选最快拿够数的地方。去过、看过的不再去；看过多远由来看的人说（`look`） |
 | `FarBiome` | 2000 格内一处都没有时，让游戏在 1 万格内找最近的那种群系（后台算）。出错和“没有”分开说 |
-| `OutOfReach` | 这一单查实到不了的目标（记忆本）。每条记着它凭什么成立，条件变了才再看。搜完到不了的，连周围 2 格一起记 |
+| `OutOfReach` | **这一单里没走成的目标，还去不去，只有这一份**：方块、地方、怪、掉落物都记在这。怎么办看为什么没走成：没有路，不再去，条件变了才再看（方块：走出 100 格外、或气更多了，连周围 2 格一起记；怪和掉落物：离它近一半、又近了 8 格）；缺方块，补够一份（`BuildingBlocks.stocked`）再去；这次没走成，同一个最多 3 趟，打猎先挑没失败过的。走出保护区重来时全忘 |
 | `CraftStep` / `SmeltStep` / `Station` | 合成、熔炼；需要时自己放工作台/熔炉（身边放不下就找干地），用完收回 |
 | `UseStep` | 用东西做出来：斧子去皮、混凝土粉末浇水、空地图 |
 | `ScoopStep` | 用容器装：桶装水、岩浆和细雪，玻璃瓶装水。附近没有时交给 `Expedition` |
-| `Stuck` | 被困在原地：出门失败时问它。没走出 4 格算一次，同一个地方连着 3 次就是被困，这一单结束，要方块或挖路 |
-| `ComeTask` | `/bot come`，也是一单结束后的回程：走到玩家身边，到不了就原地等 |
+| `Stuck` | 被困在原地：去哪都行的那种路失败时问它。没走出 4 格算一次，同一个地方连着 3 次就是被困，这一单结束，要方块或挖路 |
+| `ComeTask` | `/bot come`，也是一单结束后的回程：走到玩家身边。没有路、缺方块，说一声，原地等，每 30 秒再看；这次没走成就再走，满 3 趟才说回不去 |
 | `MineCost` | 这只机器人挖这一块要花多少：用它手里的工具和气，给采集目标排序 |
 | `RestockStep` | 补方块反射层的活：用采集任务在附近、只从地面挖，补到够数 |
 
@@ -319,18 +320,18 @@
 
 ### 清单和寿命 `memory/`
 
-运行时记住的东西（到不了的方块和怪、暂时绕开的格子、各种“失败几次”）都在 `memory/Memory.java` 一个文件里，按寿命从长到短分层。每层写着装什么、谁往里加、什么时候重来；上一层结束，下面的跟着没了。用它的代码只管逻辑，清单本身放在这里。
+运行时记住的东西（没走成的目标、暂时绕开的格子、各种“失败几次”）都在 `memory/Memory.java` 一个文件里，按寿命从长到短分层。每层写着装什么、谁往里加、什么时候重来；上一层结束，下面的跟着没了。用它的代码只管逻辑，清单本身放在这里。
 
 | 层 | 寿命 | 类 | 谁持有 |
 |---|---|---|---|
 | 世界 | 跟着世界，存档里 | （不在这里：`guard/ProtectionZones`、`guard/Restrictions`） | |
 | 机器人 | 召唤到移除 | `Memory.Bot`：自己捡过什么、日志 | `BotPlayer#memory` |
 | 　定时 | 每条到点就丢 | `Memory.Timed`：暂时绕开的格子、同一步连续失败、暂时不理的怪、刚掉的东西 | `Memory.Bot` 里 |
-| 一单 | `/bot get` 下单到结束 | `Memory.Order`：到不了的方块、探索地图、计划要的物品、规划超时、走出保护区几次、在同一个地方连着几趟没走出去（`task/Stuck`） | `AcquireTask` |
-| 　这一回 | 一单里从上次重新开始算起（走出保护区就全忘） | `Memory.Attempt`：每样失败几次、不采集/不打猎、到不了和缺方块的怪、去过的结构、同一步重复几次 | `Memory.Order` 里 |
+| 一单 | `/bot get` 下单到结束 | `Memory.Order`：探索地图、计划要的物品、规划超时、走出保护区几次、在同一个地方连着几趟没走出去（`task/Stuck`） | `AcquireTask` |
+| 　这一回 | 一单里从上次重新开始算起（走出保护区就全忘） | `Memory.Attempt`：每样失败几次、不采集/不打猎、没走成的目标（`OutOfReach`）、去过的结构、同一步重复几次 | `Memory.Order` 里 |
 | 一步 | 一个采集/打猎/装水/补方块/捡东西的步骤 | `Memory.Gathering`、`Hunting`、`Scooping`、`Restocking`、`Fetching`、`Expedition`（出远门：查过远处群系没有、这一趟受阻几次） | 各步骤 |
 | 　一个目标 | 采集正要挖的那一块 | `Memory.Target`：到了却够不着几次 | `GatherTask` |
-| 一趟路 | 定目标到走到 | `Memory.Trip`：从哪出发、找不到路几次、最后一次没搜到时问的是什么（`path/Asked`）、路上挖不了几次、救急几次、多久没靠近、搜索从哪级起、节点上限、哪里证明过到不了、去过哪、看过哪（`path/Seen`，换气、打架、补方块都不清） | `MovementController`；换气、打架借走时整份复制存起来，还回来时再复制回去 |
+| 一趟路 | 定目标到走到 | `Memory.Trip`：从哪出发、找不到路几次、最后一次没搜到时问的是什么（`path/Asked`）、路上挖不了几次、救急几次、多久没靠近、搜索从哪级起、节点上限、为什么失败、去过哪、看过哪（`path/Seen`，换气、打架、补方块都不清） | `MovementController`；换气、打架借走时整份复制存起来，还回来时再复制回去 |
 | 一次搜索 | 一次 A* | （不在这里：`path/Changes`，挂在每个搜索节点上） | |
 
 缓存（知识层的表、`Escape.Kept`、`path/KeptMaps`、`Worlds#generated`、`path/BlockChanges`）只是把游戏数据算好存起来，不做决定，不在这里。
@@ -373,7 +374,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（302 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（306 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `BodyExam` | 身体的框（`BodyBox`、`Foothold#spot`）跟游戏自己的碰撞对答案：出题考（BB1），真身体站一遍（BB2） |
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
@@ -390,6 +391,7 @@
 | 直接问寻路一次 | `searched`、`searchFor`；挖某一块站哪 `mineRoute`；量估计准不准 `ruler` |
 | 每一步和计划对时间 | `timeSteps`、`timeDoings`、`dugOnTime`；整趟合计 `timeWay`、`onTime`。背后只有一个钩子（`MovementController.stepTap`），后开的会顶掉先开的 |
 | 保护区；岩浆池；地窖；瀑布悬崖；水洞；1×1 的深坑（要放工作台）；顶上封死、空气在旁边的水池 | `protect`、`zoneWithDeadEnds`；`lavaPool`；`cellar`；`cliffWithWaterfall`；`airHole`；`pit`；`inRoofedPool` |
+| 隔着沟、没方块过不去的小岛；机器人路上挖一格就往它头上倒水（让它挖不了） | `gulf`；`waterOnItsHead` |
 | 把气降到刚好要去换；规划不出来时说原因 | `needsAirNow`；`whyNoPlan` |
 
 改了整个服务器的设置（视距之类）要能自己恢复，场景可能中途就结束：放在 `ScenarioRunner` 的收尾里。

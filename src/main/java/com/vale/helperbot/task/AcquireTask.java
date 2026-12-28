@@ -40,7 +40,7 @@ public class AcquireTask implements BotTask {
 
 	/** What this order found out of reach (see OutOfReach). */
 	OutOfReach outOfReach() {
-		return memory.outOfReach;
+		return memory.attempt.outOfReach;
 	}
 
 	/** What this order remembers (see Memory.Order): for the steps that keep their count in it (see Stuck). */
@@ -337,13 +337,13 @@ public class AcquireTask implements BotTask {
 		switch (next) {
 			case CraftPlanner.Gather g -> {
 				gatherItem = g.item();
-				gather = new GatherTask(requester, g.item(), g.count(), mode, memory.outOfReach, memory.explorers,
+				gather = new GatherTask(requester, g.item(), g.count(), mode, memory.attempt.outOfReach, memory.explorers,
 						memory.attempt.structuresDone.computeIfAbsent(g.item(), i -> new java.util.ArrayList<>()), null);
 				phase = Phase.GATHER;
 			}
 			case CraftPlanner.Hunt h -> {
 				huntItem = h.item();
-				hunt = new HuntTask(requester, h.item(), h.count(), mode, h.sources(), memory.explorers, null, memory.attempt.unreachableMobs, memory.attempt.shortOfBlocksMobs, memory.attempt.structuresTried);
+				hunt = new HuntTask(requester, h.item(), h.count(), mode, h.sources(), memory.explorers, null, memory.attempt.outOfReach, memory.attempt.structuresTried);
 				phase = Phase.HUNT;
 			}
 			case CraftPlanner.Use u -> {
@@ -351,28 +351,28 @@ public class AcquireTask implements BotTask {
 				switch (u.way().kind()) {
 					case MOB -> {
 						huntItem = useItem;
-						hunt = new HuntTask(requester, useItem, u.count(), mode, u.mobs(), memory.explorers, u.way().input(), memory.attempt.unreachableMobs, memory.attempt.shortOfBlocksMobs, memory.attempt.structuresTried);
+						hunt = new HuntTask(requester, useItem, u.count(), mode, u.mobs(), memory.explorers, u.way().input(), memory.attempt.outOfReach, memory.attempt.structuresTried);
 						phase = Phase.HUNT;
 					}
 					case SCOOP -> {
-						scoop = new ScoopStep(requester, u.way(), u.count(), mode, memory.explorers);
+						scoop = new ScoopStep(requester, u.way(), u.count(), mode, memory.explorers, memory.attempt.outOfReach);
 						phase = Phase.SCOOP;
 					}
 					default -> {
 						bot.movement().stop();
-						use = new UseStep(requester, u.way(), u.count(), memory.outOfReach);
+						use = new UseStep(requester, u.way(), u.count(), memory.attempt.outOfReach);
 						phase = Phase.USE;
 					}
 				}
 			}
 			case CraftPlanner.Craft c -> {
 				bot.movement().stop();
-				craft = new CraftStep(requester, c, memory.outOfReach);
+				craft = new CraftStep(requester, c, memory.attempt.outOfReach);
 				phase = Phase.CRAFT;
 			}
 			case CraftPlanner.Smelt s -> {
 				bot.movement().stop();
-				smelt = new SmeltStep(requester, s, memory.outOfReach);
+				smelt = new SmeltStep(requester, s, memory.attempt.outOfReach);
 				phase = Phase.SMELT;
 			}
 		}

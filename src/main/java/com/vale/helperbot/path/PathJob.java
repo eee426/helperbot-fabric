@@ -214,9 +214,9 @@ public final class PathJob {
 		return !failed && search.provenUnreachable();
 	}
 
-	/** See {@link LocalPathfinder#blocksShort()}. */
-	public int blocksShort() {
-		return search.blocksShort();
+	/** See {@link LocalPathfinder#shortOfBlocks()}. */
+	public boolean shortOfBlocks() {
+		return search.shortOfBlocks();
 	}
 
 	/** See {@link LocalPathfinder#nodes()}. */

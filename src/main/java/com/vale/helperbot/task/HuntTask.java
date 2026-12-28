@@ -30,7 +30,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * One step of a plan: kill mobs that drop the item until enough has been picked up. Fights like a
@@ -64,23 +63,13 @@ final class HuntTask {
 	/** What this step remembers (see Memory.Hunting). */
 	private final Memory.Hunting memory = new Memory.Hunting();
 	/**
-	 * Mobs a whole search proved out of reach, for the whole order (see AcquireTask), with how far
-	 * off each was then: a new hunt doesn't go back to them. (Only this hunt's own list, it locked
-	 * on to the one spider in a cave under the sea, hunt after hunt.) One more look only once it's
-	 * as close as never before: at most half as far, and at least {@link Budgets.Hunt#CLOSER} blocks closer
-	 * (dug down under the sea bed, or the blaze came down); each look that fails sets the bar
-	 * there, so a mob gets two or three looks at most however it moves. 0: never again (a pocket
-	 * under water).
+	 * What it can't get to, for the whole order: a new hunt doesn't go back to them. (Only this hunt's own list, it would lock
+	 * on to the one spider in a cave under the sea, hunt after hunt: HU2.)
 	 */
-	private final Map<UUID, Double> unreachable;
-	/**
-	 * Mobs a whole search could only get to by building, with no blocks for it: with how many
-	 * blocks it had then. Back on the list once it has more: there is a way, it couldn't lay it.
-	 */
-	private final Map<UUID, Integer> shortOfBlocks;
+	private final OutOfReach unreachable;
 	private Phase phase = Phase.FIND;
 	/** Items on the ground are sources too (a kill's drops, say): the one it's fetching, in FETCH (see DropFetch). */
-	private final DropFetch drops = new DropFetch();
+	private final DropFetch drops;
 	private int startCount = -1;
 	private Mob target;
 	private BlockPos aimedAt;
@@ -102,11 +91,11 @@ final class HuntTask {
 	 *            Interactions): finding and getting to them is the same
 	 */
 	HuntTask(ServerPlayer requester, Item item, int wanted, Mode mode, Map<EntityType<?>, Double> sources, Map<Item, Explorer> explorers,
-			 Item use, Map<UUID, Double> unreachable, Map<UUID, Integer> shortOfBlocks, List<BlockPos> structuresSeen) {
+			 Item use, OutOfReach unreachable, List<BlockPos> structuresSeen) {
 		this.use = use;
 		this.structuresSeen = structuresSeen;
 		this.unreachable = unreachable;
-		this.shortOfBlocks = shortOfBlocks;
+		this.drops = new DropFetch(unreachable);
 		this.explorers = explorers;
 		this.requester = requester;
 		this.item = item;
@@ -162,31 +151,13 @@ final class HuntTask {
 
 	// ---- finding ------------------------------------------------------------------------
 
-	/** Out of the running for now: proven out of reach and not much closer since, or short of blocks and still so. */
-	private boolean ruledOut(BotPlayer bot, Mob m) {
-		Double then = unreachable.get(m.getUUID());
-		if (then != null) {
-			double now = bot.distanceTo(m);
-			if (!(now <= then / 2 && now <= then - Budgets.Hunt.CLOSER)) {
-				return true;
-			}
-		}
-		Integer blocks = shortOfBlocks.get(m.getUUID());
-		return blocks != null && com.vale.helperbot.path.BuildingBlocks.count(bot.getInventory()) <= blocks;
-	}
-
+	/** The nearest it may go for; one it has been for in vain after the others (see OutOfReach). */
 	private Mob nearestPrey(BotPlayer bot, int radius) {
 		ServerLevel level = bot.level();
-		List<Mob> mobs = level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(radius),
-				m -> sources.containsKey(m.getType()) && m.isAlive() && !memory.rejected.contains(m.getUUID()) && !ruledOut(bot, m)
-						&& MobDrops.mayHunt(m) && !ProtectionZones.isProtected(level, m.blockPosition()));
-		Mob best = null;
-		for (Mob m : mobs) {
-			if (best == null || bot.distanceToSqr(m) < bot.distanceToSqr(best)) {
-				best = m;
-			}
-		}
-		return best;
+		return level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(radius),
+						m -> sources.containsKey(m.getType()) && m.isAlive() && !memory.rejected.contains(m.getUUID()) && !unreachable.covers(bot, m)
+								&& MobDrops.mayHunt(m) && !ProtectionZones.isProtected(level, m.blockPosition()))
+				.stream().min(java.util.Comparator.<Mob>comparingInt(unreachable::tries).thenComparingDouble(bot::distanceToSqr)).orElse(null);
 	}
 
 	/** Spawns naturally somewhere in this dimension (it's in some biome's spawn list). */
@@ -269,7 +240,7 @@ final class HuntTask {
 		ServerLevel level = bot.level();
 		List<Object> seen = new java.util.ArrayList<>();
 		for (Mob m : level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(Budgets.Hunt.SCAN_RADIUS), m -> sources.containsKey(m.getType()))) {
-			String why = !m.isAlive() ? "dead" : memory.rejected.contains(m.getUUID()) ? "rejected" : ruledOut(bot, m) ? "ruled out"
+			String why = !m.isAlive() ? "dead" : memory.rejected.contains(m.getUUID()) ? "rejected" : unreachable.covers(bot, m) ? "out of reach"
 					: !MobDrops.mayHunt(m) ? "may not hunt" : ProtectionZones.isProtected(level, m.blockPosition()) ? "protected" : "candidate";
 			seen.add(com.vale.helperbot.trace.Trace.fields("mob", m, "dist", bot.distanceTo(m), "underWater", m.isUnderWater(), "is", why));
 		}
@@ -302,7 +273,7 @@ final class HuntTask {
 		ServerLevel level = bot.level();
 		wayTo.clear();
 		for (Mob m : level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(Budgets.Hunt.SCAN_RADIUS),
-				m -> sources.containsKey(m.getType()) && m.isAlive() && !memory.rejected.contains(m.getUUID()) && !ruledOut(bot, m)
+				m -> sources.containsKey(m.getType()) && m.isAlive() && !memory.rejected.contains(m.getUUID()) && !unreachable.covers(bot, m)
 						&& MobDrops.mayHunt(m) && !ProtectionZones.isProtected(level, m.blockPosition()) && m.isUnderWater())) {
 			wayTo.put(m, new Spot(com.vale.helperbot.bot.Sight.attackSpot(bot, m), m.blockPosition()));
 		}
@@ -363,8 +334,7 @@ final class HuntTask {
 			if (nearest != null && m.getType() == nearest.getType()
 					&& Math.abs(m.getBlockX() - nearest.getBlockX()) <= Budgets.OutOfReach.POCKET && Math.abs(m.getBlockY() - nearest.getBlockY()) <= Budgets.OutOfReach.POCKET
 					&& Math.abs(m.getBlockZ() - nearest.getBlockZ()) <= Budgets.OutOfReach.POCKET) {
-				com.vale.helperbot.trace.Trace.remember(bot, "attempt.unreachableMobs", m, m.blockPosition(), "under water, in the pocket of the nearest the way found no way to");
-				unreachable.put(m.getUUID(), 0.0); // under water: not again this order
+				unreachable.never(bot, m, "under water, in the pocket of the nearest the way found no way to");
 				out++;
 			} else {
 				left++;
@@ -531,8 +501,9 @@ final class HuntTask {
 			setPhase(Phase.FIND);
 			return BotTask.Status.RUNNING;
 		}
-		// Close by: on the way there, however long the way, it isn't chasing yet.
-		if (bot.distanceTo(target) <= Budgets.Movement.FOLLOW_RANGE) {
+		// Close by: on the way there, however long the way, it isn't chasing yet. Nor while it stands thinking if there's a way at
+		// all: that's half a minute and more, and "couldn't catch it" would come before the search could say no (HU2).
+		if (bot.distanceTo(target) <= Budgets.Movement.FOLLOW_RANGE && !bot.movement().deciding()) {
 			chaseTicks++;
 		}
 		if (chaseTicks > Budgets.Hunt.CHASE_TIMEOUT || !MobDrops.mayHunt(target)) {
@@ -573,25 +544,14 @@ final class HuntTask {
 		Mob prey = target;
 		com.vale.helperbot.path.PathGoal inReach = com.vale.helperbot.bot.Sight.attackSpot(bot, prey);
 		BlockPos at = prey.blockPosition();
-		// Only what its own search for this one found: before it has set off, what the movement
-		// remembers is about the last target (a drop it couldn't get to), and every mob it picked
-		// after that was "out of reach" without a search, one after another, the lot.
-		if (aimedAt != null && bot.movement().shortOfBlocks() != null) {
-			int blocks = com.vale.helperbot.path.BuildingBlocks.count(bot.getInventory());
-			bot.log(target.getType().getDescription().getString() + " 要垫方块才过得去，身上的不够（" + blocks + " 个），有了更多方块再打它，先换一只");
-			com.vale.helperbot.trace.Trace.remember(bot, "attempt.shortOfBlocksMobs", target, target.blockPosition(), "needs more blocks than " + blocks);
-			shortOfBlocks.put(target.getUUID(), blocks);
-			target = null;
-			bot.movement().stop();
-			setPhase(Phase.FIND);
-			return BotTask.Status.RUNNING;
-		}
-		if (aimedAt != null && bot.movement().provenFrom() != null) {
-			double far = bot.distanceTo(target);
-			bot.log(target.getType().getDescription().getString() + " 到不了（" + (int) far + " 格外），除非离它近一半而且近 " + (int) Budgets.Hunt.CLOSER + " 格以上，这一单不再打它，换一只");
-			com.vale.helperbot.trace.Trace.remember(bot, "attempt.unreachableMobs", target, target.blockPosition(), "whole search proved it out of reach from " + bot.movement().provenFrom() + ", " + (int) far + " blocks off");
-			memory.rejected.add(target.getUUID());
-			unreachable.put(target.getUUID(), far);
+		// Its own trip's failure only: before it has set off, the one that failed was for the last target (a drop it couldn't
+		// get to), and every mob it picked after that would be "out of reach" without a search, one after another, the lot.
+		if (aimedAt != null && bot.movement().status() == MovementController.Status.FAILED) {
+			MovementController.Why why = bot.movement().whyFailed();
+			unreachable.tripFailed(bot, target);
+			bot.log(target.getType().getDescription().getString() + " 到不了（" + (int) bot.distanceTo(target) + " 格外，" + bot.movement().failReason() + "）"
+					+ (!unreachable.covers(bot, target) ? "，还能再试" : why == MovementController.Why.SHORT_OF_BLOCKS ? "，这一单不再打它，除非方块补够了" : "，这一单不再打它")
+					+ "，换一只");
 			target = null;
 			bot.movement().stop();
 			setPhase(Phase.FIND);
@@ -600,7 +560,7 @@ final class HuntTask {
 		// Far off it keeps to the whole way it made sure of; close by it keeps up with the small windows.
 		boolean near = bot.distanceTo(prey) <= Budgets.Movement.FOLLOW_RANGE;
 		if (bot.movement().status() != MovementController.Status.MOVING) {
-			if (aimedAt == null || !near || bot.movement().status() == MovementController.Status.FAILED) {
+			if (aimedAt == null || !near) {
 				bot.movement().goTo(inReach, at, mode);
 			} else {
 				bot.movement().follow(inReach, at, mode);

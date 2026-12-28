@@ -9,7 +9,6 @@ import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.knowledge.BuildingSources;
 import com.vale.helperbot.game.DropAnalysis;
-import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.BuildingBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -79,7 +78,7 @@ public final class RestockStep implements Restock {
 		}
 		List<BlockPos> nearest = BlockScanner.find(level, bot.blockPosition(), Budgets.Restock.SCAN_CHUNKS,
 				state -> gives.containsKey(state.getBlock()) && DropAnalysis.dropsFrom(gives.get(state.getBlock()), state),
-				pos -> !unreachable.covers(pos, Air.fullBudget(bot), bot.blockPosition()) && Guard.canBreak(level, pos, level.getBlockState(pos))
+				pos -> !unreachable.covers(bot, pos) && Guard.canBreak(level, pos, level.getBlockState(pos))
 						&& !bot.movement().hands().laid(pos), // the ground, not its own bridge
 				1);
 		if (nearest.isEmpty()) {

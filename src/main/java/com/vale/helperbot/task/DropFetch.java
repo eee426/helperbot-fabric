@@ -21,8 +21,8 @@ import java.util.List;
  * <p>
  * Fetching one goes through the path planner and follows the item as it moves (sinking, floating,
  * rolling): when it has moved, the plan is made again for where it is now. Nothing moves the bot but
- * the plan. It ends when the item is gone (picked up, or taken or despawned), when the planner
- * finds no way to it (then that item is set aside), or when the way the planner finds costs more
+ * the plan. It ends when the item is gone (picked up, or taken or despawned), when it can't
+ * get there (then that item is set aside), or when the way the planner finds costs more
  * than the task's next best source (see {@link #start}; then it's weighed by that way from then on):
  * either way the task picks its next source.
  * <p>
@@ -38,7 +38,7 @@ final class DropFetch {
 		RUNNING,
 		/** It's gone from the ground (picked up, or gone some other way): on to the next source. */
 		GONE,
-		/** The planner finds no way to it: set aside. */
+		/** It couldn't get there: set aside (see OutOfReach#tripFailed for how long). */
 		UNREACHABLE,
 		/** The way the planner finds costs more than the next best source: weighed by that from now on. */
 		DEAR
@@ -46,6 +46,8 @@ final class DropFetch {
 
 	/** What this fetching remembers (see Memory.Fetching). */
 	private final Memory.Fetching memory = new Memory.Fetching();
+	/** The order's: what it can't get to, items among it. */
+	private final OutOfReach unreachable;
 	private ItemEntity target;
 	private Vec3 aimedAt;
 	private int aimedTick;
@@ -56,11 +58,14 @@ final class DropFetch {
 	/** The last route it weighed (see {@link #tooDear}). */
 	private Object weighed;
 
+	DropFetch(OutOfReach unreachable) {
+		this.unreachable = unreachable;
+	}
 
-	/** Wanted items lying within {@code radius}: not in protected chunks, not ones it found no way to. */
+	/** Wanted items lying within {@code radius}: not in protected chunks, not ones it can't get to. */
 	List<ItemEntity> nearby(BotPlayer bot, Item item, double radius) {
 		return bot.level().getEntitiesOfClass(ItemEntity.class, bot.getBoundingBox().inflate(radius),
-				e -> e.isAlive() && e.getItem().is(item) && !memory.unreachable.contains(e.getUUID())
+				e -> e.isAlive() && e.getItem().is(item) && !unreachable.covers(bot, e)
 						&& !ProtectionZones.isProtected(bot.level(), e.blockPosition()));
 	}
 
@@ -153,8 +158,7 @@ final class DropFetch {
 		}
 		if (m.status() == MovementController.Status.FAILED) {
 			bot.log("去" + e.getItem().getHoverName().getString() + "那里的路找不到（" + m.failReason() + "），先不管它");
-			com.vale.helperbot.trace.Trace.remember(bot, "fetching.unreachable", e, e.blockPosition(), "no way: " + m.failReason());
-			memory.unreachable.add(e.getUUID());
+			unreachable.tripFailed(bot, e);
 			target = null;
 			return Result.UNREACHABLE;
 		}
@@ -167,8 +171,7 @@ final class DropFetch {
 			bot.log("异常：规划认为到了" + e.getItem().getHoverName().getString() + "的拾取范围，实际差一点（机器人 "
 					+ String.format(java.util.Locale.ROOT, "%.2f, %.2f, %.2f，物品 %.2f, %.2f, %.2f", bot.getX(), bot.getY(), bot.getZ(),
 					e.getX(), e.getY(), e.getZ()) + "）。这是 bug，请把这段日志发给开发者；先不管它");
-			com.vale.helperbot.trace.Trace.remember(bot, "fetching.unreachable", e, e.blockPosition(), "arrived 3 times without picking it up, at " + bot.position());
-			memory.unreachable.add(e.getUUID());
+			unreachable.never(bot, e, "arrived 3 times without picking it up, at " + bot.position());
 			target = null;
 			return Result.UNREACHABLE;
 		}

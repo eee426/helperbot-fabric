@@ -42,6 +42,16 @@ public final class MovementController {
 		IDLE, MOVING, ARRIVED, FAILED
 	}
 
+	/** Why a trip failed: all there is to go by for what to do about where it was going (see task/OutOfReach, that says what). */
+	public enum Why {
+		/** A whole search found no way there, or none before its limit: the same again would take as long. Never said on what breath is left, only with the head out. */
+		NO_WAY,
+		/** A whole search found no way there on the blocks it has, too few: with more it may. */
+		SHORT_OF_BLOCKS,
+		/** Something on the way, or no luck looking: going round in circles, stuck, digs that wouldn't go. It says nothing of the place. */
+		MISHAP
+	}
+
 	/** Place the pillar block only once the feet are this far above the cell (see PillarStep). */
 	static final double PILLAR_CLEARANCE = 0.05;
 	int pillarJumps;
@@ -201,20 +211,9 @@ public final class MovementController {
 		return status == Status.FAILED && trip.from != null && bot.blockPosition().distManhattan(trip.from) < Budgets.Movement.STUCK_BLOCKS;
 	}
 
-	/**
-	 * Where it stood when a whole search found the target out of reach, null if it hasn't. Only ever
-	 * from a search: it may run short of breath on a way that's there, and that says nothing.
-	 */
-	public BlockPos provenFrom() {
-		return trip.provenFrom;
-	}
-
-	/**
-	 * Where it stood when a whole search found a way only by building, and it had no blocks for it
-	 * and none to dig around it; null if not. Not out of reach: with blocks it may well get there.
-	 */
-	public BlockPos shortOfBlocks() {
-		return trip.shortOfBlocksAt;
+	/** Why the trip failed; null: it hasn't. (Stopped by someone, it's no trip any more: see {@link Status#IDLE}.) */
+	public Why whyFailed() {
+		return status == Status.FAILED ? trip.why : null;
 	}
 
 
@@ -226,7 +225,7 @@ public final class MovementController {
 	 * at a time, took minutes and most of its air to learn. Started with the head out of the water,
 	 * where thinking costs nothing. Its route is then the way, and is walked without thinking again
 	 * unless the world or its breath turn out otherwise; {@link #wayEnd} says where it comes out, and
-	 * {@link #provenFrom} is set if there's none.
+	 * with none the trip fails, {@link Why#NO_WAY}.
 	 *
 	 * @param anyOf where each target can be got at from
 	 */
@@ -842,13 +841,13 @@ public final class MovementController {
 		if (askForBlocks()) {
 			// Maybe a bridge or pillar would work: get some blocks first (see wantsBlocks). After the
 			// small windows, which prove nothing.
-			routes.exhaustedForBlocks = false;
+			routes.wholeForBlocks = false;
 			return;
 		}
 		if (lookedEnough()) {
 			int r = routes.levels[routes.levels.length - 1].radiusXZ();
 			// Under water the usual reason is air: nowhere it could go and still get back up in time.
-			fail(headUnderwater() && !ignoreAir
+			fail(Why.MISHAP, headUnderwater() && !ignoreAir
 					? "在水下，一口气能去又能回来换气的地方里找不到路（离换气的出口太远，或者头顶要挖的太慢）"
 					: "方圆 " + r + " 格内都找不到能走的路（被保护区、岩浆、太高的墙挡住，或者没有方块可以搭路）");
 		}
@@ -897,7 +896,7 @@ public final class MovementController {
 				trip.ticksWithoutProgress = 0;
 				replan("太久没靠近目标，扩大搜索范围");
 			} else {
-				fail("用最大搜索范围也没能靠近目标，可能在原地绕圈");
+				fail(Why.MISHAP, "用最大搜索范围也没能靠近目标，可能在原地绕圈");
 			}
 		}
 	}
@@ -943,7 +942,7 @@ public final class MovementController {
 		}
 		frozenTicks = 0;
 		if (++trip.recoveries > Budgets.Watchdog.MAX_RECOVERIES) {
-			fail("在 " + feet().toShortString() + " 卡住，动不了");
+			fail(Why.MISHAP, "在 " + feet().toShortString() + " 卡住，动不了");
 			return;
 		}
 		replan("原地 2 秒没动，自我恢复（" + frozenAt(now) + "）");
@@ -972,10 +971,11 @@ public final class MovementController {
 		return s.toString();
 	}
 
-	void fail(String reason) {
+	void fail(Why why, String reason) {
+		trip.why = why;
 		bot.log("移动失败：" + reason);
 		com.vale.helperbot.trace.Trace.event(bot, "move.fail", "reason", reason, "at", feet(), "target", target, "recoveries", trip.recoveries,
-				"emptyPlans", trip.emptyPlans, "refusedDigs", trip.refusedDigs, "provenFrom", trip.provenFrom, "minLevel", trip.minLevel,
+				"emptyPlans", trip.emptyPlans, "refusedDigs", trip.refusedDigs, "why", why, "minLevel", trip.minLevel,
 				"bestDistance", trip.bestDistance);
 		hands.abortBreaking();
 		failReason = reason;
@@ -1272,19 +1272,14 @@ public final class MovementController {
 	public void noBlocksAround() {
 		wantsBlocks = false;
 		if (lookedEnough()) {
-			// The whole search went through all it looks at (see RouteSearch#endLocked) and blocks to
-			// build a way were all it wanted: not "no way there", a way it can't lay yet.
-			if (routes.exhaustedForBlocks) {
-				trip.shortOfBlocksAt = feet();
-			}
-			fail("没有路可走，附近也挖不到可以用来搭路的方块");
+			fail(routes.wholeForBlocks ? Why.SHORT_OF_BLOCKS : Why.MISHAP, "没有路可走，附近也挖不到可以用来搭路的方块");
 		}
 	}
 
 	/** Waiting for blocks, if building might give a way (see {@link #wantsBlocks}). False if not worth it. */
 	boolean askForBlocks() {
 		// Lent to the restock itself: it's what would answer, and it waits on this (they waited on each other).
-		if (engaged || lent || body.isInWater() || body.inLava() || BuildingBlocks.count(bot.getInventory()) >= Conduct.Building.TOP_UP) {
+		if (engaged || lent || body.isInWater() || body.inLava() || BuildingBlocks.stocked(bot.getInventory())) {
 			return false;
 		}
 		com.vale.helperbot.trace.Trace.event(bot, "move.wantsBlocks", "target", target, "from", feet(), "has", BuildingBlocks.count(bot.getInventory()));
@@ -1482,7 +1477,7 @@ public final class MovementController {
 				m.replan("要挖的方块不允许挖：" + state.getBlock().getName().getString());
 			} else if (m.hands.mine(d.at(), state, Hands.AUTO_TOOL) == Hands.MineResult.FAILED) {
 				if (++m.trip.refusedDigs >= Budgets.Movement.MAX_REFUSED_DIGS) {
-					m.fail("路上要挖的格子 " + m.trip.refusedDigs + " 次都挖不了（最后是 " + d.at().toShortString() + "）");
+					m.fail(Why.MISHAP, "路上要挖的格子 " + m.trip.refusedDigs + " 次都挖不了（最后是 " + d.at().toShortString() + "）");
 				} else {
 					m.replan("挖不动 " + d.at().toShortString());
 				}
