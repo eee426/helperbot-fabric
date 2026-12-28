@@ -267,6 +267,7 @@
 | `moves/*` | 搜索会的动作：走、游、挖、往下挖、搭桥和往上垫，`Moves.ALL` 是全部。每个动作只说一件事（`tell`）：从这一格出发的每种步子，用 `Recipe` 的词按先后说一遍 |
 | `moves/Recipe` | **一步按先后说**：要什么条件、先干什么、再干什么，例如挖隧道是 `r.step().onto(t).dig(t).dig(up).walk(t)`。有两个读法：`LocalPathfinder.Doings` 照真实世界一件件算（能不能做、时间、气、走完的世界，每件都看前一件做完以后的世界）；`moves/AtLeast` 只算最少要多少 |
 | `moves/AtLeast` | 同一份配方，估计那边怎么读：只看得见进的那格和它上面一格（横着又上下的步子多看一格），看得见的照实算，看不见的按最好的算，所以只会说少。跟规划对不上时 `-Hcheck` 报 `HCHECK step over` |
+| `moves/Least` | 估计给一步定价时知道的那点东西：从哪边进那一格，那格和它上面一格里是什么 |
 | `moves/Stroke` | **怎么游一格，只有这一份**。`SwimMove` 用它生成步骤，换气表和“原路游回去”（`LocalPathfinder#wayBack`）用它算时间；加一种游法只改这里 |
 | `moves/MoveTimes` | **跳上、走下、直着落、垫高、放一块各几刻，只有这一份**，规划和估计都查它。它是把身体的做法另说一遍，改了 `WalkStep`、`FallStep`、`PillarStep` 要跟着改，场景 MT1 会报 |
 | `moves/MoveRules` | **动作的规矩，只有这一份**：能掉多高、落地的代价、水里怎么走、什么时候能冲刺游泳、头在水下能挖什么、上楼梯不用跳 |
@@ -374,6 +375,7 @@
 |---|---|
 | `Scenarios` | 全部场景（302 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
+| `BodyExam` | 身体的框（`BodyBox`、`Foothold#spot`）跟游戏自己的碰撞对答案：出题考（BB1），真身体站一遍（BB2） |
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
 | `SceneExport` | 把存档里的一块地形导出成 `scenes/` 里的文件（环境变量 `HELPERBOT_EXPORT`） |
 
