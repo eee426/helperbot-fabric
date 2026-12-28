@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-27（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
-服务端约 3.45 万行（136 个文件，其中测试 `test/` 约 6,600 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
+服务端约 3.42 万行（137 个文件，其中测试 `test/` 约 6,500 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
 每条任务链实际怎么走、每个函数被测试跑过多少，看 `HelperBot 行为图.html`。
 
@@ -73,8 +73,8 @@
 | **站位和目标** | |
 | 站在哪能挖到这一块；手多长 | `MineSpot.reachGoal`；`MineSpot.reach` |
 | 站在这一格够不够得着某样东西（挖、装、打、捡都是） | `InReach`：只描述机器人这边是什么、目标在哪、距离多少，判断和范围都由它推出来 |
-| 规划落脚点时机器人多高多宽；站哪能打到它 | `MineSpot#standing`；`Sight.attackSpot` |
-| 给目标加条件，或者“或”上别的地方 | `PathGoal.and`、`orAlso`、`withReach`，范围、“别处多远”、“到这算不算完”会一起带过去；手写新的 lambda 就全丢了。`anywhere`、`anywhereFrom` 只带一部分，用前看它们自己写的 |
+| 规划落脚点时机器人多高多宽；站哪能打到它；从现在站的地方打不打得到 | `MineSpot#standing`；`Sight.attackSpot`；`Sight.canHit` |
+| 给目标加条件，或者“或”上别的地方，或者说它哪儿都可能成立 | `PathGoal.and`、`orAlso`、`withReach`、`anywhere`、`anywhereFrom`：没说的都照原来那个目标（背后是 `GoalLike`），范围、“别处多远”、“到这算不算完”会一起带过去；手写新的 lambda 就全丢了 |
 | 一堆目标里有没有到得了的、是哪个（不挖） | `MovementController#findWay` 配 `PathGoal.anyOf`，一次搜完，别一个一个试 |
 | 目标在哪成立（估计要靠它） | `PathGoal` 的 `reach`（目标周围多远都算）、`elsewhere`（别处至少多远，0 是哪儿都行）、`done`（到这里这一趟算不算完） |
 | 手上的路线是不是去现在这个目标的 | `MovementController#routeReachesGoal` |
@@ -109,6 +109,8 @@
 | 现在能不能跑；上这一格是不是走楼梯、不用跳 | `Mode#runs`；`MoveRules.stairStep`、`climbsStair` |
 | **物品和生物** | |
 | 挖它掉不掉要的东西、掉几成；用包里哪件工具 | `DropAnalysis.dropsFrom`、`rate`；`DropAnalysis.toolSlotFor` |
+| 这种方块要不要合适的工具才掉东西，手里这件算不算 | `Digging.rightTool` |
+| 要做出几个，得合成几次、烧几个 | `RecipeIndex.Craft#times`、`RecipeIndex.Smelt#times` |
 | 挖得最快的工具；是不是快坏了、不能再用 | `BreakTimes.bestToolSlot`；`BreakTimes.usedUp` |
 | 包里有几个 | 原版的 `Inventory#countItem`，别自己数 |
 | 这东西生存能不能拿到、服务器让不让 | `Obtainability.refusal` |
@@ -117,6 +119,7 @@
 | 哪些结构有它；去哪一个 | `StructureIndex.holding`（方块）、`spawning`（生物）；找方块 `StructureOdds.nearestWorthIt`，找生物只比距离 `StructureIndex.nearest` |
 | **任务** | |
 | 下单的玩家现在在哪 | `BotPlayer#current`：死过、重进过以后，原来那个玩家对象就停在老地方了；跟玩家说话 `BotPlayer#say` 已经用它 |
+| 这件东西是不是任务要的；路过捡不捡 | `BotPlayer#taskWants`；`BotPlayer#wantsPickup`（多一样：存一些搭路的方块） |
 | 走不出去，是不是被困住了 | 每趟出门失败都问 `Stuck.here`，要说的话在 `Stuck.say` |
 | 这一单已经知道到不了的 | `OutOfReach#covers` |
 | 失败时人在保护区里怎么办 | `AcquireTask#tryLeavingZone` 统一管：走出去重来。各步骤只管报失败 |
@@ -150,7 +153,7 @@
 | `ItemPickerScreen` | 选物品：先按维度（数据来自 `/bot where`，见 `ClientWhere`），再按创造模式物品栏分类 |
 | `AmountScreen` | 选数量和模式，发出 `/bot get` |
 | `ChunkMapScreen`, `ClientZones` | 俯视地图上选区块保护（数据来自 `/bot protect query`） |
-| `TouchScreen` | 手指和鼠标都能用的界面基类 |
+| `TouchScreen` | 手指和鼠标都能用的界面基类；是点一下还是拖动，问它的 `Press` |
 
 ## ② 任务层：要做什么
 
@@ -239,7 +242,7 @@
 | `Doer` 和 `WalkStep` / `FallStep` / `PillarStep` / `BreatheStep` | 一步里的每件事（`path/Doing`）怎么一刻一刻做，每种一个，登记在 `MovementController.DOERS`。走和游都是 `WalkStep`；挖、放、等水下来写在 `MovementController` 里 |
 | `Hands` | 挖和放，全局总闸的执行层，工具选择。头在水下不许挖，只有封在水里时例外（`digOut`，只有换气层开关） |
 | `Body` | 碰撞、重力、摔伤、浮沉；被挡住时沿没挡的方向滑只有 `slide` 一处 |
-| `Sight` | 能不能打到一个实体：够得着且看得见，当作寻路目标用 |
+| `Sight` | 能不能打到一个实体：够得着且看得见；当作寻路目标用，也答现在打不打得到 |
 | `Perf` | 只测量：每刻时间花在哪（`/bot perf`） |
 
 加一种新的移动方式：`path/moves` 里加一个动作，用 `Recipe` 的词把它的步子按先后说一遍（`Move#tell`），在 `Moves.ALL` 登记一行，寻路和估计就都会用它。缺一个词，就在 `Recipe` 加，三处各说它是什么：`LocalPathfinder.Doings`（真做要多久、之后世界什么样）、`moves/AtLeast`（最少多少）、`MovementController.DOERS`（谁来做，漏了一启动就报错）。
@@ -269,6 +272,7 @@
 | `Changes`, `AfterRoute` | 路线走到这里，把世界改成了什么样。`Changes` 只记“哪一格现在是什么方块”；`AfterRoute` 是原世界叠上它，和真实世界同一种问法（`getBlockState`）。走法、终点判断、回空气的时间都问它 |
 | `Avoided` | 搜索暂时绕开的格子（同一步失败 3 次或超时，绕开 30 秒），分两种：“其实是实心的”，里面有方块的照样可以挖过去；“别再去的终点”，挖也不往那里挖 |
 | `PathStep`, `Doing`, `Candidate`, `PathGoal` | 一步和它的清单（`Doing`：每件事带计划几刻，规划记下，身体照着做）、一个候选（代价和真实刻数分开记）、路线可以在哪结束（`toClear`：到那里还要原地挖掉什么；`extraWork`：在那里干活比最好的地方多花多久） |
+| `GoalLike` | 从别的目标改出来的目标的底子：自己没说的都照原来那个（`PathGoal.and` 那几个用它） |
 | `PathJob`, `Snapshot`, `Worlds` | 后台线程：主线程复制附近的区块（`Snapshot`），所有机器人共用 1 个后台线程在副本上算，换气的路不排队；`Worlds` 让同一段代码在真实世界和副本上都能跑 |
 | `Air`, `Escape`, `EscapeAfter` | **水下的气量规则**：气的预算（剩余空气 + 允许扣的血）必须够它从当前位置出水。`Escape` 答“从这格游到能呼吸要多少刻”，不算挖；`EscapeAfter` 是路线改过的世界里的同一张表。寻路、换气、选目标都用它们 |
 | `AirField` | `Escape` 背后的那张表：整片水共用一张，从水和空气挨着的地方往水里算，问到哪算到哪，最远到一口气够得着的地方（`Air#mostUp`，平常约 53 格）；一口气够不着、正在逃命时，按还能活多久看（`Air#life`） |
@@ -374,7 +378,8 @@
 | 判过没过 | `Scenario.has`；`Context` 的 `ended`、`count`、`logHas`、`logCount`；`staysDry`、`roundTheEdge` |
 | 直接问寻路一次 | `searched`、`searchFor`；挖某一块站哪 `mineRoute`；量估计准不准 `ruler` |
 | 每一步和计划对时间 | `timeSteps`、`timeDoings`、`dugOnTime`；整趟合计 `timeWay`、`onTime`。背后只有一个钩子（`MovementController.stepTap`），后开的会顶掉先开的 |
-| 保护区；岩浆池；地窖；瀑布悬崖；水洞 | `protect`、`zoneWithDeadEnds`；`lavaPool`；`cellar`；`cliffWithWaterfall`；`airHole` |
+| 保护区；岩浆池；地窖；瀑布悬崖；水洞；1×1 的深坑（要放工作台）；顶上封死、空气在旁边的水池 | `protect`、`zoneWithDeadEnds`；`lavaPool`；`cellar`；`cliffWithWaterfall`；`airHole`；`pit`；`inRoofedPool` |
+| 把气降到刚好要去换；规划不出来时说原因 | `needsAirNow`；`whyNoPlan` |
 
 改了整个服务器的设置（视距之类）要能自己恢复，场景可能中途就结束：放在 `ScenarioRunner` 的收尾里。
 
