@@ -1353,6 +1353,23 @@ public final class Scenarios {
 				}, c -> c.logCount("先去别处") > 3 ? Scenario.Outcome.fail("在原地来回改主意（" + c.logCount("先去别处") + " 次，第 " + c.ticks() + " 刻）")
 						: Scenario.has(Items.LEATHER, 1).check(c)),
 
+				new Scenario("HU8", "要 1 个生牛肉：东边 20 格一头不动的牛，西边 26 格地上躺着一块；两边的路按同一个速度算，打牛快一点：去打牛（以前打猎的路每格多算 1.4 刻，会去捡远的那块）", MINUTE, (a, bot, me) -> {
+					a.level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(a.level, a.origin.getX() - 25.5, Arena.SURFACE + 0.1, a.origin.getZ() + 0.5,
+							new ItemStack(Items.BEEF), 0, 0, 0));
+					a.spawn(EntityType.COW, 20, Arena.SURFACE, 0).setNoAi(true);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.BEEF, 1, Mode.NORMAL);
+				}, c -> {
+					if (c.bot().getInventory().countItem(Items.BEEF) < 1) {
+						return c.ended() ? Scenario.Outcome.fail("没拿到就结束了") : null;
+					}
+					return c.arena().level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+							new net.minecraft.world.phys.AABB(c.arena().at(-26, Arena.SURFACE, 0)).inflate(2)).isEmpty()
+							? Scenario.Outcome.fail("去捡了远的那块") : Scenario.Outcome.pass("打了牛，地上那块还在");
+				}),
+
 				new Scenario("HU5", "一片 30 格深的海（63×63，一半在地面上围起来），海底下 20 格的竖井通到一个小水洞，鱿鱼在洞里：从海面潜下去再回来一口气不够（洪水搜索也说游不到），能从岸上挖下去、从海底下面横着挖过去；全量搜索不再把整片海、每一档气都试一遍，撞到 100 万上限什么也没找到（实测 now-glow24，种子 18049787748125：九成寻路时间在这种搜索上）；找到能挖过去的路就照着走，不在原地从头再搜一遍", 6 * MINUTE, (a, bot, me) -> {
 					// The sea: walled in over the ground, its bottom 15 into it; the surface at y=55.
 					a.fill(8, Arena.SURFACE, -32, 72, 56, 32, Blocks.STONE);

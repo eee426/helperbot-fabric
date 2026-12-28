@@ -132,9 +132,13 @@ public final class LocalPathfinder {
 		int air;
 		/** No longer than this back up to air from here: the soonest way, or the way it came (see {@link #wayBack}). */
 		double back;
-		/** With the head under: where this dive went under (null if the search set off under water), and the way since, in ticks as the way-up table has it. */
+		/** With the head under: where this dive went under (null if the search set off under water). */
 		Node dive;
-		double since;
+		/**
+		 * How long the head has been under water here, ticks, at the least (see {@link #underAfter}); 0 with it
+		 * out, or with no limit on the breath.
+		 */
+		double under;
 		/** Real ticks of the step that led here. */
 		double ticks;
 		/** The next of its cell's (see {@link #kept}). */
@@ -169,15 +173,13 @@ public final class LocalPathfinder {
 		}
 
 		/** The rest of what the step that led here makes of it. */
-		void after(Candidate c, AfterRoute world, int blocks, double back, double moved) {
+		void after(Candidate c, AfterRoute world, int blocks, double back, double under) {
 			this.ticks = c.ticks();
 			this.blocks = blocks;
 			this.changes = world.changes;
 			this.back = back;
-			boolean under = !Air.breathable(world, pos);
-			boolean sameDive = under && parent.back > 0;
-			this.dive = sameDive ? parent.dive : under ? this : null;
-			this.since = sameDive ? parent.since + moved : 0;
+			this.dive = back == 0 ? null : parent.back > 0 ? parent.dive : this;
+			this.under = under;
 		}
 	}
 
@@ -328,6 +330,7 @@ public final class LocalPathfinder {
 	 */
 	private void prime() {
 		startNode.back = Air.breathable(level, origin) ? 0 : escape.ticks(origin);
+		startNode.under = startNode.back == 0 ? 0 : air.full() - startNode.air;
 		double h = heuristic(origin);
 		startNode.f = heuristic(startNode) * heuristicWeight;
 		closestH = h;
@@ -369,7 +372,7 @@ public final class LocalPathfinder {
 			// What's left from it was only known to be more than it took to wait: now a bit more of it.
 			front = Math.max(front, node.f);
 			if (node.atLeast) {
-				double left = heuristic(node.pos, under(node), (front - node.g) / heuristicWeight + MORE);
+				double left = heuristic(node.pos, node.under, (front - node.g) / heuristicWeight + MORE);
 				node.atLeast = atLeast;
 				if (node.g + left * heuristicWeight > node.f) {
 					node.f = node.g + left * heuristicWeight;
@@ -499,6 +502,7 @@ public final class LocalPathfinder {
 		end.blocks = node.blocks;
 		end.changes = node.changes;
 		end.back = node.back;
+		end.under = node.under;
 		end.done = true;
 		end.work = work;
 		return end;
@@ -1024,9 +1028,7 @@ public final class LocalPathfinder {
 		if (!soonest && !reachOnly && !everyArrival && !mostThereIs(from, c, after, airLeft)) {
 			return;
 		}
-		double moved = byTable(c.step(), after, air.sprintBlocks() > 0);
-		// (As Node#after has it, and #under.)
-		double under = from.back == 0 || Air.breathable(after, to) ? 0 : from.dive != null ? from.since + moved : air.full() - airLeft;
+		double under = underAfter(from, c, after, airLeft, back);
 		double toGoal = heuristic(to, under, (front - g) / heuristicWeight);
 		boolean more = atLeast;
 		// Those it's better than: one still waiting is this one now, just cheaper.
@@ -1047,11 +1049,11 @@ public final class LocalPathfinder {
 		}
 		if (next != null) {
 			next.set(c.floor(), g, toGoal * heuristicWeight, from, c.step(), airLeft);
-			next.after(c, after, blocks, back, moved);
+			next.after(c, after, blocks, back, under);
 			open.decreased(next);
 		} else {
 			next = new Node(to, c.floor(), g, toGoal * heuristicWeight, from, c.step(), airLeft);
-			next.after(c, after, blocks, back, moved);
+			next.after(c, after, blocks, back, under);
 			if (reachOnly) {
 				next.f += (air.full() - airLeft) * MOST_AIR_FIRST + (to.getY() < lowest || to.getY() > highest ? OFF_LAST : 0);
 			}
@@ -1096,7 +1098,7 @@ public final class LocalPathfinder {
 		}
 		// Not if there's nearer air than it came from, by the table every route shares, nor, through an opening
 		// of the route's own (which that doesn't have), if it could have come straighter from where it went under.
-		double came = from.since + byTable(c.step(), after, air.sprintBlocks() > 0) - 0.01;
+		double came = from.under + byTable(c.step(), after, air.sprintBlocks() > 0) - 0.01;
 		return came <= escape.ticks(to) - dive.back && (after.changes == null || came <= escape.straight(to, dive.pos));
 	}
 
@@ -1261,12 +1263,17 @@ public final class LocalPathfinder {
 
 	/** The estimate for a node: from its cell, by how long it has been under. */
 	private double heuristic(Node n) {
-		return heuristic(n.pos, under(n), Double.POSITIVE_INFINITY);
+		return heuristic(n.pos, n.under, Double.POSITIVE_INFINITY);
 	}
 
-	/** How long it has been under water at {@code n}, ticks, at the least (see Node#since); 0 with its head out. */
-	private double under(Node n) {
-		return n.back == 0 ? 0 : n.dive != null ? n.since : air.full() - n.air;
+	/**
+	 * How long the head has been under water once step {@code c} from {@code from} is done ({@code back}: how long back up from
+	 * there, 0 with the head out), ticks, at the least: from where this dive went under, the way since as the way-up table
+	 * has it; for one the search set off in, what its breath is short of a full one.
+	 */
+	private double underAfter(Node from, Candidate c, AfterRoute after, int airLeft, double back) {
+		return back == 0 || from.back == 0 ? 0
+				: from.dive != null ? from.under + byTable(c.step(), after, air.sprintBlocks() > 0) : air.full() - airLeft;
 	}
 
 	/**

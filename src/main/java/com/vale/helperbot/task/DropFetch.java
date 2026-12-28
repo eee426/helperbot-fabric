@@ -99,7 +99,7 @@ final class DropFetch {
 	 * ten blocks off won over the ink at its feet. Whether the breath lasts is for the planner to say.
 	 */
 	static double cost(BotPlayer bot, ItemEntity e, int needed, Memory.Fetching.Known known) {
-		double way = bot.distanceTo(e) / Mode.DEFAULT.speed();
+		double way = Mode.DEFAULT.ticks(bot.distanceTo(e));
 		if (known != null && e.position().distanceTo(known.itemAt()) <= Budgets.Steps.REAIM_DISTANCE) {
 			way = Math.max(way, known.ticks()); // the planner's word on the way, the last it gave
 		}

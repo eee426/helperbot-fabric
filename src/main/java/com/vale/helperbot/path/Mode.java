@@ -41,6 +41,15 @@ public enum Mode {
 		return sprint ? GameFacts.SPRINT_SPEED : GameFacts.WALK_SPEED;
 	}
 
+	/**
+	 * Ticks for {@code blocks} in a straight line at that: the way to a block, an item or a mob, where a task
+	 * weighs them against each other (see task/MineCost, DropFetch, HuntTask). One reckoning for all three: with
+	 * two, the one reckoned slower would lose to what's further off (HU8).
+	 */
+	public double ticks(double blocks) {
+		return blocks / speed();
+	}
+
 	/** On the ground, with {@code sprintBlocks} of sprinting on its food (see Air#sprintBlocks, and {@link #runs}): as fast as it really goes. */
 	public double speed(double sprintBlocks) {
 		return sprint && sprintBlocks > 0 ? GameFacts.SPRINT_SPEED : GameFacts.WALK_SPEED;

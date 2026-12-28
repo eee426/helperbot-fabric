@@ -264,11 +264,17 @@ public final class MovementController {
 	}
 
 	/**
-	 * The world as that route leaves it where it comes out: what to ask which of the targets it reaches
-	 * (see LocalPathfinder.Result#end).
+	 * Which of {@code targets} that route gets to: one whose goal holds where it comes out, and of several the one whose
+	 * place is nearest to there; null if none. Asked of the world as the route leaves it (see LocalPathfinder.Result#end).
 	 */
-	public net.minecraft.world.level.BlockGetter wayWorld() {
-		return routes.wayWorld != null ? routes.wayWorld : bot.level();
+	public <T> T wayReaches(java.util.Collection<T> targets, java.util.function.Function<T, PathGoal> goal, java.util.function.Function<T, BlockPos> place) {
+		BlockPos end = wayEnd();
+		if (end == null) {
+			return null;
+		}
+		net.minecraft.world.level.BlockGetter world = routes.wayWorld != null ? routes.wayWorld : bot.level();
+		return targets.stream().filter(t -> goal.apply(t).test(world, end))
+				.min(java.util.Comparator.comparingDouble(t -> place.apply(t).distSqr(end))).orElse(null);
 	}
 
 	/** Of what {@link #findWay} looked for, the one the route leads to: the rest is no longer the goal. */

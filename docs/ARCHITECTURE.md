@@ -75,7 +75,7 @@
 | 站在这一格够不够得着某样东西（挖、装、打、捡都是） | `InReach`：只描述机器人这边是什么、目标在哪、距离多少，判断和范围都由它推出来 |
 | 规划落脚点时机器人多高多宽；站哪能打到它；从现在站的地方打不打得到 | `MineSpot#standing`；`Sight.attackSpot`；`Sight.canHit` |
 | 给目标加条件，或者“或”上别的地方，或者说它哪儿都可能成立 | `PathGoal.and`、`orAlso`、`withReach`、`anywhere`、`anywhereFrom`：没说的都照原来那个目标（背后是 `GoalLike`），范围、“别处多远”、“到这算不算完”会一起带过去；手写新的 lambda 就全丢了 |
-| 一堆目标里有没有到得了的、是哪个（不挖） | `MovementController#findWay` 配 `PathGoal.anyOf`，一次搜完，别一个一个试 |
+| 一堆目标里有没有到得了的、是哪个（不挖） | `MovementController#findWay` 配 `PathGoal.anyOf`，一次搜完，别一个一个试；搜到的路到了哪一个，`wayReaches` |
 | 目标在哪成立（估计要靠它） | `PathGoal` 的 `reach`（目标周围多远都算）、`elsewhere`（别处至少多远，0 是哪儿都行）、`done`（到这里这一趟算不算完） |
 | 手上的路线是不是去现在这个目标的 | `MovementController#routeReachesGoal` |
 | 这里是不是保护区；走出去往哪走 | `ProtectionZones.isProtected`；`ZoneExit` |
@@ -85,7 +85,7 @@
 | 这格头在不在水里；脚和头都在水里（能冲刺游泳）；机器人自己的眼睛在不在水里 | `Air.headUnder`；`Air.submerged`；`Air.eyesUnder` |
 | 这格能不能呼吸；头上的空气马上要被水灌满吗 | `Air.breathable`；`Air.waterComing`（`AirField` 为了快照着另有一份，改了要一起改） |
 | 从这格游到能呼吸要多久 | `Escape`，路线改过的世界里问 `EscapeAfter`；机器人自己现在的，`MovementController#escapeTicks`、`newEscape` |
-| 还有多少气；够不够；在水下干好几份活一共要多久（一趟趟上来换气） | `Air.budget`、`fullBudget`；`Air.enough`；`Air.diving` |
+| 还有多少气；够不够；在水下干好几份活一共要多久（一趟趟上来换气）；在水下挖几块 | `Air.budget`、`fullBudget`；`Air.enough`；`Air.diving`；`Air.divesToMine` |
 | 机器人现在的气和冲刺情况，给搜索用 | `MovementController#airProfile` |
 | 头在水下许不许挖 | `MoveRules.mayDig` |
 | 挖开会不会灌水；水或岩浆从哪边流进来 | `Air.floodsWhenDug`；`Flood` |
@@ -105,6 +105,7 @@
 | 跳、落、垫、放各几刻；起落每刻多快 | `MoveTimes`；`GameFacts.inAir`，身体和规划都按它 |
 | 游一格；游好几格最少要多久 | `Stroke.ticks`；`Stroke.between` |
 | 横着走一格最少要多久（粗估远近） | 只算地面 `Moves.acrossOpenGround`；连水里也算 `LocalPathfinder.leastAcross` |
+| 任务挑来源时，去方块、掉落物、生物那里直线算要多久 | `Mode#ticks`，三样都用它，才比得准（规划内核按走法算，见上一行） |
 | 一步按先后做下来要多久、多少气 | `LocalPathfinder.Doings`（步子用 `Recipe` 说） |
 | 现在能不能跑；上这一格是不是走楼梯、不用跳 | `Mode#runs`；`MoveRules.stairStep`、`climbsStair` |
 | **物品和生物** | |
@@ -114,6 +115,7 @@
 | 挖得最快的工具；是不是快坏了、不能再用 | `BreakTimes.bestToolSlot`；`BreakTimes.usedUp` |
 | 包里有几个 | 原版的 `Inventory#countItem`，别自己数 |
 | 这东西生存能不能拿到、服务器让不让 | `Obtainability.refusal` |
+| 有了这些东西，还能做出什么（合成、熔炼、对方块或生物用） | `WhereFrom.made`；一轮轮推到底，`WhereFrom.spread` |
 | 这一只能不能打（宠物、有名字的、幼崽……不打）；拿上最好的武器 | `MobDrops.mayHunt`；`BotPlayer#holdWeapon` |
 | 群系里有多少某种方块；刷什么怪 | `BiomeHints.perChunk`、`biomesFor`；`Spawning.spawns` |
 | 哪些结构有它；去哪一个 | `StructureIndex.holding`（方块）、`spawning`（生物）；找方块 `StructureOdds.nearestWorthIt`，找生物只比距离 `StructureIndex.nearest` |
@@ -363,7 +365,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（287 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（288 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
 | `SceneExport` | 把存档里的一块地形导出成 `scenes/` 里的文件（环境变量 `HELPERBOT_EXPORT`） |

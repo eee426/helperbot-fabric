@@ -427,14 +427,8 @@ public class GatherTask implements BotTask {
 			return Status.RUNNING;
 		}
 		ServerLevel level = bot.level();
-		BlockPos end = bot.movement().wayEnd();
-		BlockPos reached = null;
-		for (Map.Entry<BlockPos, PathGoal> e : wayTo.entrySet()) {
-			if (end != null && (reached == null || e.getKey().distSqr(end) < reached.distSqr(end)) && e.getValue().test(bot.movement().wayWorld(), end)) {
-				reached = e.getKey();
-			}
-		}
-		com.vale.helperbot.trace.Trace.event(bot, "gather.way.end", "end", end, "chosen", reached);
+		BlockPos reached = bot.movement().wayReaches(wayTo.keySet(), wayTo::get, p -> p);
+		com.vale.helperbot.trace.Trace.event(bot, "gather.way.end", "end", bot.movement().wayEnd(), "chosen", reached);
 		if (reached == null) {
 			bot.log("这 " + wayTo.size() + " 处" + itemName().getString() + "都到不了，记下，去别处找");
 			BlockPos from = bot.movement().feet();

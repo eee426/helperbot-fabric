@@ -27,14 +27,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
- * Where each item can be had from, for the remote's item list: the Overworld alone, or only with
- * the Nether, or only with the End, or not at all. The same reckoning as the planner's "out in the
- * world" (see CraftPlanner#onlyInStructures), once for each set of dimensions: what each one's
- * biomes and structures have and what its mobs drop, then what recipes, the furnace and using
- * things (see Interactions) make of those, over and over until nothing more is added. A block only
- * counts if a plain tool already counted (or the hand) gets it: silk touch never does.
+ * Where each item can be had from, for the remote's item list: the Overworld alone, or only with the Nether, or
+ * only with the End, or not at all. For each set of dimensions: what each one's biomes and structures have and what
+ * its mobs drop, and what comes of those ({@link #spread}, {@link #made}, which the planner's "out in the world"
+ * goes by too, from less to start with: see CraftPlanner#fromTheWorld). A block only counts if a plain tool already
+ * counted (or the hand) gets it: silk touch never does.
  *
  * <p>It says where things come from, not that a plan will find them from where the bot is.
  */
@@ -139,18 +139,49 @@ public final class WhereFrom {
 				rest.add(item);
 			}
 		}
+		spread(yes, rest, item -> gets(item, overworld, player, levels, mobs, blockThere, yes, silkTouch));
+		return yes;
+	}
+
+	/**
+	 * To what can be {@code had} already, adds all of {@code rest} that {@code gets} says can be had with it, over
+	 * and over until nothing more is added. Item by item, back through what each is made of, it would never end:
+	 * dye recipes lead into each other.
+	 */
+	static void spread(Set<Item> had, List<Item> rest, Predicate<Item> gets) {
 		for (boolean more = true; more; ) {
 			more = false;
 			for (java.util.Iterator<Item> it = rest.iterator(); it.hasNext(); ) {
 				Item item = it.next();
-				if (gets(item, overworld, player, levels, mobs, blockThere, yes, silkTouch)) {
-					yes.add(item);
+				if (gets.test(item)) {
+					had.add(item);
 					it.remove();
 					more = true;
 				}
 			}
 		}
-		return yes;
+	}
+
+	/**
+	 * Can it be made of what can be {@code had}: by a recipe, in the furnace, or by using something (see Interactions) on a
+	 * block that's {@code there} (any of these) or a mob that {@code lives} there?
+	 */
+	static boolean made(ServerLevel level, Item item, Set<Item> had, Predicate<Set<Block>> there, Predicate<EntityType<?>> lives) {
+		for (RecipeIndex.Craft craft : RecipeIndex.craftsFor(level, item)) {
+			if (craft.ingredients().stream().allMatch(ing -> any(ing, had))) {
+				return true;
+			}
+		}
+		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(level, item)) {
+			if (any(smelt.input(), had)) {
+				return true;
+			}
+		}
+		return Interactions.waysTo(level, item).stream().anyMatch(way -> had.contains(way.input()) && switch (way.kind()) {
+			case SCOOP -> there.test(way.at());
+			case MOB -> way.mobs().stream().anyMatch(lives);
+			default -> true;
+		});
 	}
 
 	private static boolean gets(Item item, ServerLevel overworld, FakePlayer player, List<ServerLevel> levels,
@@ -173,30 +204,7 @@ public final class WhereFrom {
 		if (MobDrops.sources(overworld, player, item).keySet().stream().anyMatch(mobs::contains)) {
 			return true;
 		}
-		for (RecipeIndex.Craft craft : RecipeIndex.craftsFor(overworld, item)) {
-			if (craft.ingredients().stream().allMatch(ing -> any(ing, yes))) {
-				return true;
-			}
-		}
-		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(overworld, item)) {
-			if (any(smelt.input(), yes)) {
-				return true;
-			}
-		}
-		for (Interactions.Way way : Interactions.waysTo(overworld, item)) {
-			if (!yes.contains(way.input())) {
-				continue;
-			}
-			boolean ok = switch (way.kind()) {
-				case SCOOP -> way.at().stream().anyMatch(b -> blockThere.computeIfAbsent(b, x -> there(x, levels)));
-				case MOB -> way.mobs().stream().anyMatch(mobs::contains);
-				default -> true;
-			};
-			if (ok) {
-				return true;
-			}
-		}
-		return false;
+		return made(overworld, item, yes, at -> at.stream().anyMatch(b -> blockThere.computeIfAbsent(b, x -> there(x, levels))), mobs::contains);
 	}
 
 	private static boolean any(List<Item> ingredient, Set<Item> yes) {

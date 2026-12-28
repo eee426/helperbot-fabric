@@ -207,10 +207,10 @@ final class HuntTask {
 		return sources.keySet().stream().anyMatch(t -> t.getCategory() == MobCategory.MONSTER && natural(level, t));
 	}
 
-	/** What that prey costs now, on the drops' scale (see find): infinite if there's none. */
+	/** What that prey costs now, on the drops' scale (see DropFetch#cost): infinite if there's none. */
 	private double preyCost(BotPlayer bot, Mob prey) {
 		return prey == null ? Double.POSITIVE_INFINITY
-				: (bot.distanceTo(prey) * 5 + Estimates.Hunt.KILL_TICKS) / Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0));
+				: (Mode.DEFAULT.ticks(bot.distanceTo(prey)) + Estimates.Hunt.KILL_TICKS) / Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0));
 	}
 
 	private BotTask.Status find(BotPlayer bot) {
@@ -317,19 +317,18 @@ final class HuntTask {
 		return BotTask.Status.RUNNING;
 	}
 
+	/** Of the living, or of those gone since, the one the way gets to, by where each was when it was looked for; null if none. */
+	private Mob wayReaches(BotPlayer bot, boolean living) {
+		return bot.movement().wayReaches(wayTo.keySet().stream().filter(m -> m.isAlive() == living).toList(),
+				m -> wayTo.get(m).goal(), m -> wayTo.get(m).at());
+	}
+
 	private BotTask.Status way(BotPlayer bot) {
 		if (bot.movement().findingWay()) {
 			return BotTask.Status.RUNNING;
 		}
-		BlockPos end = bot.movement().wayEnd();
-		target = null;
-		for (Map.Entry<Mob, Spot> e : wayTo.entrySet()) {
-			if (end != null && e.getKey().isAlive() && e.getValue().goal().test(bot.movement().wayWorld(), end)
-					&& (target == null || e.getKey().distanceToSqr(bot) < target.distanceToSqr(bot))) {
-				target = e.getKey();
-			}
-		}
-		com.vale.helperbot.trace.Trace.event(bot, "hunt.way.end", "end", end, "chosen", target);
+		target = wayReaches(bot, true);
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.way.end", "end", bot.movement().wayEnd(), "chosen", target);
 		if (target != null && bot.movement().wayQuickest()) {
 			// On along it: thrown away, the chase began with the same search over again, from the same place.
 			// Moved off meanwhile, it's re-aimed at like any prey that has (see chase).
@@ -348,13 +347,7 @@ final class HuntTask {
 		// again. Taken for out of reach, the water it was in was given up for the order, and with
 		// nothing else near it went off to look somewhere else ("129 steps get there", then "out of
 		// reach").
-		boolean gone = false;
-		for (Map.Entry<Mob, Spot> e : wayTo.entrySet()) {
-			if (end != null && !e.getKey().isAlive() && e.getValue().goal().test(bot.movement().wayWorld(), end)) {
-				gone = true;
-			}
-		}
-		if (gone) {
+		if (wayReaches(bot, false) != null) {
 			bot.log("找到了去" + names().getString() + "那里的路，可它在这段时间里没了（游走或者消失）：不算到不了，重新找");
 			setPhase(Phase.FIND);
 			return BotTask.Status.RUNNING;

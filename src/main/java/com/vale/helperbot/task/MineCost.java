@@ -31,7 +31,7 @@ final class MineCost {
 	/**
 	 * Rough ticks to go and mine {@code p}, or NaN if it can't: there must be a spot to stand (or
 	 * swim) within reach of it; under water each block must fit in one breath, and it pays for all
-	 * the blocks still wanted from such a spot, dives and breaths included (see Air#diving): what's
+	 * the blocks still wanted from such a spot, dives and breaths included (see Air#divesToMine): what's
 	 * near but under water loses to dry land further off, unless it's only a block or two more.
 	 * Under water that's only for what the sea alone has (see Guard#ofTheSea): anything else needs
 	 * a spot with the head out, or it's NaN.
@@ -72,10 +72,8 @@ final class MineCost {
 						break search;
 					}
 					// Floating at the surface it needs no dives, but it does mine that much slower.
-					double work = Air.workUnderWater(dig, penalty);
-					// (Out of reach, by the estimate? A way round it is the flood's to find: see GatherTask#findWay.)
-					double up = escape.ticks(q);
-					double need = Air.breathable(level, q) ? blocks * work : Air.diving(air, blocks, work, Double.isInfinite(up) ? 0 : up);
+					double need = Air.breathable(level, q) ? blocks * Air.workUnderWater(dig, penalty)
+							: Air.divesToMine(air, blocks, dig, penalty, escape.ticks(q));
 					if (Double.isInfinite(need)) {
 						continue; // not on one breath
 					}
@@ -97,7 +95,7 @@ final class MineCost {
 		}
 		// Per item it gives, not per block: a dead bush (about a stick each) before leaves (1 in 50).
 		double perBlock = Math.max(0.01, Math.min(1.0, DropAnalysis.rate(item, state.getBlock())));
-		return (Math.sqrt(p.distSqr(bot.blockPosition())) / Mode.DEFAULT.speed() + bestNeed) / perBlock;
+		return (Mode.DEFAULT.ticks(Math.sqrt(p.distSqr(bot.blockPosition()))) + bestNeed) / perBlock;
 	}
 
 	/**

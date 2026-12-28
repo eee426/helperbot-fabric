@@ -30,6 +30,7 @@ public final class Foothold {
 	/**
 	 * Height the feet rest at when standing with feet in cell {@code c}, or NaN if the bot
 	 * can't stand there (no ground, no headroom, liquid, hazard, or a block it must not step on).
+	 * BlockMap#floorIn has a short form of it, of the blocks the cost map has read already: change both.
 	 */
 	public static double floorHeight(BlockGetter level, BlockPos c) {
 		if (!Worlds.loaded(level, c)) {

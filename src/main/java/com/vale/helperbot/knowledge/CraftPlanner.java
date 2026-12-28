@@ -810,7 +810,7 @@ public final class CraftPlanner {
 	}
 
 	/**
-	 * Ticks to mine one source, once there; under water its share of all {@code blocks} (see Air#diving).
+	 * Ticks to mine one source, once there; under water its share of all {@code blocks} (see Air#divesToMine).
 	 * Digging down to it is done with the head out: counted as work on that breath, nothing under water
 	 * with much rock over it was a source at all, a cave lake with the bot on its shore neither (W73).
 	 */
@@ -827,9 +827,7 @@ public final class CraftPlanner {
 		if (!BlockTable.water(level, feet) || Air.breathable(level, feet)) {
 			return down + work;
 		}
-		// (Out of reach, by the estimate? A way round it is the search's to find: see MineCost#cost.)
-		double up = escape.ticks(feet);
-		return down + Air.diving(air, blocks, Air.workUnderWater(work, Air.digPenalty(level, feet)), Double.isInfinite(up) ? 0 : up) / blocks;
+		return down + Air.divesToMine(air, blocks, work, Air.digPenalty(level, feet), escape.ticks(feet)) / blocks;
 	}
 
 	private final Map<Item, Route> routes = new HashMap<>();
@@ -1409,9 +1407,8 @@ public final class CraftPlanner {
 	private Set<Item> worldly;
 
 	/**
-	 * What a biome grows or a mob drops, then whatever a recipe makes from those, over and over
-	 * until nothing more is added. (Asking item by item went round the dye recipes, which lead
-	 * into each other, for ever.)
+	 * What a biome grows or a mob drops, and whatever comes of those (see WhereFrom#spread). What structures are
+	 * built of is left out: whatever isn't in this is only to be had from one (see #onlyInStructures).
 	 */
 	private Set<Item> fromTheWorld() {
 		Set<Item> yes = new HashSet<>();
@@ -1427,25 +1424,7 @@ public final class CraftPlanner {
 				rest.add(item);
 			}
 		}
-		for (boolean more = true; more; ) {
-			more = false;
-			for (java.util.Iterator<Item> it = rest.iterator(); it.hasNext(); ) {
-				Item item = it.next();
-				boolean made = RecipeIndex.craftsFor(level, item).stream().anyMatch(craft -> craft.ingredients().stream()
-								.allMatch(ing -> ing.stream().anyMatch(yes::contains)))
-						|| RecipeIndex.smeltsFor(level, item).stream().anyMatch(smelt -> smelt.input().stream().anyMatch(yes::contains))
-						|| Interactions.waysTo(level, item).stream().anyMatch(way -> yes.contains(way.input()) && switch (way.kind()) {
-							case SCOOP -> !BiomeHints.biomesFor(level, way.at()).isEmpty();
-							case MOB -> way.mobs().stream().anyMatch(this::livesHere);
-							default -> true;
-						});
-				if (made) {
-					yes.add(item);
-					it.remove();
-					more = true;
-				}
-			}
-		}
+		WhereFrom.spread(yes, rest, item -> WhereFrom.made(level, item, yes, at -> !BiomeHints.biomesFor(level, at).isEmpty(), this::livesHere));
 		return yes;
 	}
 
