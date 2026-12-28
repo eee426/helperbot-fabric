@@ -2608,6 +2608,24 @@ public final class Scenarios {
 
 				blockedOnTheWay("E9", "同上，要烈焰棒（打猎）：再走 3 次才换，不是一拦就换", Items.BLAZE_ROD, "的结构里找（这一单"),
 
+				new Scenario("BB1", "对答案：身体放不放得下、站没站着、落下来脚多高，按身体的框算的，和游戏自己的碰撞一样；算在哪一格，和拿游戏的碰撞一格格试出来的一样；每种方块状态都问，周围和位置随机", 20, (a, bot, me) -> {
+					BODY_MARKS[0] = BodyExam.run(bot, 4);
+					return null;
+				}, c -> {
+					BodyExam.Marks m = BODY_MARKS[0];
+					m.first.values().stream().limit(20).forEach(f -> com.vale.helperbot.HelperBot.LOGGER.warn("BB1 {}", f));
+					String said = m.asked + " 题，错 " + m.wrong + (m.wrong > 0 ? "：" + m.kinds : "") + "；没考（形状伸出自己那格）：" + m.reachOut;
+					return m.wrong == 0 && m.asked > 0 ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail(said);
+				}),
+
+				new Scenario("BB2", "对答案：机器人自己在各种方块上、旁边、水里站一遍，落稳以后，按身体的框算的“站没站着、脚多高”和它实际的一样；算它在的那一格，身子放得到正中间", MINUTE, (a, bot, me) -> {
+					BodyExam.buildPoses(a);
+					return null;
+				}, c -> {
+					String said = BodyExam.tickPoses(c.arena(), c.bot(), c.ticks() - 1);
+					return said == null ? null : said.endsWith(" 0") ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail(said);
+				}),
+
 				new Scenario("M9", "站在一排栅栏顶上（矿井的支撑架）：能走下来，不卡死", 2 * MINUTE, (a, bot, me) -> {
 					// A line of fences with walls of stone beside them: no way off but along the top, or down the end.
 					a.fill(3, 41, -3, 3, 41, 3, Blocks.OAK_FENCE);
@@ -5267,6 +5285,8 @@ public final class Scenarios {
 					: again == 3 ? Scenario.Outcome.pass("再走了 3 次，换了下一个结构") : Scenario.Outcome.fail("再走了 " + again + " 次就换了");
 		});
 	}
+
+	private static final BodyExam.Marks[] BODY_MARKS = new BodyExam.Marks[1];
 
 	/** It sets off for a place that may have what it wants (what the steps log then). */
 	private static final java.util.regex.Pattern GOES_TO_LOOK = java.util.regex.Pattern.compile("去 -?\\d+, -?\\d+ 找");

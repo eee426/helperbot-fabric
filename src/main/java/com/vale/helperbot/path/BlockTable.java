@@ -4,15 +4,19 @@ import com.vale.helperbot.HelperBot;
 import com.vale.helperbot.guard.Guard;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.CollisionGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * What the pathfinder asks of a block state over and over, worked out once per state: is its
- * collision shape empty, how tall is it, and is it "clean" (no liquid, no hazard, nothing the
+ * collision shape empty, how tall is it, which boxes is it made of (see {@link BodyBox}), and is it "clean" (no liquid, no hazard, nothing the
  * bot must not step on). Built at server start and after a data pack reload (tags may change).
  * <p>
  * Also whether it holds water, and whether it's of the sea (see Guard#ofTheSea): asked of every block
@@ -32,7 +36,8 @@ public final class BlockTable {
 	private static final byte WATER = 16;
 	private static final byte SEA = 32;
 
-	private record Table(byte[] flags, double[] top) {
+	/** {@code boxes}: see {@link #boxes}; states of the same shape share one. */
+	private record Table(byte[] flags, double[] top, double[][] boxes) {
 	}
 
 	private static volatile Table table;
@@ -44,6 +49,8 @@ public final class BlockTable {
 		int n = Block.BLOCK_STATE_REGISTRY.size();
 		byte[] flags = new byte[n];
 		double[] top = new double[n];
+		double[][] boxes = new double[n][];
+		java.util.Map<VoxelShape, double[]> shared = new java.util.IdentityHashMap<>();
 		for (BlockState state : Block.BLOCK_STATE_REGISTRY) {
 			int id = Block.getId(state);
 			com.vale.helperbot.game.Internals.slot(state, id);
@@ -67,10 +74,11 @@ public final class BlockTable {
 				} else {
 					top[id] = shape.max(Direction.Axis.Y);
 				}
+				boxes[id] = shared.computeIfAbsent(shape, BlockTable::boxesOf);
 			}
 			flags[id] = f;
 		}
-		table = new Table(flags, top);
+		table = new Table(flags, top, boxes);
 		if (System.getenv("HELPERBOT_SCENARIOS") != null) {
 			selfCheck();
 		}
@@ -99,6 +107,66 @@ public final class BlockTable {
 		}
 		VoxelShape shape = state.getCollisionShape(level, pos);
 		return shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y);
+	}
+
+	/**
+	 * The boxes the block's collision shape is made of, as far into its cell as they are: six numbers each, the least x, y
+	 * and z, then the most; the table's own, not to be written to. {@code feet}: how high the body's are; a few blocks go by that (powder snow, scaffolding).
+	 */
+	static double[] boxes(BlockGetter level, BlockPos pos, double feet) {
+		BlockState state = level.getBlockState(pos);
+		Table t = table;
+		if (t != null) {
+			double[] b = t.boxes[slot(state)];
+			if (b != null) {
+				return b;
+			}
+		}
+		return boxesOf(state.getCollisionShape(level, pos, new Feet(feet)));
+	}
+
+	/** Someone with the feet at that height, for the blocks that go by it: no one in particular, not sneaking, no leather boots on. */
+	private record Feet(double y) implements CollisionContext {
+		@Override
+		public boolean isDescending() {
+			return false;
+		}
+
+		@Override
+		public boolean isAbove(VoxelShape shape, BlockPos pos, boolean otherwise) {
+			return y > pos.getY() + shape.max(Direction.Axis.Y) - 1e-5; // (as the game has it for an entity)
+		}
+
+		@Override
+		public boolean isHoldingItem(Item item) {
+			return false;
+		}
+
+		@Override
+		public boolean alwaysCollideWithFluid() {
+			return false;
+		}
+
+		@Override
+		public boolean canStandOnFluid(FluidState above, FluidState fluid) {
+			return false;
+		}
+
+		@Override
+		public VoxelShape getCollisionShape(BlockState state, CollisionGetter level, BlockPos pos) {
+			return state.getCollisionShape(level, pos, this);
+		}
+	}
+
+	private static double[] boxesOf(VoxelShape shape) {
+		double[] boxes = new double[shape.toAabbs().size() * 6];
+		int[] i = {0};
+		shape.forAllBoxes((x0, y0, z0, x1, y1, z1) -> {
+			for (double d : new double[] {x0, y0, z0, x1, y1, z1}) {
+				boxes[i[0]++] = d;
+			}
+		});
+		return boxes;
 	}
 
 	/** No liquid, nothing that hurts, nothing the bot must not step on (see {@link Guard}). */

@@ -46,6 +46,7 @@ net.minecraft.world.item.Items
 net.minecraft.world.item.SpawnEggItem
 net.minecraft.world.level.BlockGetter
 net.minecraft.world.level.ChunkPos
+net.minecraft.world.level.CollisionGetter
 net.minecraft.world.level.EmptyBlockGetter
 net.minecraft.world.level.GameType
 net.minecraft.world.level.Level

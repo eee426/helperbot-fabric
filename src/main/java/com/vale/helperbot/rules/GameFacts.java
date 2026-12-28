@@ -36,6 +36,8 @@ public final class GameFacts {
 
 	/** A player's height standing: the head's cell is the one over the feet's. */
 	public static final double PLAYER_HEIGHT = 1.8;
+	/** And how far across, either way. */
+	public static final double PLAYER_WIDTH = 0.6;
 
 	/** Ground speeds in blocks per tick, walking and sprinting. */
 	public static final double WALK_SPEED = 0.2158;
