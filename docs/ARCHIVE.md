@@ -74,6 +74,7 @@
 | `PERF_SPIKES.md` | 偶发的单刻尖峰，待查 | 数是寻路还在主线程上时量的，要查得重新量 |
 | `BARITONE_LESSONS_2026-12-15.md` | 从 Baritone 提交历史里找坑 | 查完了，结论进了 `BUGS.md`；原始记录在 `docs/data/baritone-lessons-2026-12-15.txt` |
 | `TRAVEL_ESTIMATE_PLAN.md` | 赶路估计为什么重做、怎么做的 | 2026-11-23 做完了；TE 尺子场景的来历在里面 |
+| `CODE_REVIEW_2026-12-27.md` | 7 个小模型把整个项目对着准则读了一遍，核对后留下的 60 条 | 2026-12-27 做完了；没做完的两条在 `BUGS.md`，文件开头写了是哪两行 |
 | `soak-simple.txt` | 11-22 的一份实测清单（发光墨囊、海带干，各三个新世界），原来在 `scripts/` | 没有脚本用它；要再跑，用 `scripts\run-soak.ps1` 指到这个文件 |
 
 ## 6. 别人的代码，只看不抄：`refs/`（不进 git）

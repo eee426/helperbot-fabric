@@ -331,6 +331,8 @@
 
 缓存（知识层的表、`Escape.Kept`、`path/KeptMaps`、`Worlds#generated`、`path/BlockChanges`）只是把游戏数据算好存起来，不做决定，不在这里。
 
+几个小记号也没搬过来，留在用它的类里：打猎等过刷怪没有、等了多久、追了多久（`HuntTask`），采集看过一眼没有（`GatherTask`），打架安静了多久、追了多久（`BotPlayer`）。只有那一个类自己用，活不过这一步或这一架，搬了行为也不变。
+
 ### 游戏接口层 `game/`
 
 跟游戏版本绑死的写法都在这里：换版本时要动脑子改的只有这个包。其他地方只用稳定的游戏类型（位置、方块、物品、实体、世界、文字），名单在 `scripts/game-layer-allowed.txt`，`scripts\check-game-layer.ps1` 检查（入口 `HelperBot`、`command/` 和测试不查）。数据类型（`BlockPos`、`BlockState`、`ItemStack`……）不换成自己的，机器人身体（`BotPlayer` 继承 `ServerPlayer`）也不包：用得太广、名字多年不变，包一层只会慢。任何时候只对一个版本，所以不做“接口 + 工厂”。
