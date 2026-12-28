@@ -61,9 +61,9 @@ public final class LocalPathfinder {
 		return underwater ? WATER_LEVELS : LEVELS;
 	}
 	/**
-	 * A {@link #reachOnly} search goes on from whatever has the most air left, a tick of air outweighing
-	 * any cost. So a cell first comes up with the best it will get, and is gone through once: going
-	 * by cost, a wide sea took seven goes at each cell, each with a little more air than the last.
+	 * A {@link #reachOnly} search goes on from whatever has the most air left, a tick of air outweighing any cost:
+	 * a cell first comes up with the best it will get, and is gone through once. By cost, it would be gone through
+	 * again for every bit more air.
 	 */
 	private static final double MOST_AIR_FIRST = 1e6;
 	/** What's off the heights it was given comes after all the rest, whatever the air (see {@link #between}). */
@@ -72,8 +72,7 @@ public final class LocalPathfinder {
 
 	/**
 	 * A {@link #reachOnly} search goes through what's between these heights first, and the rest only if there's no
-	 * way there. It takes the first it comes to with the most air, however far: let over the hills behind it from
-	 * the start, it went to a kelp 68 s off with one 27 s away (W75).
+	 * way there: it takes the first it comes to with the most air, however far off (W75).
 	 */
 	public LocalPathfinder between(int lowest, int highest) {
 		this.lowest = lowest;
@@ -82,14 +81,13 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * {@code ticks}: for each step, the real time it should take (no preferences): the walker gives
-	 * up on a step that takes far longer than this (see MovementController).
+	 * {@code ticks}: for each step, the real time it should take (no preferences): the walker gives up on a step
+	 * that takes far longer than this (see MovementController).
 	 * {@code air}: the breath budget the plan expects on arriving at the end of each step (see Air).
 	 * {@code work}: what's to be mined from where it ends for the goal to hold, in that order (see
 	 * PathGoal#toClear), checked like the digs on the way; null if nothing.
-	 * {@code end}: the world as the route leaves it where it ends (see AfterRoute), what the goal held
-	 * on; null for the world as it is. Whoever asks again which goal it reaches asks it of this: asked
-	 * of the world as it was, the ice it dug through on the way was still there (W41).
+	 * {@code end}: the world as the route leaves it where it ends (see AfterRoute), what the goal held on; null for
+	 * the world as it is. Which goal it reaches is asked of this, never of the world as it was (W41).
 	 * {@code expect}: what the plan takes the world to be at the end of each step (see {@link Expect}).
 	 */
 	public record Result(List<PathStep> steps, boolean reachesGoal, List<Double> ticks, List<Integer> air, List<BlockPos> work, BlockGetter end,
@@ -267,11 +265,12 @@ public final class LocalPathfinder {
 	private boolean forAir, digOut;
 
 	/**
-	 * After a breath, wherever it is: what's left from a cell is its way up, by the same table that let it come down here
-	 * (see Escape). With no estimate at all (see PathGoal#anywhere) it went out every way alike, and 40 blocks down in
-	 * the open sea it had used up its nodes before it got to the top (AF11).
+	 * After a breath, wherever it is: what's left from a cell is its way up, by the same table that let it come
+	 * down here (see Escape). With no estimate (see PathGoal#anywhere) it would go out every way alike, and deep in
+	 * open sea run out of nodes (AF11).
 	 *
-	 * @param digOut there's no swimming out: it may dig with its head under water, slowly, whichever way gets it to air soonest
+	 * @param digOut there's no swimming out: it may dig with its head under water, slowly, whichever way
+	 *        gets it to air soonest
 	 */
 	public LocalPathfinder forAir(boolean digOut) {
 		forAir = true;
@@ -324,8 +323,8 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * On the first step: the start's way up, and its estimate, now there's a map for it (see {@link #map}). (The way up was
-	 * asked when the search was made, on the server's thread, and with a table of its own, thrown away after.)
+	 * On the first step: the start's way up, and its estimate, now there's a map for it (see {@link #map}). Not
+	 * when the search is made: that's on the server's thread.
 	 */
 	private void prime() {
 		startNode.back = Air.breathable(level, origin) ? 0 : escape.ticks(origin);
@@ -434,9 +433,8 @@ public final class LocalPathfinder {
 			}
 			for (Candidate c : steps) {
 				// The window is the search's bound, and the cost map's (see BlockMap): a step ends in it, whatever
-				// move it's from. Each move checked a cell of its own, and the stair dug up or down checked the
-				// one ahead and ended a block over or under it, outside: there the estimate was the trip
-				// estimate's, over (W64).
+				// move it's from. Asked here for all of them: past it the estimate is the trip estimate's, and over
+				// (W64).
 				if (!inWindow(c.step().to())) {
 					pastASide |= pastASide(c.step().to());
 					if (seen != null) {
@@ -466,18 +464,14 @@ public final class LocalPathfinder {
 		Node end = partialEnd();
 		result = end == startNode ? Result.EMPTY : reconstruct(end, false, null);
 		resultCost = end.g;
-		// What walking the steps it hands back gains: they may stop short of the node they were made
-		// for (its last tenth, and once the bridge it hadn't the blocks to finish). Measured at that node, a
-		// few steps along the edge of a lava lake it couldn't bridge counted as getting well closer, and
-		// were walked again and again for two minutes.
+		// What walking the steps it hands back gains, not what the node they were made for would: they may stop
+		// short of it (its last tenth, and once the bridge it hadn't the blocks to finish).
 		List<PathStep> walked = result.steps();
 		BlockPos reached = walked.isEmpty() ? origin : walked.get(walked.size() - 1).to();
 		progress = (heuristic(origin) - heuristic(reached)) / walkCost;
 		if (!whole && !walked.isEmpty() && progress < Budgets.Search.MIN_PARTIAL_GAIN && !provenUnreachable()) {
-			// Getting it nowhere is no way: by a ravine it can't cross, with too few blocks to bridge it, the
-			// path was cut to a step or two along the edge, a few tenths "nearer" by the cost map's coarse
-			// cells, and at the widest window it took such steps one after another, never asking for blocks
-			// or saying why (PP2, PP3).
+			// Getting it nowhere is no way: were it one, a step or two a few tenths "nearer" by the cost map's
+			// coarse cells would be walked again and again, and blocks never asked for (PP2, PP3).
 			result = Result.EMPTY;
 			progress = 0;
 		}
@@ -512,18 +506,16 @@ public final class LocalPathfinder {
 
 	/**
 	 * May a path that doesn't reach the goal end here? Not out on a block it has just laid, over whatever it's
-	 * bridging, unless it sees no further and has blocks to go on with. Asked before the end is picked: it used
-	 * to be picked first, the last few blocks laid out over a lava sea (near, and cheap), and then cut back to
-	 * before the first of them for ending there, which was nothing; the way round, 60 blocks nearer, had been found
-	 * and was never looked at, and the bot gave up at the end of its bridge (PP4).
+	 * bridging, unless it sees no further and has blocks to go on with. Asked before the end is picked: asked
+	 * after, the one picked could be cut back to nothing, and a better one would never be looked at (PP4).
 	 */
 	private boolean mayEndAt(Node node) {
 		return node.step == null || !node.step.lays() || node.blocks > 0 && atEdgeOfSight(node.pos);
 	}
 
 	/**
-	 * Going on laying from here, the next block may be past what it sees: the window, or what's loaded. Across or up,
-	 * as that's where laying goes: at the bottom of the window it had dug down 16, laid one block out from there and stood on it (RB4).
+	 * Going on laying from here, the next block may be past what it sees: the window, or what's loaded. Across or
+	 * up only, as that's where laying goes (RB4).
 	 */
 	private boolean atEdgeOfSight(BlockPos pos) {
 		for (Direction d : Direction.values()) {
@@ -917,12 +909,12 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * How long it takes at the most back up to air after {@code step}: the way it came, one move more than
-	 * from where it set off. Sprinted where it may be if the food lasts for any way a breath does, as the
-	 * table has it (see Escape#along), else at the plain speed. Infinite if the step isn't one that can be
-	 * gone back, or changed the world, but for an opening dug from where it can still breathe. Enough breath for that is enough, and the soonest way out needn't be
-	 * looked for (a lid of ice over a whole sea: every hole dug in it had the water round it gone through,
-	 * as deep as each dive, W67).
+	 * How long it takes at the most back up to air after {@code step}: the way it came, one move more than from
+	 * where it set off. Sprinted where it may be if the food lasts for any way a breath does, as the table has it
+	 * (see Escape#along), else at the plain speed. Infinite if the step isn't one that can be gone back, or changed
+	 * the world, but for an opening dug from where it can still breathe. Enough breath for that is enough, and the
+	 * soonest way out needn't be looked for. Looking is costly: under a lid of ice, all the water round each hole
+	 * is gone through (W67).
 	 */
 	private double wayBack(Node from, PathStep step, AfterRoute after) {
 		BlockPos a = step.from(), b = step.to();
@@ -968,9 +960,8 @@ public final class LocalPathfinder {
 		}
 		// Charged with the real time the step takes, not its cost (which includes preferences).
 		int left = (int) (had - Math.ceil(going));
-		// Kept all through the step, not just at its end: mining first, it stays where it set off
-		// meanwhile, maybe further from air than where it ends up (a long dig down there ran out of
-		// breath half way through, by the start's reckoning, on a step that ended fine).
+		// Kept all through the step, not just at its end: mining first, it stays where it set off meanwhile, maybe
+		// further from air than where it ends up.
 		double way = after.changes == null ? Double.POSITIVE_INFINITY : wayBack(from, c.step(), after); // (the shared table's are to hand)
 		if (!Air.enough(left, way, Conduct.Diving.PLAN_SLACK) && Air.enough(left, wayUpAtLeast(after, to), Conduct.Diving.PLAN_SLACK)) {
 			way = wayUp(after, to);
@@ -987,10 +978,9 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * Stay here, head out of the water, until the breath is back: the plan's own way of taking a
-	 * breath, at the time it takes (vanilla gives 4 air a tick), wherever on the route it's best. It
-	 * used to be the breathing layer's alone, deciding as it went, and where its sums and the plan's
-	 * differed the bot turned back half way along a planned route.
+	 * Stay here, head out of the water, until the breath is back: the plan's own way of taking a breath, at the
+	 * time it takes (vanilla gives 4 air a tick), wherever on the route it's best. Not left to the breathing layer:
+	 * with sums of its own, it would turn the bot back half way along a planned route.
 	 */
 	private Candidate breathe(Node node) {
 		if (!air.limited() || node.air >= air.full() || !Air.breathable(here, node.pos) || !passable(node.pos.above())) {
@@ -1011,16 +1001,14 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * A way of reaching the cell step {@code c} ends in: gone on from, unless one there is already as soon and
-	 * has as much air, or it's of no use. It is if it's the soonest, or has the most air there is by the way it
-	 * went under (see {@link #mostThereIs}): where the soonest has the air to go on, it's the better, and where
-	 * it hasn't, the other has all that can be had. What's in between is never needed to get somewhere.
-	 * What can be lost is time (the most air may have been kept by going along the top, slower).
+	 * A way of reaching the cell step {@code c} ends in: gone on from, unless one there is already as soon and has
+	 * as much air, or it's of no use. It is if it's the soonest, or has the most air there is by the way it went
+	 * under (see {@link #mostThereIs}): where the soonest has the air to go on, it's the better, and where it
+	 * hasn't, the other has all that can be had. What's in between is never needed to get somewhere. What can be
+	 * lost is time (the most air may have been kept by going along the top, slower).
 	 *
-	 * <p>In water no route has touched that's two a cell; each opening a route has dug may add one. It used to
-	 * be two for each of 13 steps of air, and a cell of the open sea was gone through some 15 times: every
-	 * bit less time costs a bit more air there, sprinting under water, so each was the best of its step,
-	 * and a million nodes went on the top of the sea (SWIM_LIMIT 11.8).
+	 * <p>In water no route has touched that's two a cell; each opening a route has dug may add one. With some kept
+	 * for each step of air instead, a cell of open sea would be gone through some 15 times (SWIM_LIMIT 11.8).
 	 */
 	private void arrive(Node from, Candidate c, AfterRoute after, double g, int airLeft, int blocks, double back) {
 		BlockPos to = c.step().to();
@@ -1136,10 +1124,9 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * Per-cell memory of one search, kept in blocks of 16x8x16 cells, one array per thing known:
-	 * neighbouring cells sit next to each other, and a lookup is an array index once the block is
-	 * found (usually the same block as last time). It replaced a hash map per thing, keyed by cell.
-	 * Arrays are made when first written; zero means "not worked out yet" in each.
+	 * Per-cell memory of one search, kept in blocks of 16x8x16 cells, one array per thing known: neighbouring cells
+	 * sit next to each other, and a lookup is an array index once the block is found (usually the same block as
+	 * last time). Arrays are made when first written; zero means "not worked out yet" in each.
 	 */
 	private static final class Cells {
 		static final int SIZE = 16 * 8 * 16;
@@ -1186,9 +1173,8 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * The open set: a binary min-heap on f where each node knows its slot, so a cheaper way to a
-	 * waiting node moves it up in place. A plain priority queue can't, and kept a stale copy of
-	 * the node for every improvement, to be skipped when it came out.
+	 * The open set: a binary min-heap on f where each node knows its slot, so a cheaper way to a waiting node moves
+	 * it up in place (a plain priority queue would keep a stale copy for every improvement).
 	 */
 	private static final class NodeHeap {
 		private Node[] heap = new Node[1024];
@@ -1344,12 +1330,10 @@ public final class LocalPathfinder {
 
 	/**
 	 * The estimate along a route found, against what the route really has left from each of its cells: more
-	 * anywhere is an estimate over, which the search's order may not have (see BlockMap, "only ever less"),
-	 * logged with where. (The checks that found the ways it was over: E2 59 ticks over a route of 23, the
-	 * goal's reach not counted beyond the window; the coarse map's cell middles half a block off, and its
-	 * ways by them. What's left is goals that hold further off than their reach says, and the trip
-	 * estimate at the window's edge, see BUGS.md.) Only the cost map's own estimate: a search steered by
-	 * something else isn't its.
+	 * anywhere is an estimate over, which the search's order may not have (see BlockMap, "only ever less"), logged
+	 * with where. Known to be over still: goals that hold further off than their reach says, and the trip estimate
+	 * at the window's edge (see BUGS.md). Only the cost map's own estimate: a search steered by something else
+	 * isn't its.
 	 */
 	private void checkEstimate(Node end) {
 		if (ahead != null || reachOnly || map == null) {
@@ -1489,11 +1473,10 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * A step's doings gone through in order, each in the world the one before left ({@link #here}): the one
-	 * place that says whether they can be done, what they take and what comes of them (see Recipe). The moves
-	 * used to go on from the world as it was, all but the water a dig had let in under the bot's own feet: a
-	 * floor the route had dug out was still there to stand on, its own tunnel was rock to dig again. One, used
-	 * again for each step.
+	 * A step's doings gone through in order, each in the world the one before left ({@link #here}): the one place
+	 * that says whether they can be done, what they take and what comes of them (see Recipe). By the world as it
+	 * was before the route, a floor it has dug out would still be there to stand on, and its own tunnel rock to dig
+	 * again. One, used again for each step.
 	 */
 	private final class Doings implements Recipe {
 		/** The steps told that can be done. */
@@ -1634,9 +1617,10 @@ public final class LocalPathfinder {
 		}
 
 		/**
-		 * If it may be dug, it's dug, and the next is judged by the world that leaves. A step's blocks used to
-		 * be judged all by where it stood before the first, and with the water let in by that one, the rest
-		 * were refused half way (DW2). The gate (see Guard#ofTheSea): not with the head under water, but to get out of where it's shut in.
+		 * If it may be dug, it's dug, and the next is judged by the world that leaves. Were all of a step's blocks
+		 * judged by the world before the first, the rest would be planned and then refused half way, once the first
+		 * lets water in (DW2). The gate (see Guard#ofTheSea): not with the head under water, but to get out of
+		 * where it's shut in.
 		 */
 		@Override
 		public Recipe dig(BlockPos b) {
@@ -1744,9 +1728,9 @@ public final class LocalPathfinder {
 
 		/**
 		 * Room over the head to rise so far where it stands. Going up a stair from its low side is two half steps,
-		 * no jump: headroom for standing up a block higher is enough. Anything else is jumped, and a jump arcs
-		 * higher than the ledge. (Stairs used to count as a jump too, so under a low ceiling, a cellar staircase
-		 * say, it could walk down but never back up.)
+		 * no jump: headroom for standing up a block higher is enough. Asked for a jump's, it could walk down a
+		 * cellar staircase under a low ceiling and never back up (ST1). Anything else is jumped, and a jump arcs
+		 * higher than the ledge.
 		 */
 		private boolean headroom(double rises) {
 			BlockPos p = at.pos;
@@ -1773,8 +1757,8 @@ public final class LocalPathfinder {
 			int dx = to.getX() - pos.getX(), dz = to.getZ() - pos.getZ();
 			double across = across(to), dy = toFloor - floor, t = dx != 0 && dz != 0 ? across * ROOT2 : across;
 			if (dy < -GameFacts.STEP_HEIGHT && wetThere) {
-				// Starting in water it goes down at swimming speed, not like a fall: charged as a fall, every block
-				// down under water was planned 7 ticks short, and deep down the breath ran out before the plan's.
+				// Starting in water it goes down at swimming speed, not like a fall: as a fall, each block would be
+				// planned 7 ticks short, and deep down the breath would run out before the plan's.
 				t += Air.swimTicks(0, -dy, 0);
 			} else if (dy <= GameFacts.STEP_HEIGHT || !MoveRules.climbsStair(here, to, dx, dz, dy)) {
 				t += MoveTimes.rise(dy, across);
@@ -1881,20 +1865,18 @@ public final class LocalPathfinder {
 		BlockPos p = node.pos;
 		double cur = node.floor;
 		boolean feetWet = BlockTable.water(here, p);
-		// In a protected chunk it's a ghost: it can pass through, but not dig or build from there.
-		// Digging and building assume we stand on a full block (or hold still in water).
-		// (On top of a fence it's standing too, half a block up: from there digging may be the only way off.)
-		// On the ground of this cell: its bottom, or the top of a low block in it (a path, mud, soul
-		// sand: the ground itself, see Foothold#floorHeight). Only the bottom counted, so on a path at the
-		// bottom of a pit it wasn't standing, couldn't dig or build, and had no first step at all.
+		// In a protected chunk it's a ghost: it can pass through, but not dig or build from there. Digging and
+		// building assume we stand on a full block (or hold still in water). (On top of a fence it's standing too,
+		// half a block up: from there digging may be the only way off.) On the ground of this cell: its bottom, or
+		// the top of a low block in it (a path, mud, soul sand: the ground itself, see Foothold#floorHeight). By
+		// the bottom alone, a path at the bottom of a pit would leave it no first step at all (ST5).
 		BlockState in = here.getBlockState(p);
 		boolean empty = BlockTable.empty(in, here, p);
 		double ground = empty ? p.getY() : p.getY() + BlockTable.top(in, here, p);
 		boolean standing = Math.abs(cur - ground) < Foothold.ON_GROUND || Math.abs(cur - p.getY()) < Foothold.ON_GROUND
 				|| (!feetWet && BlockTable.top(here.getBlockState(p.below()), here, p.below()) > 1 + 1e-6);
-		// A height alone isn't a floor, there must be one under it: sinking through water it passed whole
-		// heights, within Foothold#ON_GROUND of each it was "standing", and bridged out of the water over a
-		// drop, against nothing, over and over till it drowned.
+		// A height alone isn't a floor, there must be one under it: sinking through water it passes whole heights,
+		// within Foothold#ON_GROUND of each, and would bridge from there against nothing till it drowned (W69).
 		if (standing && empty) {
 			BlockState under = here.getBlockState(p.below());
 			double top = BlockTable.empty(under, here, p.below()) || Foothold.climbable(under) ? 0 : BlockTable.top(under, here, p.below());
@@ -1909,19 +1891,16 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * The goal's work in place from {@code node} (see PathGoal#toClear), held to every rule a dig on
-	 * the way is (see {@link Doings#dig}): allowed, not by lava, with the head out of the water when each block
-	 * is mined, and in one breath. Not its own floor: digging
-	 * that out is a way down (DigDownMove), and it would no longer stand where it reckoned to mine
-	 * from. If it holds, a node for "there, with that done" goes in the open set at what it all costs,
-	 * and reaching it ends the search; the route ends where it stands, and the work goes with it
-	 * (Result#work) for whoever the goal is for to mine: what to mine it with and what comes out of it
-	 * is theirs to say, not the route's.
+	 * The goal's work in place from {@code node} (see PathGoal#toClear), held to every rule a dig on the way is
+	 * (see {@link Doings#dig}): allowed, not by lava, with the head out of the water when each block is mined, and
+	 * in one breath. Not its own floor: digging that out is a way down (DigDownMove), and it would no longer stand
+	 * where it reckoned to mine from. If it holds, a node for "there, with that done" goes in the open set at what
+	 * it all costs, and reaching it ends the search; the route ends where it stands, and the work goes with it
+	 * (Result#work) for whoever the goal is for to mine: what to mine it with and what comes out of it is theirs to
+	 * say, not the route's.
 	 *
-	 * <p>It used to be planned by no one: the gathering task, after the route, took each block in the
-	 * way as it came, judged on the world as it was then. Standing in shallow water over a buried
-	 * block, it dug out its own floor as "in the way", the shaft below filled with water, and the
-	 * block was out of reach (IC2).
+	 * <p>Planned with the route, not left to the gathering to work out after it: block by block in the world as it
+	 * then is, that would dig out its own floor as "in the way" (IC2).
 	 */
 	private void workHere(Node node, List<BlockPos> clear) {
 		stance(node);
