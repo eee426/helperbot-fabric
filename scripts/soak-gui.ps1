@@ -11,6 +11,8 @@ Add-Type -AssemblyName System.Drawing
 
 $root = Split-Path -Parent $PSScriptRoot
 $soakDir = Join-Path $root "soak"
+# 是不是自己的进程、实测或场景在不在跑，都问它
+. (Join-Path $PSScriptRoot "soak-common.ps1")
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 $green = [System.Drawing.Color]::FromArgb(214, 245, 214)
 $red = [System.Drawing.Color]::FromArgb(250, 214, 214)
@@ -35,39 +37,9 @@ function Get-ItemName([string]$id) {
 	return $short
 }
 
-function Test-Alive([string]$pidFile) {
-	if (-not (Test-Path $pidFile)) { return $false }
-	$id = 0
-	if (-not [int]::TryParse((Get-Content $pidFile -Raw).Trim(), [ref]$id)) { return $false }
-	$p = Get-Process -Id $id -ErrorAction SilentlyContinue
-	# The number may have gone to another program since: it's ours only if it started before the file was written.
-	# (A system process's start time can't be read: not one of ours either.)
-	return [bool]($p -and $p.StartTime -and $p.StartTime -le (Get-Item $pidFile).LastWriteTime.AddSeconds(10))
-}
-
 function Get-Runs {
 	if (-not (Test-Path $soakDir)) { return @() }
 	return @(Get-ChildItem $soakDir -Directory | Sort-Object LastWriteTime -Descending)
-}
-
-# 一次实测还在跑吗：队列还在，或者还有服务器开着
-function Test-RunGoing([string]$run) {
-	if (Test-Alive (Join-Path $run "queue-pid.txt")) { return $true }
-	foreach ($d in Get-ChildItem $run -Directory -ErrorAction SilentlyContinue) {
-		if (Test-Alive (Join-Path $d.FullName "pid.txt")) { return $true }
-	}
-	return $false
-}
-
-# 测试场景在跑吗：它的服务器锁着 run\scenarios\session.lock
-function Test-ScenesGoing {
-	$lock = Join-Path $root "run\scenarios\session.lock"
-	if (-not (Test-Path $lock)) { return $false }
-	try {
-		$s = [System.IO.File]::Open($lock, 'Open', 'Read', 'ReadWrite')
-		try { [void]$s.ReadByte() } finally { $s.Close() }
-		return $false
-	} catch { return $true }
 }
 
 # 一份工作的报告：结果表的行，和开头那行里的死亡、现场数
@@ -385,9 +357,8 @@ function Start-Soak {
 		$seedList += $v
 	}
 	# 编译会改所有服务器读的同一份 build\classes：别的实测或测试场景在跑时不开始
-	foreach ($r in Get-Runs) {
-		if (Test-RunGoing $r.FullName) { [void][System.Windows.Forms.MessageBox]::Show("实测 $($r.Name) 还在跑。开始会重新编译，打乱它；等它跑完或先停掉。"); return }
-	}
+	$busy = @(Get-RunsGoing)
+	if ($busy.Count) { [void][System.Windows.Forms.MessageBox]::Show("实测 $($busy -join "、") 还在跑。开始会重新编译，打乱它；等它跑完或先停掉。"); return }
 	if (Test-ScenesGoing) { [void][System.Windows.Forms.MessageBox]::Show("测试场景正在跑（可能是 AI 在跑）。开始会重新编译，打乱它；等它跑完。"); return }
 
 	$list = Join-Path $env:TEMP "helperbot-soak-gui-tasks.txt"
@@ -467,7 +438,7 @@ function Update-Running {
 	foreach ($j in Get-Jobs $run) {
 		$dir = Join-Path $run $j.Folder
 		$state = "排队"
-		if (Test-Path $dir) { $state = if (Test-Alive (Join-Path $dir "pid.txt")) { "在跑" } else { "结束" } }
+		if (Test-Path $dir) { $state = if (Get-OurProcess (Join-Path $dir "pid.txt")) { "在跑" } else { "结束" } }
 		if ($qtext.Contains("STOPPED " + $j.Folder)) { $state = "被停（内存）" }
 		$rep = Read-Report $dir
 		$result = ($rep.Rows | ForEach-Object { $_.Result }) -join "、"
@@ -654,7 +625,7 @@ $timer.Add_Tick({
 			[void][System.Windows.Forms.MessageBox]::Show("没能开始（退出码 $code）：`n`n$out", "出错了")
 		}
 	}
-	$going = @(Get-Runs | Where-Object { Test-RunGoing $_.FullName } | ForEach-Object { $_.Name })
+	$going = @(Get-RunsGoing)
 	$t = "HelperBot 实测"
 	if ($going.Count) { $t += "  —  运行中：" + ($going -join "、") }
 	if (Test-ScenesGoing) { $t += "  —  测试场景在跑" }

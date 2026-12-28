@@ -35,8 +35,6 @@ public class ItemPickerScreen extends TouchScreen {
 	private static final int CELL = 24;
 	/** Width of the scroll bar: thick enough for a thumb. */
 	private static final int BAR = 16;
-	/** Movement (screen pixels) under which a touch on the list counts as a tap, not a drag. */
-	private static final double TAP_SLOP = 6;
 
 	private final Screen parent;
 	/** Every tab that has something to ask for; of those, the ones with items from {@link #place}. */
@@ -58,8 +56,8 @@ public class ItemPickerScreen extends TouchScreen {
 	// Grid and bar areas, worked out in init().
 	private int gridX, gridY, cols, rows, barX;
 	// A touch in progress: on the list (tap or drag), or on the bar.
-	private boolean onList, onBar, dragging;
-	private double pressX, pressY, moved;
+	private final Press onList = new Press();
+	private boolean onBar;
 	private int scrollAtPress;
 
 	public ItemPickerScreen(Screen parent) {
@@ -343,11 +341,7 @@ public class ItemPickerScreen extends TouchScreen {
 			return true;
 		}
 		if (inList(mx, my)) {
-			onList = true;
-			dragging = false;
-			moved = 0;
-			pressX = mx;
-			pressY = my;
+			onList.start(mx, my);
 			scrollAtPress = scroll;
 			return true;
 		}
@@ -360,14 +354,10 @@ public class ItemPickerScreen extends TouchScreen {
 			scrollToBar(event.y());
 			return true;
 		}
-		if (onList) {
-			moved += Math.abs(dx) + Math.abs(dy);
-			if (moved > TAP_SLOP) {
-				dragging = true;
-			}
-			if (dragging) {
+		if (onList.on()) {
+			if (onList.drags(dx, dy)) {
 				// The list follows the finger: drag up to see further down.
-				scrollTo(scrollAtPress - (int) Math.round((event.y() - pressY) / CELL));
+				scrollTo(scrollAtPress - (int) Math.round((event.y() - onList.y()) / CELL));
 			}
 			return true;
 		}
@@ -380,10 +370,9 @@ public class ItemPickerScreen extends TouchScreen {
 			onBar = false;
 			return true;
 		}
-		if (onList) {
-			onList = false;
-			if (!dragging) {
-				select(pressX, pressY);
+		if (onList.on()) {
+			if (onList.endsAsTap()) {
+				select(onList.x(), onList.y());
 			}
 			return true;
 		}

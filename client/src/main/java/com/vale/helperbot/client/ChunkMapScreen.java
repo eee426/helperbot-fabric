@@ -34,8 +34,6 @@ import net.minecraft.world.level.material.MapColor;
 public class ChunkMapScreen extends TouchScreen {
 	/** How far around to ask the server about, in chunks. */
 	private static final int QUERY_RADIUS = 32;
-	/** Movement (screen pixels) under which a touch counts as a tap, not a drag. */
-	private static final double TAP_SLOP = 6;
 	/** Screen pixels per chunk: from a wide view down to 16 pixels a block. */
 	private static final int[] ZOOMS = {8, 16, 32, 48, 64, 96, 128, 192, 256};
 	/** From this many screen pixels a block, each block is drawn with its own texture. */
@@ -74,8 +72,7 @@ public class ChunkMapScreen extends TouchScreen {
 	private int mapX0, mapY0, mapX1, mapY1;
 	private Button apply;
 	private String info = "点区块选中（黄色），再点取消；拖动移动地图。绿色是已保护的。";
-	private boolean pressedInMap, dragging;
-	private double pressX, pressY, moved;
+	private final Press press = new Press();
 	private int queriedX, queriedZ;
 	private long queriedAt;
 
@@ -396,11 +393,7 @@ public class ChunkMapScreen extends TouchScreen {
 			return true;
 		}
 		if (inMap(event.x(), event.y())) {
-			pressedInMap = true;
-			dragging = false;
-			moved = 0;
-			pressX = event.x();
-			pressY = event.y();
+			press.start(event.x(), event.y());
 			return true;
 		}
 		return super.mouseClicked(event, doubleClick);
@@ -408,12 +401,8 @@ public class ChunkMapScreen extends TouchScreen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-		if (pressedInMap) {
-			moved += Math.abs(dx) + Math.abs(dy);
-			if (moved > TAP_SLOP) {
-				dragging = true;
-			}
-			if (dragging) {
+		if (press.on()) {
+			if (press.drags(dx, dy)) {
 				viewX -= dx / cell();
 				viewZ -= dy / cell();
 			}
@@ -424,10 +413,9 @@ public class ChunkMapScreen extends TouchScreen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
-		if (pressedInMap) {
-			pressedInMap = false;
-			if (!dragging && inMap(pressX, pressY)) {
-				tap(pressX, pressY);
+		if (press.on()) {
+			if (press.endsAsTap() && inMap(press.x(), press.y())) {
+				tap(press.x(), press.y());
 			}
 			return true;
 		}

@@ -29,7 +29,11 @@ if (-not $Name) { $Name = Get-Date -Format "yyyyMMdd-HHmm" }
 $base = Join-Path $root "soak\$Name"
 if (Test-Path $base) { Write-Error "soak\$Name is there already: pick another -Name, or clean it first"; exit 1 }
 
-# Build once; all servers run the same classes (they're only read: don't build again while it runs).
+# Build once; all servers run the same classes, only read: so not while another run or the scenes are going, reading them.
+. (Join-Path $PSScriptRoot "soak-common.ps1")
+$busy = @(Get-RunsGoing)
+if ($busy.Count) { Write-Error "soak run $($busy -join ', ') is still going, and building again would upset it: wait, or stop it first (stop-soak.ps1)"; exit 1 }
+if (Test-ScenesGoing) { Write-Error "the test scenes are going, and building again would upset them: wait for them"; exit 1 }
 & (Join-Path $root "gradlew.bat") -p $root soakLaunch --offline -q
 if ($LASTEXITCODE -ne 0) { Write-Error "build failed"; exit 1 }
 $java = (Get-Content (Join-Path $root "build\soak\java.txt") -Raw).Trim()

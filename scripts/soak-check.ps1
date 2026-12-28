@@ -9,15 +9,7 @@ param([string]$Name = "", [switch]$Status)
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
-# The process a pid file names, if it's still the one written there: days later the number may
-# belong to another program, so it counts only if it started before the file was written.
-function Get-OurProcess([string]$pidFile) {
-	$id = 0
-	if (-not (Test-Path $pidFile) -or -not [int]::TryParse((Get-Content $pidFile -Raw).Trim(), [ref]$id)) { return $null }
-	$p = Get-Process -Id $id -ErrorAction SilentlyContinue
-	if ($p -and $p.StartTime -and $p.StartTime -le (Get-Item $pidFile).LastWriteTime.AddSeconds(10)) { return $p }
-	return $null
-}
+. (Join-Path $PSScriptRoot "soak-common.ps1")
 $root = Split-Path -Parent $PSScriptRoot
 $soak = Join-Path $root "soak"
 if (-not (Test-Path $soak)) { Write-Output "no soak folder: nothing has been run"; exit 1 }

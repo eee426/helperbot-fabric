@@ -64,6 +64,49 @@ public abstract class TouchScreen extends Screen {
 		return out;
 	}
 
+	/** A touch on what can be both tapped and dragged (a map, a list): one that moves is a drag, one that doesn't a tap. */
+	protected static final class Press {
+		/** Movement (screen pixels) under which it counts as a tap, not a drag. */
+		private static final double TAP_SLOP = 6;
+		private boolean on, dragging;
+		private double x, y, moved;
+
+		void start(double x, double y) {
+			on = true;
+			dragging = false;
+			moved = 0;
+			this.x = x;
+			this.y = y;
+		}
+
+		/** Is there one, begun and not let go of yet? */
+		boolean on() {
+			return on;
+		}
+
+		/** Where it began. */
+		double x() {
+			return x;
+		}
+
+		double y() {
+			return y;
+		}
+
+		/** It moved by so much: is it a drag by now? */
+		boolean drags(double dx, double dy) {
+			moved += Math.abs(dx) + Math.abs(dy);
+			dragging |= moved > TAP_SLOP;
+			return dragging;
+		}
+
+		/** Let go of: was it a tap? */
+		boolean endsAsTap() {
+			on = false;
+			return !dragging;
+		}
+	}
+
 	protected boolean guarded() {
 		return Util.getMillis() - openedAt < GUARD_MS;
 	}
