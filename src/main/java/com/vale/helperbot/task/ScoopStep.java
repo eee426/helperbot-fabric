@@ -11,39 +11,35 @@ import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.game.BiomeHints;
 import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.knowledge.CraftPlanner;
-import com.vale.helperbot.knowledge.Habitat;
 import com.vale.helperbot.game.Interactions;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathGoal;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
  * Fills {@code count} containers at what they're used on (a lava source, powder snow, water for a
- * bottle): the nearest one in what's loaded, or, with none around, the places the biomes say have
- * it (see Explorer), as gathering does. It stands beside it, never in it or on it (lava, powder
- * snow), with it in sight, and uses the container on it the way a player does.
+ * bottle): the nearest one in what's loaded, or, with none around, further off (see Expedition). It
+ * stands beside it, never in it or on it (lava, powder snow), with it in sight, and uses the
+ * container on it the way a player does.
  */
 final class ScoopStep {
 
 	private enum Stage {
-		FIND, MAP, LOCATE, TRAVEL, GOTO
+		FIND, AWAY, GOTO
 	}
 
 	private final ServerPlayer requester;
@@ -55,12 +51,9 @@ final class ScoopStep {
 	private final Memory.Scooping memory = new Memory.Scooping();
 	private Stage stage = Stage.FIND;
 	private BlockPos target;
-	private Explorer exploring;
-	/** The one trip past the explorer's range (see FarBiome): tried once a step. */
-	private FarBiome locating;
-	/** Where the trip far off goes (null when not on it), and times it was blocked on the way. */
-	private BlockPos farTarget;
-	private int travelTicks;
+	/** Looking further off, once there's none around. */
+	private Expedition away;
+	private int awayTicks;
 	private int before = -1;
 	private String failure;
 
@@ -77,7 +70,7 @@ final class ScoopStep {
 	}
 
 	Component describe() {
-		return Component.literal("装 ").append(CraftPlanner.name(way.result())).append(target != null ? "（去 " + target.toShortString() + "）" : "");
+		return Component.literal("装 ").append(CraftPlanner.name(way.result())).append(stage == Stage.AWAY ? "（" + away.describe() + "）" : target != null ? "（去 " + target.toShortString() + "）" : "");
 	}
 
 	BotTask.Status tick(BotPlayer bot) {
@@ -97,9 +90,7 @@ final class ScoopStep {
 		}
 		return switch (stage) {
 			case FIND -> find(bot);
-			case MAP -> map(bot);
-			case LOCATE -> locate(bot);
-			case TRAVEL -> travel(bot);
+			case AWAY -> away(bot);
 			case GOTO -> approach(bot);
 		};
 	}
@@ -122,41 +113,14 @@ final class ScoopStep {
 			startApproach(bot);
 			return BotTask.Status.RUNNING;
 		}
-		stage = Stage.MAP;
-		return map(bot);
-	}
-
-	/** None around: the next place the biomes say has it (see Explorer). */
-	private BotTask.Status map(BotPlayer bot) {
-		ServerLevel level = bot.level();
-		Explorer explorer = explorers.computeIfAbsent(way.result(), i -> {
-			Map<Holder<Biome>, Double> worth = new HashMap<>(BiomeHints.perChunk(level, way.at()));
-			return new Explorer(level, bot.blockPosition(), worth, BiomeHints.layerFor(level, way.at()) != Habitat.Layer.SURFACE,
-					!water(), Budgets.Scoop.SCAN_CHUNKS * 16, mode.speed());
-		});
-		if (!explorer.ready()) {
-			return BotTask.Status.RUNNING;
+		if (away == null) {
+			ServerLevel level = bot.level();
+			away = new Expedition(requester, level, mode, new Expedition.Quarry(way.result(), "能装" + CraftPlanner.name(way.result()).getString() + "的地方",
+					new HashMap<>(BiomeHints.perChunk(level, way.at())), BiomeHints.layerFor(level, way.at()), !water(), Budgets.Scoop.SCAN_CHUNKS * 16), explorers);
 		}
-		explorer.look(bot.blockPosition());
-		BlockPos next = explorer.timeUp() ? null : explorer.next(level, bot.blockPosition(), null, count);
-		if (next == null) {
-			if (explorer.nowhereInRange() && !memory.triedFar) {
-				// None in range: the nearest biome that has it, wherever it is.
-				memory.triedFar = true;
-				java.util.Set<Holder<Biome>> wanted = new java.util.HashSet<>(BiomeHints.biomesFor(level, way.at()));
-				if (!water()) {
-					wanted.removeIf(Explorer::water);
-				}
-				locating = new FarBiome(level, wanted::contains, bot.blockPosition(), 64);
-				stage = Stage.LOCATE;
-				return BotTask.Status.RUNNING;
-			}
-			return fail("方圆 " + Budgets.Explore.RADIUS + " 格内找不到能装" + CraftPlanner.name(way.result()).getString() + "的地方");
-		}
-		bot.log("附近没有能装" + CraftPlanner.name(way.result()).getString() + "的，去 " + next.getX() + ", " + next.getZ() + " 找");
-		exploring = explorer;
-		headFor(bot, next);
-		return BotTask.Status.RUNNING;
+		stage = Stage.AWAY;
+		awayTicks = 0;
+		return went(bot, away.further(bot, count, true, false));
 	}
 
 	/** What it's used on is water (a bucket or a bottle of it): the sea is where to go, not what to keep out of. */
@@ -164,82 +128,33 @@ final class ScoopStep {
 		return way.at().stream().allMatch(b -> b.defaultBlockState().getFluidState().is(net.minecraft.tags.FluidTags.WATER));
 	}
 
-	private BotTask.Status locate(BotPlayer bot) {
-		FarBiome.Result result = locating.poll();
-		String what = CraftPlanner.name(way.result()).getString();
-		switch (result) {
-			case SEARCHING -> {
-				return BotTask.Status.RUNNING;
-			}
-			case ERROR -> {
-				return fail(FarBiome.errorText());
-			}
-			case NONE -> {
-				return fail(Budgets.Explore.FAR + " 格内没有能装" + what + "的群系");
-			}
-			case FOUND -> {
-			}
-		}
-		if (locating.here()) {
-			// Already in such a biome: look through everything that's loaded around here, then stop.
-			target = scan(bot, Budgets.Explore.WIDE_SCAN_CHUNKS);
-			if (target == null) {
-				return fail("就在有" + what + "的群系里，但已加载的区域里没找到能装的地方");
-			}
-			startApproach(bot);
-			return BotTask.Status.RUNNING;
-		}
-		BlockPos at = locating.at();
-		bot.say(requester, "附近没有能装" + what + "的地方，最近的 " + locating.biomeName() + " 在 " + at.getX() + ", " + at.getZ()
-				+ "，约 " + locating.distance() + " 格，出发。");
-		exploring = null;
-		farTarget = at;
-		headFor(bot, at);
-		return BotTask.Status.RUNNING;
-	}
-
-	/** Off towards that x/z, at the height what it's after is found at (see Habitat). */
-	private void headFor(BotPlayer bot, BlockPos xz) {
-		ServerLevel level = bot.level();
-		Habitat.Layer layer = BiomeHints.layerFor(level, way.at());
-		bot.movement().goTo(Habitat.arrived(xz, layer), Habitat.target(level, xz, layer, bot.blockPosition()), mode,
-				!Habitat.heightKnown(layer));
-		travelTicks = 0;
-		stage = Stage.TRAVEL;
-	}
-
-	private BotTask.Status travel(BotPlayer bot) {
-		if (exploring != null) {
-			exploring.tick();
-		}
-		if (++travelTicks % Budgets.Scoop.TRAVEL_SCAN_INTERVAL == 0) {
-			BlockPos found = scan(bot, Budgets.Scoop.SCAN_CHUNKS);
-			if (found != null) {
-				target = found;
-				bot.movement().stop();
+	private BotTask.Status away(BotPlayer bot) {
+		if (++awayTicks % Budgets.Scoop.TRAVEL_SCAN_INTERVAL == 0 && away.going()) {
+			target = scan(bot, Budgets.Scoop.SCAN_CHUNKS);
+			if (target != null) {
 				startApproach(bot);
 				return BotTask.Status.RUNNING;
 			}
+			away.seen(bot, Budgets.Scoop.SCAN_CHUNKS * 16);
 		}
-		MovementController.Status status = bot.movement().status();
-		if (farTarget != null && (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE)
-				&& ++memory.farTripFailures <= Budgets.Explore.TRIP_RETRIES) {
-			// Blocked on the way, not the place: from where it got to, the next stretch may well go.
-			bot.log("去 " + farTarget.getX() + ", " + farTarget.getZ() + " 的路上受阻（" + bot.movement().failReason() + "），从这里再走（第 "
-					+ memory.farTripFailures + " 次）");
-			headFor(bot, farTarget);
-			return BotTask.Status.RUNNING;
-		}
-		if (status == MovementController.Status.ARRIVED || status == MovementController.Status.FAILED
-				|| status == MovementController.Status.IDLE || (exploring != null && exploring.timeUp())) {
-			if (exploring != null) {
-				exploring.leavePlace();
-			} else {
-				explorers.remove(way.result()); // the trip further off: from there it looks around anew
+		return went(bot, away.tick(bot));
+	}
+
+	private BotTask.Status went(BotPlayer bot, Expedition.Result result) {
+		switch (result) {
+			case LOOK -> stage = Stage.FIND;
+			case LOOK_WIDE -> {
+				target = scan(bot, Budgets.Explore.WIDE_SCAN_CHUNKS);
+				if (target == null) {
+					return fail(away.failure());
+				}
+				startApproach(bot);
 			}
-			exploring = null;
-			farTarget = null;
-			stage = Stage.FIND;
+			case FAILED -> {
+				return fail(away.failure());
+			}
+			default -> {
+			}
 		}
 		return BotTask.Status.RUNNING;
 	}

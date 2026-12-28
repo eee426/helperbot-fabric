@@ -40,7 +40,7 @@ import java.util.UUID;
  * nothing per mob):
  * <ul>
  * <li>animals are mostly placed when the land is generated and respawn very rarely (Java: one try
- * every 20 seconds, only with few animals loaded around): it goes looking (see {@link Explorer}),
+ * every 20 seconds, only with few animals loaded around): it goes looking (see {@link Expedition}),
  * never the same place twice;</li>
  * <li>monsters keep spawning in the dark around players (the bot counts as one): it waits, for
  * the night if it's day under the open sky, first going to where they spawn if they don't here;</li>
@@ -51,7 +51,7 @@ import java.util.UUID;
 final class HuntTask {
 
 	private enum Phase {
-		FIND, LOCATE, EXPLORE, STRUCTURE, WAIT, WAY, CHASE, FETCH
+		FIND, AWAY, WAIT, WAY, CHASE, FETCH
 	}
 
 	private final ServerPlayer requester;
@@ -90,12 +90,9 @@ final class HuntTask {
 
 	/** For this item, the whole order long (see Explorer). */
 	private final Map<Item, Explorer> explorers;
-	private Explorer explorer;
-	/** The explorer's clock was started over for this try (once: see lookFurther). */
-	private boolean clockRestarted;
+	/** Looking further off, once there's none around (see #away). */
+	private Expedition away;
 	private final Map<Holder<Biome>, Double> biomeYield = new HashMap<>();
-	private BlockPos waypoint;
-	private boolean announcedExplore;
 	private boolean waitedAlready;
 	private int waited;
 	private int nightWaited;
@@ -145,9 +142,7 @@ final class HuntTask {
 		// out of the fighting range shoot it till it died.
 		return switch (phase) {
 			case FIND -> find(bot);
-			case LOCATE -> locate(bot);
-			case EXPLORE -> explore(bot);
-			case STRUCTURE -> toStructure(bot);
+			case AWAY -> away(bot);
 			case WAIT -> waitForSpawns(bot);
 			case WAY -> way(bot);
 			case CHASE -> chase(bot);
@@ -238,8 +233,8 @@ final class HuntTask {
 			return lockOn(bot);
 		}
 		ServerLevel level = bot.level();
-		if (explorer != null) {
-			explorer.look(bot.blockPosition());
+		if (away == null) {
+			away = new Expedition(requester, level, mode, new Expedition.Quarry(item, names().getString(), worth(level), layer(level), false, Budgets.Hunt.SCAN_RADIUS), explorers);
 		}
 		if (!anyAnimals(level) && !anyMonsters(level) && structuresSeen.size() < Budgets.Hunt.MAX_STRUCTURES) {
 			Set<Holder<net.minecraft.world.level.levelgen.structure.Structure>> where = new java.util.HashSet<>();
@@ -249,9 +244,8 @@ final class HuntTask {
 				structuresSeen.add(at);
 				bot.log("去 " + at.getX() + ", " + at.getZ() + " 的结构里找（这一单第 " + structuresSeen.size() + " 个）");
 				bot.say(requester, Component.literal("附近没有").append(names()).append("，去 " + at.getX() + ", " + at.getZ() + " 的结构里找。"));
-				headFor(bot, at);
-				setPhase(Phase.STRUCTURE);
-				return BotTask.Status.RUNNING;
+				setPhase(Phase.AWAY);
+				return went(bot, away.toStructure(bot, at));
 			}
 		}
 		if (!anyAnimals(level) && !anyMonsters(level)) {
@@ -261,7 +255,10 @@ final class HuntTask {
 		if (waitedAlready) {
 			return fail(bot, "等了很久也没刷出" + names().getString());
 		}
-		return lookFurther(bot);
+		boolean monsters = !anyAnimals(level);
+		setPhase(Phase.AWAY);
+		// (Monsters come to where it is: none there now is no reason not to go and wait there.)
+		return went(bot, away.further(bot, Math.max(1, needed), !monsters && sees(bot), monsters));
 	}
 
 	/**
@@ -384,166 +381,41 @@ final class HuntTask {
 
 	// ---- looking further ------------------------------------------------------------------
 
-	/** Where to look from here (see Explorer). */
-	private BotTask.Status lookFurther(BotPlayer bot) {
-		ServerLevel level = bot.level();
-		if (explorer == null) {
-			explorer = explorers.computeIfAbsent(item, i -> new Explorer(level, bot.blockPosition(), worth(level), layer(level) != Habitat.Layer.SURFACE, false, Budgets.Hunt.SCAN_RADIUS, mode.speed()));
-			if (!clockRestarted) {
-				clockRestarted = true;
-				explorer.restartClock(); // this try's own time to look (see Explorer#restartClock)
-			}
-		}
-		if (!explorer.ready()) {
-			setPhase(Phase.LOCATE);
-			return BotTask.Status.RUNNING;
-		}
-		boolean monsters = !anyAnimals(level);
-		int left = Math.max(1, wanted - (bot.getInventory().countItem(item) - startCount));
-		// Monsters come to where it is: staying is a place too, weighed like the others (see Explorer#staying).
-		if (monsters && !waitedAlready && explorer.staying(level, bot.blockPosition(),
-				worth(level).getOrDefault(level.getBiome(bot.blockPosition()), 0.0), left)) {
-			return startWait(bot);
-		}
-		var owner = bot.current(requester);
-		BlockPos next = explorer.timeUp() ? null : explorer.next(level, bot.blockPosition(),
-				owner != null && owner.level() == level ? owner.blockPosition() : null, left);
-		if (next != null) {
-			if (!announcedExplore) {
-				announcedExplore = true;
-				bot.log("探索地图算好了，用了 " + explorer.tookMillis() + " 毫秒");
-				bot.say(requester, Component.literal("附近没有").append(names()).append("，到方圆 " + Budgets.Explore.RADIUS + " 格内找。"));
-			}
-			waypoint = next;
-			bot.log("去 " + next.getX() + ", " + next.getZ() + " 找（" + biomeName(explorer.headingBiome()) + "）");
-			headFor(bot, next);
-			setPhase(Phase.EXPLORE);
-			return BotTask.Status.RUNNING;
-		}
-		if (explorer.nowhereInRange() && !memory.triedFar) {
-			memory.triedFar = true;
-			return startFarSearch(bot);
-		}
-		if (monsters && !waitedAlready) {
-			return startWait(bot);
-		}
-		return fail(bot, explorer.timeUp() ? "找了 " + explorer.seconds() / 60 + " 分钟，没找到" + names().getString()
-				: "方圆 " + Budgets.Explore.RADIUS + " 格内能去的地方都找过了，没找到" + names().getString());
-	}
-
-	/** Nowhere in range: the nearest biome that has them, wherever it is. Then it looks around there. */
-	private BotTask.Status startFarSearch(BotPlayer bot) {
-		Map<Holder<Biome>, Double> worth = worth(bot.level());
-		locating = new FarBiome(bot.level(), b -> worth.getOrDefault(b, 0.0) > 0, bot.blockPosition(), 32);
-		setPhase(Phase.LOCATE);
-		return BotTask.Status.RUNNING;
-	}
-
-	private BotTask.Status locate(BotPlayer bot) {
-		if (locating == null) {
-			return explorer.ready() ? lookFurther(bot) : BotTask.Status.RUNNING;
-		}
-		FarBiome search = locating;
-		FarBiome.Result result = search.poll();
-		if (result == FarBiome.Result.SEARCHING) {
-			return BotTask.Status.RUNNING;
-		}
-		locating = null;
-		if (result == FarBiome.Result.ERROR) {
-			return fail(bot, FarBiome.errorText());
-		}
-		if (result == FarBiome.Result.NONE) {
-			return fail(bot, Budgets.Explore.FAR + " 格内没有" + names().getString() + "的群系");
-		}
-		if (search.here()) {
-			// It stands in such a biome, a patch the explorer's map stepped over: no trip to where it
-			// already is (it used to set off for it, "arrive" at once and give up all the same). It
-			// looks through what's loaded around here instead, as gathering does.
-			Mob seen = nearestPrey(bot, Budgets.Explore.WIDE_SCAN_CHUNKS * 16);
-			if (seen != null) {
-				target = seen;
-				return lockOn(bot);
-			}
-			if (!anyAnimals(bot.level()) && !waitedAlready) {
-				return startWait(bot);
-			}
-			return fail(bot, "就在" + names().getString() + "会出现的群系（" + search.biomeName() + "）里，但附近没看到");
-		}
-		BlockPos t = search.at();
-		bot.say(requester, Component.literal("附近没有").append(names()).append("，去 " + search.distance() + " 格外的 "
-				+ search.biomeName() + " 找。"));
-		waypoint = t;
-		memory.farTrip = true;
-		headFor(bot, t);
-		setPhase(Phase.EXPLORE);
-		return BotTask.Status.RUNNING;
-	}
-
 	/** Structures tried for what no biome has, the whole order long (see AcquireTask): a new hunt doesn't go round the same ones again. */
 	private final List<BlockPos> structuresSeen;
 
-	private BotTask.Status toStructure(BotPlayer bot) {
-		if (phaseTicks % 40 == 0 && nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS) != null) {
-			bot.movement().stop();
-			setPhase(Phase.FIND);
-			return BotTask.Status.RUNNING;
-		}
-		MovementController.Status status = bot.movement().status();
-		if (status != MovementController.Status.MOVING) {
-			String why = bot.movement().failReason();
-			boolean stuck = Stuck.here(bot);
-			bot.movement().stop();
-			if (stuck) {
-				return fail(bot, Stuck.say(why));
-			}
-			setPhase(Phase.FIND);
-		}
-		return BotTask.Status.RUNNING;
+	/** It would see its prey round here: passing underneath, through the rock, it hasn't seen what's up there. */
+	private boolean sees(BotPlayer bot) {
+		return layer(bot.level()) != Habitat.Layer.SURFACE || Habitat.onSurface(bot.level(), bot.blockPosition());
 	}
 
-	private FarBiome locating;
-
-	// ---- exploring ----------------------------------------------------------------------
-
-	private BotTask.Status explore(BotPlayer bot) {
-		explorer.tick();
-		ServerLevel level = bot.level();
-		if (phaseTicks % 20 == 0 && (layer(level) != Habitat.Layer.SURFACE || Habitat.onSurface(level, bot.blockPosition()))) {
-			explorer.look(bot.blockPosition()); // passing underneath, through the rock, it hasn't seen what's up there
+	private BotTask.Status away(BotPlayer bot) {
+		if (phaseTicks % 20 == 0 && sees(bot)) {
+			away.seen(bot, Budgets.Hunt.SCAN_RADIUS);
 		}
 		if (phaseTicks % 40 == 0 && nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS) != null) {
 			bot.movement().stop();
 			setPhase(Phase.FIND);
 			return BotTask.Status.RUNNING;
 		}
-		MovementController.Status status = bot.movement().status();
-		boolean over = !memory.farTrip && explorer.timeUp();
-		if (status == MovementController.Status.ARRIVED || over) {
-			if (memory.farTrip) {
-				memory.farTrip = false;
-				explorers.remove(item);
-				explorer = null;
-			} else {
-				explorer.leavePlace();
+		return went(bot, away.tick(bot));
+	}
+
+	private BotTask.Status went(BotPlayer bot, Expedition.Result result) {
+		switch (result) {
+			case LOOK, UNREACHED -> setPhase(Phase.FIND);
+			case STAY -> {
+				return startWait(bot);
 			}
-			bot.movement().stop();
-			setPhase(Phase.FIND);
-		} else if ((status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) && Stuck.here(bot)) {
-			String why = bot.movement().failReason();
-			bot.movement().stop();
-			return fail(bot, Stuck.say(why));
-		} else if (memory.farTrip && (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE)
-				&& ++memory.farTripFailures <= Budgets.Explore.TRIP_RETRIES) {
-			// The one trip far off: the way there was blocked from here, not the place; from where it
-			// got to, the next stretch may well go.
-			bot.log("去 " + waypoint.getX() + ", " + waypoint.getZ() + " 的路上受阻（" + bot.movement().failReason() + "），从这里再走（第 "
-					+ memory.farTripFailures + " 次）");
-			headFor(bot, waypoint);
-		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
-			bot.log("去不了那里（" + bot.movement().failReason() + "），换一处");
-			explorer.leavePlace();
-			memory.farTrip = false;
-			setPhase(Phase.FIND);
+			case LOOK_WIDE -> {
+				target = nearestPrey(bot, Budgets.Explore.WIDE_SCAN_CHUNKS * 16);
+				return target != null ? lockOn(bot) : !anyAnimals(bot.level()) ? startWait(bot) : fail(bot, away.failure());
+			}
+			case FAILED -> {
+				return fail(bot, away.failure());
+			}
+			default -> {
+			}
 		}
 		return BotTask.Status.RUNNING;
 	}
@@ -617,14 +489,6 @@ final class HuntTask {
 
 	private Habitat.Layer layer;
 
-	/** Off towards that x/z, at the height the prey lives at (see {@link Habitat}). */
-	private void headFor(BotPlayer bot, BlockPos xz) {
-		ServerLevel level = bot.level();
-		Habitat.Layer l = layer(level);
-		bot.movement().goTo(Habitat.arrived(xz, l), Habitat.target(level, xz, l, bot.blockPosition()), mode,
-				!Habitat.heightKnown(l));
-	}
-
 	// ---- waiting for spawns -------------------------------------------------------------
 
 	private BotTask.Status startWait(BotPlayer bot) {
@@ -640,22 +504,8 @@ final class HuntTask {
 
 	private BotTask.Status waitForSpawns(BotPlayer bot) {
 		ServerLevel level = bot.level();
-		if (layer(level) == Habitat.Layer.SURFACE && !Habitat.onSurface(level, bot.blockPosition())) {
-			// Animals only appear on the surface (grass, daylight): waiting in a cave is pointless.
-			MovementController.Status status = bot.movement().status();
-			if (status != MovementController.Status.MOVING) {
-				if (status == MovementController.Status.FAILED && phaseTicks > 1) {
-					return fail(bot, "上不到地面（" + bot.movement().failReason() + "），在地下等不到" + names().getString());
-				}
-				bot.log("先上到地面再等（" + names().getString() + "只在地面上刷）");
-				headFor(bot, bot.blockPosition());
-			}
-			return BotTask.Status.RUNNING;
-		}
-		// Monsters only spawn in the dark: under the open sky that means at night.
-		boolean monsters = anyMonsters(level) && !anyAnimals(level);
-		boolean canSpawn = !monsters || !level.canSeeSky(bot.blockPosition().above()) || level.isDarkOutside();
-		if (canSpawn) {
+		// Only monsters are waited for (see #find), and they only spawn in the dark: under the open sky that means at night.
+		if (!level.canSeeSky(bot.blockPosition().above()) || level.isDarkOutside()) {
 			waited++;
 		} else if (++nightWaited == 1) {
 			bot.log("现在是白天、在露天，怪物刷不出来，等天黑");
@@ -788,18 +638,11 @@ final class HuntTask {
 		return text;
 	}
 
-	private static String biomeName(Holder<Biome> biome) {
-		return biome == null ? "?" : biome.unwrapKey().map(k -> k.identifier().getPath()).orElse("?");
-	}
-
 	String describe() {
 		String what = new ItemStack(item).getHoverName().getString();
 		return switch (phase) {
 			case FIND -> "打猎（" + what + "）：找猎物";
-			case LOCATE -> "打猎（" + what + "）：看哪里有它们";
-			case STRUCTURE -> "打猎（" + what + "）：去结构";
-			case EXPLORE -> "打猎（" + what + "）：去 " + (waypoint == null ? "?" : waypoint.getX() + ", " + waypoint.getZ())
-					+ " 找（已探索 " + (explorer == null ? 0 : explorer.seconds()) + " 秒）";
+			case AWAY -> "打猎（" + what + "）：" + away.describe();
 			case WAIT -> "打猎（" + what + "）：等刷新（已等 " + waited / 20 + " 秒）";
 			case WAY -> "打猎（" + what + "）：算能不能到";
 			case CHASE -> "打猎（" + what + "）：追击 " + (target == null ? "?" : target.getType().getDescription().getString());
@@ -808,8 +651,8 @@ final class HuntTask {
 	}
 
 	void onEnd(BotPlayer bot) {
-		if (locating != null) {
-			locating.cancel();
+		if (away != null) {
+			away.cancel();
 		}
 	}
 }

@@ -34,7 +34,7 @@ import java.util.UUID;
  *   Timed    each entry until its own time is up          Memory.Timed, in Memory.Bot
  * Order      one /bot get, from the order to done         Memory.Order, in AcquireTask
  *   Attempt  the order since it last started afresh       Memory.Attempt, in Memory.Order
- * Step       one step of the order (gather, hunt...)      Memory.Gathering, Hunting, Scooping, Restocking, Fetching
+ * Step       one step of the order (gather, hunt...)      Memory.Gathering, Hunting, Scooping, Restocking, Fetching, Expedition
  *   Target   one block it is going for                    Memory.Target, in GatherTask
  * Trip       one way somewhere, from goTo to arriving     Memory.Trip, in MovementController
  * Search     one search for a way, one route              (not here: see below)
@@ -168,10 +168,6 @@ public final class Memory {
 
 	/** Gathering (task/GatherTask). */
 	public static final class Gathering {
-		/** It has looked for the item's biome past the explorer's range (once a step). */
-		public boolean triedBiome;
-		/** Trips to a far source blocked on the way: past Budgets.Gather MAX_TRAVEL_FAILURES the step fails. */
-		public int travelFailures;
 		/** Checks of what's in hand that failed in a row while mining (GatherTask#mine); back to 0 when one passes. */
 		public int handFixes;
 	}
@@ -180,22 +176,20 @@ public final class Memory {
 	public static final class Hunting {
 		/** Mobs given up on this step (out of reach, a fight that went nowhere). */
 		public final Set<UUID> rejected = new HashSet<>();
-		/** It has looked past the explorer's range (once a step). */
-		public boolean triedFar;
-		/** On the way to a biome past the explorer's range: there, a new one takes over. */
-		public boolean farTrip;
-		/** Times the far trip was blocked on the way: past Budgets.Explore TRIP_RETRIES it stops trying. */
-		public int farTripFailures;
 	}
 
 	/** Filling a bucket or a bottle (task/ScoopStep). */
 	public static final class Scooping {
 		/** Places it couldn't fill from: at Budgets.Scoop MAX_TRIES the step fails. */
 		public final Set<BlockPos> rejected = new HashSet<>();
-		/** It has looked past the explorer's range (once a step). */
+	}
+
+	/** Looking far off, inside a gathering, hunting or filling step (task/Expedition). */
+	public static final class Expedition {
+		/** It has looked for a biome past the explorer's range (once a step). */
 		public boolean triedFar;
-		/** Times the far trip was blocked on the way: past Budgets.Explore TRIP_RETRIES it stops trying. */
-		public int farTripFailures;
+		/** Times the trip it's on was blocked on the way: past Budgets.Explore TRIP_RETRIES it's given up. Each trip its own. */
+		public int blocked;
 	}
 
 	/** Getting building blocks back up (task/RestockStep). */

@@ -238,7 +238,7 @@ public final class Explorer {
 
 	/** The biome of the place {@link #next} gave. */
 	Holder<Biome> headingBiome() {
-		return heading == null ? null : heading.biome;
+		return heading.biome;
 	}
 
 	/** Done with the place it was heading for: been there, or can't get there. */
@@ -248,12 +248,7 @@ public final class Explorer {
 		}
 	}
 
-	/** It has looked all round here, as far as it does where it stops (see {@link #sight}): that's seen. */
-	void look(BlockPos here) {
-		look(here, sight);
-	}
-
-	/** The same, but it has only looked {@code blocks} round: on the way it looks less far, and only that is seen. */
+	/** It has looked all round here, {@code blocks} far (no further than {@link #sight} counts): that's seen. */
 	void look(BlockPos here, int blocks) {
 		int far = Math.min(blocks, sight), r = far / Budgets.Explore.GRID + 1;
 		int cx = Math.round((float) (here.getX() - origin.getX()) / Budgets.Explore.GRID);

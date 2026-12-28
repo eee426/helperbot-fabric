@@ -432,7 +432,7 @@ public final class Scenarios {
 					give(bot, Items.BREAD, 8);
 					return new AcquireTask(me, Items.OAK_LOG, 2, Mode.NORMAL);
 				}, c -> {
-					if (c.logHas("附近没有，到方圆")) {
+					if (c.logHas("，到方圆 ")) {
 						return Scenario.Outcome.fail("没看地上的，去远处找树了");
 					}
 					return c.count(Items.OAK_LOG) >= 2 ? Scenario.Outcome.pass("捡到了")
@@ -2575,6 +2575,38 @@ public final class Scenarios {
 					String said = "下一处在 " + (int) far + " 格外";
 					return far < 96 ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail(said);
 				}),
+
+				new Scenario("E6", "关在石头里一个基岩小盒子里（3×3×3，没有镐也没有方块），有个空桶，要岩浆桶，附近没有岩浆：去找的路每趟都在原地失败，第 3 次说被困住了，不一直换地方", 3 * MINUTE, (a, bot, me) -> {
+					a.fill(-2, 18, -2, 2, 22, 2, Blocks.BEDROCK);
+					a.fill(-1, 19, -1, 1, 21, 1, Blocks.AIR);
+					teleport(bot, a, 0, 19, 0);
+					give(bot, Items.BUCKET, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.LAVA_BUCKET, 1, Mode.NORMAL);
+				}, c -> {
+					long tries = GOES_TO_LOOK.matcher(c.log()).results().count();
+					return tries > 3 ? Scenario.Outcome.fail("一直换地方（第 " + tries + " 处了）")
+							: c.log().contains("被困在这里了") ? Scenario.Outcome.pass("说了被困住了（去了 " + tries + " 处）")
+							: c.ended() ? Scenario.Outcome.fail("任务结束了，没说被困") : null;
+				}),
+
+				new Scenario("E7", "有个空桶，要岩浆桶，周围几百格都没有：找满 10 分钟这一步失败，重试时重新计时、接着去下一处，不是一去就算时间到了", 14 * MINUTE, (a, bot, me) -> {
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BUCKET, 1);
+					give(bot, Items.BREAD, 64);
+					return new AcquireTask(me, Items.LAVA_BUCKET, 1, Mode.NORMAL);
+				}, c -> {
+					int first = c.log().indexOf("失败（第 1 次）"), second = c.log().indexOf("失败（第 2 次）");
+					if (first < 0) {
+						return c.ended() ? Scenario.Outcome.fail("没到第一次失败就结束了") : null;
+					}
+					return second >= 0 ? Scenario.Outcome.fail("第 2 次没出门就失败了")
+							: GOES_TO_LOOK.matcher(c.log()).find(first) ? Scenario.Outcome.pass("第 2 次又出去找了（第 " + c.ticks() / 20 + " 秒）") : null;
+				}),
+
+				blockedOnTheWay("E8", "要地狱疣（只有结构里有），每趟走出去 2 秒就被拦下来：从走到的地方再走 3 次，还不行就换下一个结构，这一步不算失败", Items.NETHER_WART, "它在结构里才有"),
+
+				blockedOnTheWay("E9", "同上，要烈焰棒（打猎）：再走 3 次才换，不是一拦就换", Items.BLAZE_ROD, "的结构里找（这一单"),
 
 				new Scenario("M9", "站在一排栅栏顶上（矿井的支撑架）：能走下来，不卡死", 2 * MINUTE, (a, bot, me) -> {
 					// A line of fences with walls of stone beside them: no way off but along the top, or down the end.
@@ -5190,6 +5222,42 @@ public final class Scenarios {
 			}
 		};
 	}
+
+	/**
+	 * In the nether, on a floor of its own, after what only structures have: every trip there is cut short
+	 * on the way.
+	 *
+	 * @param setsOff what the step logs each time it sets off for a structure
+	 */
+	private static Scenario blockedOnTheWay(String id, String title, Item item, String setsOff) {
+		return new Scenario(id, title, MINUTE, (a, bot, me) -> {
+			net.minecraft.server.level.ServerLevel nether = a.level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+			BlockPos c0 = new BlockPos(0, 90, 3000);
+			for (BlockPos p : BlockPos.betweenClosed(c0.offset(-20, -1, -20), c0.offset(20, 4, 20))) {
+				nether.setBlock(p, (p.getY() < c0.getY() ? Blocks.NETHERRACK : Blocks.AIR).defaultBlockState(), 2);
+			}
+			bot.teleportTo(nether, c0.getX() + 0.5, c0.getY(), c0.getZ() + 0.5, Set.of(), 0, 0, true);
+			give(bot, Items.IRON_SWORD, 1);
+			give(bot, Items.BREAD, 16);
+			return new AcquireTask(me, item, 1, Mode.NORMAL);
+		}, c -> {
+			if (c.ticks() % 40 == 0) {
+				c.bot().movement().stop();
+			}
+			String log = c.log();
+			int second = log.indexOf(setsOff, log.indexOf(setsOff) + 1);
+			boolean failed = c.ended() || log.contains("失败（第 1 次）");
+			if (second < 0 && !failed) {
+				return null;
+			}
+			int again = (int) java.util.regex.Pattern.compile("从这里再走").matcher(second < 0 ? log : log.substring(0, second)).results().count();
+			return second < 0 ? Scenario.Outcome.fail("再走了 " + again + " 次，没换别的结构，这一步就失败了")
+					: again == 3 ? Scenario.Outcome.pass("再走了 3 次，换了下一个结构") : Scenario.Outcome.fail("再走了 " + again + " 次就换了");
+		});
+	}
+
+	/** It sets off for a place that may have what it wants (what the steps log then). */
+	private static final java.util.regex.Pattern GOES_TO_LOOK = java.util.regex.Pattern.compile("去 -?\\d+, -?\\d+ 找");
 
 	/** Off to {@code far} and nothing else; ends when the movement arrives or fails (and logs why). */
 	private static com.vale.helperbot.bot.BotTask farTrip(BlockPos far, Mode mode) {

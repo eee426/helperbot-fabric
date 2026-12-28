@@ -161,8 +161,6 @@ public final class Budgets {
 
 		public static final int TRAVEL_SCAN_INTERVAL = 100;
 
-		public static final int MAX_TRAVEL_FAILURES = 4;
-
 		/** Items lying within this are sources: the same range it looks for blocks in. */
 		public static final double DROP_RANGE = SCAN_CHUNKS * 16;
 
@@ -524,6 +522,9 @@ public final class Budgets {
 		/** When the biome it wants is nowhere inside {@link #RADIUS}: the one trip to the nearest, up to this far. */
 		public static final int FAR = 10_000;
 
+		/** Blocks between the points that search looks at, as the game's own /locate biome. */
+		public static final int FAR_STEP = 32;
+
 		public static final int GRID = 48;
 
 		/** This near, across, to where it was heading far off (a place on the map, a biome, a structure): it's there (see Habitat#arrived). */
@@ -537,7 +538,7 @@ public final class Budgets {
 		/** Already in it: how far round to look through what's loaded, chunks (about the usual view distance). */
 		public static final int WIDE_SCAN_CHUNKS = 10;
 
-		/** On the trip there, blocked this many times it sets off again from where it got to; once more, it gives the trip up. */
+		/** On the way to a far biome or a structure, blocked this many times it goes on from where it got to; once more, it gives that one up. */
 		public static final int TRIP_RETRIES = 3;
 	}
 

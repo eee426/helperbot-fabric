@@ -15,9 +15,7 @@ import java.util.function.Predicate;
 /**
  * The nearest biome of a kind, up to {@link Budgets.Explore#FAR} away, when the explorer's map has none in
  * its range: the game's own search, which samples world-generation noise only (no chunk is loaded),
- * so it runs off the server thread. For everything that goes looking further off (gathering,
- * hunting, scooping), so that a search that goes wrong is told apart from one that finds nothing:
- * the hunt used to swallow the error and say there was no such biome.
+ * so it runs off the server thread. A search that goes wrong is told apart from one that finds nothing.
  */
 final class FarBiome {
 
@@ -29,10 +27,9 @@ final class FarBiome {
 	private final BlockPos from;
 	private Pair<BlockPos, Holder<Biome>> found;
 
-	/** {@code step}: blocks between the points the game samples (finer finds smaller patches, and takes longer). */
-	FarBiome(ServerLevel level, Predicate<Holder<Biome>> wanted, BlockPos from, int step) {
+	FarBiome(ServerLevel level, Predicate<Holder<Biome>> wanted, BlockPos from) {
 		this.from = from;
-		this.search = CompletableFuture.supplyAsync(() -> Terrain.nearestBiome(level, wanted, from, Budgets.Explore.FAR, step, 64));
+		this.search = CompletableFuture.supplyAsync(() -> Terrain.nearestBiome(level, wanted, from, Budgets.Explore.FAR, Budgets.Explore.FAR_STEP, 64));
 	}
 
 	Result poll() {
@@ -64,7 +61,11 @@ final class FarBiome {
 	}
 
 	String biomeName() {
-		return found.getSecond().unwrapKey().map(k -> k.identifier().getPath()).orElse("?");
+		return name(found.getSecond());
+	}
+
+	static String name(Holder<Biome> biome) {
+		return biome.unwrapKey().map(k -> k.identifier().getPath()).orElse("?");
 	}
 
 	void cancel() {

@@ -20,7 +20,6 @@ import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathGoal;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
@@ -29,7 +28,6 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -51,7 +49,7 @@ import java.util.Set;
 public class GatherTask implements BotTask {
 
 	private enum Phase {
-		PREPARE, FIND, MAP, LOCATE, TRAVEL, WAY, APPROACH, MINE, FETCH
+		PREPARE, FIND, AWAY, WAY, APPROACH, MINE, FETCH
 	}
 
 	private final ServerPlayer requester;
@@ -100,10 +98,8 @@ public class GatherTask implements BotTask {
 	private BlockPos current;
 	private Block currentBlock;
 
-	private Set<Holder<Biome>> biomes;
-	private FarBiome locating;
-	private BlockPos travelTarget;
-	private int travelTicks;
+	/** Looking further off, once there's none around (see #lookFurther). */
+	private Expedition away;
 	/** For /bot status: how long the current phase has been running. */
 	private Phase lastPhase;
 	private int phaseTicks;
@@ -177,9 +173,7 @@ public class GatherTask implements BotTask {
 		return switch (phase) {
 			case PREPARE -> prepare(bot);
 			case FIND -> find(bot);
-			case MAP -> lookFurther(bot);
-			case LOCATE -> locate(bot);
-			case TRAVEL -> travel(bot);
+			case AWAY -> away(bot);
 			case WAY -> way(bot);
 			case APPROACH -> approach(bot);
 			case MINE -> mine(bot);
@@ -464,68 +458,38 @@ public class GatherTask implements BotTask {
 		bot.movement().limitSearch(budget);
 	}
 
-	/** None around: on to the next place that may have it (see Explorer). */
+	/** None around: on to where there may be some (see Expedition). */
 	private Status lookFurther(BotPlayer bot) {
 		if (onlyFrom != null) {
 			return giveUp(bot, "附近的挖完了"); // near here only (see the constructor)
 		}
 		ServerLevel level = bot.level();
-		if (biomes == null) {
-			biomes = BiomeHints.biomesFor(level, toolFor.keySet());
+		if (away == null) {
+			// How much a chunk of each biome has, on average, by how the game makes it (see BiomeHints).
+			away = new Expedition(requester, level, mode, new Expedition.Quarry(item, itemName().getString(), new HashMap<>(BiomeHints.perChunk(level, toolFor.keySet())),
+					BiomeHints.layerFor(level, toolFor.keySet()), !seaOnly(), Budgets.Gather.SCAN_CHUNKS * 16), explorers);
 		}
-		if (biomes.isEmpty()) {
-			// No biome generates it: the structures built with it, nearest first.
-			var built = com.vale.helperbot.game.StructureIndex.holding(level, toolFor.keySet());
-			if (structureTrip != null) {
-				// Back to looking further after going there: nothing (more) to be had from it.
-				doneWith(bot, "那里没有（更多）能采的了");
-			}
-			BlockPos at = structuresDone.size() >= Budgets.Gather.MAX_STRUCTURES ? null
-					// Not just the nearest: the best by distance over the chance one has it (a bastion has
-					// nether wart one time in four, a fortress nine in ten; see StructureOdds).
-					: com.vale.helperbot.game.StructureOdds.nearestWorthIt(level, built, toolFor.keySet(), bot.blockPosition(), structuresDone);
-			if (at == null) {
-				return giveUp(bot, built.isEmpty() ? "附近已加载的区域里没有，也不知道该去哪找" : "去过的结构里都没找到");
-			}
-			structureTrip = at;
-			bot.say(requester, Component.literal("它在结构里才有，去 " + at.getX() + ", " + at.getZ() + " 找。"));
-			startTravel(bot, at);
-			return Status.RUNNING;
+		budget = Budgets.Movement.LOCK_NODES;
+		phase = Phase.AWAY;
+		if (away.biomesHaveIt()) {
+			return went(bot, away.further(bot, Math.max(1, wanted - collected(bot)), true, false));
 		}
-		Explorer explorer = explorers.computeIfAbsent(item, i -> {
-			// How much a chunk of each has, on average, by how the game makes it (see BiomeHints).
-			Map<Holder<Biome>, Double> worth = new HashMap<>(BiomeHints.perChunk(level, toolFor.keySet()));
-			return new Explorer(level, bot.blockPosition(), worth, BiomeHints.layerFor(level, toolFor.keySet()) != com.vale.helperbot.knowledge.Habitat.Layer.SURFACE, !seaOnly(), Budgets.Gather.SCAN_CHUNKS * 16, mode.speed());
-		});
-		if (!clockRestarted) {
-			clockRestarted = true;
-			explorer.restartClock(); // this try's own time to look (see Explorer#restartClock)
+		// No biome generates it: the structures built with it, nearest first.
+		var built = com.vale.helperbot.game.StructureIndex.holding(level, toolFor.keySet());
+		if (structureTrip != null) {
+			// Back to looking further after going there: nothing (more) to be had from it.
+			doneWith(bot, "那里没有（更多）能采的了");
 		}
-		if (!explorer.ready()) {
-			phase = Phase.MAP;
-			return Status.RUNNING;
+		BlockPos at = structuresDone.size() >= Budgets.Gather.MAX_STRUCTURES ? null
+				// Not just the nearest: the best by distance over the chance one has it (a bastion has
+				// nether wart one time in four, a fortress nine in ten; see StructureOdds).
+				: com.vale.helperbot.game.StructureOdds.nearestWorthIt(level, built, toolFor.keySet(), bot.blockPosition(), structuresDone);
+		if (at == null) {
+			return giveUp(bot, built.isEmpty() ? "附近已加载的区域里没有，也不知道该去哪找" : "去过的结构里都没找到");
 		}
-		explorer.look(bot.blockPosition()); // here's been looked at: the next place is somewhere else
-		var owner = bot.current(requester);
-		BlockPos next = explorer.timeUp() ? null : explorer.next(level, bot.blockPosition(),
-				owner != null && owner.level() == level ? owner.blockPosition() : null, Math.max(1, wanted - collected(bot)));
-		if (next != null) {
-			if (!announcedExplore) {
-				announcedExplore = true;
-				bot.log("探索地图算好了，用了 " + explorer.tookMillis() + " 毫秒");
-				bot.say(requester, Component.literal("附近没有，到方圆 " + Budgets.Explore.RADIUS + " 格内会生成它的地方找……"));
-			}
-			bot.log("去 " + next.getX() + ", " + next.getZ() + " 找");
-			exploring = explorer;
-			startTravel(bot, next);
-			return Status.RUNNING;
-		}
-		if (explorer.nowhereInRange() && !memory.triedBiome) {
-			memory.triedBiome = true;
-			return startLocate(bot);
-		}
-		return giveUp(bot, explorer.timeUp() ? "找了 " + explorer.seconds() / 60 + " 分钟，没找到"
-				: "方圆 " + Budgets.Explore.RADIUS + " 格内能去的地方都找过了，没找到");
+		structureTrip = at;
+		bot.say(requester, Component.literal("它在结构里才有，去 " + at.getX() + ", " + at.getZ() + " 找。"));
+		return went(bot, away.toStructure(bot, at));
 	}
 
 	/** All it comes from is what the sea alone has (see Guard#ofTheSea): the one thing to go to the sea for. */
@@ -551,50 +515,41 @@ public class GatherTask implements BotTask {
 		structureTrip = null;
 	}
 
-	private boolean announcedExplore;
-	/** Set while on the way to one of the explorer's places (not the one trip further off). */
-	private Explorer exploring;
-	/** The explorer's clock was started over for this try (once: see Explorer#restartClock). */
-	private boolean clockRestarted;
-
-	/** Nowhere in range: the nearest biome that makes it, wherever it is. */
-	private Status startLocate(BotPlayer bot) {
-		ServerLevel level = bot.level();
-		bot.say(requester, Component.literal("附近没有，去找会生成它的群系……"));
-		BlockPos origin = bot.blockPosition();
-		Set<Holder<Biome>> wantedBiomes = new HashSet<>(biomes);
-		if (!seaOnly()) {
-			wantedBiomes.removeIf(Explorer::water);
+	private Status away(BotPlayer bot) {
+		// (Swimming over the sea bed it's on its way somewhere better: what's under it isn't worth a search.)
+		if (phaseTicks > 0 && phaseTicks % Budgets.Gather.TRAVEL_SCAN_INTERVAL == 0 && away.going() && (!bot.movement().isInWater() || seaOnly())) {
+			List<BlockPos> found = scan(bot, Budgets.Gather.TRAVEL_SCAN_CHUNKS);
+			if (!found.isEmpty()) {
+				targets = found;
+				bot.movement().stop();
+				return nextTarget(bot);
+			}
+			// Only what it has looked through is seen, less than where it stops.
+			away.seen(bot, Budgets.Gather.TRAVEL_SCAN_CHUNKS * 16);
 		}
-		locating = new FarBiome(level, wantedBiomes::contains, origin, 64);
-		phase = Phase.LOCATE;
-		return Status.RUNNING;
+		return went(bot, away.tick(bot));
 	}
 
-	private Status locate(BotPlayer bot) {
-		switch (locating.poll()) {
-			case SEARCHING -> {
-				return Status.RUNNING;
+	private Status went(BotPlayer bot, Expedition.Result result) {
+		switch (result) {
+			case LOOK -> phase = Phase.FIND;
+			case LOOK_WIDE -> {
+				targets = scan(bot, Budgets.Explore.WIDE_SCAN_CHUNKS);
+				return targets.isEmpty() ? giveUp(bot, away.failure()) : nextTarget(bot);
 			}
-			case ERROR -> {
-				return giveUp(bot, FarBiome.errorText());
+			case UNREACHED -> {
+				doneWith(bot, "去不了，路上多次受阻");
+				phase = Phase.FIND;
 			}
-			case NONE -> {
-				return giveUp(bot, Budgets.Explore.FAR + " 格内没有会生成它的群系");
+			case FAILED -> {
+				if (structureTrip != null) {
+					doneWith(bot, "被困在半路");
+				}
+				return giveUp(bot, away.failure());
 			}
-			case FOUND -> {
+			default -> {
 			}
 		}
-		if (locating.here()) {
-			// Already in that biome: look through everything that's loaded around us, then stop.
-			targets = scan(bot, Budgets.Explore.WIDE_SCAN_CHUNKS);
-			return targets.isEmpty()
-					? giveUp(bot, "就在会生成它的群系里，但已加载的区域里没找到")
-					: nextTarget(bot);
-		}
-		BlockPos at = locating.at();
-		bot.say(requester, "最近的 " + locating.biomeName() + " 在 " + at.getX() + ", " + at.getZ() + "，约 " + locating.distance() + " 格，出发。");
-		startTravel(bot, at);
 		return Status.RUNNING;
 	}
 
@@ -607,69 +562,6 @@ public class GatherTask implements BotTask {
 		bot.log("这里搜够了，都到不了，换个地方");
 		targets.clear();
 		return lookFurther(bot);
-	}
-
-	private void startTravel(BotPlayer bot, BlockPos to) {
-		budget = Budgets.Movement.LOCK_NODES;
-		travelTarget = to;
-		// At the height its sources are at: on the surface for trees and flowers (see Habitat).
-		ServerLevel level = bot.level();
-		com.vale.helperbot.knowledge.Habitat.Layer layer = BiomeHints.layerFor(level, toolFor.keySet());
-		bot.movement().goTo(com.vale.helperbot.knowledge.Habitat.arrived(to, layer),
-				com.vale.helperbot.knowledge.Habitat.target(level, to, layer, bot.blockPosition()), mode,
-				!com.vale.helperbot.knowledge.Habitat.heightKnown(layer));
-		travelTicks = 0;
-		phase = Phase.TRAVEL;
-	}
-
-	private Status travel(BotPlayer bot) {
-		// (Swimming over the sea bed it's on its way somewhere better: what's under it isn't worth a search.)
-		if (++travelTicks % Budgets.Gather.TRAVEL_SCAN_INTERVAL == 0 && (!bot.movement().isInWater() || seaOnly())) {
-			List<BlockPos> found = scan(bot, Budgets.Gather.TRAVEL_SCAN_CHUNKS);
-			if (!found.isEmpty()) {
-				targets = found;
-				bot.movement().stop();
-				exploring = null;
-				return nextTarget(bot);
-			}
-			// Only what it has looked through is seen. It crossed off twice as far, swimming too, when it doesn't look at all.
-			if (exploring != null) {
-				exploring.look(bot.blockPosition(), Budgets.Gather.TRAVEL_SCAN_CHUNKS * 16);
-			}
-		}
-		if (exploring != null) {
-			exploring.tick();
-		}
-		MovementController.Status status = bot.movement().status();
-		if (status == MovementController.Status.ARRIVED || (exploring != null && exploring.timeUp())) {
-			if (exploring != null) {
-				exploring.leavePlace();
-				exploring = null;
-			} else {
-				explorers.remove(item); // the trip further off: from here it looks around anew
-			}
-			bot.movement().stop();
-			phase = Phase.FIND;
-		} else if ((status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) && Stuck.here(bot)) {
-			if (structureTrip != null) {
-				doneWith(bot, "被困在半路");
-			}
-			return giveUp(bot, Stuck.say(bot.movement().failReason()));
-		} else if (exploring != null && (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE)) {
-			bot.log("去不了那里（" + bot.movement().failReason() + "），换一处");
-			exploring.leavePlace();
-			exploring = null;
-			phase = Phase.FIND;
-		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
-			if (++memory.travelFailures > Budgets.Gather.MAX_TRAVEL_FAILURES) {
-				if (structureTrip != null) {
-					doneWith(bot, "去不了，路上多次受阻");
-				}
-				return giveUp(bot, "路上多次受阻（" + bot.movement().failReason() + "）");
-			}
-			startTravel(bot, travelTarget);
-		}
-		return Status.RUNNING;
 	}
 
 	// ---- mining and collecting ----------------------------------------------------------
@@ -1020,8 +912,8 @@ public class GatherTask implements BotTask {
 
 	@Override
 	public void onEnd(BotPlayer bot, Status status) {
-		if (locating != null) {
-			locating.cancel();
+		if (away != null) {
+			away.cancel();
 		}
 	}
 
@@ -1035,9 +927,7 @@ public class GatherTask implements BotTask {
 		return switch (phase) {
 			case PREPARE -> "采集 " + what + "：分析中";
 			case FIND -> "采集 " + what + "：在附近找";
-			case MAP -> "采集 " + what + "：看哪里有";
-			case LOCATE -> "采集 " + what + "：搜索远处的群系";
-			case TRAVEL -> "采集 " + what + "：前往 " + travelTarget.getX() + ", " + travelTarget.getZ();
+			case AWAY -> "采集 " + what + "：" + away.describe();
 			case WAY -> "采集 " + what + "：算能不能到";
 			case APPROACH -> "采集 " + what + "：走向 " + current.toShortString();
 			case MINE -> "采集 " + what + "：正在挖 " + current.toShortString();
