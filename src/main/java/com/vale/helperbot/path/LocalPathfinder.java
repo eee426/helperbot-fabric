@@ -19,7 +19,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
@@ -43,6 +42,10 @@ import java.util.function.ToDoubleFunction;
 public final class LocalPathfinder {
 	/** Search window around the bot and how many nodes may be expanded in it. */
 	public record Limits(int radiusXZ, int up, int down, int maxNodes) {
+		private static Limits of(int[] window) {
+			return new Limits(window[0], window[1], window[2], window[3]);
+		}
+
 		/** The same window, but at least {@code blocks} each way. */
 		public Limits holding(int blocks) {
 			return new Limits(Math.max(radiusXZ, blocks), Math.max(up, blocks), Math.max(down, blocks), maxNodes);
@@ -50,23 +53,9 @@ public final class LocalPathfinder {
 	}
 
 	/** Escalation levels: tried in order when the smaller window finds nothing useful. */
-	public static final Limits[] LEVELS = {
-			new Limits(16, 8, 16, 40_000),
-			new Limits(32, 16, 24, 100_000),
-			new Limits(64, 24, 32, 200_000),
-	};
-	/**
-	 * Under water the first try is a cube of 16 each way: about as far as one breath goes (sprint-
-	 * swimming), and tall enough to take in the surface from most depths, so the plan can route up for
-	 * a breath itself (see breathe). It was 8: from 10 down the surface was outside, and only the
-	 * breathing layer could take it up. Each node also carries the air left, which multiplies the
-	 * nodes; searches run in the background, so the main thread pays only for copying the blocks.
-	 */
-	public static final Limits[] WATER_LEVELS = {
-			new Limits(16, 16, 16, 40_000),
-			LEVELS[1],
-			LEVELS[2],
-	};
+	public static final Limits[] LEVELS = java.util.Arrays.stream(Budgets.Search.WINDOWS).map(Limits::of).toArray(Limits[]::new);
+	/** The same with the head under water: the first is another (see {@link Budgets.Search#WATER_WINDOW}). */
+	public static final Limits[] WATER_LEVELS = {Limits.of(Budgets.Search.WATER_WINDOW), LEVELS[1], LEVELS[2]};
 
 	public static Limits[] levels(boolean underwater) {
 		return underwater ? WATER_LEVELS : LEVELS;
@@ -93,10 +82,8 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * @param ticks for each step, the real time it should take (no preferences): the walker gives
-	 *              up on a step that takes far longer than this (see MovementController)
-	 */
-	/**
+	 * {@code ticks}: for each step, the real time it should take (no preferences): the walker gives
+	 * up on a step that takes far longer than this (see MovementController).
 	 * {@code air}: the breath budget the plan expects on arriving at the end of each step (see Air).
 	 * {@code work}: what's to be mined from where it ends for the goal to hold, in that order (see
 	 * PathGoal#toClear), checked like the digs on the way; null if nothing.
@@ -211,7 +198,6 @@ public final class LocalPathfinder {
 	private final Avoided avoid;
 	private final double walkCost;
 	private final boolean canBuild;
-	/** 0 = unknown, 1 = passable, 2 = blocked. */
 	/** What this search has worked out about each cell, and its best nodes there (see {@link Cells}). */
 	private final Cells cells = new Cells();
 
@@ -856,7 +842,7 @@ public final class LocalPathfinder {
 		}
 		// What a step from a cell asks of lies this far off it: beside it (as the copy's own margin has it, see Snapshot#around),
 		// what falls or runs down into a dig (see Flood), and what it might drop to.
-		int beside = 4;
+		int beside = Snapshot.BESIDE;
 		return new Asked.Box(new BlockPos(x0 - beside, y0 - beside - mode.maxDrop, z0 - beside), new BlockPos(x1 + beside, y1 + beside + Air.FLOODS_FROM, z1 + beside));
 	}
 

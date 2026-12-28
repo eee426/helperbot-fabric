@@ -411,7 +411,7 @@ public final class MovementController {
 	}
 
 	public BlockPos feet() {
-		return BlockPos.containing(bot.getX(), bot.getY() + 0.01, bot.getZ());
+		return body.feet();
 	}
 
 	private boolean paused;
@@ -533,7 +533,6 @@ public final class MovementController {
 	/** The planner found nowhere to go on the air left: the breathing layer should take over. */
 	boolean airRequested;
 
-	/** Ticks from here until the head is out of the water (see {@link Escape}). */
 	/**
 	 * Ticks the route in hand still takes, from the step it's on to its end, if that end is the goal;
 	 * NaN if there's no such route. The plan's own word on how far it is (see BotPlayer#breathe).
@@ -567,6 +566,7 @@ public final class MovementController {
 		return path;
 	}
 
+	/** Ticks from here until the head is out of the water (see {@link Escape}). */
 	public double escapeTicks() {
 		return newEscape().ticks(feet());
 	}
@@ -1274,6 +1274,7 @@ public final class MovementController {
 		if (engaged || lent || body.isInWater() || body.inLava() || BuildingBlocks.count(bot.getInventory()) >= Conduct.Building.TOP_UP) {
 			return false;
 		}
+		com.vale.helperbot.trace.Trace.event(bot, "move.wantsBlocks", "target", target, "from", feet(), "has", BuildingBlocks.count(bot.getInventory()));
 		wantsBlocks = true;
 		return true;
 	}
@@ -1627,8 +1628,8 @@ public final class MovementController {
 			}
 			if (moved) {
 				blockedTicks = 0;
-				// Vanilla's hunger for swimming: 0.01 a block (sprinting doesn't add to it in water).
-				bot.causeFoodExhaustion((float) (0.01 * Math.sqrt(mx * mx + my * my + mz * mz)));
+				// (Sprinting doesn't add to it in water.)
+				bot.causeFoodExhaustion((float) (GameFacts.SWIM_EXHAUSTION_PER_BLOCK * Math.sqrt(mx * mx + my * my + mz * mz)));
 			} else if (++blockedTicks >= Budgets.Movement.BLOCKED_LEARN_TICKS) {
 				learnObstacle(bot.getBoundingBox().move(mx, my, mz));
 				replan("游泳时被挡住");

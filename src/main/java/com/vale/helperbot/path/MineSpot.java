@@ -2,6 +2,7 @@ package com.vale.helperbot.path;
 
 import com.vale.helperbot.game.Rays;
 import com.vale.helperbot.guard.ProtectionZones;
+import com.vale.helperbot.rules.Budgets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
@@ -15,9 +16,6 @@ import net.minecraft.world.phys.Vec3;
  * about what's in reach. It holds nothing, and knows only the world and the bot's reach.
  */
 public final class MineSpot {
-	/** Kept short of the bot's full reach, to be safe of rounding and of standing a bit off the middle. */
-	private static final double REACH_MARGIN = 0.3;
-
 	private MineSpot() {
 	}
 
@@ -37,7 +35,7 @@ public final class MineSpot {
 
 	/** How far it may stand from what it mines. */
 	public static double reach(Player player) {
-		return player.blockInteractionRange() - REACH_MARGIN;
+		return player.blockInteractionRange() - Budgets.Mining.REACH_MARGIN;
 	}
 
 	/**
@@ -128,10 +126,6 @@ public final class MineSpot {
 	}
 
 	/**
-	 * A spot to mine {@code block} from: within reach, not in a protected chunk, if {@code mustSee}
-	 * with it in sight, and if {@code headOut} with the head out of the water.
-	 */
-	/**
 	 * Where the eye is, standing with the feet in {@code q}: over the floor it really stands on there,
 	 * not the cell's bottom. On a dirt path (its top 15/16 up the cell) the eye is nearly a block higher
 	 * than the cell's bottom says: an ore two down and two along was in reach by the plan (3.86) and out
@@ -144,7 +138,10 @@ public final class MineSpot {
 	}
 
 	/**
-	 * In reach of {@code block} from there, at the height the feet are at (see PathGoal#test with a
+	 * A spot to mine {@code block} from: within reach, not in a protected chunk, if {@code mustSee}
+	 * with it in sight, and if {@code headOut} with the head out of the water.
+	 *
+	 * <p>In reach at the height the feet are at (see PathGoal#test with a
 	 * floor). Where the bot is, that's where it really is: under water, left by the last move most of
 	 * a block over the cell's bottom (it doesn't sink while it works), it was "there" by the cell and a
 	 * kelp stalk the cell's bottom had in reach was just out of it from its real eye, three times, and

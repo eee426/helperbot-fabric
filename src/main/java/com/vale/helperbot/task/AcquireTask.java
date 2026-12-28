@@ -11,15 +11,12 @@ import com.vale.helperbot.path.Mode;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Get N of an item by whatever route is cheapest: gather it, craft it, smelt it, recursively.
@@ -85,7 +82,7 @@ public class AcquireTask implements BotTask {
 	@Override
 	public Status tick(BotPlayer bot) {
 		if (startCount < 0) {
-			startCount = count(bot.getInventory());
+			startCount = bot.getInventory().countItem(item);
 		}
 		return switch (phase) {
 			case PLAN -> plan(bot);
@@ -247,7 +244,7 @@ public class AcquireTask implements BotTask {
 			memory.attempt.lastAction = null;
 		}
 		stepProduct = null;
-		int got = count(bot.getInventory()) - startCount;
+		int got = bot.getInventory().countItem(item) - startCount;
 		if (got >= wanted) {
 			bot.say(requester, Component.literal("准备好了 " + got + " 个").append(name(item)).append("，正在回来。"));
 			if (startedAt >= 0) {
@@ -340,7 +337,7 @@ public class AcquireTask implements BotTask {
 		switch (next) {
 			case CraftPlanner.Gather g -> {
 				gatherItem = g.item();
-				gather = new GatherTask(requester, g.item(), g.count(), mode, true, memory.outOfReach, memory.explorers,
+				gather = new GatherTask(requester, g.item(), g.count(), mode, memory.outOfReach, memory.explorers,
 						memory.attempt.structuresDone.computeIfAbsent(g.item(), i -> new java.util.ArrayList<>()), null);
 				phase = Phase.GATHER;
 			}
@@ -443,7 +440,7 @@ public class AcquireTask implements BotTask {
 		if (tryLeavingZone(bot)) {
 			return Status.RUNNING;
 		}
-		int got = count(bot.getInventory()) - startCount;
+		int got = bot.getInventory().countItem(item) - startCount;
 		bot.log("放弃：" + reason);
 		if (got > 0) {
 			// One message, reason included, so it isn't lost among earlier ones.
@@ -454,16 +451,6 @@ public class AcquireTask implements BotTask {
 		}
 		bot.say(requester, reason + "。");
 		return Status.FAILED;
-	}
-
-	private int count(Inventory inv) {
-		int n = 0;
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			if (inv.getItem(i).is(item)) {
-				n += inv.getItem(i).getCount();
-			}
-		}
-		return n;
 	}
 
 	private static Component name(Item item) {
@@ -479,7 +466,7 @@ public class AcquireTask implements BotTask {
 			hunt.onEnd(bot);
 		}
 		switch (status) {
-			case DONE -> bot.say(requester, Component.literal("带回来了 " + Math.max(0, count(bot.getInventory()) - startCount)
+			case DONE -> bot.say(requester, Component.literal("带回来了 " + Math.max(0, bot.getInventory().countItem(item) - startCount)
 					+ " 个").append(name(item)).append("，右键我拿走吧。"));
 			case CANCELLED -> bot.say(requester, Component.literal("获取").append(name(item)).append("的任务已取消。"));
 			default -> {

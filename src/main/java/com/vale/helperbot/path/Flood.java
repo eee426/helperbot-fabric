@@ -50,7 +50,7 @@ public final class Flood {
 		return false;
 	}
 
-	/** Is there some straight above, through open cells only? Then it's about to come down here. */
+	/** Is there some straight above, through open cells only? Then it's about to come down here. (AirField#breathes has the same of its own table, to be quick: change both.) */
 	static boolean fromAbove(BlockGetter level, BlockPos cell, Liquid liquid) {
 		BlockPos p = cell.above();
 		for (int i = 0; i < Air.POCKET_HEIGHT; i++, p = p.above()) {

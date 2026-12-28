@@ -9,7 +9,6 @@ import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.Hands;
 import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.Guard;
-import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.game.BiomeHints;
 import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.path.Air;
@@ -33,7 +32,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -47,19 +45,19 @@ import java.util.Set;
 /**
  * Collect N of any item that comes from breaking a block: works out which blocks drop it and
  * which of the player's tools work (from the real loot tables), finds them nearby or in the
- * right biome far away, mines them like a player, picks up the drops and brings them back.
+ * right biome far away, mines them like a player and picks up the drops. A step of an order (see
+ * {@link AcquireTask}), done where the items are: the way back, and telling the player it's all there, are the order's.
  */
 public class GatherTask implements BotTask {
 
 	private enum Phase {
-		PREPARE, FIND, MAP, LOCATE, TRAVEL, WAY, APPROACH, MINE, FETCH, RETURN
+		PREPARE, FIND, MAP, LOCATE, TRAVEL, WAY, APPROACH, MINE, FETCH
 	}
 
 	private final ServerPlayer requester;
 	private final Mode mode;
 	private final Item item;
 	private final int wanted;
-	private final ComeTask returnLeg;
 	private Phase phase = Phase.PREPARE;
 	/** Items on the ground are sources too (see DropFetch): the one it's fetching, in FETCH. */
 	private final DropFetch drops = new DropFetch();
@@ -76,9 +74,8 @@ public class GatherTask implements BotTask {
 	 * means a bug somewhere or another mod changing drops: reported in detail, not guessed at.
 	 */
 	private int anomalies;
-	/** Targets it can't get to (no spot within reach, or not on one breath): skipped for this task. */
 	/**
-	 * What's out of reach, for the whole order: a new gathering step starting over would only find
+	 * What's out of reach (no spot to mine it from, or not on one breath), for the whole order: a new gathering step starting over would only find
 	 * it out again. With the breath it had then (full, health it may spend included): under water
 	 * a bigger breath (health back) may bring them in reach again. It used to be for good: after
 	 * spending some health under water, every deep block was out of reach for the rest of the task.
@@ -112,33 +109,19 @@ public class GatherTask implements BotTask {
 	private int phaseTicks;
 	private int blocksMined;
 
-	/**
-	 * Part of a bigger plan (see {@link AcquireTask}): finish where the items are instead of
-	 * walking back to the player, and leave the "come and get it" messages to the plan.
-	 */
-	private final boolean asStep;
-
+	/** On its own, of no order (it ends where it is, like any): for a scene. */
 	public GatherTask(ServerPlayer requester, Item item, int wanted, Mode mode) {
-		this(requester, item, wanted, mode, false, new OutOfReach(), new HashMap<>());
-	}
-
-	GatherTask(ServerPlayer requester, Item item, int wanted, Mode mode, boolean asStep, OutOfReach unreachable, Map<Item, Explorer> explorers) {
-		this(requester, item, wanted, mode, asStep, unreachable, explorers, new java.util.ArrayList<>(), null);
-	}
-
-	GatherTask(ServerPlayer requester, Item item, int wanted, Mode mode, boolean asStep, OutOfReach unreachable, Map<Item, Explorer> explorers,
-			   Set<Block> onlyFrom) {
-		this(requester, item, wanted, mode, asStep, unreachable, explorers, new java.util.ArrayList<>(), onlyFrom);
+		this(requester, item, wanted, mode, new OutOfReach(), new HashMap<>(), new ArrayList<>(), null);
 	}
 
 	/**
+	 * @param structuresDone see {@link #structuresDone}: the order's, for this item
 	 * @param onlyFrom null, or the blocks it may get the item from (of those that drop it): the ground,
 	 *                 for building blocks (see RestockStep), not a player's farmland for dirt. With
 	 *                 it, it gathers near here only: when what's around runs out, it's done with what
 	 *                 it has, never off to explore.
 	 */
-	/** @param structuresDone see {@link #structuresDone}: the order's, for this item */
-	GatherTask(ServerPlayer requester, Item item, int wanted, Mode mode, boolean asStep, OutOfReach unreachable, Map<Item, Explorer> explorers,
+	GatherTask(ServerPlayer requester, Item item, int wanted, Mode mode, OutOfReach unreachable, Map<Item, Explorer> explorers,
 			   List<BlockPos> structuresDone, Set<Block> onlyFrom) {
 		this.structuresDone = structuresDone;
 		this.onlyFrom = onlyFrom;
@@ -148,8 +131,6 @@ public class GatherTask implements BotTask {
 		this.item = item;
 		this.wanted = wanted;
 		this.mode = mode;
-		this.asStep = asStep;
-		this.returnLeg = new ComeTask(requester, mode);
 	}
 
 	@Override
@@ -175,7 +156,7 @@ public class GatherTask implements BotTask {
 				return s;
 			}
 		}
-		if (phase != Phase.PREPARE && phase != Phase.RETURN) {
+		if (phase != Phase.PREPARE) {
 			// (Not for a restock: what lies around then is mostly what rolled off the edge it dug at,
 			// down the chasm or into the pit by the lava, and it went down after the last one or two.)
 			if (onlyFrom == null && collected(bot) < wanted && (phase == Phase.APPROACH || phase == Phase.MINE) && bot.tickCount % 10 == 0
@@ -186,13 +167,10 @@ public class GatherTask implements BotTask {
 				return nextTarget(bot);
 			}
 			if (collected(bot) >= wanted) {
-				if (asStep) {
-					bot.movement().stop();
-					return Status.DONE;
-				}
-				bot.say(requester, Component.literal("采够了 " + collected(bot) + " 个").append(itemName()).append("，正在回来。"));
-				phase = Phase.RETURN;
-			} else if (inventoryFull(bot) && (!bot.tidyInventory() || inventoryFull(bot))) {
+				bot.movement().stop();
+				return Status.DONE;
+			}
+			if (inventoryFull(bot) && (!bot.tidyInventory() || inventoryFull(bot))) {
 				return giveUp(bot, "背包满了（扔掉自己捡的杂物后还是满的，剩下的都是你给的东西或任务要的东西）");
 			}
 		}
@@ -206,7 +184,6 @@ public class GatherTask implements BotTask {
 			case APPROACH -> approach(bot);
 			case MINE -> mine(bot);
 			case FETCH -> fetch(bot);
-			case RETURN -> ComeTask.followTick(bot, requester, mode, returnLeg);
 		};
 	}
 
@@ -214,7 +191,7 @@ public class GatherTask implements BotTask {
 
 	private Status prepare(BotPlayer bot) {
 		ServerLevel level = bot.level();
-		startCount = count(bot.getInventory());
+		startCount = bot.getInventory().countItem(item);
 		String refusal = Obtainability.refusal(level, item);
 		if (refusal != null) {
 			bot.say(requester, refusal);
@@ -644,7 +621,7 @@ public class GatherTask implements BotTask {
 		// At the height its sources are at: on the surface for trees and flowers (see Habitat).
 		ServerLevel level = bot.level();
 		com.vale.helperbot.knowledge.Habitat.Layer layer = BiomeHints.layerFor(level, toolFor.keySet());
-		bot.movement().goTo(com.vale.helperbot.knowledge.Habitat.arrived(to, 16, layer),
+		bot.movement().goTo(com.vale.helperbot.knowledge.Habitat.arrived(to, layer),
 				com.vale.helperbot.knowledge.Habitat.target(level, to, layer, bot.blockPosition()), mode,
 				!com.vale.helperbot.knowledge.Habitat.heightKnown(layer));
 		travelTicks = 0;
@@ -944,7 +921,7 @@ public class GatherTask implements BotTask {
 			anomalies = 0;
 			return null;
 		}
-		if (DropAnalysis.rate(item, lastBreakBlock) < 0.95) {
+		if (DropAnalysis.rate(item, lastBreakBlock) < Estimates.Gather.SURE_DROP_RATE) {
 			return null; // a chance drop (flint from gravel, apples): nothing to read into
 		}
 		anomalies++;
@@ -1030,35 +1007,16 @@ public class GatherTask implements BotTask {
 		return giveUp(bot, "能挖" + itemName().getString() + "的工具用坏了（或者被拿走了）");
 	}
 
-	/** Stops searching. If anything was collected, still brings it back. */
+	/** Stops, with what it has: done if that's anything. */
 	private Status giveUp(BotPlayer bot, String reason) {
 		int got = collected(bot);
-		if (asStep) {
-			bot.say(requester, Component.literal(reason + "（").append(itemName()).append(" 采到 " + got + "/" + wanted + "）。"));
-			bot.movement().stop();
-			return got > 0 ? Status.DONE : Status.FAILED;
-		}
-		if (got > 0) {
-			bot.say(requester, Component.literal(reason + "，先把采到的 " + got + " 个").append(itemName()).append("带回来。"));
-			phase = Phase.RETURN;
-			return Status.RUNNING;
-		}
-		bot.say(requester, Component.literal(reason + "，一个").append(itemName()).append("都没采到，放弃。"));
-		return Status.FAILED;
+		bot.say(requester, Component.literal(reason + "（").append(itemName()).append(" 采到 " + got + "/" + wanted + "）。"));
+		bot.movement().stop();
+		return got > 0 ? Status.DONE : Status.FAILED;
 	}
 
 	private int collected(BotPlayer bot) {
-		return Math.max(0, count(bot.getInventory()) - startCount);
-	}
-
-	private int count(Inventory inv) {
-		int n = 0;
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			if (inv.getItem(i).is(item)) {
-				n += inv.getItem(i).getCount();
-			}
-		}
-		return n;
+		return Math.max(0, bot.getInventory().countItem(item) - startCount);
 	}
 
 	private boolean inventoryFull(BotPlayer bot) {
@@ -1070,16 +1028,6 @@ public class GatherTask implements BotTask {
 	public void onEnd(BotPlayer bot, Status status) {
 		if (locating != null) {
 			locating.cancel();
-		}
-		if (asStep) {
-			return;
-		}
-		switch (status) {
-			case DONE -> bot.say(requester, Component.literal("带回来了 " + collected(bot) + " 个").append(itemName())
-					.append("，右键我拿走吧。"));
-			case CANCELLED -> bot.say(requester, Component.literal("采集").append(itemName()).append("的任务已取消。"));
-			default -> {
-			}
 		}
 	}
 
@@ -1100,7 +1048,6 @@ public class GatherTask implements BotTask {
 			case APPROACH -> "采集 " + what + "：走向 " + current.toShortString();
 			case MINE -> "采集 " + what + "：正在挖 " + current.toShortString();
 			case FETCH -> "采集 " + what + "：捡地上的";
-			case RETURN -> "采集 " + what + "：返回";
 		};
 	}
 }

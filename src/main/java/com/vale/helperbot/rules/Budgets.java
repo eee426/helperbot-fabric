@@ -1,15 +1,5 @@
 package com.vale.helperbot.rules;
 
-import com.vale.helperbot.game.DropAnalysis;
-import com.vale.helperbot.game.MobDrops;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 
 /**
  * How far, how long, how many times: search sizes, time slices, scan radii, retries and timeouts.
@@ -57,6 +47,9 @@ public final class Budgets {
 		/** Sources looked at when estimating a trip (the nearest ones). */
 		public static final int MAX_SITES = 64;
 
+		/** Solid blocks counted at the most over a source that's buried, digging down to it: past that it's dear enough. */
+		public static final int DIG_DOWN_BLOCKS = 80;
+
 		/** Deep enough for e.g. diamond pickaxe <- diamond <- iron pickaxe <- iron <- stone pickaxe <- cobblestone <- wooden pickaxe <- planks <- log. */
 		public static final int MAX_DEPTH = 16;
 
@@ -77,7 +70,7 @@ public final class Budgets {
 		public static final int MAX_ALTERNATIVES = 3;
 	}
 
-	/** From knowledge/StructureIndex.java, knowledge/StructureOdds.java. */
+	/** From game/StructureIndex.java, game/StructureOdds.java. */
 	public static final class Structures {
 		private Structures() {
 		}
@@ -97,7 +90,7 @@ public final class Budgets {
 		public static final int SPREAD_CHUNKS = 625;
 	}
 
-	/** From knowledge/MobDrops.java. */
+	/** From game/MobDrops.java. */
 	public static final class Mobs {
 		private Mobs() {
 		}
@@ -126,6 +119,9 @@ public final class Budgets {
 		public static final int STALL_TICKS = 600;
 
 		public static final int MAX_WALKS = 3;
+
+		/** Under a roof: dry ground this far above or below its own height counts (see task/Station). */
+		public static final int DRY_GROUND_HEIGHT = 8;
 
 		/** Ticks between crafts, so it doesn't look instant. */
 		public static final int CRAFT_INTERVAL = 4;
@@ -202,7 +198,7 @@ public final class Budgets {
 		/** Trips in a row that never got going, from one spot: then it's stuck there (see task/Stuck). Three fortresses tried from one (NE4). */
 		public static final int STUCK_TRIPS = 3;
 
-		/** Digs on the way it may find it can't do, on one trip, before the trip is given up (see {@link #refusedDigs}). */
+		/** Digs on the way it may find it can't do, on one trip, before the trip is given up (see memory/Memory.Trip#refusedDigs). */
 		public static final int MAX_REFUSED_DIGS = 3;
 
 		/** Past this it goes by the windows (LocalPathfinder#LEVELS), like anywhere it can't see. */
@@ -277,8 +273,8 @@ public final class Budgets {
 
 		/**
 		 * A partial path that ends this near (each way) a place this trip was told there's no way on from
-		 * (memory/Memory.Trip#deadEnds) leads nowhere, like one that gets too little closer. As far as
-		 * a pocket's ends from where it was asked (see OutOfReach.POCKET's reasoning): 4 each way.
+		 * (memory/Memory.Trip#deadEnds) leads nowhere, like one that gets too little closer: a
+		 * pocket's ends lie about so far from where it was asked.
 		 */
 		public static final int DEAD_END_BLOCKS = 4;
 
@@ -325,6 +321,18 @@ public final class Budgets {
 		/** Most cells looked at for a way out of lava, each time (see path/LavaExit): about 50 blocks each way over a lake. */
 		public static final int LAVA_CELLS = 8_000;
 
+		/** The windows round the bot, the smallest first, tried in turn when one finds nothing useful: blocks to the sides, up, down, and most nodes (see LocalPathfinder.Limits). */
+		public static final int[][] WINDOWS = {{16, 8, 16, 40_000}, {32, 16, 24, 100_000}, {64, 24, 32, 200_000}};
+
+		/**
+		 * Under water the first is a cube of 16 each way: about as far as one breath goes (sprint-
+		 * swimming), and tall enough to take in the surface from most depths, so the plan can route up for
+		 * a breath itself (see breathe). It was 8: from 10 down the surface was outside, and only the
+		 * breathing layer could take it up. Each node also carries the air left, which multiplies the
+		 * nodes; searches run in the background, so the main thread pays only for copying the blocks.
+		 */
+		public static final int[] WATER_WINDOW = {16, 16, 16, 40_000};
+
 		/** Expand at least this many nodes before a partial search may stop at the window edge. */
 		public static final int EARLY_STOP_MIN_NODES = 1_500;
 
@@ -350,7 +358,7 @@ public final class Budgets {
 
 		public static final double MIN_PARTIAL_BLOCKS = 5;
 
-		/** A partial path gets it at least this much nearer, in blocks of running, or it's none (see #step). */
+		/** A partial path gets it at least this much nearer, in blocks of running, or it's none (see LocalPathfinder#step). */
 		public static final double MIN_PARTIAL_GAIN = 1;
 
 		/** Long partial paths lose their last tenth: the far end, at the edge of what was searched, is the least sure part. */
@@ -367,7 +375,7 @@ public final class Budgets {
 		private Travel() {
 		}
 
-		/** Columns this far off count for where the open air is: see {@link #top}. */
+		/** Columns this far off count for where the open air is (see TravelEstimate#top). */
 		public static final int AROUND = 2;
 
 		/** Along the way, a column looked at every this many blocks, and at most so many, for sea or land. */
@@ -387,6 +395,9 @@ public final class Budgets {
 
 		/** Routes whose own way out one search keeps (see path/EscapeAfter): past this it starts afresh. */
 		public static final int ROUTES = 4096;
+
+		/** Give up looking straight up through a lid after this many blocks (deeper than any ocean). */
+		public static final int MAX_UP = 64;
 	}
 
 	/** From path/Worlds.java. */
@@ -397,10 +408,13 @@ public final class Budgets {
 		public static final int KEEP_COLUMNS = 1 << 20;
 	}
 
-	/** From task/MineCost.java. */
+	/** From path/MineSpot.java, task/MineCost.java. */
 	public static final class Mining {
 		private Mining() {
 		}
+
+		/** Kept short of the bot's full reach, blocks: to be safe of rounding and of standing a bit off the middle. */
+		public static final double REACH_MARGIN = 0.3;
 
 		/** Most cells looked at along a tunnel (beyond that it's too far to dig anyway). */
 		public static final int MAX_TUNNEL = 96;
@@ -425,7 +439,7 @@ public final class Budgets {
 		public static final double MAX_DISTANCE = 48;
 	}
 
-	/** From knowledge/DropAnalysis.java. */
+	/** From game/DropAnalysis.java. */
 	public static final class Drops {
 		private Drops() {
 		}
@@ -461,6 +475,23 @@ public final class Budgets {
 		public static final int MAX_ZONE_EXITS = 2;
 	}
 
+	/** From task/OutOfReach.java, task/HuntTask.java. */
+	public static final class OutOfReach {
+		private OutOfReach() {
+		}
+
+		/**
+		 * What a thorough finding rules out around what was found out of reach, this far each way (5 x 5 x 5
+		 * with it in the middle): the rest of that pocket, or it dives once for each. For blocks (see OutOfReach#proven),
+		 * and for mobs under water (see HuntTask#way): one number, so the two can't drift apart. It was 4 each
+		 * way, 9 x 9 x 9: more than a pocket, and a lot to lose when the finding was wrong.
+		 */
+		public static final int POCKET = 2;
+
+		/** Past this from where it found out, it may come at it some way it never saw; and that's past what it scans for targets. */
+		public static final int SEARCHED = 100;
+	}
+
 	/** From task/RestockStep.java. */
 	public static final class Restock {
 		private Restock() {
@@ -494,6 +525,9 @@ public final class Budgets {
 		public static final int FAR = 10_000;
 
 		public static final int GRID = 48;
+
+		/** This near, across, to where it was heading far off (a place on the map, a biome, a structure): it's there (see Habitat#arrived). */
+		public static final int ARRIVED = 16;
 
 		public static final int MAX_TICKS = 12_000;
 

@@ -1,6 +1,5 @@
 package com.vale.helperbot.test;
 
-import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.bot.BotPlayer;
@@ -152,7 +151,7 @@ public final class Scenarios {
 					long start = System.nanoTime();
 					CraftPlanner.Plan plan = planner.plan(Items.DIAMOND_PICKAXE, 1, CraftPlanner.counts(bot.getInventory()));
 					long ms = (System.nanoTime() - start) / 1_000_000;
-					PLAN_RESULT[0] = !plan.possible() ? "规划失败：" + plan.problems().stream().limit(4).map(x -> x.getString()).toList()
+					PLAN_RESULT[0] = !plan.possible() ? whyNoPlan(plan)
 							: ms > 500 ? "太慢：" + ms + " 毫秒，" + planner.stats()
 							: plan.actions().stream().noneMatch(x -> x instanceof CraftPlanner.Gather g && g.item() == Items.DIAMOND)
 							? "计划里没有挖钻石"
@@ -172,7 +171,7 @@ public final class Scenarios {
 					give(bot, Items.BREAD, 16);
 					CraftPlanner.Plan plan = new CraftPlanner(a.level, bot, bot.getInventory(), new HashSet<>())
 							.plan(Items.REDSTONE, 1, CraftPlanner.counts(bot.getInventory()));
-					PLAN_RESULT[0] = !plan.possible() ? "规划失败：" + plan.problems().stream().limit(4).map(x -> x.getString()).toList()
+					PLAN_RESULT[0] = !plan.possible() ? whyNoPlan(plan)
 							: plan.actions().stream().anyMatch(x -> x instanceof CraftPlanner.Hunt)
 							? "计划里要打怪：" + plan.actions().stream().filter(x -> x instanceof CraftPlanner.Hunt).toList()
 							: plan.actions().stream().noneMatch(x -> x instanceof CraftPlanner.Gather g && g.item() == Items.REDSTONE)
@@ -189,28 +188,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, Arena.SURFACE, 0);
 					give(bot, Items.COBBLESTONE, 17);
 					BlockPos far = a.at(400, Arena.SURFACE, 0);
-					return new com.vale.helperbot.bot.BotTask() {
-						private boolean sent;
-
-						@Override
-						public Status tick(BotPlayer b) {
-							if (!sent) {
-								sent = true;
-								b.movement().goTo(com.vale.helperbot.knowledge.Habitat.arrived(far, 16, com.vale.helperbot.knowledge.Habitat.Layer.ANY),
-										far, Mode.AGGRESSIVE, true);
-							}
-							return Status.RUNNING;
-						}
-
-						@Override
-						public void onEnd(BotPlayer b, Status status) {
-						}
-
-						@Override
-						public String describe() {
-							return "去 400 格外";
-						}
-					};
+					return farTrip(far, Mode.AGGRESSIVE);
 				}, c -> {
 					BlockPos p = c.bot().blockPosition(), o = c.arena().at(0, Arena.SURFACE, 0);
 					if (p.getY() >= o.getY() + 3) {
@@ -220,16 +198,7 @@ public final class Scenarios {
 							? Scenario.Outcome.pass("从墙上的洞走出去了") : null;
 				}),
 
-				new Scenario("ST3", "在 1×1、2 格深的坑底要做铁镐（要放工作台），手里有圆石（玩家报告）", MINUTE, (a, bot, me) -> {
-					a.fill(-3, Arena.SURFACE - 3, -3, 3, Arena.SURFACE - 1, 3, Blocks.DIRT);
-					a.fill(0, Arena.SURFACE - 2, 0, 0, Arena.SURFACE - 1, 0, Blocks.AIR);
-					teleport(bot, a, 0, Arena.SURFACE - 2, 0);
-					give(bot, Items.IRON_INGOT, 3);
-					give(bot, Items.STICK, 2);
-					give(bot, Items.CRAFTING_TABLE, 1);
-					give(bot, Items.COBBLESTONE, 8);
-					return new AcquireTask(me, Items.IRON_PICKAXE, 1, Mode.AGGRESSIVE);
-				}, Scenario.has(Items.IRON_PICKAXE, 1)),
+				pit("ST3", "在 1×1、2 格深的坑底要做铁镐（要放工作台），手里有圆石（玩家报告）", Blocks.DIRT, 8),
 
 				new Scenario("ST12", "坑底有一头不动的牛和机器人站在同一格，只能垫方块爬出去：被挡住几次后换旁边一格垫，不在原地一直蹦（玩家报告：玩家和它重叠时一直跳）", MINUTE, (a, bot, me) -> {
 					// A 2×1 pit, 4 deep, in bedrock: no way out but up, from either cell.
@@ -358,28 +327,7 @@ public final class Scenarios {
 					give(bot, Items.COBBLESTONE, 64);
 					give(bot, Items.BREAD, 16);
 					BlockPos far = start.offset(400, 0, 0);
-					return new com.vale.helperbot.bot.BotTask() {
-						private boolean sent;
-
-						@Override
-						public Status tick(BotPlayer b) {
-							if (!sent) {
-								sent = true;
-								b.movement().goTo(com.vale.helperbot.knowledge.Habitat.arrived(far, 16, com.vale.helperbot.knowledge.Habitat.Layer.ANY),
-										far, Mode.NORMAL, true);
-							}
-							return Status.RUNNING;
-						}
-
-						@Override
-						public void onEnd(BotPlayer b, Status status) {
-						}
-
-						@Override
-						public String describe() {
-							return "去地狱东边 400 格外";
-						}
-					};
+					return farTrip(far, Mode.NORMAL);
 				}, c -> {
 					if (PLAN_RESULT[0] != null) {
 						return Scenario.Outcome.fail(PLAN_RESULT[0]);
@@ -402,7 +350,7 @@ public final class Scenarios {
 					give(bot, Items.IRON_SWORD, 1);
 					CraftPlanner.Plan plan = new CraftPlanner(nether, bot, bot.getInventory(), new HashSet<>(), Mode.NORMAL)
 							.plan(Items.MAGMA_CREAM, 1, CraftPlanner.counts(bot.getInventory()));
-					PLAN_RESULT[0] = !plan.possible() ? "规划失败：" + plan.problems().stream().limit(4).map(x -> x.getString()).toList()
+					PLAN_RESULT[0] = !plan.possible() ? whyNoPlan(plan)
 							: plan.actions().stream().anyMatch(x -> x instanceof CraftPlanner.Hunt h && h.sources().containsKey(EntityType.SLIME))
 							? "要去找史莱姆：" + plan.actions()
 							: plan.actions().stream().noneMatch(x -> x instanceof CraftPlanner.Hunt h && h.sources().containsKey(EntityType.MAGMA_CUBE))
@@ -694,16 +642,7 @@ public final class Scenarios {
 				}),
 
 				new Scenario("WB10", "水下打架时转去换气：一池水，头顶是基岩，空气在旁边（池底一条水道通到一口竖井，井口有空气）；移动先被借去走几格（像打架层追怪），路线在手里时换目标：新路线来之前，不拿追击那条路的剩余时间当去新目标的；然后气降到刚好要去换气、那条路走得到：顺着去换气的路走到空气，不判成走不通、改成直着往上顶着基岩（实测 corner-glow24 的 04 局，种子 18049787748125：换气层读到的“路线还要多少刻”是打架那条旧路线的，去换气的路一直在近却永远比它多，60 刻后被扔掉，淹死）", MINUTE, (a, bot, me) -> {
-					a.fill(-3, 17, -4, 16, 34, 4, Blocks.BEDROCK);
-					a.fill(0, 20, -2, 6, 30, 2, Blocks.WATER); // the pool, under a bedrock roof: no air over it
-					a.fill(7, 20, 0, 12, 21, 0, Blocks.WATER); // a way along the bottom
-					a.fill(13, 20, 0, 13, 30, 0, Blocks.WATER); // and up a shaft
-					a.fill(13, 31, 0, 13, 33, 0, Blocks.AIR); // to air
-					teleport(bot, a, 2, 20, 0);
-					hungry(bot, 12, 6); // health at 12: the breath is the air alone (see Air#budget)
-					// Water breathing till the check lowers the air: otherwise, settling under water, it goes for air
-					// on its own before the movement is borrowed, and the scene tests something else.
-					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 20 * 600));
+					inRoofedPool(a, bot);
 					WB10[0] = 0;
 					return null;
 				}, c -> {
@@ -731,12 +670,7 @@ public final class Scenarios {
 						if (!Double.isNaN(left)) {
 							return Scenario.Outcome.fail(String.format(java.util.Locale.ROOT, "换了目标，手里还是追击那条路，却说去新目标还要 %.1f 刻", left));
 						}
-						// Then the air just under where the breathing layer goes for it (see Air#enough), the way
-						// to air well within it.
-						b.removeEffect(net.minecraft.world.effect.MobEffects.WATER_BREATHING);
-						double escape = m.escapeTicks();
-						int spare = com.vale.helperbot.path.Air.budget(b) - b.getAirSupply();
-						b.setAirSupply((int) (com.vale.helperbot.path.Air.reserve(escape) - 5 - spare));
+						needsAirNow(b);
 						WB10[0] = 2;
 						return null;
 					}
@@ -750,14 +684,7 @@ public final class Scenarios {
 				}),
 
 				new Scenario("WB11", "换气的路不排队：和 WB10 一样的水池，后台正算着一个要好几秒的搜索（别的机器人的，或者自己先放着的），这时气降到该去换气：马上就有路，不站着憋气等它算完（草稿里 WB5 淹死过；实测 513 次换气有 15 次白等 1 秒以上，最长 13.7 秒）", MINUTE, (a, bot, me) -> {
-					a.fill(-3, 17, -4, 16, 34, 4, Blocks.BEDROCK);
-					a.fill(0, 20, -2, 6, 30, 2, Blocks.WATER);
-					a.fill(7, 20, 0, 12, 21, 0, Blocks.WATER);
-					a.fill(13, 20, 0, 13, 30, 0, Blocks.WATER);
-					a.fill(13, 31, 0, 13, 33, 0, Blocks.AIR);
-					teleport(bot, a, 2, 20, 0);
-					hungry(bot, 12, 6);
-					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 20 * 600));
+					inRoofedPool(a, bot);
 					WB11[0] = 0;
 					return null;
 				}, c -> {
@@ -775,10 +702,7 @@ public final class Scenarios {
 									return false;
 								}, from.above(3), false, limits, com.vale.helperbot.path.Avoided.NONE, com.vale.helperbot.path.Air.profile(b, false, 0, 0),
 								LocalPathfinder.NO_ROUTE, true, null, false), false);
-						b.removeEffect(net.minecraft.world.effect.MobEffects.WATER_BREATHING);
-						double escape = b.movement().escapeTicks();
-						int spare = com.vale.helperbot.path.Air.budget(b) - b.getAirSupply();
-						b.setAirSupply((int) (com.vale.helperbot.path.Air.reserve(escape) - 5 - spare));
+						needsAirNow(b);
 						WB11[0] = 1;
 						return null;
 					}
@@ -874,7 +798,7 @@ public final class Scenarios {
 				// "Surely no way there" only where nothing it hasn't seen may lead round (2026-12-27).
 				new Scenario("LP16", "20 格外的你，中间一堵基岩墙，左右各 60 格：绕得过去，不能只看框外 32 格就说到不了", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(10, 0, -60, 10, 80, 60, Blocks.BEDROCK);
-					teleport(bot, a, 0, 41, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
 					me.setPos(a.origin.getX() + 20.5, Arena.SURFACE, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
 					give(bot, Items.BREAD, 16);
 					return new ComeTask(me, Mode.NORMAL);
@@ -888,7 +812,7 @@ public final class Scenarios {
 					a.fill(8, 41, 0, 9, 43, 31, Blocks.AIR);
 					a.fill(8, 41, 30, 112, 43, 31, Blocks.AIR);
 					a.fill(110, 41, 0, 111, 43, 31, Blocks.AIR);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 8);
 					return farTrip(a.at(110, 41, 1), Mode.NORMAL);
 				}, c -> Math.hypot(c.bot().getX() - c.arena().at(110, 41, 1).getX(), c.bot().getZ() - c.arena().at(110, 41, 1).getZ()) <= 18 ? Scenario.Outcome.pass("到了")
@@ -902,7 +826,7 @@ public final class Scenarios {
 					a.fill(8, 41, 0, 9, 43, 31, Blocks.AIR);
 					a.fill(8, 41, 30, 112, 43, 31, Blocks.AIR);
 					a.fill(110, 41, 0, 111, 43, 31, Blocks.AIR);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 8);
 					return farTrip(a.at(110, 41, 1), Mode.NORMAL);
 				}, c -> Math.hypot(c.bot().getX() - c.arena().at(110, 41, 1).getX(), c.bot().getZ() - c.arena().at(110, 41, 1).getZ()) <= 18 ? Scenario.Outcome.pass("到了")
@@ -930,7 +854,7 @@ public final class Scenarios {
 					a.fill(40, 41, 0, 44, 43, 29, Blocks.AIR);
 					a.fill(0, 41, 60, 112, 43, 61, Blocks.AIR);
 					a.fill(110, 41, 0, 111, 43, 61, Blocks.AIR);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 8);
 					return farTrip(a.at(110, 41, 1), Mode.NORMAL);
 				}, c -> c.bot().blockPosition().distManhattan(c.arena().at(110, 41, 1)) <= 20 ? Scenario.Outcome.pass("到了")
@@ -939,7 +863,7 @@ public final class Scenarios {
 				new Scenario("LP5", "目标在远处来回走 6 次（同一趟里重新瞄准），机器人在同一段路上来回；最后停在东边：要走到", 6 * MINUTE, (a, bot, me) -> {
 					a.fill(-172, 38, -4, 172, 46, 5, Blocks.BEDROCK);
 					a.fill(-168, 41, 0, 168, 43, 1, Blocks.AIR);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					LP[0] = 0;
 					return new com.vale.helperbot.bot.BotTask() {
@@ -951,13 +875,13 @@ public final class Scenarios {
 							var m = b.movement();
 							if (!sent) {
 								sent = true;
-								m.goTo(com.vale.helperbot.knowledge.Habitat.arrived(east, 16, com.vale.helperbot.knowledge.Habitat.Layer.ANY), east, Mode.NORMAL);
+								m.goTo(com.vale.helperbot.knowledge.Habitat.arrived(east, com.vale.helperbot.knowledge.Habitat.Layer.ANY), east, Mode.NORMAL);
 							}
 							int x = b.getBlockX() - a.origin.getX();
 							if (LP[0] < 12 && (LP[0] % 2 == 0 ? x >= 36 : x <= 1)) {
 								BlockPos to = LP[0]++ % 2 == 0 ? west : east;
 								b.log("（场景）目标走到另一头，第 " + LP[0] + " 次");
-								m.redirect(com.vale.helperbot.knowledge.Habitat.arrived(to, 16, com.vale.helperbot.knowledge.Habitat.Layer.ANY), to);
+								m.redirect(com.vale.helperbot.knowledge.Habitat.arrived(to, com.vale.helperbot.knowledge.Habitat.Layer.ANY), to);
 							}
 							var status = m.status();
 							if (status == com.vale.helperbot.bot.MovementController.Status.FAILED) {
@@ -983,7 +907,7 @@ public final class Scenarios {
 					a.fill(-3, 38, -4, 116, 46, 5, Blocks.BEDROCK);
 					a.fill(0, 41, 0, 112, 43, 1, Blocks.AIR);
 					a.fill(45, 41, 0, 46, 43, 1, Blocks.BEDROCK);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 8);
 					LP[0] = 0;
 					return farTrip(a.at(110, 41, 1), Mode.NORMAL);
@@ -1024,7 +948,7 @@ public final class Scenarios {
 					a.fill(-150, 41, 0, -149, 43, 61, Blocks.AIR);
 					a.fill(-150, 41, 60, 202, 43, 61, Blocks.AIR);
 					a.fill(200, 41, 0, 201, 43, 61, Blocks.AIR);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 32);
 					return farTrip(a.at(200, 41, 1), Mode.NORMAL);
 				}, c -> {
@@ -1039,7 +963,7 @@ public final class Scenarios {
 					a.fill(8, 41, 0, 9, 43, 61, Blocks.AIR);
 					a.fill(8, 41, 60, 252, 43, 61, Blocks.AIR);
 					a.fill(250, 41, 0, 251, 43, 61, Blocks.AIR);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 32);
 					return farTrip(a.at(250, 41, 1), Mode.NORMAL);
 				}, c -> {
@@ -1055,7 +979,7 @@ public final class Scenarios {
 					a.fill(-101, 41, 0, -100, 43, 61, Blocks.AIR);
 					a.fill(-101, 41, 60, 252, 43, 61, Blocks.AIR);
 					a.fill(250, 41, 0, 251, 43, 61, Blocks.AIR);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 32);
 					return farTrip(a.at(250, 41, 1), Mode.NORMAL);
 				}, c -> {
@@ -1069,7 +993,7 @@ public final class Scenarios {
 						a.fill(x, 38, -3, Math.min(x + 47, 48), 46, 4, Blocks.BEDROCK);
 						a.fill(x, 41, 0, Math.min(x + 47, 44), 43, 1, Blocks.AIR);
 					}
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 32);
 					return farTrip(a.at(200, 41, 1), Mode.NORMAL);
 				}, c -> {
@@ -1635,94 +1559,26 @@ public final class Scenarios {
 					return c.log().contains("被困在这里了") ? Scenario.Outcome.pass("说了被困住了") : null;
 				}),
 
-				new Scenario("ST4", "同上，但手里一个能垫的方块都没有", MINUTE, (a, bot, me) -> {
-					a.fill(-3, Arena.SURFACE - 3, -3, 3, Arena.SURFACE - 1, 3, Blocks.DIRT);
-					a.fill(0, Arena.SURFACE - 2, 0, 0, Arena.SURFACE - 1, 0, Blocks.AIR);
-					teleport(bot, a, 0, Arena.SURFACE - 2, 0);
-					give(bot, Items.IRON_INGOT, 3);
-					give(bot, Items.STICK, 2);
-					give(bot, Items.CRAFTING_TABLE, 1);
-					return new AcquireTask(me, Items.IRON_PICKAXE, 1, Mode.AGGRESSIVE);
-				}, Scenario.has(Items.IRON_PICKAXE, 1)),
+				pit("ST4", "同上，但手里一个能垫的方块都没有", Blocks.DIRT, 0),
 
-				new Scenario("ST5", "坑底是草径，要做铁镐（要放工作台）", MINUTE, (a, bot, me) -> {
-					a.fill(-3, Arena.SURFACE - 3, -3, 3, Arena.SURFACE - 1, 3, Blocks.DIRT);
-					a.fill(0, Arena.SURFACE - 2, 0, 0, Arena.SURFACE - 1, 0, Blocks.AIR);
-					a.set(0, Arena.SURFACE - 3, 0, Blocks.DIRT_PATH);
-					teleport(bot, a, 0, Arena.SURFACE - 2, 0);
-					give(bot, Items.IRON_INGOT, 3);
-					give(bot, Items.STICK, 2);
-					give(bot, Items.CRAFTING_TABLE, 1);
-					give(bot, Items.COBBLESTONE, 8);
-					return new AcquireTask(me, Items.IRON_PICKAXE, 1, Mode.AGGRESSIVE);
-				}, Scenario.has(Items.IRON_PICKAXE, 1)),
+				pit("ST5", "坑底是草径，要做铁镐（要放工作台）", Blocks.DIRT_PATH, 8),
 
-				new Scenario("ST6", "坑底是耕地，要做铁镐（要放工作台）", MINUTE, (a, bot, me) -> {
-					a.fill(-3, Arena.SURFACE - 3, -3, 3, Arena.SURFACE - 1, 3, Blocks.DIRT);
-					a.fill(0, Arena.SURFACE - 2, 0, 0, Arena.SURFACE - 1, 0, Blocks.AIR);
-					a.set(0, Arena.SURFACE - 3, 0, Blocks.FARMLAND);
-					teleport(bot, a, 0, Arena.SURFACE - 2, 0);
-					give(bot, Items.IRON_INGOT, 3);
-					give(bot, Items.STICK, 2);
-					give(bot, Items.CRAFTING_TABLE, 1);
-					give(bot, Items.COBBLESTONE, 8);
-					return new AcquireTask(me, Items.IRON_PICKAXE, 1, Mode.AGGRESSIVE);
-				}, Scenario.has(Items.IRON_PICKAXE, 1)),
+				pit("ST6", "坑底是耕地，要做铁镐（要放工作台）", Blocks.FARMLAND, 8),
 
-				new Scenario("ST7", "坑底是泥巴，要做铁镐（要放工作台）", MINUTE, (a, bot, me) -> {
-					a.fill(-3, Arena.SURFACE - 3, -3, 3, Arena.SURFACE - 1, 3, Blocks.DIRT);
-					a.fill(0, Arena.SURFACE - 2, 0, 0, Arena.SURFACE - 1, 0, Blocks.AIR);
-					a.set(0, Arena.SURFACE - 3, 0, Blocks.MUD);
-					teleport(bot, a, 0, Arena.SURFACE - 2, 0);
-					give(bot, Items.IRON_INGOT, 3);
-					give(bot, Items.STICK, 2);
-					give(bot, Items.CRAFTING_TABLE, 1);
-					give(bot, Items.COBBLESTONE, 8);
-					return new AcquireTask(me, Items.IRON_PICKAXE, 1, Mode.AGGRESSIVE);
-				}, Scenario.has(Items.IRON_PICKAXE, 1)),
+				pit("ST7", "坑底是泥巴，要做铁镐（要放工作台）", Blocks.MUD, 8),
 
-				new Scenario("ST8", "坑底是灵魂沙，要做铁镐（要放工作台）", MINUTE, (a, bot, me) -> {
-					a.fill(-3, Arena.SURFACE - 3, -3, 3, Arena.SURFACE - 1, 3, Blocks.DIRT);
-					a.fill(0, Arena.SURFACE - 2, 0, 0, Arena.SURFACE - 1, 0, Blocks.AIR);
-					a.set(0, Arena.SURFACE - 3, 0, Blocks.SOUL_SAND);
-					teleport(bot, a, 0, Arena.SURFACE - 2, 0);
-					give(bot, Items.IRON_INGOT, 3);
-					give(bot, Items.STICK, 2);
-					give(bot, Items.CRAFTING_TABLE, 1);
-					give(bot, Items.COBBLESTONE, 8);
-					return new AcquireTask(me, Items.IRON_PICKAXE, 1, Mode.AGGRESSIVE);
-				}, Scenario.has(Items.IRON_PICKAXE, 1)),
+				pit("ST8", "坑底是灵魂沙，要做铁镐（要放工作台）", Blocks.SOUL_SAND, 8),
 
-				new Scenario("ST9", "坑底是缠根泥土，要做铁镐（要放工作台）", MINUTE, (a, bot, me) -> {
-					a.fill(-3, Arena.SURFACE - 3, -3, 3, Arena.SURFACE - 1, 3, Blocks.DIRT);
-					a.fill(0, Arena.SURFACE - 2, 0, 0, Arena.SURFACE - 1, 0, Blocks.AIR);
-					a.set(0, Arena.SURFACE - 3, 0, Blocks.ROOTED_DIRT);
-					teleport(bot, a, 0, Arena.SURFACE - 2, 0);
-					give(bot, Items.IRON_INGOT, 3);
-					give(bot, Items.STICK, 2);
-					give(bot, Items.CRAFTING_TABLE, 1);
-					give(bot, Items.COBBLESTONE, 8);
-					return new AcquireTask(me, Items.IRON_PICKAXE, 1, Mode.AGGRESSIVE);
-				}, Scenario.has(Items.IRON_PICKAXE, 1)),
+				pit("ST9", "坑底是缠根泥土，要做铁镐（要放工作台）", Blocks.ROOTED_DIRT, 8),
 
-				new Scenario("ST10", "坑底是灰化土，要做铁镐（要放工作台）", MINUTE, (a, bot, me) -> {
-					a.fill(-3, Arena.SURFACE - 3, -3, 3, Arena.SURFACE - 1, 3, Blocks.DIRT);
-					a.fill(0, Arena.SURFACE - 2, 0, 0, Arena.SURFACE - 1, 0, Blocks.AIR);
-					a.set(0, Arena.SURFACE - 3, 0, Blocks.PODZOL);
-					teleport(bot, a, 0, Arena.SURFACE - 2, 0);
-					give(bot, Items.IRON_INGOT, 3);
-					give(bot, Items.STICK, 2);
-					give(bot, Items.CRAFTING_TABLE, 1);
-					give(bot, Items.COBBLESTONE, 8);
-					return new AcquireTask(me, Items.IRON_PICKAXE, 1, Mode.AGGRESSIVE);
-				}, Scenario.has(Items.IRON_PICKAXE, 1)),
+				pit("ST10", "坑底是灰化土，要做铁镐（要放工作台）", Blocks.PODZOL, 8),
 
 				new Scenario("C39", "打猎拿线失败过：还会去挖蜘蛛网（打猎失败不连带封掉采集）（只规划）", 20, (a, bot, me) -> {
 					a.fill(5, Arena.SURFACE, 5, 6, Arena.SURFACE, 6, Blocks.COBWEB);
 					give(bot, Items.IRON_SWORD, 1);
 					CraftPlanner.Plan plan = new CraftPlanner(a.level, bot, bot.getInventory(), new HashSet<>(), java.util.Set.of(Items.STRING), Mode.AGGRESSIVE)
 							.plan(Items.STRING, 2, CraftPlanner.counts(bot.getInventory()));
-					PLAN_RESULT[0] = !plan.possible() ? "规划失败：" + plan.problems().stream().limit(4).map(x -> x.getString()).toList()
+					PLAN_RESULT[0] = !plan.possible() ? whyNoPlan(plan)
 							: plan.actions().stream().noneMatch(x -> x instanceof CraftPlanner.Gather) ? "没有去挖蜘蛛网：" + plan.actions() : null;
 					PLAN_RESULT[1] = plan.possible() ? plan.actions().toString() : "";
 					return null;
@@ -1736,7 +1592,7 @@ public final class Scenarios {
 					give(bot, Items.IRON_SWORD, 1);
 					CraftPlanner.Plan plan = new CraftPlanner(a.level, bot, bot.getInventory(), new HashSet<>(), Mode.AGGRESSIVE)
 							.plan(Items.STRING, 2, CraftPlanner.counts(bot.getInventory()));
-					PLAN_RESULT[0] = !plan.possible() ? "规划失败：" + plan.problems().stream().limit(4).map(x -> x.getString()).toList()
+					PLAN_RESULT[0] = !plan.possible() ? whyNoPlan(plan)
 							: plan.actions().stream().anyMatch(x -> x instanceof CraftPlanner.Hunt) ? "去打蜘蛛了：" + plan.actions() : null;
 					return null;
 				}, c -> PLAN_RESULT[0] == null ? Scenario.Outcome.pass("挖蜘蛛网") : Scenario.Outcome.fail(PLAN_RESULT[0])),
@@ -1855,7 +1711,7 @@ public final class Scenarios {
 					give(bot, Items.EGG, 1);
 					CraftPlanner.Plan plan = new CraftPlanner(a.level, bot, bot.getInventory(), new HashSet<>(), Mode.NORMAL)
 							.plan(Items.CAKE, 1, CraftPlanner.counts(bot.getInventory()));
-					PLAN_RESULT[0] = !plan.possible() ? "规划失败：" + plan.problems().stream().limit(4).map(x -> x.getString()).toList()
+					PLAN_RESULT[0] = !plan.possible() ? whyNoPlan(plan)
 							: plan.actions().stream().noneMatch(x -> x instanceof CraftPlanner.Use u && u.way().result() == Items.MILK_BUCKET)
 							? "计划里没有挤奶：" + plan.actions() : null;
 					return null;
@@ -1875,7 +1731,7 @@ public final class Scenarios {
 					give(bot, Items.BREAD, 16);
 					CraftPlanner planner = new CraftPlanner(a.level, bot, bot.getInventory(), new HashSet<>());
 					CraftPlanner.Plan plan = planner.plan(Items.DIAMOND_PICKAXE, 1, CraftPlanner.counts(bot.getInventory()));
-					PLAN_RESULT[0] = !plan.possible() ? "规划失败：" + plan.problems().stream().limit(4).map(x -> x.getString()).toList()
+					PLAN_RESULT[0] = !plan.possible() ? whyNoPlan(plan)
 							: plan.actions().stream().noneMatch(x -> x instanceof CraftPlanner.Craft c && c.recipe().result() == Items.IRON_PICKAXE)
 							? "计划里没有做新铁镐（把快坏的那把当成能用的了）"
 							: plan.actions().stream().anyMatch(x -> x instanceof CraftPlanner.Hunt) ? "计划里要打怪拿铁锭" : null;
@@ -2528,7 +2384,7 @@ public final class Scenarios {
 
 				new Scenario("Z6", "大保护区中间，要用工作台：走出去再放，不连败 3 次放弃", 5 * MINUTE, (a, bot, me) -> {
 					zoneWithDeadEnds(a);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.CRAFTING_TABLE, 1);
 					give(bot, Items.OAK_PLANKS, 3);
 					give(bot, Items.STICK, 2);
@@ -2542,7 +2398,7 @@ public final class Scenarios {
 					a.tree(-110, 0, 5);
 					a.tree(0, 110, 5);
 					a.tree(0, -110, 5);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.OAK_LOG, 1, Mode.NORMAL);
 				}, Scenario.has(Items.OAK_LOG, 1)),
@@ -2557,7 +2413,7 @@ public final class Scenarios {
 					}
 					a.tree(100, 0, 5);
 					a.tree(-100, 0, 5);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.OAK_LOG, 1, Mode.NORMAL);
 				}, Scenario.has(Items.OAK_LOG, 1)),
@@ -2570,7 +2426,7 @@ public final class Scenarios {
 							}
 						}
 					}
-					teleport(bot, a, -30, 41, 0);
+					teleport(bot, a, -30, Arena.SURFACE, 0);
 					me.setPos(a.origin.getX() + 110.5, Arena.SURFACE, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
 					return new ComeTask(me, Mode.NORMAL);
 				}, c -> c.ended() ? (c.bot().getX() - c.arena().origin.getX() > 90 ? Scenario.Outcome.pass("穿过去了")
@@ -2584,7 +2440,7 @@ public final class Scenarios {
 						}
 					}
 					a.fill(60, 41, -30, 60, 44, 30, Blocks.STONE); // in the way of the shortest way out, east
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.CRAFTING_TABLE, 1);
 					give(bot, Items.OAK_PLANKS, 3);
 					give(bot, Items.STICK, 2);
@@ -2600,7 +2456,7 @@ public final class Scenarios {
 						a.spawn(EntityType.COW, -2 + i * 2, 41, 118);
 						a.spawn(EntityType.COW, -2 + i * 2, 41, -118);
 					}
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.IRON_SWORD, 1);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.BEEF, 1, Mode.NORMAL);
@@ -2612,7 +2468,7 @@ public final class Scenarios {
 					a.fill(115, 40, -3, 120, 40, 3, Blocks.WATER);
 					a.fill(-3, 40, 115, 3, 40, 120, Blocks.WATER);
 					a.fill(-3, 40, -120, 3, 40, -115, Blocks.WATER);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.BUCKET, 1);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.WATER_BUCKET, 1, Mode.NORMAL);
@@ -2621,14 +2477,14 @@ public final class Scenarios {
 				new Scenario("W45", "海带在岩缝里（胳膊够得着，但看不到）：确定到不了就换旁边的，不来回下潜", 4 * MINUTE, (a, bot, me) -> {
 					kelpInACrack(a);
 					a.set(18, 22, 2, Blocks.KELP);
-					teleport(bot, a, 2, 41, 0);
+					teleport(bot, a, 2, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.KELP, 1, Mode.AGGRESSIVE);
 				}, Scenario.has(Items.KELP, 1, c -> c.logCount("该换气了") <= 1, "来回下潜了")),
 
 				new Scenario("W46", "同上但只有岩缝里这一根：说明到不了，不无限循环", 4 * MINUTE, (a, bot, me) -> {
 					kelpInACrack(a);
-					teleport(bot, a, 2, 41, 0);
+					teleport(bot, a, 2, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.KELP, 1, Mode.AGGRESSIVE);
 				}, c -> c.logCount("该换气了") > 2 ? Scenario.Outcome.fail("来回下潜了")
@@ -2647,7 +2503,7 @@ public final class Scenarios {
 					a.tree(-250, 0, 5);
 					a.tree(0, 250, 5);
 					a.tree(0, -250, 5);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.OAK_LOG, 1, Mode.NORMAL);
 				}, Scenario.has(Items.OAK_LOG, 1)),
@@ -2659,14 +2515,14 @@ public final class Scenarios {
 						a.spawn(EntityType.COW, i, 41, 300);
 						a.spawn(EntityType.COW, i, 41, -300);
 					}
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.IRON_SWORD, 1);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.BEEF, 1, Mode.NORMAL);
 				}, Scenario.has(Items.BEEF, 1)),
 
 				new Scenario("E4", "要蒲公英，附近没有，先往 480 格外的玩家那边找；快到时玩家换到半路旁边 60 格处：路过那里时只看了 48 格，没看过的不能算看过，下一处就该去那里", 3 * MINUTE, (a, bot, me) -> {
-					teleport(bot, a, 0, 41, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
 					me.setPos(a.origin.getX() - 479.5, Arena.SURFACE, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
 					E4_PLAYER[0] = me;
 					give(bot, Items.BREAD, 16);
@@ -2687,7 +2543,7 @@ public final class Scenarios {
 
 				new Scenario("E5", "要蒲公英，附近没有，服务器视距只有 3 个区块（48 格）：只看得到 48 格，下一处就该在 96 格以内，不能把没加载的也当看过了", MINUTE, (a, bot, me) -> {
 					bot.level().getServer().getPlayerList().setViewDistance(3);
-					teleport(bot, a, 0, 41, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.DANDELION, 1, Mode.NORMAL);
 				}, c -> {
@@ -2716,7 +2572,7 @@ public final class Scenarios {
 				new Scenario("B5", "沟 10 格宽，只有 4 块方块：不走到半路搭不完，换别的路过去", 4 * MINUTE, (a, bot, me) -> {
 					// It used to plan the whole bridge on any block at all, and stood out over the drop with none left.
 					a.fill(8, 20, -40, 17, 40, 40, Blocks.AIR);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					me.setPos(a.origin.getX() + 25.5, Arena.SURFACE, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
 					give(bot, Items.COBBLESTONE, 4);
 					give(bot, Items.IRON_PICKAXE, 1);
@@ -2727,7 +2583,7 @@ public final class Scenarios {
 
 				new Scenario("B6", "放方块的每种拒绝原因（不走路）", MINUTE, (a, bot, me) -> {
 					protect(a, 32, 0);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.COBBLESTONE, 8);
 					return null;
 				}, Scenarios::placementReasons),
@@ -2741,35 +2597,35 @@ public final class Scenarios {
 				new Scenario("TE1", "尺子：陆地空旷，41 格外（只量估计）", 20, (a, bot, me) -> {
 					teleport(bot, a, 0, Arena.SURFACE, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(40, Arena.SURFACE, 10), false, new com.vale.helperbot.path.LocalPathfinder.Limits(48, 8, 16, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(40, Arena.SURFACE, 10), false, new LocalPathfinder.Limits(48, 8, 16, Budgets.Movement.LOCK_NODES))),
 
 				new Scenario("TE2", "尺子：地下挖矿，石头里 15 格外的一格（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
 					teleport(bot, a, 0, 0, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(14, 0, 6), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 16, 16, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(14, 0, 6), false, new LocalPathfinder.Limits(24, 16, 16, Budgets.Movement.LOCK_NODES))),
 
 				new Scenario("TE3", "尺子：地下挖矿，往上 10 格、横着 12 格（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
 					teleport(bot, a, 0, 0, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(10, 10, -6), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 16, 16, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(10, 10, -6), false, 0.9, new LocalPathfinder.Limits(24, 16, 16, Budgets.Movement.LOCK_NODES))),
 
 				new Scenario("TE4", "尺子：W34 的水池，岸上到水下 21 格的一格（追击那样的搜索范围）（只量估计）", 20, (a, bot, me) -> {
 					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.IRON_SWORD, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(9, 20, -1), false, new com.vale.helperbot.path.LocalPathfinder.Limits(40, 32, 53, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(9, 20, -1), false, new LocalPathfinder.Limits(40, 32, 53, Budgets.Movement.LOCK_NODES))),
 
 				new Scenario("TE5", "尺子：跨过 65 格宽的海到对岸：整片看得见的一次搜索，和看不见对岸的小范围（先走一段）（只量估计）", 20, (a, bot, me) -> {
 					a.fill(6, 30, -50, 70, 40, 50, Blocks.WATER);
 					teleport(bot, a, 0, Arena.SURFACE, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(76, Arena.SURFACE, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(80, 8, 16, 2_000_000),
-						com.vale.helperbot.path.LocalPathfinder.LEVELS[0])),
+				}, c -> ruler(c, c.arena().at(76, Arena.SURFACE, 0), false, new LocalPathfinder.Limits(80, 8, 16, Budgets.Route.WAY_NODES),
+						LocalPathfinder.LEVELS[0])),
 
 				new Scenario("TE6", "尺子：WB5 那块水洞的原样地形，从气孔去北边 70 多格外（到那一列 16 格内）：整片看得见的一次搜索，和水下第一档的小范围（只量估计）", 20, (a, bot, me) -> {
 					if (!a.paste("glow-squid-pocket.bin", 399, -246, WB5_DY)) {
@@ -2787,8 +2643,8 @@ public final class Scenarios {
 						return dx * dx + dz * dz <= 16 * 16;
 					};
 					// Only reported: from the pocket no one search gets there (it's out only after a breath).
-					return ruler(c, far, true, near, false, 0, new com.vale.helperbot.path.LocalPathfinder.Limits(80, 70, 30, 2_000_000),
-							com.vale.helperbot.path.LocalPathfinder.WATER_LEVELS[0]);
+					return ruler(c, far, true, near, false, 0, new LocalPathfinder.Limits(80, 70, 30, Budgets.Route.WAY_NODES),
+							LocalPathfinder.WATER_LEVELS[0]);
 				}),
 
 				new Scenario("TE7", "尺子：基岩盒子里的干坑，上面隔着 3 格石头是一池水（水面上有空气），目标在水里：只有从干洞往上挖穿顶进水这一条路（只量估计）", 20, (a, bot, me) -> {
@@ -2800,7 +2656,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, 20, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(0, 28, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(8, 16, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(0, 28, 0), false, new LocalPathfinder.Limits(8, 16, 8, Budgets.Movement.LOCK_NODES))),
 
 				new Scenario("TE11", "尺子：一片海（水面 y=38），海底（y=29）正好切在粗格中间（下半石头、上半水），机器人在海底下 8 格的干洞里，目标在 16 格外的海水中：从干洞往上挖进海、再游过去（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-26, 30, -26, 26, 38, 26, Blocks.WATER);
@@ -2809,7 +2665,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, 20, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(16, 34, 0), false, 0.8, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 24, 16, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(16, 34, 0), false, 0.8, new LocalPathfinder.Limits(24, 24, 16, Budgets.Movement.LOCK_NODES))),
 
 				// The cost map went on the diagonal past corners no move gets by (docs/SWIM_LIMIT_2026-12-09.md, ①):
 				// at a corner where the way round is long, its estimate at the start was a step's.
@@ -2821,7 +2677,7 @@ public final class Scenarios {
 					a.fill(1, 20, 1, 1, 21, 10, Blocks.AIR); // and north to (1, 20, 1): (1, 20, 0) and (0, 20, 1) stay rock
 					teleport(bot, a, 0, 20, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(1, 20, 1), false, 0.5, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(1, 20, 1), false, 0.5, new LocalPathfinder.Limits(16, 8, 8, Budgets.Movement.LOCK_NODES))),
 
 				new Scenario("TE13", "尺子：实测的那个墙角（种子 18049787748125，海底 48, 31, -7）：基岩里一根水柱，柱底斜下一格是干洞，中间两个墙角是基岩；从柱底到洞里要游上去、走过一段、下台阶、穿过隧道：起点估计不能只算斜着一步（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-14, 8, -4, 4, 32, 14, Blocks.BEDROCK);
@@ -2837,7 +2693,7 @@ public final class Scenarios {
 					a.fill(-12, 28, 0, -2, 29, 0, Blocks.AIR);
 					teleport(bot, a, 0, 16, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(1, 15, 1), false, 0.5, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(1, 15, 1), false, 0.5, new LocalPathfinder.Limits(16, 16, 16, Budgets.Movement.LOCK_NODES))),
 
 				// The cost map's swim pass had lost the way back as the way it came (741aa15): a sealed pool's
 				// water, no way up of its own, was all too far for a breath, and its estimate said no way.
@@ -2847,7 +2703,7 @@ public final class Scenarios {
 					teleport(bot, a, 9, 37, -2);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(12, 30, -2), false, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(12, 30, -2), false, new LocalPathfinder.Limits(16, 16, 16, Budgets.Movement.LOCK_NODES))),
 
 				// The stair dug up checked the window at the cell ahead and ended a block over it: a step out of the
 				// window, where the cost map's estimate was the trip estimate's, over (W64, y 37 over a window to 36).
@@ -2865,7 +2721,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, 20, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(12, 20, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(12, 20, 0), false, 0.9, new LocalPathfinder.Limits(16, 8, 8, Budgets.Movement.LOCK_NODES))),
 
 				// What the estimate was told of digging down, by hand, was that water at the feet is the head under: from
 				// water a block deep, where the head is out, it had no way down through the bottom.
@@ -2875,7 +2731,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, Arena.SURFACE - 1, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(0, Arena.SURFACE - 2, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 8, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(0, Arena.SURFACE - 2, 0), false, new LocalPathfinder.Limits(24, 8, 8, Budgets.Movement.LOCK_NODES))),
 
 				// Straight up a block was a block's walk to the estimate, whatever was under it: the bot could rise through the open air.
 				// (Not all of it: a block up may be a stair, for all the estimate sees, and takes no jump then.)
@@ -2891,7 +2747,7 @@ public final class Scenarios {
 					a.fill(1, 30, 2, 1, 31, 2, Blocks.AIR);
 					teleport(bot, a, 0, 20, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(1, 30, 0), false, 0.75, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(1, 30, 0), false, 0.75, new LocalPathfinder.Limits(16, 16, 8, Budgets.Movement.LOCK_NODES))),
 
 				// The block it goes up into is the one its head is in: dug out by then, whatever the world has there.
 				// (Not all of it: into the target, a block itself, the last one isn't counted.)
@@ -2903,7 +2759,7 @@ public final class Scenarios {
 					give(bot, Items.IRON_SHOVEL, 1);
 					give(bot, Items.COBBLESTONE, 32);
 					return null;
-				}, c -> ruler(c, c.arena().at(0, 20, 0), false, 0.85, new com.vale.helperbot.path.LocalPathfinder.Limits(8, 16, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(0, 20, 0), false, 0.85, new LocalPathfinder.Limits(8, 16, 8, Budgets.Movement.LOCK_NODES))),
 
 				// Off an edge and down a block was a way to go whatever was under that: from block to block at a slant it glided
 				// down through the open air, down any cliff.
@@ -2919,7 +2775,7 @@ public final class Scenarios {
 					a.fill(1, 30, 2, 1, 31, 2, Blocks.AIR);
 					teleport(bot, a, 1, 30, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(-1, 12, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 8, 24, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(-1, 12, 0), false, 0.9, new LocalPathfinder.Limits(24, 8, 24, Budgets.Movement.LOCK_NODES))),
 
 				new Scenario("TE21", "尺子：同 TE20，洞底是两格深的水：直接跳下去，多高都行，起点估计不能当成下不去、要绕台阶（防误判，只量估计）", 20, (a, bot, me) -> {
 					a.fill(-3, 8, -3, 22, 38, 6, Blocks.BEDROCK);
@@ -2934,7 +2790,7 @@ public final class Scenarios {
 					a.fill(1, 30, 2, 1, 31, 2, Blocks.AIR);
 					teleport(bot, a, 1, 30, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(-1, 13, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 8, 24, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(-1, 13, 0), false, new LocalPathfinder.Limits(24, 8, 24, Budgets.Movement.LOCK_NODES))),
 
 				// A block up or down is a jump or a fall only where the floors are a whole block apart: up stairs, over slabs and a path it isn't.
 				new Scenario("TE22", "尺子：一条一格宽的路，十级楼梯方块上去，再走过半砖和土径交替的一段，又从楼梯下来：不用跳也不用落，起点估计不能当成要跳（防误判，只量估计）", 20, (a, bot, me) -> {
@@ -2956,7 +2812,7 @@ public final class Scenarios {
 					a.fill(34, 20, 0, 36, 23, 0, Blocks.AIR);
 					teleport(bot, a, 0, 20, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(35, 20, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(40, 16, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(35, 20, 0), false, new LocalPathfinder.Limits(40, 16, 8, Budgets.Movement.LOCK_NODES))),
 
 				// In a slab, a path, soul sand the feet are in its own cell: to the map that was a block to dig, and the way on went by the cell over it.
 				new Scenario("TE23", "尺子：站在土径上（脚就在土径那一格里），前面是高出半格的半砖，再往前是一级一级的土径上坡：抬脚就上去了，起点估计不能当成要先把半砖挖掉（防误判，只量估计）", 20, (a, bot, me) -> {
@@ -2972,7 +2828,7 @@ public final class Scenarios {
 					a.fill(9, 20, 0, 13, 27, 0, Blocks.STONE);
 					bot.teleportTo(a.level, a.origin.getX() + 0.5, 20.9375, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
 					return null;
-				}, c -> ruler(c, c.arena().at(12, 28, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 12, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(12, 28, 0), false, new LocalPathfinder.Limits(16, 12, 8, Budgets.Movement.LOCK_NODES))),
 
 				// The cost map didn't know what's under its window's lowest row, and took it for a floor (docs/data/low-estimates-2026-12-24.txt).
 				new Scenario("TE24", "尺子：20 格宽的大空洞，洞底在窗口底下面 12 格，太高不能跳；对岸有台阶从窗口底那一层上来，真能走的只有旁边一条绕远的走廊：起点估计不能当成掉到窗口底那层、踩着空气走过去（只量估计）", 20, (a, bot, me) -> {
@@ -2988,7 +2844,7 @@ public final class Scenarios {
 					a.fill(20, 22, 1, 20, 23, 1, Blocks.AIR);
 					teleport(bot, a, 0, 22, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(20, 22, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(24, 8, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(20, 22, 0), false, 0.9, new LocalPathfinder.Limits(24, 8, 8, Budgets.Movement.LOCK_NODES))),
 
 				// Lava was a floor to the cost map: a lake of it a plain to walk across, for less than a third of any way there was.
 				new Scenario("TE26", "尺子：基岩走廊里 20 格宽的岩浆，身上 64 块，只能搭过去：起点估计不能当成踩着岩浆走（只量估计）", 20, (a, bot, me) -> {
@@ -2998,7 +2854,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, 20, 0);
 					give(bot, Items.COBBLESTONE, 64);
 					return null;
-				}, c -> ruler(c, c.arena().at(24, 20, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(32, 8, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(24, 20, 0), false, 0.9, new LocalPathfinder.Limits(32, 8, 8, Budgets.Movement.LOCK_NODES))),
 
 				new Scenario("TE27", "尺子：同 TE26，没有方块，旁边一条走廊绕三倍远：起点估计是绕的那条（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-24, 15, -3, 30, 28, 5, Blocks.BEDROCK);
@@ -3009,7 +2865,7 @@ public final class Scenarios {
 					a.fill(26, 20, 0, 26, 21, 3, Blocks.AIR);
 					teleport(bot, a, 0, 20, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(24, 20, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(32, 8, 8, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(24, 20, 0), false, 0.9, new LocalPathfinder.Limits(32, 8, 8, Budgets.Movement.LOCK_NODES))),
 
 				// The third block a stair digs, over the head, was left out of the estimate for fear a climb back and forth has it dug already.
 				new Scenario("TE25", "尺子：石头里往正上方 12 格，铁镐，没有方块可垫，只能一级一级挖台阶上去（每级挖三块）：起点估计不超过路，也不低于九成（只量估计）", 20, (a, bot, me) -> {
@@ -3018,7 +2874,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, 0, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(0, 12, 0), false, 0.9, new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 12, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(0, 12, 0), false, 0.9, new LocalPathfinder.Limits(16, 16, 12, Budgets.Movement.LOCK_NODES))),
 
 				new Scenario("RG0", "问寻路内核：基岩里一片一格宽的石头，基岩墙正好高到窗口顶（出发 y=20，窗口往上 8 格到 28），墙那边是竖井、井底有水，目标在水里：每一步都落在窗口里（只有挖台阶爬到 29 才过得去，窗口里没路）", 20, (a, bot, me) -> {
 					a.fill(-10, 16, -1, 8, 34, 1, Blocks.BEDROCK);
@@ -3031,7 +2887,7 @@ public final class Scenarios {
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
 				}, c -> {
-					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 16, 1_000_000);
+					var limits = new LocalPathfinder.Limits(16, 8, 16, Budgets.Movement.LOCK_NODES);
 					var r = searchFor(c, c.arena().at(4, 20, 0), limits);
 					BlockPos from = c.bot().blockPosition();
 					for (var st : r.steps()) {
@@ -3054,12 +2910,12 @@ public final class Scenarios {
 					BotPlayer bot = c.bot();
 					bot.setAirSupply(150);
 					BlockPos t = c.arena().at(4, 25, 0);
-					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 24, 16, 1_000_000);
+					var limits = new LocalPathfinder.Limits(16, 24, 16, Budgets.Movement.LOCK_NODES);
 					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, true);
 					var air = com.vale.helperbot.path.Air.profile(bot, true, 80, com.vale.helperbot.path.Air.sprintBlocks(bot));
 					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(t) <= 9, 3);
-					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
-							goal, t, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+					var search = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+							goal, t, false, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null, false);
 					while (!search.step(1_000_000_000L)) {
 						// on this thread, to the end
 					}
@@ -3099,7 +2955,7 @@ public final class Scenarios {
 					a.fill(-7, 39, -3, -7, 40, 3, Blocks.AIR);
 					a.fill(0, 35, 0, 0, 40, 0, Blocks.DIRT); // where to dig down, by the water from 38 down
 					a.set(0, 34, 0, Blocks.COAL_ORE); // under it: in reach from 37 down, not from 38
-					teleport(bot, a, 0, 41, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
 				}, c -> {
@@ -3116,7 +2972,7 @@ public final class Scenarios {
 					give(bot, Items.COBBLESTONE, 32);
 					return null;
 				}, c -> {
-					var r = searchFor(c, c.arena().at(0, 20, 0), com.vale.helperbot.path.LocalPathfinder.LEVELS[0]);
+					var r = searchFor(c, c.arena().at(0, 20, 0), LocalPathfinder.LEVELS[0]);
 					if (!r.reachesGoal()) {
 						return Scenario.Outcome.fail("内核说到不了");
 					}
@@ -3392,7 +3248,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, 24, 0);
 					return null;
 				}, c -> {
-					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 4, 8, 100_000);
+					var limits = new LocalPathfinder.Limits(16, 4, 8, 100_000);
 					var r = searchFor(c, c.arena().at(0, 17, 0), limits);
 					if (r.reachesGoal()) {
 						double t = r.ticks().stream().mapToDouble(Double::doubleValue).sum();
@@ -3410,7 +3266,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, 20, 0);
 					return null;
 				}, c -> {
-					var r = searchFor(c, c.arena().at(7, 20, 0), new com.vale.helperbot.path.LocalPathfinder.Limits(16, 4, 4, 100_000));
+					var r = searchFor(c, c.arena().at(7, 20, 0), new LocalPathfinder.Limits(16, 4, 4, 100_000));
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步") : Scenario.Outcome.fail("内核说到不了");
 				}),
 
@@ -3421,7 +3277,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, 21, 0);
 					return null;
 				}, c -> {
-					var r = searchFor(c, c.arena().at(-16, 20, -16), new com.vale.helperbot.path.LocalPathfinder.Limits(20, 4, 4, 1_000_000));
+					var r = searchFor(c, c.arena().at(-16, 20, -16), new LocalPathfinder.Limits(20, 4, 4, Budgets.Movement.LOCK_NODES));
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步") : Scenario.Outcome.fail("内核说到不了");
 				}),
 
@@ -3435,7 +3291,7 @@ public final class Scenarios {
 					give(bot, Items.COBBLESTONE, 8);
 					return null;
 				}, c -> {
-					var r = searchFor(c, c.arena().at(52 - seaX(c.arena()), 20 + WB5_DY, -168 - seaZ(c.arena())), new com.vale.helperbot.path.LocalPathfinder.Limits(94, 32, 74, 1_000_000));
+					var r = searchFor(c, c.arena().at(52 - seaX(c.arena()), 20 + WB5_DY, -168 - seaZ(c.arena())), new LocalPathfinder.Limits(94, 32, 74, Budgets.Movement.LOCK_NODES));
 					return r.reachesGoal() ? Scenario.Outcome.pass(r.steps().size() + " 步，" + Math.round(r.ticks().stream().mapToDouble(Double::doubleValue).sum()) + " 刻") : Scenario.Outcome.fail("没找到");
 				}),
 
@@ -3450,7 +3306,7 @@ public final class Scenarios {
 					return null;
 				}, c -> {
 					c.bot().getFoodData().setFoodLevel(com.vale.helperbot.rules.GameFacts.SPRINT_FOOD);
-					var search = searched(c, c.arena().at(52 - seaX(c.arena()), 20 + WB5_DY, -168 - seaZ(c.arena())), new com.vale.helperbot.path.LocalPathfinder.Limits(94, 32, 74, 1_000_000));
+					var search = searched(c, c.arena().at(52 - seaX(c.arena()), 20 + WB5_DY, -168 - seaZ(c.arena())), new LocalPathfinder.Limits(94, 32, 74, Budgets.Movement.LOCK_NODES));
 					return search.result().reachesGoal() ? Scenario.Outcome.pass(search.result().steps().size() + " 步，看了 " + search.nodes() + " 格")
 							: Scenario.Outcome.fail("没找到，看了 " + search.nodes() + " 格");
 				}),
@@ -3468,7 +3324,7 @@ public final class Scenarios {
 					BotPlayer bot = c.bot();
 					bot.setAirSupply(300);
 					BlockPos target = c.arena().at(-32 - wholeTiles(c.arena().origin.getX(), 109), 75, -wholeTiles(c.arena().origin.getZ(), 10));
-					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 8, 16, 40_000);
+					var limits = LocalPathfinder.LEVELS[0];
 					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> Math.abs(p.getX() - target.getX()) <= 3 && Math.abs(p.getZ() - target.getZ()) <= 3, 3);
 					long start = System.nanoTime();
 					var search = searched(c, target, goal, true, limits, true);
@@ -3489,7 +3345,7 @@ public final class Scenarios {
 				}, c -> {
 					BotPlayer bot = c.bot();
 					BlockPos target = c.arena().at(-30 - seaX(c.arena()), 17 + WB5_DY, -160 - seaZ(c.arena()));
-					var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(86, 32, 87, 1_000_000);
+					var limits = new LocalPathfinder.Limits(86, 32, 87, Budgets.Movement.LOCK_NODES);
 					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(target) <= 9, 3);
 					var search = searched(c, target, goal, false, limits, true);
 					var r = search.result();
@@ -3625,7 +3481,7 @@ public final class Scenarios {
 					teleport(bot, a, 0, Arena.SURFACE, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return null;
-				}, c -> ruler(c, c.arena().at(20, 9, 0), false, new com.vale.helperbot.path.LocalPathfinder.Limits(52, 32, 64, 1_000_000))),
+				}, c -> ruler(c, c.arena().at(20, 9, 0), false, new LocalPathfinder.Limits(52, 32, 64, Budgets.Movement.LOCK_NODES))),
 
 				new Scenario("TE10", "尺子：地下（y=0，离地面 41 格）的小洞，同一高度 50 格外的一格，铁镐，没方块：第一档窗口看不到目标，“先走一段”往前挖，不往上爬（地面再挖下来要挖 80 多级台阶）（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
@@ -3636,11 +3492,11 @@ public final class Scenarios {
 					BotPlayer bot = c.bot();
 					BlockPos from = bot.blockPosition();
 					BlockPos target = c.arena().at(50, 0, 0);
-					var limits = com.vale.helperbot.path.LocalPathfinder.LEVELS[0];
+					var limits = LocalPathfinder.LEVELS[0];
 					var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, false);
 					var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
-					var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()),
-							from, bot.getY(), (w, p, floor) -> p.equals(target), target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE);
+					var search = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()),
+							from, bot.getY(), (w, p, floor) -> p.equals(target), target, false, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE);
 					while (!search.step(1_000_000_000L)) {
 						// on this thread, to the end
 					}
@@ -3660,7 +3516,7 @@ public final class Scenarios {
 				new Scenario("PP1", "沟太宽、身上方块不够搭过去，远处的目标：寻路说的“近了多少”要按真正返回的那段路算（只寻路）", MINUTE, (a, bot, me) -> {
 					a.fill(7, 19, -70, 14, 40, 70, Blocks.BEDROCK); // walls and floor it can't dig through
 					a.fill(8, 20, -70, 13, 40, 70, Blocks.AIR); // a ravine 6 wide, 21 deep, past any window's sides
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.COBBLESTONE, 2);
 					return null;
 				}, Scenarios::partialProgress),
@@ -3672,7 +3528,7 @@ public final class Scenarios {
 					a.fill(8, 20, -59, 60, 40, 120, Blocks.AIR); // a ravine 53 wide, 21 deep, its north end 60 off, its south end past the window
 					a.fill(20, 40, 0, 20, 40, 40, Blocks.BEDROCK); // the way back: 40 south, then 12 west to the edge
 					a.fill(8, 40, 40, 20, 40, 40, Blocks.BEDROCK);
-					teleport(bot, a, 20, 41, 0);
+					teleport(bot, a, 20, Arena.SURFACE, 0);
 					give(bot, Items.COBBLESTONE, 5);
 					return null;
 				}, Scenarios::wayRound),
@@ -3787,33 +3643,7 @@ public final class Scenarios {
 					give(bot, Items.COBBLESTONE, 2);
 					give(bot, Items.BREAD, 16);
 					BlockPos far = a.at(400, Arena.SURFACE, 0);
-					return new com.vale.helperbot.bot.BotTask() {
-						private boolean sent;
-
-						@Override
-						public Status tick(BotPlayer b) {
-							if (!sent) {
-								sent = true;
-								b.movement().goTo(com.vale.helperbot.knowledge.Habitat.arrived(far, 16, com.vale.helperbot.knowledge.Habitat.Layer.ANY),
-										far, Mode.AGGRESSIVE, true);
-							}
-							var status = b.movement().status();
-							if (status == com.vale.helperbot.bot.MovementController.Status.FAILED) {
-								b.log("（场景）移动失败：" + b.movement().failReason());
-								return Status.FAILED;
-							}
-							return status == com.vale.helperbot.bot.MovementController.Status.ARRIVED ? Status.DONE : Status.RUNNING;
-						}
-
-						@Override
-						public void onEnd(BotPlayer b, Status status) {
-						}
-
-						@Override
-						public String describe() {
-							return "去 400 格外";
-						}
-					};
+					return farTrip(far, Mode.AGGRESSIVE);
 				}, Scenarios::roundTheEdge),
 
 				// The same, but a chasm instead of lava: over air it may bridge, so partial routes that
@@ -3937,7 +3767,7 @@ public final class Scenarios {
 					a.fill(6, 38, -3, 12, 40, 3, Blocks.WATER);
 					a.fill(6, 37, -3, 12, 37, 3, Blocks.CLAY);
 					a.fill(28, 40, -2, 32, 40, 2, Blocks.CLAY);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.CLAY_BALL, 16, Mode.NORMAL);
 				}, Scenario.has(Items.CLAY_BALL, 16, c -> !c.bot().isInWater(), "下水了")),
@@ -3947,7 +3777,7 @@ public final class Scenarios {
 					a.fill(6, 36, -3, 12, 40, 3, Blocks.WATER);
 					a.fill(6, 35, -3, 12, 35, 3, Blocks.CLAY);
 					a.fill(28, 40, -2, 32, 40, 2, Blocks.CLAY);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.CLAY_BALL, 16, Mode.NORMAL);
 				}, Scenario.has(Items.CLAY_BALL, 16, c -> !c.bot().movement().headUnderwater(), "下水了")),
@@ -3957,7 +3787,7 @@ public final class Scenarios {
 					a.fill(5, 39, -2, 9, 40, 2, Blocks.WATER);
 					a.fill(5, 38, -2, 9, 38, 2, Blocks.CLAY);
 					a.fill(52, 40, -2, 56, 40, 2, Blocks.CLAY);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.CLAY_BALL, 4, Mode.NORMAL);
 				}, Scenario.has(Items.CLAY_BALL, 4, c -> c.bot().blockPosition().getX() < c.arena().origin.getX() + 30, "走去了远处")),
@@ -3965,7 +3795,7 @@ public final class Scenarios {
 				new Scenario("W38", "去对岸，水塘绕一下就过去了：走陆地，不游泳", 2 * MINUTE, (a, bot, me) -> {
 					// Swimming takes about twice as long a block as walking: real time alone keeps it on land.
 					a.fill(8, 38, -3, 13, 40, 3, Blocks.WATER);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					me.setPos(a.origin.getX() + 18.5, Arena.SURFACE, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
 					return new ComeTask(me, Mode.NORMAL);
 				}, c -> c.bot().isInWater() ? Scenario.Outcome.fail("下水了")
@@ -3975,14 +3805,14 @@ public final class Scenarios {
 					// At the plain swimming speed the way up alone would take too much of the breath.
 					a.fill(6, 30, -2, 10, 40, 2, Blocks.WATER);
 					a.set(8, 30, 0, Blocks.KELP);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
 				}, Scenario.has(Items.KELP, 1)),
 
 				new Scenario("W40", "同上但饿着（不能疾跑）：一口气不够，不下去（去别处找）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(6, 30, -2, 10, 40, 2, Blocks.WATER);
 					a.set(8, 29, 0, Blocks.CLAY);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					bot.getFoodData().setFoodLevel(6);
 					bot.getFoodData().setSaturation(0);
 					return new AcquireTask(me, Items.CLAY_BALL, 4, Mode.NORMAL);
@@ -4012,7 +3842,7 @@ public final class Scenarios {
 				new Scenario("W30", "6 格深的池底一只海泡菜（空手）：一口气下去拿到、捡起来，不来回换气", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(6, 35, -2, 10, 40, 2, Blocks.WATER);
 					a.set(8, 35, 0, Blocks.SEA_PICKLE);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.SEA_PICKLE, 1, Mode.NORMAL);
 				}, Scenario.has(Items.SEA_PICKLE, 1, c -> c.logCount("该换气了") == 0 && !c.logHas("剩下的气不够"),
@@ -4024,7 +3854,7 @@ public final class Scenarios {
 					a.set(7, 35, -2, Blocks.KELP);
 					a.set(9, 35, 1, Blocks.KELP);
 					a.set(11, 35, -1, Blocks.KELP);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.KELP, 3, Mode.NORMAL);
 				}, Scenario.has(Items.KELP, 3, c -> !c.logHas("不要了") && c.logCount("该换气了") <= 1, "放弃了掉落物，或者每根都被叫上去换气")),
@@ -4049,7 +3879,7 @@ public final class Scenarios {
 						a.set(x, 28, 3, Blocks.COAL_ORE);
 					}
 					a.set(-30, 40, 0, Blocks.COAL_ORE);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.WOODEN_PICKAXE, 1);
 					give(bot, Items.BREAD, 16);
 					WET[0] = false;
@@ -4070,7 +3900,7 @@ public final class Scenarios {
 				new Scenario("W34", "发光墨鱼在水下 20 格附近游（玩家报告）：一口气够不着就直接说明；够得着（游到浅处了）就去，它又游深了就放掉换别处，不来回白跑，也不为水下的它去补方块搭路", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
 					a.spawn(EntityType.GLOW_SQUID, 9, 18, 0);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.IRON_SWORD, 1);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.GLOW_INK_SAC, 1, Mode.NORMAL);
@@ -4088,7 +3918,7 @@ public final class Scenarios {
 					var squid = a.spawn(EntityType.GLOW_SQUID, 9, 18, 0);
 					squid.setNoAi(true);
 					squid.setPos(a.origin.getX() + 8.1659386091179, 20.538501652428838, a.origin.getZ() - 1.325419934202287);
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.IRON_SWORD, 1);
 					W71_SQUID[0] = squid;
 					return null;
@@ -4104,19 +3934,19 @@ public final class Scenarios {
 					net.minecraft.world.entity.player.Inventory tools = com.vale.helperbot.game.Digging.copyBag(bot);
 					int drop = Mode.NORMAL.maxDropFor(bot.getHealth());
 					var box = com.vale.helperbot.path.Snapshot.box(c.arena().level, from.getX() - 24, from.getY() - 40, from.getZ() - 24, from.getX() + 24, from.getY() + 10, from.getZ() + 24);
-					var boxLimits = new com.vale.helperbot.path.LocalPathfinder.Limits(24, 10, 40, 2_000_000);
-					// As RouteSearch#startLocked: the bot and the target, 32 round them.
+					var boxLimits = new LocalPathfinder.Limits(24, 10, 40, Budgets.Route.WAY_NODES);
+					// As RouteSearch#startLocked: the bot and the target, and the margin round them.
 					int across = Math.max(Math.abs(at.getX() - from.getX()), Math.abs(at.getZ() - from.getZ()));
-					var lockLimits = new com.vale.helperbot.path.LocalPathfinder.Limits(across + 32, Math.max(0, at.getY() - from.getY()) + 32,
-							Math.max(0, from.getY() - at.getY()) + 32, 1_000_000);
+					var lockLimits = new LocalPathfinder.Limits(across + Budgets.Route.LOCK_MARGIN, Math.max(0, at.getY() - from.getY()) + Budgets.Route.LOCK_MARGIN,
+							Math.max(0, from.getY() - at.getY()) + Budgets.Route.LOCK_MARGIN, Budgets.Movement.LOCK_NODES);
 					var around = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, lockLimits, true);
 					String[] names = {"洪水", "A*", "A*（追击那样的搜索范围）"};
-					com.vale.helperbot.path.LocalPathfinder[] searches = {
-							new com.vale.helperbot.path.LocalPathfinder(box, tools, Mode.NORMAL, drop, from, bot.getY(), goal, at, false, boxLimits,
+					LocalPathfinder[] searches = {
+							new LocalPathfinder(box, tools, Mode.NORMAL, drop, from, bot.getY(), goal, at, false, boxLimits,
 									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null, true),
-							new com.vale.helperbot.path.LocalPathfinder(box, tools, Mode.NORMAL, drop, from, bot.getY(), goal, at, false, boxLimits,
+							new LocalPathfinder(box, tools, Mode.NORMAL, drop, from, bot.getY(), goal, at, false, boxLimits,
 									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null, false),
-							new com.vale.helperbot.path.LocalPathfinder(around, tools, Mode.NORMAL, drop, from, bot.getY(), goal, at, false, lockLimits,
+							new LocalPathfinder(around, tools, Mode.NORMAL, drop, from, bot.getY(), goal, at, false, lockLimits,
 									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null, false)};
 					StringBuilder said = new StringBuilder();
 					java.util.Set<Boolean> answers = new java.util.HashSet<>();
@@ -4136,7 +3966,7 @@ public final class Scenarios {
 					for (int i = 0; i < 2; i++) {
 						a.spawn(EntityType.SQUID, 8 + i, 37, 0);
 					}
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					give(bot, Items.IRON_SWORD, 1);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
@@ -4148,7 +3978,7 @@ public final class Scenarios {
 						a.set(x, 30, 0, Blocks.KELP);
 					}
 					a.set(12, 30, 2, Blocks.KELP);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
 				}, Scenario.has(Items.KELP, 1, c -> !c.logHas("都到不了"), "说到不了")),
@@ -4164,7 +3994,7 @@ public final class Scenarios {
 				new Scenario("W54", "鳕鱼在封死的水洞里，从地面能挖进去（玩家报告）：挖进去打", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(8, 34, -2, 12, 37, 2, Blocks.WATER);
 					a.spawn(EntityType.COD, 10, 35, 0);
-					teleport(bot, a, 3, 41, 0);
+					teleport(bot, a, 3, Arena.SURFACE, 0);
 					give(bot, Items.IRON_SWORD, 1);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.COD, 1, Mode.NORMAL);
@@ -4180,7 +4010,7 @@ public final class Scenarios {
 							a.set(x, 35, z, Blocks.KELP);
 						}
 					}
-					teleport(bot, a, -3, 41, 0);
+					teleport(bot, a, -3, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					give(bot, Items.IRON_PICKAXE, 1);
 					return new com.vale.helperbot.task.GatherTask(me, Items.KELP, 1, Mode.NORMAL);
@@ -4238,7 +4068,7 @@ public final class Scenarios {
 						a.fill(i - 6, 41, -1, i - 6, 41 + i, 1, Blocks.STONE); // the ramp up to the top of the wall
 					}
 					a.set(11, 34, 0, Blocks.KELP);
-					teleport(bot, a, -9, 41, 0);
+					teleport(bot, a, -9, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
 				}, Scenario.has(Items.KELP, 1, c -> !c.logHas("都到不了"), "说到不了")),
@@ -4255,7 +4085,7 @@ public final class Scenarios {
 					}
 					a.fill(31, 34, 0, 31, 39, 0, Blocks.KELP_PLANT);
 					a.set(31, 40, 0, Blocks.KELP);
-					teleport(bot, a, 0, 41, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
 				}, c -> c.bot().getX() > c.arena().at(12, 41, 0).getX() ? Scenario.Outcome.fail("放着近的不拿，翻墙去了远的那处")
@@ -4343,7 +4173,7 @@ public final class Scenarios {
 					for (int x = -24; x <= 24; x += 6) {
 						a.set(x, 12, 6, Blocks.COAL_ORE);
 					}
-					teleport(bot, a, 0, 41, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
 					give(bot, Items.IRON_PICKAXE, 1);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.COAL, 1, Mode.NORMAL);
@@ -4364,7 +4194,7 @@ public final class Scenarios {
 				new Scenario("W36", "9 格深的水底拿海带：用游泳姿态潜下去", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(4, 32, -4, 12, 40, 4, Blocks.WATER);
 					a.set(8, 32, 0, Blocks.KELP);
-					teleport(bot, a, 2, 41, 0);
+					teleport(bot, a, 2, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					SWAM[0] = false;
 					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
@@ -4377,7 +4207,7 @@ public final class Scenarios {
 
 				new Scenario("F1", "装一桶水：地面上，9 格外有个小水池（血不多）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(10, 39, 4, 12, 40, 6, Blocks.WATER); // a pond 3x3, 2 deep, in the grass
-					teleport(bot, a, 1, 41, 0);
+					teleport(bot, a, 1, Arena.SURFACE, 0);
 					bot.setHealth(8);
 					give(bot, Items.BUCKET, 1);
 					give(bot, Items.STONE_PICKAXE, 1);
@@ -4452,7 +4282,6 @@ public final class Scenarios {
 	private static final int[] ZONE_TARGETED = {0};
 	private static final int[] ZONE_COUNT = {0};
 
-	/** Protects the chunk holding arena cell (x, z), if it isn't already. */
 	/** 13 by 13 protected chunks (past the view distance of these tests), walls making dead ends to the east and north. */
 	private static void zoneWithDeadEnds(Arena a) {
 		for (int cx = -6; cx <= 6; cx++) {
@@ -4466,7 +4295,6 @@ public final class Scenarios {
 		a.fill(-20, 41, 40, 40, 44, 40, Blocks.STONE);
 	}
 
-	/** Water 19 deep with a kelp in a crack in a shelf: in arm's reach from on top, but not in sight from anywhere. */
 	/** Has its head been under water in this scene (see the scenes that check on it)? */
 	private static final boolean[] WET = new boolean[1];
 
@@ -4481,6 +4309,7 @@ public final class Scenarios {
 		};
 	}
 
+	/** Water 19 deep with a kelp in a crack in a shelf: in arm's reach from on top, but not in sight from anywhere. */
 	private static void kelpInACrack(Arena a) {
 		a.fill(4, 22, -8, 24, 40, 8, Blocks.WATER);
 		a.fill(10, 22, -3, 15, 25, 3, Blocks.STONE);
@@ -4559,10 +4388,10 @@ public final class Scenarios {
 			if (open) {
 				c.arena().fill(45, 24, 0, 46, 26, 0, Blocks.AIR);
 			}
-			var search = new com.vale.helperbot.path.LocalPathfinder(c.arena().level, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()),
-					bot.blockPosition(), bot.getY(), (w, p, floor) -> p.equals(target), target, false, new com.vale.helperbot.path.LocalPathfinder.Limits(40, 8, 8, 40_000),
+			var search = new LocalPathfinder(c.arena().level, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()),
+					bot.blockPosition(), bot.getY(), (w, p, floor) -> p.equals(target), target, false, new LocalPathfinder.Limits(40, 8, 8, 40_000),
 					com.vale.helperbot.path.Avoided.NONE, com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot)),
-					com.vale.helperbot.path.LocalPathfinder.NO_ROUTE);
+					LocalPathfinder.NO_ROUTE);
 			while (!search.step(50_000_000L)) {
 				// on this thread, to the end
 			}
@@ -4599,12 +4428,12 @@ public final class Scenarios {
 	}
 
 	/** One search from where the bot is, in that window, for 400 blocks east of the arena's middle, on this thread, to the end. */
-	private static com.vale.helperbot.path.LocalPathfinder searchFarEast(Scenario.Context c, com.vale.helperbot.path.LocalPathfinder.Limits window) {
+	private static com.vale.helperbot.path.LocalPathfinder searchFarEast(Scenario.Context c, LocalPathfinder.Limits window) {
 		BotPlayer bot = c.bot();
 		BlockPos target = c.arena().at(400, Arena.SURFACE, 0);
-		var search = new com.vale.helperbot.path.LocalPathfinder(c.arena().level, bot.getInventory(), Mode.NORMAL,
+		var search = new LocalPathfinder(c.arena().level, bot.getInventory(), Mode.NORMAL,
 				Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(), (w, p, floor) -> p.equals(target), target, true,
-				window, com.vale.helperbot.path.Avoided.NONE, bot.movement().airProfile(), com.vale.helperbot.path.LocalPathfinder.NO_ROUTE);
+				window, com.vale.helperbot.path.Avoided.NONE, bot.movement().airProfile(), LocalPathfinder.NO_ROUTE);
 		while (!search.step(50_000_000L)) {
 			// on this thread, to the end
 		}
@@ -4654,7 +4483,7 @@ public final class Scenarios {
 
 	private static com.vale.helperbot.path.Asked asked(Scenario.Context c, com.vale.helperbot.path.Avoided closed, com.vale.helperbot.path.Asked.Box looked) {
 		BotPlayer bot = c.bot();
-		var window = com.vale.helperbot.path.LocalPathfinder.LEVELS[2];
+		var window = LocalPathfinder.LEVELS[2];
 		return new com.vale.helperbot.path.Asked(NOWHERE, com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), window, false), window,
 				bot.blockPosition(), bot.getY(), com.vale.helperbot.game.Digging.copyBag(bot), Mode.NORMAL.maxDropFor(bot.getHealth()),
 				bot.movement().airProfile(), closed, looked);
@@ -4662,7 +4491,7 @@ public final class Scenarios {
 
 	/** PP4: the way it comes back with leads off the spur and ends on the ravine's bank, not out on the few blocks it has. */
 	private static Scenario.Outcome wayRound(Scenario.Context c) {
-		var search = searchFarEast(c, com.vale.helperbot.path.LocalPathfinder.LEVELS[2]);
+		var search = searchFarEast(c, LocalPathfinder.LEVELS[2]);
 		var steps = search.result().steps();
 		if (steps.isEmpty()) {
 			return Scenario.Outcome.fail("0 步（搜了 " + search.nodes() + " 格）");
@@ -4681,7 +4510,7 @@ public final class Scenarios {
 	 */
 	private static Scenario.Outcome partialProgress(Scenario.Context c) {
 		BlockPos start = c.bot().blockPosition();
-		var search = searchFarEast(c, com.vale.helperbot.path.LocalPathfinder.LEVELS[0]);
+		var search = searchFarEast(c, LocalPathfinder.LEVELS[0]);
 		var steps = search.result().steps();
 		if (search.blocksShort() == 0) {
 			return Scenario.Outcome.fail("场景没搭对：没有哪条路因为方块不够被放弃");
@@ -4694,12 +4523,12 @@ public final class Scenarios {
 	}
 
 	/** A ruler scene (TE) to one cell: see the other {@code ruler}. */
-	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, com.vale.helperbot.path.LocalPathfinder.Limits... windows) {
+	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, LocalPathfinder.Limits... windows) {
 		return ruler(c, target, horizontalOnly, 0, windows);
 	}
 
 	/** A ruler scene (TE) to one cell, its estimate at the start also no less than {@code atLeast} of the way's cost: see the other {@code ruler}. */
-	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, double atLeast, com.vale.helperbot.path.LocalPathfinder.Limits... windows) {
+	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, double atLeast, LocalPathfinder.Limits... windows) {
 		return ruler(c, target, horizontalOnly, (w, p, floor) -> p.equals(target), true, atLeast, windows);
 	}
 
@@ -4713,7 +4542,7 @@ public final class Scenarios {
 	 * Later windows (the target beyond them) are only reported: how far on the stretch it found gets.
 	 */
 	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, com.vale.helperbot.path.PathGoal goal, boolean judge,
-										  double atLeast, com.vale.helperbot.path.LocalPathfinder.Limits... windows) {
+										  double atLeast, LocalPathfinder.Limits... windows) {
 		BotPlayer bot = c.bot();
 		BlockPos from = bot.blockPosition();
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
@@ -4731,8 +4560,8 @@ public final class Scenarios {
 			said.append(w == 0 ? "" : " ｜ ").append("范围 ").append(limits.radiusXZ()).append('/').append(limits.up()).append('/').append(limits.down()).append("：");
 			for (int i = 0; i < names.length; i++) {
 				long started = System.nanoTime();
-				var search = new com.vale.helperbot.path.LocalPathfinder(world, tools, Mode.NORMAL, drop, from, bot.getY(), goal, target, horizontalOnly,
-						limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, aheads.get(i), false);
+				var search = new LocalPathfinder(world, tools, Mode.NORMAL, drop, from, bot.getY(), goal, target, horizontalOnly,
+						limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, aheads.get(i), false);
 				while (!search.step(1_000_000_000L)) {
 					// on this thread, to the end
 				}
@@ -4954,7 +4783,7 @@ public final class Scenarios {
 
 	/** What the first plan digs to get to {@code target}, and what it takes the world to be after each such step (see LocalPathfinder.Expect). */
 	private static String digsPlanned(Scenario.Context c, BlockPos target) {
-		var r = searchFor(c, target, com.vale.helperbot.path.LocalPathfinder.LEVELS[0]);
+		var r = searchFor(c, target, LocalPathfinder.LEVELS[0]);
 		StringBuilder s = new StringBuilder(r.reachesGoal() ? r.steps().size() + " 步" : "到不了");
 		for (int i = 0; i < r.steps().size(); i++) {
 			var st = r.steps().get(i);
@@ -4968,22 +4797,22 @@ public final class Scenarios {
 	}
 
 	/** The kernel's own search from the bot to one cell, in a window of its own, on this thread to the end. */
-	private static com.vale.helperbot.path.LocalPathfinder.Result searchFor(Scenario.Context c, BlockPos target, com.vale.helperbot.path.LocalPathfinder.Limits limits) {
+	private static LocalPathfinder.Result searchFor(Scenario.Context c, BlockPos target, LocalPathfinder.Limits limits) {
 		return searched(c, target, limits).result();
 	}
 
-	private static com.vale.helperbot.path.LocalPathfinder searched(Scenario.Context c, BlockPos target, com.vale.helperbot.path.LocalPathfinder.Limits limits) {
+	private static com.vale.helperbot.path.LocalPathfinder searched(Scenario.Context c, BlockPos target, LocalPathfinder.Limits limits) {
 		return searched(c, target, (w, p, floor) -> p.equals(target), false, limits, c.bot().movement().headUnderwater());
 	}
 
 	/** The kernel's own search from the bot, gone through on this thread to the end. */
 	private static com.vale.helperbot.path.LocalPathfinder searched(Scenario.Context c, BlockPos target, com.vale.helperbot.path.PathGoal goal, boolean horizontalOnly,
-			com.vale.helperbot.path.LocalPathfinder.Limits limits, boolean underwater) {
+			LocalPathfinder.Limits limits, boolean underwater) {
 		BotPlayer bot = c.bot();
 		var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, underwater);
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
-		var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
-				goal, target, horizontalOnly, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+		var search = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+				goal, target, horizontalOnly, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null, false);
 		while (!search.step(1_000_000_000L)) {
 			// on this thread, to the end
 		}
@@ -5005,17 +4834,17 @@ public final class Scenarios {
 	}
 
 	/** The kernel's own search from the bot for a place to mine {@code block} from, as gathering asks (see GatherTask#goNear). */
-	private static com.vale.helperbot.path.LocalPathfinder.Result mineRoute(Scenario.Context c, BlockPos block) {
+	private static LocalPathfinder.Result mineRoute(Scenario.Context c, BlockPos block) {
 		BotPlayer bot = c.bot();
 		var level = c.arena().level;
-		var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(16, 16, 16, 1_000_000);
+		var limits = new LocalPathfinder.Limits(16, 16, 16, Budgets.Movement.LOCK_NODES);
 		var world = com.vale.helperbot.path.Snapshot.around(level, bot.blockPosition(), limits, bot.movement().headUnderwater());
 		var goal = com.vale.helperbot.path.MineSpot.reachGoal(block, com.vale.helperbot.path.MineSpot.reach(bot), com.vale.helperbot.path.MineSpot.standing(bot).eyeHeight(),
 				com.vale.helperbot.path.MineSpot.exposed(level, block), !com.vale.helperbot.guard.Guard.ofTheSea(level.getBlockState(block)),
 				com.vale.helperbot.path.BreakTimes.ticks(bot.getInventory(), level, block, level.getBlockState(block)));
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
-		var search = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
-				goal, block, false, limits, com.vale.helperbot.path.Avoided.NONE, air, com.vale.helperbot.path.LocalPathfinder.NO_ROUTE, false, null, false);
+		var search = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.NORMAL.maxDropFor(bot.getHealth()), bot.blockPosition(), bot.getY(),
+				goal, block, false, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null, false);
 		while (!search.step(1_000_000_000L)) {
 			// on this thread, to the end
 		}
@@ -5023,7 +4852,7 @@ public final class Scenarios {
 	}
 
 	/** Where a route ends, in the scene's own x and z, and what it digs on the way. */
-	private static String describe(Scenario.Context c, com.vale.helperbot.path.LocalPathfinder.Result r) {
+	private static String describe(Scenario.Context c, LocalPathfinder.Result r) {
 		StringBuilder s = new StringBuilder();
 		BlockPos o = c.arena().origin;
 		if (!r.steps().isEmpty()) {
@@ -5049,12 +4878,12 @@ public final class Scenarios {
 		BlockPos from = bot.blockPosition();
 		BlockPos target = c.arena().at(14, 0, 6);
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
-		var limits = new com.vale.helperbot.path.LocalPathfinder.Limits(24, 16, 16, 1_000_000);
+		var limits = new LocalPathfinder.Limits(24, 16, 16, Budgets.Movement.LOCK_NODES);
 		var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, limits, true);
 		int drop = Mode.NORMAL.maxDropFor(bot.getHealth());
 		com.vale.helperbot.path.PathGoal goal = (w, p, floor) -> p.equals(target);
-		java.util.function.LongPredicate none = com.vale.helperbot.path.LocalPathfinder.NO_ROUTE;
-		var first = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, drop, from, bot.getY(), goal, target, false,
+		java.util.function.LongPredicate none = LocalPathfinder.NO_ROUTE;
+		var first = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, drop, from, bot.getY(), goal, target, false,
 				limits, com.vale.helperbot.path.Avoided.NONE, air, none, false, null, false);
 		while (!first.step(1_000_000_000L)) {
 			// on this thread, to the end
@@ -5066,7 +4895,7 @@ public final class Scenarios {
 		for (var st : first.result().steps()) {
 			route.add(st.to().asLong());
 		}
-		var again = new com.vale.helperbot.path.LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, drop, from, bot.getY(), goal, target, false,
+		var again = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, drop, from, bot.getY(), goal, target, false,
 				limits, com.vale.helperbot.path.Avoided.NONE, air, route::contains, false, null, false);
 		while (!again.step(1_000_000_000L)) {
 			// on this thread, to the end
@@ -5087,10 +4916,9 @@ public final class Scenarios {
 	/** The seed of the player's world 新的世界 (2), whose Nether NE5 walks (2026-11-09 log). */
 	private static final long PLAYER_SEED = -8287987321081270424L;
 
-	/** Off to {@code far} and nothing else; ends when the movement arrives or fails (and logs why). */
-	/** Set to the plans logged when the scene took the air away (see WB1); -1 before. */
 	/** W70's far squid (see there). */
 	private static final net.minecraft.world.entity.Entity[] W70_FAR = {null};
+	/** Has the scene done to the bot what it was to yet: 0 before, 1 after (WB1: -1 before, then the plans logged by that time). */
 	private static final int[] POKED = {-1};
 	/** MT1: the kinds of step done, and those that weren't as planned. */
 	private static final java.util.List<String> MT1_KINDS = new java.util.ArrayList<>();
@@ -5107,6 +4935,27 @@ public final class Scenarios {
 	private static final int[] DW_BURIED = {0};
 	/** RG3: the water it put on the bot's head last tick, taken away the next. */
 	private static final BlockPos[] RG3_WATER = {null};
+	/** WB10, WB11: at the bottom of a pool with a bedrock roof, the air beside it, along the bottom and up a shaft. */
+	private static void inRoofedPool(Arena a, BotPlayer bot) {
+		a.fill(-3, 17, -4, 16, 34, 4, Blocks.BEDROCK);
+		a.fill(0, 20, -2, 6, 30, 2, Blocks.WATER); // the pool, no air over it
+		a.fill(7, 20, 0, 12, 21, 0, Blocks.WATER); // a way along the bottom
+		a.fill(13, 20, 0, 13, 30, 0, Blocks.WATER); // and up a shaft
+		a.fill(13, 31, 0, 13, 33, 0, Blocks.AIR); // to air
+		teleport(bot, a, 2, 20, 0);
+		hungry(bot, 12, 6); // health at 12: the breath is the air alone (see Air#budget)
+		// Water breathing till the check lowers the air (see #needsAirNow): otherwise, settling under water, it goes for
+		// air on its own before the check has set things up, and the scene tests something else.
+		bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 20 * 600));
+	}
+
+	/** Its air just under where the breathing layer goes for it (see Air#enough), the way to air well within it. */
+	private static void needsAirNow(BotPlayer b) {
+		b.removeEffect(net.minecraft.world.effect.MobEffects.WATER_BREATHING);
+		int spare = com.vale.helperbot.path.Air.budget(b) - b.getAirSupply();
+		b.setAirSupply((int) (com.vale.helperbot.path.Air.reserve(b.movement().escapeTicks()) - 5 - spare));
+	}
+
 	/** WB10's stage: 0 to borrow the movement, 1 waiting for its route, 2 the air lowered. */
 	private static final int[] WB10 = {0};
 	private static final int[] WB11 = {0, 0};
@@ -5224,7 +5073,7 @@ public final class Scenarios {
 		return new Scenario(id, title, 5 * MINUTE, (a, bot, me) -> {
 			a.fill(-164, 38, -4, 50, 46, 5, Blocks.BEDROCK);
 			a.fill(-160, 41, 0, 44, 43, 1, Blocks.AIR);
-			teleport(bot, a, 1, 41, 0);
+			teleport(bot, a, 1, Arena.SURFACE, 0);
 			give(bot, Items.BREAD, 32);
 			java.util.Arrays.fill(LP, 0);
 			com.vale.helperbot.bot.BotTask trip = farTrip(a.at(200, 41, 1), Mode.NORMAL);
@@ -5325,6 +5174,7 @@ public final class Scenarios {
 		};
 	}
 
+	/** Off to {@code far} and nothing else; ends when the movement arrives or fails (and logs why). */
 	private static com.vale.helperbot.bot.BotTask farTrip(BlockPos far, Mode mode) {
 		return new com.vale.helperbot.bot.BotTask() {
 			private boolean sent;
@@ -5333,7 +5183,7 @@ public final class Scenarios {
 			public Status tick(BotPlayer b) {
 				if (!sent) {
 					sent = true;
-					b.movement().goTo(com.vale.helperbot.knowledge.Habitat.arrived(far, 16, com.vale.helperbot.knowledge.Habitat.Layer.ANY),
+					b.movement().goTo(com.vale.helperbot.knowledge.Habitat.arrived(far, com.vale.helperbot.knowledge.Habitat.Layer.ANY),
 							far, mode, true);
 				}
 				var status = b.movement().status();
@@ -5386,6 +5236,7 @@ public final class Scenarios {
 		return null;
 	}
 
+	/** Protects the chunk holding arena cell (x, z), if it isn't already. */
 	private static void protect(Arena a, int x, int z) {
 		com.vale.helperbot.guard.ProtectionZones.protect(a.level, new net.minecraft.world.level.ChunkPos(a.at(x, 0, z)));
 	}
@@ -5432,6 +5283,27 @@ public final class Scenarios {
 	/** DF1: the glass over the shaft, till the bot goes for the dirt on it. */
 	private static final BlockPos[] DF1_LID = {null};
 
+	/** At the bottom of a pit one wide and two deep, over {@code floor}: an iron pickaxe to make, so a crafting table to lay. */
+	private static Scenario pit(String id, String title, net.minecraft.world.level.block.Block floor, int cobblestone) {
+		return new Scenario(id, title, MINUTE, (a, bot, me) -> {
+			a.fill(-3, Arena.SURFACE - 3, -3, 3, Arena.SURFACE - 1, 3, Blocks.DIRT);
+			a.fill(0, Arena.SURFACE - 2, 0, 0, Arena.SURFACE - 1, 0, Blocks.AIR);
+			a.set(0, Arena.SURFACE - 3, 0, floor);
+			teleport(bot, a, 0, Arena.SURFACE - 2, 0);
+			give(bot, Items.IRON_INGOT, 3);
+			give(bot, Items.STICK, 2);
+			give(bot, Items.CRAFTING_TABLE, 1);
+			if (cobblestone > 0) {
+				give(bot, Items.COBBLESTONE, cobblestone);
+			}
+			return new AcquireTask(me, Items.IRON_PICKAXE, 1, Mode.AGGRESSIVE);
+		}, Scenario.has(Items.IRON_PICKAXE, 1));
+	}
+
+	private static String whyNoPlan(CraftPlanner.Plan plan) {
+		return "规划失败：" + plan.problems().stream().limit(4).map(x -> x.getString()).toList();
+	}
+
 	/** Result of the plan-only scene: [0] failure reason or null, [1] description. */
 	private static final String[] PLAN_RESULT = new String[2];
 	/** W36: whether the bot was seen in the swimming pose. */
@@ -5461,7 +5333,7 @@ public final class Scenarios {
 	}
 
 	/** WB5's copy of the save, this much lower than it was there (see the scene). */
-	private static final int WB5_DY = 41 - 63;
+	private static final int WB5_DY = Arena.SURFACE - 63;
 
 	private static void teleport(BotPlayer bot, Arena a, int x, int y, int z) {
 		bot.teleportTo(a.level, a.origin.getX() + x + 0.5, y, a.origin.getZ() + z + 0.5, Set.of(), 0, 0, true);

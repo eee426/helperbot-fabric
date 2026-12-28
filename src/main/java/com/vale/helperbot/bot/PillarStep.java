@@ -36,7 +36,7 @@ final class PillarStep implements Doer {
 					return false;
 				}
 				m.body.verticalVelocity = GameFacts.JUMP_VELOCITY;
-				bot.causeFoodExhaustion(0.05f);
+				bot.causeFoodExhaustion(GameFacts.JUMP_EXHAUSTION);
 			}
 			if (m.body.verticalVelocity > 0) {
 				if (!m.body.tryMove(0, m.body.verticalVelocity, 0)) {

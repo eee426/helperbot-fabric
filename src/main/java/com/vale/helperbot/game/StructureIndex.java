@@ -23,7 +23,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.random.Weighted;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -125,7 +124,7 @@ public final class StructureIndex {
 	 */
 	public static int typicalDistance(ServerLevel level, Collection<Holder<Structure>> structures) {
 		double best = Double.POSITIVE_INFINITY;
-		var biomes = level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes();
+		var biomes = Terrain.possibleBiomes(level);
 		for (Holder<Structure> structure : structures) {
 			long here = structure.value().biomes().stream().filter(biomes::contains).count();
 			double share = (double) Math.max(1, here) / Math.max(1, biomes.size());
@@ -368,16 +367,6 @@ public final class StructureIndex {
 			}
 		});
 	}
-
-	/**
-	 * What the Nether fortress is built of. It's put together by code (NetherFortressPieces), with
-	 * no template to read, so this is written out: every block its pieces place, as read from the
-	 * 1.21.11 code (javap: nether bricks, fences and stairs everywhere; soul sand and nether wart in
-	 * the stalk room; lava in the entrance's well; a spawner, which can't be had). Chests come from
-	 * the shared piece code and aren't counted. The one structure written out by hand: it's where
-	 * nether wart comes from, and with nothing known of it the bastion (one layout in four) was all
-	 * there was.
-	 */
 
 	/**
 	 * The blocks one piece of a generated structure puts down: what its saved form names (its

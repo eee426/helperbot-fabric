@@ -1,6 +1,5 @@
 package com.vale.helperbot.game.mixin;
 
-import com.vale.helperbot.game.Interactions;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ConcretePowderBlock;
 import org.spongepowered.asm.mixin.Mixin;

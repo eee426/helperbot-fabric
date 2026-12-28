@@ -22,7 +22,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -354,7 +353,7 @@ public final class DropAnalysis {
 	private static Map<Item, Integer> rollDrops(ServerLevel level, BlockState state, ItemStack tool, int trials) {
 		Map<Item, Integer> counts = new HashMap<>();
 		// Blocks that need the right tool drop nothing without it (checked outside the loot table).
-		if (state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) {
+		if (!Digging.rightTool(tool, state)) {
 			return counts;
 		}
 		try {
@@ -378,16 +377,12 @@ public final class DropAnalysis {
 	 */
 	public static int toolSlotFor(ServerLevel level, Entity breaker, Inventory inventory, Block block, Item item) {
 		BlockState state = sampleState(item, block);
-		// Rare drops need more rolls before "no" means no: ~3 expected hits, at least Budgets.Drops.TRIALS.
-		Map<Block, Double> byBlock = rates == null ? null : rates.get(item);
-		double rate = byBlock == null ? 1.0 : byBlock.getOrDefault(block, 1.0);
-		int trials = (int) Math.max(Budgets.Drops.TRIALS, Math.min(Budgets.Drops.RARE_TRIALS, Math.ceil(3 / rate)));
 		// Of everything that gets the drop, the fastest: a shovel for clay, not the bare hand just
 		// because the hand works too (it used to stop at the first that worked, the hand).
 		int best = NONE;
 		float bestSpeed = 0;
 		Digging digging = Digging.of(inventory);
-		if (drops(level, breaker, state, ItemStack.EMPTY, item, trials)) {
+		if (drops(level, breaker, state, ItemStack.EMPTY, item)) {
 			best = HAND;
 			bestSpeed = digging.speed(ItemStack.EMPTY, state);
 		}
@@ -399,7 +394,7 @@ public final class DropAnalysis {
 				continue;
 			}
 			float speed = digging.speed(stack, state);
-			if (speed > bestSpeed && drops(level, breaker, state, stack, item, trials)) {
+			if (speed > bestSpeed && drops(level, breaker, state, stack, item)) {
 				best = slot;
 				bestSpeed = speed;
 			}
@@ -418,9 +413,8 @@ public final class DropAnalysis {
 	public static List<Item> toolItemsFor(ServerLevel level, Entity breaker, Block block, Item item) {
 		return toolItems.computeIfAbsent(item, k -> new HashMap<>()).computeIfAbsent(block, b -> {
 			BlockState state = sampleState(item, b);
-			int trials = (int) Math.max(Budgets.Drops.TRIALS, Math.min(Budgets.Drops.RARE_TRIALS, Math.ceil(3 / rate(item, b))));
 			List<Item> out = new ArrayList<>();
-			if (drops(level, breaker, state, ItemStack.EMPTY, item, trials)) {
+			if (drops(level, breaker, state, ItemStack.EMPTY, item)) {
 				return out;
 			}
 			if (allTools == null) {
@@ -432,7 +426,7 @@ public final class DropAnalysis {
 				}
 			}
 			for (Item tool : allTools) {
-				if (drops(level, breaker, state, new ItemStack(tool), item, trials)) {
+				if (drops(level, breaker, state, new ItemStack(tool), item)) {
 					out.add(tool);
 				}
 			}
@@ -443,8 +437,7 @@ public final class DropAnalysis {
 	/** Does the bare hand get the drop? */
 	public static boolean handDrops(ServerLevel level, Entity breaker, Block block, Item item) {
 		BlockState state = sampleState(item, block);
-		int trials = (int) Math.max(Budgets.Drops.TRIALS, Math.min(Budgets.Drops.RARE_TRIALS, Math.ceil(3 / rate(item, block))));
-		return drops(level, breaker, state, ItemStack.EMPTY, item, trials);
+		return drops(level, breaker, state, ItemStack.EMPTY, item);
 	}
 
 	public static final int HAND = -1;
@@ -456,12 +449,9 @@ public final class DropAnalysis {
 	 * the player rearranging the bag...) is caught before the block is wasted.
 	 */
 	public static boolean wouldDrop(ServerLevel level, Entity breaker, BlockState state, ItemStack held, Item item) {
-		Map<Block, Double> byBlock = rates == null ? null : rates.get(item);
-		double rate = byBlock == null ? 1.0 : byBlock.getOrDefault(state.getBlock(), 1.0);
-		int trials = (int) Math.max(Budgets.Drops.TRIALS, Math.min(Budgets.Drops.RARE_TRIALS, Math.ceil(3 / rate)));
 		// Plain items (blocks, food...) break like a bare hand, and are what the hand often holds.
 		ItemStack tool = !held.isDamageableItem() && !held.isEnchanted() ? ItemStack.EMPTY : held;
-		return drops(level, breaker, dropping(state), tool, item, trials);
+		return drops(level, breaker, dropping(state), tool, item);
 	}
 
 	/** Expected number per break of this block (best tool), 1.0 if unknown. */
@@ -491,9 +481,9 @@ public final class DropAnalysis {
 	}
 
 	/** Would breaking {@code state} with {@code tool} (as a survival player) drop {@code item}? */
-	private static boolean drops(ServerLevel level, Entity breaker, BlockState state, ItemStack tool, Item item, int trials) {
+	private static boolean drops(ServerLevel level, Entity breaker, BlockState state, ItemStack tool, Item item) {
 		// Blocks that need the right tool drop nothing without it (checked outside the loot table).
-		if (state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) {
+		if (!Digging.rightTool(tool, state)) {
 			return false;
 		}
 		DropKey key = tool.isEmpty() ? new DropKey(state, null, null, item)
@@ -503,7 +493,7 @@ public final class DropAnalysis {
 			return known;
 		}
 		double rate = rate(item, state.getBlock());
-		int n = Math.max(trials, sureTrials(rate));
+		int n = sureTrials(rate);
 		boolean answer = roll(level, breaker, state, tool, item, n);
 		if (!answer && rate < 1 && n < Budgets.Drops.SURE_MAX_TRIALS) {
 			// A chance drop said no: the rate the trials were sized by is itself sampled, and can

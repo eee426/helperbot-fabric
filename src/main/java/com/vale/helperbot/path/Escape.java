@@ -1,5 +1,6 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -25,8 +26,6 @@ import net.minecraft.world.level.block.state.BlockState;
  * once the food runs out half way isn't looked for (it never gets a way shorter than it is).
  */
 public sealed class Escape permits EscapeAfter {
-	/** Give up looking straight up through a lid after this many blocks (deeper than any ocean). */
-	private static final int MAX_UP = 64;
 	/** The fastest it swims any way, blocks a tick: a time is at least so many blocks of way (see {@link #along}). */
 	static final double TOP_SPEED = GameFacts.UNDER_WATER_TOP_SPEED;
 
@@ -194,7 +193,7 @@ public sealed class Escape permits EscapeAfter {
 			byte by = f.next(p);
 			if (by == OUT) {
 				// Out there, or straight up from there (see #up).
-				return f.breathes(p.getX(), p.getY(), p.getZ()) ? Air.breathable(world, p) : !world.changedNear(p, 0, MAX_UP + 2);
+				return f.breathes(p.getX(), p.getY(), p.getZ()) ? Air.breathable(world, p) : !world.changedNear(p, 0, Budgets.Escape.MAX_UP + 2);
 			}
 			Stroke m = Stroke.ALL.get(by);
 			if (!m.pastCorners(p, q -> !shut(world, q))) {
@@ -278,7 +277,7 @@ public sealed class Escape permits EscapeAfter {
 		double t = 0;
 		BlockPos head = feet.above();
 		double result = Double.POSITIVE_INFINITY;
-		for (int i = 0; i < MAX_UP; i++) {
+		for (int i = 0; i < Budgets.Escape.MAX_UP; i++) {
 			if (air(head)) {
 				result = t;
 				break;

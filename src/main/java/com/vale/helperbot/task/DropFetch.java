@@ -5,19 +5,14 @@ import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.ProtectionZones;
-import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathGoal;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
 
 /**
  * Items lying on the ground, as a source like any other: whatever the task wants within its search
@@ -229,9 +224,13 @@ final class DropFetch {
 		aimedTick = bot.tickCount;
 	}
 
-	/** The box vanilla uses for a player picking things up. */
 	static boolean inPickupRange(BotPlayer bot, ItemEntity e) {
-		return bot.getBoundingBox().inflate(1.0, 0.5, 1.0).intersects(e.getBoundingBox());
+		return pickupBox(bot.getBoundingBox()).intersects(e.getBoundingBox());
+	}
+
+	/** The box vanilla uses for a player picking things up, round the body: a block wider each side, half a block up and down. */
+	private static AABB pickupBox(AABB body) {
+		return body.inflate(1.0, 0.5, 1.0);
 	}
 
 	/**
@@ -246,11 +245,10 @@ final class DropFetch {
 		// item under the ice was out of reach of every cell (W42).
 		var size = com.vale.helperbot.path.MineSpot.standing(bot);
 		double half = size.width() / 2, height = size.height();
-		// The pickup box round the feet (a block wider each side, half a block up and down) touching the
-		// item's box, which is where the item is (see InReach). Only where it can stand (a spot it stands
-		// on only once it's laid a block or dug isn't one now); a ghost in a protected chunk doesn't pick
-		// anything up.
-		AABB pickup = new AABB(-half, 0, -half, half, height, half).inflate(1.0, 0.5, 1.0);
+		// The pickup box round the feet touching the item's box, which is where the item is (see InReach). Only
+		// where it can stand (a spot it stands on only once it's laid a block or dug isn't one now); a ghost in
+		// a protected chunk doesn't pick anything up.
+		AABB pickup = pickupBox(new AABB(-half, 0, -half, half, height, half));
 		return com.vale.helperbot.path.InReach.box(pickup, itemBox, e.position(), 0).goal((w, p, planned) ->
 				!Double.isNaN(PathGoal.floorAt(w, p, planned)) && !ProtectionZones.isProtected(w, p));
 	}

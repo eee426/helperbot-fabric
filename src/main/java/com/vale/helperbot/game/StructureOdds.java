@@ -213,6 +213,9 @@ public final class StructureOdds {
 			}
 			built.put(level.dimension(), forLevel);
 		}
+		if (Thread.currentThread().isInterrupted()) {
+			return; // (stopped during the last of them: another world's by now, maybe)
+		}
 		HelperBot.LOGGER.info("HelperBot structure odds: {} structures built in {} ms", total, (System.nanoTime() - start) / 1_000_000);
 		table = built;
 		write(path, fingerprint, built);

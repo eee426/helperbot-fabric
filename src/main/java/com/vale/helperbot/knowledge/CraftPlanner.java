@@ -13,7 +13,6 @@ import com.vale.helperbot.game.RecipeIndex;
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.GameFacts;
-import com.vale.helperbot.path.moves.MoveRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import com.vale.helperbot.path.BlockTable;
@@ -332,6 +331,8 @@ public final class CraftPlanner {
 			} else {
 				option(item, n, depth, "gather", "no tool");
 			}
+		} else if (noGather.contains(item)) {
+			option(item, n, depth, "gather", "ruled out: it failed before in this order");
 		}
 		for (Interactions.Way way : usable(item)) {
 			if (best != null && useFloor(way, n) >= best.cost - s.cost) {
@@ -348,6 +349,9 @@ public final class CraftPlanner {
 		Map<EntityType<?>, Double> prey = huntSources(item);
 		if (prey.isEmpty() && huntProblem.containsKey(item)) {
 			problems.add(huntProblem.get(item));
+		}
+		if (noHunt.contains(item)) {
+			option(item, n, depth, "hunt", "ruled out: it failed before in this order");
 		}
 		if (!prey.isEmpty()) {
 			State t = s.copy();
@@ -457,8 +461,18 @@ public final class CraftPlanner {
 	}
 
 
+	/** Ticks to do this recipe so many times, putting the table down (one there is, or the bag has) and all. */
+	private double craftTicks(RecipeIndex.Craft craft, int times) {
+		return Estimates.Planner.CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
+	}
+
+	/** Ticks to smelt so many inputs, putting the furnace down and all; the fuel is apart. */
+	private double smeltTicks(RecipeIndex.Smelt smelt, int inputs) {
+		return stationUse(Items.FURNACE) + (double) inputs * smelt.cookingTime();
+	}
+
 	private boolean craftInto(State t, RecipeIndex.Craft craft, int n, int depth, Set<Item> resolving, double limit) {
-		int times = (n + craft.resultCount() - 1) / craft.resultCount();
+		int times = craft.times(n);
 		if (craft.needsTable() && !keepStation(t, Items.CRAFTING_TABLE, depth, resolving)) {
 			return false;
 		}
@@ -470,20 +484,20 @@ public final class CraftPlanner {
 				return false;
 			}
 		}
-		t.cost += Estimates.Planner.CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
+		t.cost += craftTicks(craft, times);
 		t.actions.add(new CraftPlanner.Craft(craft, times));
 		t.add(craft.result(), times * craft.resultCount() - n); // leftovers stay in the bag
 		return true;
 	}
 
 	private boolean smeltInto(State t, RecipeIndex.Smelt smelt, int n, int depth, Set<Item> resolving, double limit) {
-		int inputs = (n + smelt.resultCount() - 1) / smelt.resultCount();
+		int inputs = smelt.times(n);
 		if (!keepStation(t, Items.FURNACE, depth, resolving) || t.cost >= limit
 				|| !acquireIngredient(t, smelt.input(), inputs, depth, resolving) || t.cost >= limit
 				|| !acquireFuel(t, inputs * smelt.cookingTime(), depth, resolving)) {
 			return false;
 		}
-		t.cost += stationUse(Items.FURNACE) + (double) inputs * smelt.cookingTime();
+		t.cost += smeltTicks(smelt, inputs);
 		t.actions.add(new CraftPlanner.Smelt(smelt, inputs));
 		t.add(smelt.result(), inputs * smelt.resultCount() - n);
 		return true;
@@ -593,7 +607,7 @@ public final class CraftPlanner {
 				continue;
 			}
 			State u = t.copy();
-			if (acquire(u, candidate, (burnTicks + per - 1) / per, depth + 1, resolving)
+			if (acquire(u, candidate, Math.ceilDiv(burnTicks, per), depth + 1, resolving)
 					&& u.beats(best)) {
 				best = u;
 			}
@@ -628,37 +642,15 @@ public final class CraftPlanner {
 	 * bot happened to own one already). The tool is kept, not used up. False if none can be had.
 	 */
 	private boolean ensureGatherTool(State t, Item item, int depth, Set<Item> resolving) {
-		long started = System.nanoTime();
-		Map<Block, List<String>> candidates = DropAnalysis.candidates(level, breaker, item);
-		Map<Block, List<Item>> toolsFor = new LinkedHashMap<>();
-		boolean ready = false;
-		for (Block block : found(item, candidates.keySet())) {
-			if (DropAnalysis.handDrops(level, breaker, block, item)
-					|| DropAnalysis.toolSlotFor(level, breaker, realInventory, block, item) != DropAnalysis.NONE) {
-				ready = true;
-				break;
-			}
-			toolsFor.put(block, DropAnalysis.toolItemsFor(level, breaker, block, item));
-		}
-		tDrops += System.nanoTime() - started;
-		if (ready) {
-			return true;
-		}
-		List<Item> tools = new ArrayList<>();
-		for (List<Item> forBlock : toolsFor.values()) {
-			for (Item tool : forBlock) {
-				if (t.have(tool) > 0) {
-					return true;
-				}
-				if (!tools.contains(tool)) {
-					tools.add(tool);
-				}
-			}
-		}
-		if (tools.isEmpty()) {
+		List<Item> tools = gatherTools(item);
+		if (tools == NO_PLAIN_TOOL) {
 			// Only with something that can't be made (silk touch...): the player has to give it.
-			problems.add(Component.literal("采").append(name(item)).append("需要：" + DropAnalysis.describeOptions(candidates)));
+			problems.add(Component.literal("采").append(name(item)).append("需要："
+					+ DropAnalysis.describeOptions(DropAnalysis.candidates(level, breaker, item))));
 			return false;
+		}
+		if (tools.isEmpty() || tools.stream().anyMatch(tool -> t.have(tool) > 0)) {
+			return true;
 		}
 		State best = null;
 		int tried = 0;
@@ -668,7 +660,9 @@ public final class CraftPlanner {
 			}
 			tried++;
 			State u = t.copy();
-			if (acquire(u, tool, 1, depth + 1, resolving)) {
+			boolean ok = acquire(u, tool, 1, depth + 1, resolving);
+			option(item, 1, depth, "tool " + tool, came(t, u, ok));
+			if (ok) {
 				u.add(tool, 1); // a tool is kept, not used up
 				if (u.beats(best)) {
 					best = u;
@@ -745,7 +739,7 @@ public final class CraftPlanner {
 	private double breakTicks(Item item, BlockPos p, BlockState state) {
 		int slot = BreakTimes.bestToolSlot(realInventory, state);
 		ItemStack tool = slot < 0 ? ItemStack.EMPTY : realInventory.getItem(slot);
-		if (state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) {
+		if (!com.vale.helperbot.game.Digging.rightTool(tool, state)) {
 			List<Item> tools = gatherTools(item);
 			if (!tools.isEmpty()) {
 				tool = new ItemStack(tools.get(0));
@@ -763,7 +757,7 @@ public final class CraftPlanner {
 		BlockState state = Block.byItem(station).defaultBlockState();
 		int slot = BreakTimes.bestToolSlot(realInventory, state);
 		ItemStack tool = slot < 0 ? ItemStack.EMPTY : realInventory.getItem(slot);
-		if (state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) {
+		if (!com.vale.helperbot.game.Digging.rightTool(tool, state)) {
 			return Estimates.Planner.PLACE_TICKS;
 		}
 		return Estimates.Planner.PLACE_TICKS + BreakTimes.ticksWith(realInventory, tool, level, breaker.blockPosition(), state) + GameFacts.PICKUP_DELAY;
@@ -870,21 +864,30 @@ public final class CraftPlanner {
 	 * really takes, and the step down (other source blocks, like the rest of a trunk, don't count).
 	 */
 	private double buried(Item item, BlockPos p) {
+		return digDown(p, sourceBlocks.get(item), (q, state) -> breakTicks(item, q, state));
+	}
+
+	/** Ticks to dig down to {@code p} from the surface, with what's in the bag (0 if it's out in the open). */
+	private double digDown(BlockPos p) {
+		return digDown(p, Set.of(), (q, state) -> BreakTimes.ticks(realInventory, level, q, state));
+	}
+
+	/** The same, each block at {@code dig} ticks (one that can't be dug counts as the step down alone), and none of {@code free} in the way. */
+	private double digDown(BlockPos p, Set<Block> free, java.util.function.ToDoubleBiFunction<BlockPos, BlockState> dig) {
 		if (com.vale.helperbot.path.Worlds.hasCeiling(level)) {
 			return 0; // no surface to dig down from (see Worlds#hasCeiling): the way there is all it takes
 		}
-		Set<Block> sources = sourceBlocks.get(item);
 		int surface = Terrain.surfaceY(level, p.getX(), p.getZ());
 		int solid = 0;
 		double ticks = 0;
 		BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
-		for (int y = p.getY() + 1; y < surface && solid < 80; y++) {
+		for (int y = p.getY() + 1; y < surface && solid < Budgets.Planner.DIG_DOWN_BLOCKS; y++) {
 			q.set(p.getX(), y, p.getZ());
 			BlockState state = level.getBlockState(q);
-			if (!com.vale.helperbot.path.BlockTable.empty(state, level, q) && !sources.contains(state.getBlock())) {
+			if (!com.vale.helperbot.path.BlockTable.empty(state, level, q) && !free.contains(state.getBlock())) {
 				solid++;
-				double dig = breakTicks(item, q, state);
-				ticks += (Double.isInfinite(dig) ? 0 : dig) + ticks(1);
+				double takes = dig.applyAsDouble(q, state);
+				ticks += (takes >= Integer.MAX_VALUE ? 0 : takes) + ticks(1);
 			}
 		}
 		return ticks;
@@ -1148,10 +1151,10 @@ public final class CraftPlanner {
 	 * it, so four strings looked like four spiders, and it went for a sheep instead of making wool.
 	 */
 	private double craftWay(State s, RecipeIndex.Craft craft, int n) {
-		int times = (n + craft.resultCount() - 1) / craft.resultCount();
-		double cost = Estimates.Planner.CRAFT_PER_OP * times;
-		if (craft.needsTable()) {
-			cost += stationUse(Items.CRAFTING_TABLE) + (s.have(Items.CRAFTING_TABLE) > 0 ? 0 : estimate(Items.CRAFTING_TABLE).total());
+		int times = craft.times(n);
+		double cost = craftTicks(craft, times);
+		if (craft.needsTable() && s.have(Items.CRAFTING_TABLE) == 0) {
+			cost += estimate(Items.CRAFTING_TABLE).total();
 		}
 		for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
 			cost += stillToGet(s, e.getKey(), e.getValue() * times);
@@ -1160,18 +1163,14 @@ public final class CraftPlanner {
 	}
 
 	private double smeltWay(State s, RecipeIndex.Smelt smelt, int n) {
-		int inputs = (n + smelt.resultCount() - 1) / smelt.resultCount();
-		return stationUse(Items.FURNACE) + (s.have(Items.FURNACE) > 0 ? 0 : estimate(Items.FURNACE).total())
-				+ inputs * (double) smelt.cookingTime() + stillToGet(s, smelt.input(), inputs);
+		int inputs = smelt.times(n);
+		return smeltTicks(smelt, inputs) + (s.have(Items.FURNACE) > 0 ? 0 : estimate(Items.FURNACE).total())
+				+ stillToGet(s, smelt.input(), inputs);
 	}
 
 	private double stillToGet(State s, List<Item> ingredient, int n) {
-		for (Item option : ingredient) {
-			if (option != reserved) {
-				n -= s.have(option);
-			}
-		}
-		return n <= 0 ? 0 : cheapestOption(ingredient).of(n);
+		int still = missing(s, ingredient, n);
+		return still == 0 ? 0 : cheapestOption(ingredient).of(still);
 	}
 
 	/** Cheapest-looking first (in the given order if none can be estimated). */
@@ -1232,16 +1231,16 @@ public final class CraftPlanner {
 			best = Math.min(best, huntCost(prey, count));
 		}
 		for (RecipeIndex.Craft craft : recipes(item)) {
-			int times = (count + craft.resultCount() - 1) / craft.resultCount();
-			double c = Estimates.Planner.CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
+			int times = craft.times(count);
+			double c = craftTicks(craft, times);
 			for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
 				c += optionFloor(e.getKey(), e.getValue() * times);
 			}
 			best = Math.min(best, c);
 		}
 		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(level, item)) {
-			int inputs = (count + smelt.resultCount() - 1) / smelt.resultCount();
-			best = Math.min(best, stationUse(Items.FURNACE) + (double) inputs * smelt.cookingTime() + optionFloor(smelt.input(), inputs));
+			int inputs = smelt.times(count);
+			best = Math.min(best, smeltTicks(smelt, inputs) + optionFloor(smelt.input(), inputs));
 		}
 		flooring.remove(item);
 		known.put(count, best);
@@ -1263,16 +1262,16 @@ public final class CraftPlanner {
 	/** The floor of a way, for what this bag doesn't hold already. */
 	private double wayFloor(State s, Object way, int n) {
 		if (way instanceof RecipeIndex.Craft craft) {
-			int times = (n + craft.resultCount() - 1) / craft.resultCount();
-			double c = Estimates.Planner.CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
+			int times = craft.times(n);
+			double c = craftTicks(craft, times);
 			for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
 				c += optionFloor(e.getKey(), missing(s, e.getKey(), e.getValue() * times));
 			}
 			return c;
 		}
 		RecipeIndex.Smelt smelt = (RecipeIndex.Smelt) way;
-		int inputs = (n + smelt.resultCount() - 1) / smelt.resultCount();
-		return stationUse(Items.FURNACE) + (double) inputs * smelt.cookingTime() + optionFloor(smelt.input(), missing(s, smelt.input(), inputs));
+		int inputs = smelt.times(n);
+		return smeltTicks(smelt, inputs) + optionFloor(smelt.input(), missing(s, smelt.input(), inputs));
 	}
 
 	/** How many of these still to get, after what the bag holds. */
@@ -1308,8 +1307,7 @@ public final class CraftPlanner {
 		Map<EntityType<?>, Double> all = MobDrops.sources(level, killer, item);
 		Map<EntityType<?>, Double> usable = new HashMap<>();
 		for (Map.Entry<EntityType<?>, Double> e : all.entrySet()) {
-			if (!MobDrops.spawnBiomes(level, e.getKey()).isEmpty() || nearbyPrey(Map.of(e.getKey(), 1.0)) > 0
-					|| !StructureIndex.spawning(level, e.getKey()).isEmpty()) {
+			if (canBeFound(e.getKey())) {
 				usable.put(e.getKey(), e.getValue());
 			}
 		}
@@ -1330,6 +1328,16 @@ public final class CraftPlanner {
 					.append("不会在这里的群系里自然刷新（只在特殊条件或特定结构里出现），附近也没有"));
 		}
 		return usable;
+	}
+
+	/** This kind lives in this dimension: some biome of it spawns it, or a structure. */
+	private boolean livesHere(EntityType<?> type) {
+		return !MobDrops.spawnBiomes(level, type).isEmpty() || !StructureIndex.spawning(level, type).isEmpty();
+	}
+
+	/** One can be found here: it lives here, or one is around already. */
+	private boolean canBeFound(EntityType<?> type) {
+		return livesHere(type) || nearbyPrey(Map.of(type, 1.0)) > 0;
 	}
 
 	/** Why an item can't be hunted here, shown only if it's actually considered. */
@@ -1412,7 +1420,7 @@ public final class CraftPlanner {
 			Set<Block> blocks = sourceBlocks.computeIfAbsent(item, i -> DropAnalysis.candidates(level, breaker, i).keySet());
 			// A mob that spawns out in the world drops it (quietly: not every item's hunt is a problem).
 			boolean dropped = breaker instanceof Player killer && MobDrops.sources(level, killer, item).keySet().stream()
-					.anyMatch(t -> !MobDrops.spawnBiomes(level, t).isEmpty() || !StructureIndex.spawning(level, t).isEmpty());
+					.anyMatch(this::livesHere);
 			if (!BiomeHints.biomesFor(level, blocks).isEmpty() || dropped) {
 				yes.add(item);
 			} else {
@@ -1428,7 +1436,7 @@ public final class CraftPlanner {
 						|| RecipeIndex.smeltsFor(level, item).stream().anyMatch(smelt -> smelt.input().stream().anyMatch(yes::contains))
 						|| Interactions.waysTo(level, item).stream().anyMatch(way -> yes.contains(way.input()) && switch (way.kind()) {
 							case SCOOP -> !BiomeHints.biomesFor(level, way.at()).isEmpty();
-							case MOB -> way.mobs().stream().anyMatch(t -> !MobDrops.spawnBiomes(level, t).isEmpty());
+							case MOB -> way.mobs().stream().anyMatch(this::livesHere);
 							default -> true;
 						});
 				if (made) {
@@ -1574,7 +1582,7 @@ public final class CraftPlanner {
 
 	/**
 	 * Ticks to the nearest of what it's used on, around (digging down to it if it's under the
-	 * ground, see #digDownTo); a trip if only the biomes have it; NaN if nowhere does.
+	 * ground, see #digDown); a trip if only the biomes have it; NaN if nowhere does.
 	 */
 	private double scoopTrip(Interactions.Way way) {
 		Double known = scoopTrips.get(way);
@@ -1587,7 +1595,7 @@ public final class CraftPlanner {
 		double trip;
 		if (!found.isEmpty()) {
 			BlockPos p = found.get(0);
-			trip = ticks(Math.sqrt(breaker.blockPosition().distSqr(p))) + digDownTo(p);
+			trip = ticks(Math.sqrt(breaker.blockPosition().distSqr(p))) + digDown(p);
 		} else {
 			trip = BiomeHints.biomesFor(level, way.at()).isEmpty() ? Double.NaN : ticks(Estimates.Planner.TRIP_BLOCKS);
 		}
@@ -1605,8 +1613,7 @@ public final class CraftPlanner {
 		}
 		Map<EntityType<?>, Double> out = new HashMap<>();
 		for (EntityType<?> type : way.mobs()) {
-			if (!MobDrops.spawnBiomes(level, type).isEmpty() || nearbyPrey(Map.of(type, 1.0)) > 0
-					|| !StructureIndex.spawning(level, type).isEmpty()) {
+			if (canBeFound(type)) {
 				out.put(type, 1.0);
 			}
 		}
@@ -1619,8 +1626,8 @@ public final class CraftPlanner {
 		if (!level.canSeeSky(breaker.blockPosition())) {
 			return 0;
 		}
-		long time = level.getDayTime() % 24_000;
-		return time >= GameFacts.DARK_FROM && time < GameFacts.DARK_TO ? 0 : Math.floorMod(GameFacts.DARK_FROM - time, 24_000L);
+		long time = level.getDayTime() % GameFacts.DAY_TICKS;
+		return time >= GameFacts.DARK_FROM && time < GameFacts.DARK_TO ? 0 : Math.floorMod(GameFacts.DARK_FROM - time, GameFacts.DAY_TICKS);
 	}
 
 	/**
@@ -1698,31 +1705,10 @@ public final class CraftPlanner {
 		double best = Double.POSITIVE_INFINITY;
 		for (EntityType<?> type : prey.keySet()) {
 			for (BlockPos p : nearbyAt.getOrDefault(type, List.of())) {
-				best = Math.min(best, ticks(Math.sqrt(from.distSqr(p))) + digDownTo(p));
+				best = Math.min(best, ticks(Math.sqrt(from.distSqr(p))) + digDown(p));
 			}
 		}
 		return Double.isInfinite(best) ? ticks(32) : best;
-	}
-
-	/** Ticks to dig down to {@code p} from the surface, with what's in the bag (0 if it's out in the open). */
-	private double digDownTo(BlockPos p) {
-		if (com.vale.helperbot.path.Worlds.hasCeiling(level)) {
-			return 0; // as for #buried
-		}
-		int surface = Terrain.surfaceY(level, p.getX(), p.getZ());
-		double ticks = 0;
-		int solid = 0;
-		BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
-		for (int y = p.getY() + 1; y < surface && solid < 80; y++) {
-			q.set(p.getX(), y, p.getZ());
-			BlockState state = level.getBlockState(q);
-			if (!com.vale.helperbot.path.BlockTable.empty(state, level, q)) {
-				solid++;
-				int dig = BreakTimes.ticks(realInventory, level, q, state);
-				ticks += (dig == Integer.MAX_VALUE ? 0 : dig) + ticks(1);
-			}
-		}
-		return ticks;
 	}
 
 	private static Map<List<Item>, Integer> group(List<List<Item>> ingredients) {

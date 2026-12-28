@@ -159,7 +159,7 @@ public final class BiomeHints {
 		}
 
 		Index read() {
-			Set<Holder<Biome>> biomes = level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes();
+			Set<Holder<Biome>> biomes = Terrain.possibleBiomes(level);
 			GenerationStep.Decoration[] stepOf = GenerationStep.Decoration.values();
 			for (Holder<Biome> biome : biomes) {
 				List<HolderSet<PlacedFeature>> features = biome.value().getGenerationSettings().features();

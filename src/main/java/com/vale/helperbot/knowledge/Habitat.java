@@ -7,7 +7,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 
-import java.util.function.Predicate;
 
 /**
  * Which layer of the world something lives in, and where "over there" is in 3D. A biome is a
@@ -76,8 +75,9 @@ public final class Habitat {
 		return layer == Layer.SURFACE;
 	}
 
-	/** Arrived: within {@code radius} of the x/z, and for surface things, out under the sky. */
-	public static com.vale.helperbot.path.PathGoal arrived(BlockPos xz, int radius, Layer layer) {
+	/** Arrived: within {@link com.vale.helperbot.rules.Budgets.Explore#ARRIVED} of the x/z, and for surface things, out under the sky. */
+	public static com.vale.helperbot.path.PathGoal arrived(BlockPos xz, Layer layer) {
+		int radius = com.vale.helperbot.rules.Budgets.Explore.ARRIVED;
 		long r2 = (long) radius * radius;
 		return com.vale.helperbot.path.PathGoal.withReach((w, p, floor) -> {
 			long dx = p.getX() - xz.getX(), dz = p.getZ() - xz.getZ();

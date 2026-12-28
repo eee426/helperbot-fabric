@@ -213,11 +213,6 @@ public final class Hands {
 		return MineResult.RUNNING;
 	}
 
-	/**
-	 * Bare hand. It matters for drops (clay with a silk-touch pickaxe in hand gives the block, not
-	 * the balls), so with a full hotbar it really empties the hand instead of keeping whatever is
-	 * held: put that away in the bag, or failing that hold something that acts like a hand.
-	 */
 	/** Takes out what {@link #mineTarget} would use for this block: {@link #AUTO_TOOL}, {@link #HAND} or a slot. */
 	public void holdForMining(int tool, BlockState state) {
 		if (tool == AUTO_TOOL) {
@@ -229,6 +224,11 @@ public final class Hands {
 		}
 	}
 
+	/**
+	 * Bare hand. It matters for drops (clay with a silk-touch pickaxe in hand gives the block, not
+	 * the balls), so with a full hotbar it really empties the hand instead of keeping whatever is
+	 * held: put that away in the bag, or failing that hold something that acts like a hand.
+	 */
 	private void selectEmptyHand() {
 		Inventory inv = bot.getInventory();
 		for (int i = 0; i < Inventory.getSelectionSize(); i++) {
@@ -273,12 +273,6 @@ public final class Hands {
 		return refused != null ? refused : place(pos, BuildingBlocks.bestSlot(bot.getInventory()));
 	}
 
-	/**
-	 * Places the block item in inventory {@code slot} at {@code pos}, against any solid neighbour,
-	 * through the normal survival "use item on block" flow: every block it ever puts down comes
-	 * through here. The caller has asked {@link Placement#check}; this adds what only the live world
-	 * can tell. Null if it's there now, otherwise why not.
-	 */
 	/** Where it has put blocks down itself (bridges, pillars, tables), until mined again. */
 	private final it.unimi.dsi.fastutil.longs.LongOpenHashSet laid = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
 
@@ -290,6 +284,12 @@ public final class Hands {
 		return laid.contains(pos.asLong());
 	}
 
+	/**
+	 * Places the block item in inventory {@code slot} at {@code pos}, against any solid neighbour,
+	 * through the normal survival "use item on block" flow: every block it ever puts down comes
+	 * through here. The caller has asked {@link Placement#check}; this adds what only the live world
+	 * can tell. Null if it's there now, otherwise why not.
+	 */
 	public Placement.Refusal place(BlockPos pos, int slot) {
 		ServerLevel level = bot.level();
 		if (slot < 0) {

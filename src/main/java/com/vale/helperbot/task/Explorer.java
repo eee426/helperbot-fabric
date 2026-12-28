@@ -187,7 +187,7 @@ public final class Explorer {
 		if (hereWorth <= 0) {
 			return false;
 		}
-		double stay = left / (hereWorth * chunksSeen()) * perPlace();
+		double stay = taking(hereWorth, left);
 		for (Spot s : open(level, here)) {
 			if (ticks(s, here, left) < stay) {
 				return false;
@@ -209,7 +209,12 @@ public final class Explorer {
 
 	/** The walk there, and the walking to take in as many places as {@code left} more takes (see {@link #next}). */
 	private double ticks(Spot s, BlockPos here, int left) {
-		return Math.sqrt(place(s, here).distSqr(here)) / speed + left / (s.worth * chunksSeen()) * perPlace();
+		return Math.sqrt(place(s, here).distSqr(here)) / speed + taking(s.worth, left);
+	}
+
+	/** The walking to take in as many places worth {@code worth} as {@code left} more takes. */
+	private double taking(double worth, int left) {
+		return left / (worth * chunksSeen()) * perPlace();
 	}
 
 	/** Ticks to walk on to the next place: across what it takes in from one. */

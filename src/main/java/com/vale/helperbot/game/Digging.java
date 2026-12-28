@@ -51,8 +51,12 @@ public record Digging(float hand, float times, float under) {
 
 	/** Share of the block dug in a tick (BlockState#getDestroyProgress): 1 or more and it goes at the first hit. */
 	public float progress(ItemStack tool, BlockState state, float hardness) {
-		boolean correct = !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
-		return speed(tool, state) / hardness / (correct ? 30 : 100);
+		return speed(tool, state) / hardness / (rightTool(tool, state) ? 30 : 100);
+	}
+
+	/** The block may drop something for {@code tool} (empty: the bare hand): it takes no particular one, or this is one. */
+	public static boolean rightTool(ItemStack tool, BlockState state) {
+		return !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
 	}
 
 	/** What's in the player's bag, copied, with how they dig now: to work things out with in the background. */

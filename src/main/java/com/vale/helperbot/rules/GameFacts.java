@@ -6,7 +6,6 @@ import java.util.Map;
 
 import java.util.Set;
 
-import net.minecraft.world.entity.EntityType;
 
 import net.minecraft.world.item.Item;
 
@@ -150,6 +149,12 @@ public final class GameFacts {
 
 	public static final double EXHAUSTION_PER_POINT = 4;
 
+	/** Exhaustion of a block sprinted on land (walking costs none). */
+	public static final double SPRINT_EXHAUSTION_PER_BLOCK = 0.1;
+
+	/** Exhaustion of a jump, and of one sprinting. */
+	public static final float JUMP_EXHAUSTION = 0.05f, SPRINT_JUMP_EXHAUSTION = 0.2f;
+
 	/** Falls up to this many blocks onto something hard do no damage; each block more takes a point of health. */
 	public static final int SAFE_FALL = 3;
 
@@ -170,6 +175,9 @@ public final class GameFacts {
 	/** Foods with nasty side effects the bot won't eat. */
 	public static final Set<Item> BAD_FOOD = Set.of(Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO,
 			Items.PUFFERFISH, Items.CHORUS_FRUIT, Items.SUSPICIOUS_STEW, Items.CHICKEN);
+
+	/** A day and a night, ticks. */
+	public static final long DAY_TICKS = 24_000;
 
 	/** Monsters spawn in the open from about this time of day to about the next. */
 	public static final int DARK_FROM = 13_000, DARK_TO = 23_000;
@@ -199,6 +207,20 @@ public final class GameFacts {
 			Items.FROGSPAWN, Items.SPAWNER, Items.TRIAL_SPAWNER, Items.VAULT);
 
 	/**
+	 * What the Nether fortress is built of. It's put together by code (NetherFortressPieces), with
+	 * no template to read, so this is written out: every block its pieces place, as read from the
+	 * 1.21.11 code (javap: nether bricks, fences and stairs everywhere; soul sand and nether wart in
+	 * the stalk room; lava in the entrance's well; a spawner, which can't be had). Chests come from
+	 * the shared piece code and aren't counted. The one structure written out by hand: it's where
+	 * nether wart comes from, and with nothing known of it the bastion (one layout in four) was all
+	 * there was.
+	 */
+	public static final Set<Block> FORTRESS_BLOCKS = Set.of(
+			net.minecraft.world.level.block.Blocks.NETHER_BRICKS, net.minecraft.world.level.block.Blocks.NETHER_BRICK_FENCE,
+			net.minecraft.world.level.block.Blocks.NETHER_BRICK_STAIRS, net.minecraft.world.level.block.Blocks.SOUL_SAND,
+			net.minecraft.world.level.block.Blocks.NETHER_WART, net.minecraft.world.level.block.Blocks.LAVA);
+
+	/**
 	 * The same, piece by piece (the pieces' classes, as read from the code): every piece is nether
 	 * bricks and fences, and these add the rest. For the odds (see StructureOdds): which pieces a
 	 * fortress gets is the game's to draw.
@@ -208,9 +230,4 @@ public final class GameFacts {
 			"CastleEntrance", Set.of(net.minecraft.world.level.block.Blocks.LAVA),
 			"CastleStalkRoom", Set.of(net.minecraft.world.level.block.Blocks.NETHER_BRICK_STAIRS,
 					net.minecraft.world.level.block.Blocks.SOUL_SAND, net.minecraft.world.level.block.Blocks.NETHER_WART));
-
-	public static final Set<Block> FORTRESS_BLOCKS = Set.of(
-			net.minecraft.world.level.block.Blocks.NETHER_BRICKS, net.minecraft.world.level.block.Blocks.NETHER_BRICK_FENCE,
-			net.minecraft.world.level.block.Blocks.NETHER_BRICK_STAIRS, net.minecraft.world.level.block.Blocks.SOUL_SAND,
-			net.minecraft.world.level.block.Blocks.NETHER_WART, net.minecraft.world.level.block.Blocks.LAVA);
 }

@@ -141,17 +141,7 @@ public interface PathGoal {
 	 * {@link #elsewhere}): out of a protected area, the flood's blocks to its edge (see ZoneExit).
 	 */
 	static PathGoal anywhereFrom(PathGoal test, java.util.function.ToDoubleFunction<BlockPos> blocks) {
-		return new PathGoal() {
-			@Override
-			public boolean test(BlockGetter world, BlockPos feet, double floor) {
-				return test.test(world, feet, floor);
-			}
-
-			@Override
-			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
-				return test.extraWork(world, feet, floor);
-			}
-
+		return new GoalLike(test) {
 			@Override
 			public double elsewhere(BlockPos feet) {
 				return blocks.applyAsDouble(feet);
@@ -161,40 +151,15 @@ public interface PathGoal {
 
 	/** This goal, saying it may hold this far from the target (see {@link #reach}). */
 	static PathGoal withReach(PathGoal goal, double reach) {
-		return new PathGoal() {
-			@Override
-			public boolean test(BlockGetter world, BlockPos feet, double floor) {
-				return goal.test(world, feet, floor);
-			}
-
-			@Override
-			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
-				return goal.extraWork(world, feet, floor);
-			}
-
-			@Override
-			public List<BlockPos> toClear(BlockGetter world, BlockPos feet, double floor) {
-				return goal.toClear(world, feet, floor);
-			}
-
+		return new GoalLike(goal) {
 			@Override
 			public double reach() {
 				return reach;
 			}
 
 			@Override
-			public double elsewhere(BlockPos feet) {
-				return goal.elsewhere(feet);
-			}
-
-			@Override
-			public net.minecraft.world.phys.Vec3 measuredFrom() {
-				return goal.measuredFrom();
-			}
-
-			@Override
-			public boolean done(BlockGetter world, BlockPos feet, double floor) {
-				return goal.done(world, feet, floor);
+			public List<Place> places() {
+				return List.of(new Place(measuredFrom(), reach));
 			}
 		};
 	}
@@ -273,40 +238,10 @@ public interface PathGoal {
 	 * at all (U5, U6).
 	 */
 	static PathGoal and(PathGoal goal, PathGoal also) {
-		return new PathGoal() {
+		return new GoalLike(goal) {
 			@Override
 			public boolean test(BlockGetter world, BlockPos feet, double floor) {
 				return goal.test(world, feet, floor) && also.test(world, feet, floor);
-			}
-
-			@Override
-			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
-				return goal.extraWork(world, feet, floor);
-			}
-
-			@Override
-			public List<BlockPos> toClear(BlockGetter world, BlockPos feet, double floor) {
-				return goal.toClear(world, feet, floor);
-			}
-
-			@Override
-			public double reach() {
-				return goal.reach();
-			}
-
-			@Override
-			public double elsewhere(BlockPos feet) {
-				return goal.elsewhere(feet);
-			}
-
-			@Override
-			public net.minecraft.world.phys.Vec3 measuredFrom() {
-				return goal.measuredFrom();
-			}
-
-			@Override
-			public List<Place> places() {
-				return goal.places();
 			}
 
 			@Override
@@ -325,7 +260,7 @@ public interface PathGoal {
 	 * two to three times as long (Z9, Z10).
 	 */
 	static PathGoal orAlso(PathGoal goal, PathGoal also) {
-		return new PathGoal() {
+		return new GoalLike(goal) { // (done stays the goal's: where only "also" holds, it's a stop on the way)
 			@Override
 			public boolean test(BlockGetter world, BlockPos feet, double floor) {
 				return goal.test(world, feet, floor) || also.test(world, feet, floor);
@@ -334,36 +269,6 @@ public interface PathGoal {
 			@Override
 			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
 				return goal.test(world, feet, floor) ? goal.extraWork(world, feet, floor) : 0;
-			}
-
-			@Override
-			public List<BlockPos> toClear(BlockGetter world, BlockPos feet, double floor) {
-				return goal.toClear(world, feet, floor);
-			}
-
-			@Override
-			public double reach() {
-				return goal.reach();
-			}
-
-			@Override
-			public double elsewhere(BlockPos feet) {
-				return goal.elsewhere(feet);
-			}
-
-			@Override
-			public net.minecraft.world.phys.Vec3 measuredFrom() {
-				return goal.measuredFrom();
-			}
-
-			@Override
-			public List<Place> places() {
-				return goal.places();
-			}
-
-			@Override
-			public boolean done(BlockGetter world, BlockPos feet, double floor) {
-				return goal.done(world, feet, floor); // (where only "also" holds: a stop on the way)
 			}
 		};
 	}

@@ -146,18 +146,21 @@ public final class Snapshot implements BlockGetter, InDimension {
 		return sum;
 	}
 
+	/** What a step from a cell looks at round it lies within this many blocks (lava near by, the ground beside a shaft). */
+	static final int BESIDE = 4;
+
 	/**
 	 * Copies what a search from {@code start} within {@code limits} may look at: the window, plus
-	 * a margin for looking around a cell (lava nearby, the ground beside a shaft), and under water
+	 * a margin for looking around a cell ({@link #BESIDE}), and under water
 	 * the way to air: all that's a plain breath's way from the start (see Air#plainReach), and from the
 	 * window's edge as far as half of one, there and back. With a longer breath (Respiration) it sees on
 	 * from the next stretch.
 	 */
 	public static Snapshot around(ServerLevel level, BlockPos start, LocalPathfinder.Limits limits, boolean underwater) {
 		int reach = underwater ? Air.plainReach() : 0;
-		int side = Math.max(limits.radiusXZ() + reach / 2, reach) + 4;
-		int up = Math.max(limits.up() + reach / 2, reach) + 4 + (underwater ? Air.POCKET_HEIGHT : 0);
-		int down = Math.max(limits.down() + reach / 2, reach) + 4;
+		int side = Math.max(limits.radiusXZ() + reach / 2, reach) + BESIDE;
+		int up = Math.max(limits.up() + reach / 2, reach) + BESIDE + (underwater ? Air.POCKET_HEIGHT : 0);
+		int down = Math.max(limits.down() + reach / 2, reach) + BESIDE;
 		return new Snapshot(level, start.getX() - side, start.getY() - down, start.getZ() - side,
 				start.getX() + side, start.getY() + up, start.getZ() + side);
 	}

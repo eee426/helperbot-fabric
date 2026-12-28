@@ -181,14 +181,11 @@ final class Station {
 		heading = next;
 		seeking = true;
 		walks = 0; // somewhere new: what's in sight from there gets its tries
-		bot.movement().goTo(Habitat.arrived(next, 16, Habitat.Layer.SURFACE), next, com.vale.helperbot.path.Mode.DEFAULT, true);
+		bot.movement().goTo(Habitat.arrived(next, Habitat.Layer.SURFACE), next, com.vale.helperbot.path.Mode.DEFAULT, true);
 		return BotTask.Status.RUNNING;
 	}
 
 	/** The nearest spot of dry ground on top of what's loaded, ring by ring of chunks; null if it's all water. */
-	/** Under a roof: dry ground this far above or below its own height counts. */
-	private static final int NEAR_HEIGHT = 8;
-
 	private BlockPos nearestDryGround(BotPlayer bot) {
 		ServerLevel level = bot.level();
 		boolean ceiling = com.vale.helperbot.path.Worlds.hasCeiling(level);
@@ -208,7 +205,7 @@ final class Station {
 						for (int j = 0; j < 16; j++) {
 							if (ceiling) {
 								// Under a roof the top of the column is the bedrock: dry ground near its own height instead.
-								for (int dy = -NEAR_HEIGHT; dy <= NEAR_HEIGHT; dy++) {
+								for (int dy = -Budgets.Steps.DRY_GROUND_HEIGHT; dy <= Budgets.Steps.DRY_GROUND_HEIGHT; dy++) {
 									BlockPos q = new BlockPos(x * 16 + i, feet.getY() + dy, z * 16 + j);
 									double d = q.distSqr(feet);
 									if (d < bestDist && roomBeside(level, q) && !unreachable.covers(q, breath, feet)) {
@@ -311,7 +308,7 @@ final class Station {
 		BlockState state = level.getBlockState(pos);
 		if (state.is(block)) {
 			// Some stations (furnace) only drop with the right tool: don't destroy it for nothing.
-			if (state.requiresCorrectToolForDrops() && !hasCorrectTool(bot, state)) {
+			if (!hasRightTool(bot, state)) {
 				bot.say(requester, Component.literal("没有能挖回").append(state.getBlock().getName())
 						.append("的工具，把它留在了 " + pos.toShortString() + "。"));
 				pos = null;
@@ -345,10 +342,10 @@ final class Station {
 		return BotTask.Status.DONE;
 	}
 
-	private static boolean hasCorrectTool(BotPlayer bot, BlockState state) {
+	private static boolean hasRightTool(BotPlayer bot, BlockState state) {
 		Inventory inv = bot.getInventory();
 		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
-			if (inv.getItem(i).isCorrectToolForDrops(state)) {
+			if (com.vale.helperbot.game.Digging.rightTool(inv.getItem(i), state)) {
 				return true;
 			}
 		}

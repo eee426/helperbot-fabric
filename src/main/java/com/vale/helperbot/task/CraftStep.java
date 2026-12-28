@@ -73,12 +73,12 @@ final class CraftStep {
 		if (menu == null) {
 			menu = CraftingGrid.open(bot, recipe.needsTable() ? table.pos() : null);
 		}
-		int before = count(inv);
+		int before = inv.countItem(recipe.result());
 		bot.movement().hands().lookAt(table.pos() != null
 				? net.minecraft.world.phys.Vec3.atCenterOf(table.pos()) : bot.getEyePosition().add(bot.getLookAngle()));
 		menu.craft(recipe.holder());
 		bot.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-		if (count(inv) <= before) {
+		if (inv.countItem(recipe.result()) <= before) {
 			finish(bot);
 			failure = "合成" + CraftPlanner.name(recipe.result()).getString() + "失败（材料不够或摆不进去）";
 			return BotTask.Status.FAILED;
@@ -99,16 +99,6 @@ final class CraftStep {
 		if (menu != null) {
 			menu.close();
 		}
-	}
-
-	private int count(Inventory inv) {
-		int n = 0;
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			if (inv.getItem(i).is(recipe.result())) {
-				n += inv.getItem(i).getCount();
-			}
-		}
-		return n;
 	}
 
 	Component describe() {

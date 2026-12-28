@@ -234,10 +234,10 @@ final class RouteSearch {
 		plannedAt = c.bot.tickCount;
 	}
 
-	/** What {@link #startLocked} came to. No is only believed with the head out: see {@link #provenFrom}. */
 	/** The whole search that sent it waiting for blocks had gone through everything (see MovementController#noBlocksAround). */
 	boolean exhaustedForBlocks;
 
+	/** What {@link #startLocked} came to. No is only believed with the head out: see {@link #provenFrom}. */
 	private void endLocked() {
 		PathJob job = search;
 		search = null;
@@ -454,17 +454,20 @@ final class RouteSearch {
 	/** The same from {@code from}, where it had {@code breathThen} and the way up takes {@code up} ticks. */
 	private boolean startAirCheck(BlockPos from, double floor, LocalPathfinder.Limits limits, int breathThen, double up, String then) {
 		if (Double.isInfinite(up)) {
+			com.vale.helperbot.trace.Trace.event(c.bot, "move.airCheck", "target", c.target, "from", from, "has", breathThen, "answer", "not asked: no way up known");
 			c.bot.log("气不够走下去，但看不出怎么上去：没法问换口气有没有用，当作普通的找不到路（换气层看到上不去，自己会接手）");
 			return false;
 		}
 		int breath = (int) Math.max(0, Air.fullBudget(c.bot) - up);
 		if (breath <= breathThen) {
+			com.vale.helperbot.trace.Trace.event(c.bot, "move.airCheck", "target", c.target, "from", from, "has", breathThen, "up", up, "after", breath,
+					"answer", "not asked: no more breath back here than now");
 			c.bot.log("气不够走下去，但换完气回到这里也只剩 " + breath + " 刻（" + then + " " + breathThen + " 刻，上去要 " + (int) up + " 刻）：换气没用，不去换气");
 			return false;
 		}
 		breathAtStart = breath;
 		cancelQuestion();
-		question = new Question(startSearch(from, floor, limits, c.goal, null, c.ignoreAir).trace(c.bot, breath >= 0 ? "air-check" : "own-question"), c.goal, from, floor, limits, breathThen, breath);
+		question = new Question(startSearch(from, floor, limits, c.goal, null, c.ignoreAir).trace(c.bot, "air-check"), c.goal, from, floor, limits, breathThen, breath);
 		breathAtStart = -1;
 		plannedAt = c.bot.tickCount;
 		return true;
@@ -505,6 +508,8 @@ final class RouteSearch {
 		// search back here turned those strokes down; round again.
 		boolean proven = check.provenUnreachable();
 		double progress = check.progressBlocks();
+		com.vale.helperbot.trace.Trace.event(c.bot, "move.airCheck", "target", c.target, "from", asked.from(), "has", asked.breathThen(), "after", airCheckBreath,
+				"answer", worthIt(check) ? "a breath gives a way" : "a breath gives none");
 		if (worthIt(check)) {
 			c.path = null;
 			if (!c.headUnderwater() || Air.budget(c.bot) >= airCheckBreath) {
@@ -666,7 +671,10 @@ final class RouteSearch {
 			// Two reasons, said apart: it went through all it could and there was none, or it stopped
 			// at its limit of nodes before it had (under water, with the air as well, that comes soon).
 			String why = search.hitNodeLimit() ? "节点到上限，没搜完" : "搜完了";
-			if (c.headUnderwater() && Air.budget(c.bot) < Air.UNLIMITED) {
+			boolean breathFirst = c.headUnderwater() && Air.budget(c.bot) < Air.UNLIMITED;
+			com.vale.helperbot.trace.Trace.event(c.bot, "move.whole", "target", c.target, "from", c.feet(), "window", search.limits().radiusXZ(),
+					"hitLimit", search.hitNodeLimit(), "breathFirst", breathFirst);
+			if (breathFirst) {
 				// Under water the whole search's no isn't believed, and it thinks standing still on what
 				// breath is left (ten seconds, once). The whole search said yes before the dive; the small
 				// window, a cube 33 across, says no now: whatever changed (it swam off, the way's shut,

@@ -15,10 +15,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -26,12 +24,10 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.zip.GZIPOutputStream;
 
 /**
  * A long run in a real world (a normal seed, nothing set up): the bot is given one order after
@@ -94,10 +90,8 @@ public final class SoakRunner {
 	private final List<String> rows = new ArrayList<>();
 	private final List<String> events = new ArrayList<>();
 	private final Map<String, Integer> captured = new HashMap<>();
-	private final ArrayDeque<long[]> recent = new ArrayDeque<>();
 	private final Map<String, ArrayDeque<Integer>> trouble = new HashMap<>();
 	private final ArrayDeque<String> tail = new ArrayDeque<>();
-	private BlockPos lastPos;
 	private BlockPos stuckFrom;
 	private int stuckSince;
 	private int sprintTicks, normalTicks;
@@ -195,7 +189,6 @@ public final class SoakRunner {
 			return;
 		}
 		orderTicks++;
-		lastPos = bot.blockPosition();
 		// Not what's being tested: kept full (the player's choice), so it never goes off for food.
 		bot.getFoodData().setFoodLevel(20);
 		bot.getFoodData().setSaturation(5.0f);

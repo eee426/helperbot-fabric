@@ -1,6 +1,7 @@
 package com.vale.helperbot.bot;
 
 import java.util.Locale;
+import java.util.function.ToDoubleFunction;
 
 /**
  * Where the bot's time goes, per server tick, over the last half minute: for /bot perf and the
@@ -65,9 +66,7 @@ public final class Perf {
 
 	/** End of a server tick: fold this tick's times into the window. */
 	void endTick() {
-		long own = thisTick[Part.VANILLA.ordinal()] + thisTick[Part.SURVIVAL.ordinal()]
-				+ thisTick[Part.TASK.ordinal()] + thisTick[Part.MOVE.ordinal()];
-		allWorstTick = Math.max(allWorstTick, own);
+		allWorstTick = Math.max(allWorstTick, (long) own(p -> thisTick[p.ordinal()]));
 		allTicks++;
 		for (int i = 0; i < sum.length; i++) {
 			sum[i] += thisTick[i];
@@ -103,9 +102,9 @@ public final class Perf {
 		return lastAvg != null ? lastMax[part.ordinal()] : max[part.ordinal()] / 1e6;
 	}
 
-	/** The bot's own total, ms per tick on average (the top-level parts). */
-	public double total() {
-		return average(Part.VANILLA) + average(Part.SURVIVAL) + average(Part.TASK) + average(Part.MOVE);
+	/** The bot's own total: the top-level parts, the others being inside them or in the background. */
+	private static double own(ToDoubleFunction<Part> time) {
+		return time.applyAsDouble(Part.VANILLA) + time.applyAsDouble(Part.SURVIVAL) + time.applyAsDouble(Part.TASK) + time.applyAsDouble(Part.MOVE);
 	}
 
 	private double all(Part p) {
@@ -114,7 +113,7 @@ public final class Perf {
 
 	/** One short line since it appeared, for the test report. */
 	public String compact() {
-		double total = all(Part.VANILLA) + all(Part.SURVIVAL) + all(Part.TASK) + all(Part.MOVE);
+		double total = own(this::all);
 		return String.format(Locale.ROOT, "%.2f ms/刻（原版 %.2f、反应 %.2f、任务 %.2f 含规划 %.2f、移动 %.2f 含寻路 %.2f）；最慢一刻 %.1f ms（规划最慢 %.0f、寻路最慢 %.1f）",
 				total, all(Part.VANILLA), all(Part.SURVIVAL), all(Part.TASK), all(Part.PLANNER), all(Part.MOVE), all(Part.PATHFIND),
 				allWorstTick / 1e6, allMax[Part.PLANNER.ordinal()] / 1e6, allMax[Part.PATHFIND.ordinal()] / 1e6)
@@ -129,7 +128,7 @@ public final class Perf {
 			String indent = p == Part.PLANNER || p == Part.PATHFIND ? "  其中" : "";
 			sb.append('\n').append(indent).append(p.label).append(String.format(Locale.ROOT, "：%.2f / %.1f", average(p), worst(p)));
 		}
-		double total = average(Part.VANILLA) + average(Part.SURVIVAL) + average(Part.TASK) + average(Part.MOVE);
+		double total = own(this::average);
 		sb.append(String.format(Locale.ROOT, "\n机器人自己合计（不含后台）：%.2f 毫秒/刻，占一刻（50 毫秒）的 %.1f%%", total, total / 50 * 100));
 		return sb.toString();
 	}

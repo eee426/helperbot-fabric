@@ -13,7 +13,6 @@ import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.knowledge.CraftPlanner;
 import com.vale.helperbot.knowledge.Habitat;
 import com.vale.helperbot.game.Interactions;
-import com.vale.helperbot.path.LocalPathfinder;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathGoal;
@@ -22,7 +21,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
@@ -204,7 +202,7 @@ final class ScoopStep {
 	private void headFor(BotPlayer bot, BlockPos xz) {
 		ServerLevel level = bot.level();
 		Habitat.Layer layer = BiomeHints.layerFor(level, way.at());
-		bot.movement().goTo(Habitat.arrived(xz, 16, layer), Habitat.target(level, xz, layer, bot.blockPosition()), mode,
+		bot.movement().goTo(Habitat.arrived(xz, layer), Habitat.target(level, xz, layer, bot.blockPosition()), mode,
 				!Habitat.heightKnown(layer));
 		travelTicks = 0;
 		stage = Stage.TRAVEL;

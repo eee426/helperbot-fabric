@@ -32,11 +32,19 @@ public final class RecipeIndex {
 	 */
 	public record Craft(RecipeHolder<CraftingRecipe> holder, Item result, int resultCount,
 						List<List<Item>> ingredients, boolean needsTable) {
+		/** Crafts it takes to have {@code n} of the result. */
+		public int times(int n) {
+			return Math.ceilDiv(n, resultCount);
+		}
 	}
 
 	/** A furnace recipe: one input item (any of {@code input}) makes {@code resultCount} after {@code cookingTime} ticks. */
 	public record Smelt(RecipeHolder<AbstractCookingRecipe> holder, Item result, int resultCount,
 						List<Item> input, int cookingTime) {
+		/** Items to smelt to have {@code n} of the result. */
+		public int times(int n) {
+			return Math.ceilDiv(n, resultCount);
+		}
 	}
 
 	private static Map<Item, List<Craft>> crafts;

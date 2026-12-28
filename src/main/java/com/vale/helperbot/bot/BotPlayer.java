@@ -15,9 +15,7 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 import java.util.List;
-import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -166,11 +164,6 @@ public class BotPlayer extends ServerPlayer {
 		started = System.nanoTime();
 		movement.tick();
 		perf.add(Perf.Part.MOVE, System.nanoTime() - started);
-	}
-
-	@Override
-	public void awardKillScore(net.minecraft.world.entity.Entity killed, DamageSource source) {
-		super.awardKillScore(killed, source);
 	}
 
 	// ---- ghost in protected chunks ------------------------------------------------------
@@ -565,7 +558,7 @@ public class BotPlayer extends ServerPlayer {
 		}
 		calmTicks = Budgets.Bot.CALM_TICKS;
 		movement.hands().lookAt(threat.getBoundingBox().getCenter());
-		if (isWithinEntityInteractionRange(threat, 0) && hasLineOfSight(threat)) {
+		if (Sight.canHit(this, threat)) {
 			movement.pause();
 			chaseTicks = 0;
 			// Getting here may have meant digging or placing blocks (pickaxe, dirt in hand).
@@ -713,7 +706,7 @@ public class BotPlayer extends ServerPlayer {
 			ItemStack stack = inv.getItem(slot);
 			int value = Vitals.nutrition(stack);
 			if (value < 0 || GameFacts.BAD_FOOD.contains(stack.getItem())
-					|| (!starving && task != null && task.wantsPickup(stack))) {
+					|| (!starving && taskWants(stack))) {
 				continue;
 			}
 			if (value * 3 <= missing * 4 && value > bestValue) {
@@ -857,7 +850,7 @@ public class BotPlayer extends ServerPlayer {
 				boolean junk = pass == 0
 						? com.vale.helperbot.path.BuildingBlocks.isBuildingBlock(stack)
 						&& com.vale.helperbot.path.BuildingBlocks.count(inv) - stack.getCount() >= Conduct.Building.MOST / 2
-						: task == null || !task.wantsPickup(stack);
+						: !taskWants(stack);
 				if (!junk) {
 					continue;
 				}

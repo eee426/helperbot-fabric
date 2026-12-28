@@ -1,13 +1,5 @@
 package com.vale.helperbot.rules;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 
 /**
  * Numbers in the cost and time estimates that the game doesn't give us, gathered so they can be
@@ -61,7 +53,7 @@ public final class Estimates {
 		public static final double SPAWN_WAIT_PER_KILL = 900;
 	}
 
-	/** From knowledge/StructureIndex.java. */
+	/** From game/StructureIndex.java. */
 	public static final class Structures {
 		private Structures() {
 		}
@@ -112,6 +104,9 @@ public final class Estimates {
 		 * restocking 40; see BUGS.md 2026-12-19): chosen so a bridge costs what it did before its time was right.
 		 */
 		public static final double BLOCK_USED = 5;
+
+		/** What a point of health lost landing is worth, in ticks of going another way: a preference, like {@link #BLOCK_USED}. */
+		public static final double HEALTH_POINT = 10;
 	}
 
 	/** From path/BreakTimes.java, guard/Guard.java. */

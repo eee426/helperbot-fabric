@@ -1,15 +1,12 @@
 package com.vale.helperbot.bot;
 
 import com.vale.helperbot.game.Rays;
-import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 import com.vale.helperbot.path.PathGoal;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
  * Where the bot could hit an entity from: within arm's reach of its hitbox AND with a clear line
@@ -21,8 +18,9 @@ public final class Sight {
 	private Sight() {
 	}
 
-	public static boolean canHitFrom(ServerLevel level, Vec3 eye, Entity target, double reach, Entity self) {
-		return canHitFrom(level, eye, target.getBoundingBox(), target.getEyePosition(), reach);
+	/** Can it hit {@code target} from where it is now: in reach and in sight, as vanilla has them for a player. */
+	public static boolean canHit(BotPlayer bot, Entity target) {
+		return bot.isWithinEntityInteractionRange(target, 0) && bot.hasLineOfSight(target);
 	}
 
 	private static boolean canHitFrom(BlockGetter world, Vec3 eye, AABB box, Vec3 targetEye, double reach) {

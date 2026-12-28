@@ -3,10 +3,8 @@ package com.vale.helperbot.bot;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.BlockTable;
 import com.vale.helperbot.path.Foothold;
-import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.LavaExit;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
@@ -34,7 +32,8 @@ final class Body {
 		this.bot = bot;
 	}
 
-	private BlockPos feet() {
+	/** The cell the feet are in: what everything about where the bot is goes by (see MovementController#feet). */
+	BlockPos feet() {
 		return BlockPos.containing(bot.getX(), bot.getY() + 0.01, bot.getZ());
 	}
 
@@ -292,8 +291,8 @@ final class Body {
 		}
 		if (!Double.isNaN(airborneFromY)) {
 			double fallen = airborneFromY - y;
-			if (fallen > 3.0) {
-				bot.hurtServer(bot.level(), bot.damageSources().fall(), (float) Math.ceil(fallen - 3.0));
+			if (fallen > GameFacts.SAFE_FALL) {
+				bot.hurtServer(bot.level(), bot.damageSources().fall(), (float) Math.ceil(fallen - GameFacts.SAFE_FALL));
 			}
 		}
 		airborneFromY = Double.NaN;

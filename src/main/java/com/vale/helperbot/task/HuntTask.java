@@ -3,7 +3,6 @@ package com.vale.helperbot.task;
 import com.vale.helperbot.memory.Memory;
 import com.vale.helperbot.game.Spawning;
 import com.vale.helperbot.game.Terrain;
-import com.vale.helperbot.game.Interactions;
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
@@ -22,12 +21,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
 
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -103,13 +100,9 @@ final class HuntTask {
 	private int waited;
 	private int nightWaited;
 
-	HuntTask(ServerPlayer requester, Item item, int wanted, Mode mode, Map<EntityType<?>, Double> sources, Map<Item, Explorer> explorers) {
-		this(requester, item, wanted, mode, sources, explorers, null, new HashMap<>(), new HashMap<>(), new java.util.ArrayList<>());
-	}
-
 	/**
-	 * Not killing them: using {@code use} on them (a bucket on a cow, a water bucket on a fish, see
-	 * Interactions). Finding and getting to them is the same as for a hunt.
+	 * @param use null to kill them, or what to use on them instead (a bucket on a cow, a water bucket on a fish, see
+	 *            Interactions): finding and getting to them is the same
 	 */
 	HuntTask(ServerPlayer requester, Item item, int wanted, Mode mode, Map<EntityType<?>, Double> sources, Map<Item, Explorer> explorers,
 			 Item use, Map<UUID, Double> unreachable, Map<UUID, Integer> shortOfBlocks, List<BlockPos> structuresSeen) {
@@ -135,11 +128,11 @@ final class HuntTask {
 
 	BotTask.Status tick(BotPlayer bot) {
 		if (startCount < 0) {
-			startCount = count(bot.getInventory());
+			startCount = bot.getInventory().countItem(item);
 			bot.say(requester, Component.literal(use != null ? "去找：" : "去打猎：").append(names()).append("，要 ").append(CraftPlanner.name(item))
 					.append(" ×" + wanted + "。"));
 		}
-		if (count(bot.getInventory()) - startCount >= wanted) {
+		if (bot.getInventory().countItem(item) - startCount >= wanted) {
 			bot.movement().stop();
 			return BotTask.Status.DONE;
 		}
@@ -226,7 +219,7 @@ final class HuntTask {
 			traceFind(bot);
 		}
 		// What lies on the ground (its kills' drops, or anyone's) against the nearest mob, on one scale.
-		int needed = wanted - (count(bot.getInventory()) - startCount);
+		int needed = wanted - (bot.getInventory().countItem(item) - startCount);
 		DropFetch.Best lyingBest = drops.best(bot, item, Budgets.Hunt.SCAN_RADIUS, needed);
 		com.vale.helperbot.trace.Trace.event(bot, "hunt.weigh", "drop", lyingBest.item(), "dropCost", lyingBest.cost(), "lying", lyingBest.lying(),
 				"needed", needed, "prey", target);
@@ -378,8 +371,8 @@ final class HuntTask {
 		int left = 0, out = 0;
 		for (Mob m : wayTo.keySet()) {
 			if (nearest != null && m.getType() == nearest.getType()
-					&& Math.abs(m.getBlockX() - nearest.getBlockX()) <= OutOfReach.POCKET && Math.abs(m.getBlockY() - nearest.getBlockY()) <= OutOfReach.POCKET
-					&& Math.abs(m.getBlockZ() - nearest.getBlockZ()) <= OutOfReach.POCKET) {
+					&& Math.abs(m.getBlockX() - nearest.getBlockX()) <= Budgets.OutOfReach.POCKET && Math.abs(m.getBlockY() - nearest.getBlockY()) <= Budgets.OutOfReach.POCKET
+					&& Math.abs(m.getBlockZ() - nearest.getBlockZ()) <= Budgets.OutOfReach.POCKET) {
 				com.vale.helperbot.trace.Trace.remember(bot, "attempt.unreachableMobs", m, m.blockPosition(), "under water, in the pocket of the nearest the way found no way to");
 				unreachable.put(m.getUUID(), 0.0); // under water: not again this order
 				out++;
@@ -413,7 +406,7 @@ final class HuntTask {
 			return BotTask.Status.RUNNING;
 		}
 		boolean monsters = !anyAnimals(level);
-		int left = Math.max(1, wanted - (count(bot.getInventory()) - startCount));
+		int left = Math.max(1, wanted - (bot.getInventory().countItem(item) - startCount));
 		// Monsters come to where it is: staying is a place too, weighed like the others (see Explorer#staying).
 		if (monsters && !waitedAlready && explorer.staying(level, bot.blockPosition(),
 				worth(level).getOrDefault(level.getBiome(bot.blockPosition()), 0.0), left)) {
@@ -635,7 +628,7 @@ final class HuntTask {
 	private void headFor(BotPlayer bot, BlockPos xz) {
 		ServerLevel level = bot.level();
 		Habitat.Layer l = layer(level);
-		bot.movement().goTo(Habitat.arrived(xz, 16, l), Habitat.target(level, xz, l, bot.blockPosition()), mode,
+		bot.movement().goTo(Habitat.arrived(xz, l), Habitat.target(level, xz, l, bot.blockPosition()), mode,
 				!Habitat.heightKnown(l));
 	}
 
@@ -707,15 +700,15 @@ final class HuntTask {
 			setPhase(Phase.FIND);
 			return BotTask.Status.RUNNING;
 		}
-		if (bot.isWithinEntityInteractionRange(target, 0) && bot.hasLineOfSight(target)) {
+		if (com.vale.helperbot.bot.Sight.canHit(bot, target)) {
 			bot.movement().stop();
 			bot.movement().hands().lookAt(target.getBoundingBox().getCenter());
 			if (use != null) {
-				int had = count(bot.getInventory());
+				int had = bot.getInventory().countItem(item);
 				bot.movement().hands().selectSlot(bot.getInventory().findSlotMatchingItem(new ItemStack(use)));
 				bot.interactOn(target, net.minecraft.world.InteractionHand.MAIN_HAND);
 				bot.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-				if (count(bot.getInventory()) <= had) {
+				if (bot.getInventory().countItem(item) <= had) {
 					// (A baby, say: nothing to be had from this one.)
 					bot.log("从 " + target.getType().getDescription().getString() + " 身上什么也没拿到，换一只");
 					com.vale.helperbot.trace.Trace.remember(bot, "hunting.rejected", target, target.blockPosition(), "nothing to be had from it");
@@ -752,7 +745,7 @@ final class HuntTask {
 		}
 		if (aimedAt != null && bot.movement().provenFrom() != null) {
 			double far = bot.distanceTo(target);
-			bot.log(target.getType().getDescription().getString() + " 到不了（" + (int) far + " 格外），除非离它近一半而且近 8 格以上，这一单不再打它，换一只");
+			bot.log(target.getType().getDescription().getString() + " 到不了（" + (int) far + " 格外），除非离它近一半而且近 " + (int) Budgets.Hunt.CLOSER + " 格以上，这一单不再打它，换一只");
 			com.vale.helperbot.trace.Trace.remember(bot, "attempt.unreachableMobs", target, target.blockPosition(), "whole search proved it out of reach from " + bot.movement().provenFrom() + ", " + (int) far + " blocks off");
 			memory.rejected.add(target.getUUID());
 			unreachable.put(target.getUUID(), far);
@@ -783,7 +776,7 @@ final class HuntTask {
 	private BotTask.Status fail(BotPlayer bot, String reason) {
 		failure = reason;
 		bot.movement().stop();
-		return count(bot.getInventory()) - startCount > 0 ? BotTask.Status.DONE : BotTask.Status.FAILED;
+		return bot.getInventory().countItem(item) - startCount > 0 ? BotTask.Status.DONE : BotTask.Status.FAILED;
 	}
 
 	private Component names() {
@@ -804,16 +797,6 @@ final class HuntTask {
 
 	private static String biomeName(Holder<Biome> biome) {
 		return biome == null ? "?" : biome.unwrapKey().map(k -> k.identifier().getPath()).orElse("?");
-	}
-
-	private int count(Inventory inv) {
-		int n = 0;
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			if (inv.getItem(i).is(item)) {
-				n += inv.getItem(i).getCount();
-			}
-		}
-		return n;
 	}
 
 	String describe() {

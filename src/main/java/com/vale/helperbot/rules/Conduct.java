@@ -1,12 +1,7 @@
 package com.vale.helperbot.rules;
 
-import com.vale.helperbot.game.MobDrops;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
@@ -49,7 +44,7 @@ public final class Conduct {
 				Blocks.CAMPFIRE, Blocks.SOUL_CAMPFIRE, Blocks.POINTED_DRIPSTONE, Blocks.BUBBLE_COLUMN);
 	}
 
-	/** From knowledge/MobDrops.java. */
+	/** From game/MobDrops.java. */
 	public static final class Mobs {
 		private Mobs() {
 		}
@@ -87,8 +82,11 @@ public final class Conduct {
 		 */
 		public static final float KEEP_HEALTH = 12;
 
+		/** Kept in hand at a spot, of the way up from it: that and a quarter more (it's an estimate), and two seconds (see Air#reserve). */
+		public static final double RESERVE_FACTOR = 1.25, RESERVE_TICKS = 40;
+
 		/**
-		 * Breath kept on top of {@link #reserve} when planning: room for moving a little slower than
+		 * Breath kept on top of that (see Air#reserve) when planning: room for moving a little slower than
 		 * planned, so the bot doesn't reach the breathing layer's limit on a route it was given.
 		 */
 		public static final int PLAN_SLACK = 20;

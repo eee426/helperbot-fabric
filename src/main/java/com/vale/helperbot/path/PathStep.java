@@ -22,9 +22,9 @@ public record PathStep(BlockPos from, BlockPos to, Doing last) {
 		return all;
 	}
 
-	private boolean has(Doing.Kind a, Doing.Kind b) {
+	private boolean has(Doing.Kind kind) {
 		for (Doing d = last; d != null; d = d.before()) {
-			if (d.kind() == a || d.kind() == b) {
+			if (d.kind() == kind) {
 				return true;
 			}
 		}
@@ -33,12 +33,12 @@ public record PathStep(BlockPos from, BlockPos to, Doing last) {
 
 	/** It mines something. */
 	public boolean digs() {
-		return has(Doing.Kind.DIG, Doing.Kind.DIG);
+		return has(Doing.Kind.DIG);
 	}
 
 	/** It lays a block. */
 	public boolean lays() {
-		return has(Doing.Kind.LAY, Doing.Kind.PILLAR);
+		return has(Doing.Kind.LAY) || has(Doing.Kind.PILLAR);
 	}
 
 	public boolean changesWorld() {

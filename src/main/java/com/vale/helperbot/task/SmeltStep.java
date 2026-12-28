@@ -137,7 +137,7 @@ final class SmeltStep {
 			return !current.isEmpty();
 		}
 		int per = Furnace.burnTicks(bot.level(), best);
-		int units = Math.max(1, (needTicks - haveTicks + per - 1) / per);
+		int units = Math.max(1, Math.ceilDiv(needTicks - haveTicks, per));
 		Item fuelItem = best.getItem();
 		ItemStack add = take(inv, s -> s.is(fuelItem), Math.min(units, 64 - current.getCount()));
 		if (add.isEmpty()) {

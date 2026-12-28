@@ -5,7 +5,6 @@ import com.vale.helperbot.rules.Conduct;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.random.Weighted;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -18,7 +17,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
@@ -151,20 +149,19 @@ public final class MobDrops {
 		}
 		Map<EntityType<?>, Set<Holder<Biome>>> built = new HashMap<>();
 		Map<EntityType<?>, Double> common = new HashMap<>();
-		for (Holder<Biome> biome : level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes()) {
-			MobSpawnSettings settings = biome.value().getMobSettings();
+		for (Holder<Biome> biome : Terrain.possibleBiomes(level)) {
 			for (MobCategory category : MobCategory.values()) {
-				var entries = settings.getMobs(category).unwrap();
+				var entries = Spawning.spawns(biome, category);
 				int total = 0;
-				for (Weighted<MobSpawnSettings.SpawnerData> entry : entries) {
+				for (Spawning.Spawn entry : entries) {
 					total += entry.weight();
 				}
-				for (Weighted<MobSpawnSettings.SpawnerData> entry : entries) {
-					built.computeIfAbsent(entry.value().type(), k -> new HashSet<>()).add(biome);
+				for (Spawning.Spawn entry : entries) {
+					built.computeIfAbsent(entry.type(), k -> new HashSet<>()).add(biome);
 					if (total > 0) {
 						// Its share, against the share of one of average weight (1 / how many kinds).
 						double c = (double) entry.weight() * entries.size() / total;
-						common.merge(entry.value().type(), c, Math::max);
+						common.merge(entry.type(), c, Math::max);
 					}
 				}
 			}

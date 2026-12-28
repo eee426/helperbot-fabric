@@ -9,7 +9,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodData;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -41,7 +40,7 @@ public final class Air {
 			return Double.POSITIVE_INFINITY;
 		}
 		int perDive = (int) Math.min(blocks, room / work);
-		int dives = (blocks + perDive - 1) / perDive;
+		int dives = Math.ceilDiv(blocks, perDive);
 		double breath = 2 * up + perDive * work;
 		return blocks * work + dives * (2 * up + breath / air.refill());
 	}
@@ -261,11 +260,10 @@ public final class Air {
 	}
 
 	/**
-	 * Budget to keep in hand at a spot that's {@code escape} ticks from air: the estimate plus a
-	 * quarter (it's an estimate) plus two seconds.
+	 * Budget to keep in hand at a spot that's {@code escape} ticks from air (see {@link Conduct.Diving#RESERVE_FACTOR}).
 	 */
 	public static double reserve(double escape) {
-		return escape * 1.25 + 40;
+		return escape * Conduct.Diving.RESERVE_FACTOR + Conduct.Diving.RESERVE_TICKS;
 	}
 
 	/**

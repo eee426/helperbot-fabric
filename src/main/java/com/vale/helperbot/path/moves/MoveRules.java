@@ -1,5 +1,6 @@
 package com.vale.helperbot.path.moves;
 
+import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,9 +26,9 @@ public final class MoveRules {
 		return intoWater || blocks <= maxDrop + 0.01;
 	}
 
-	/** What a drop costs on top of the fall itself: the health it takes landing on something hard, 10 a point. */
+	/** What a drop costs on top of the fall itself: the health it takes landing on something hard (see {@link Estimates.Moves#HEALTH_POINT}). */
 	public static double landing(double blocks, boolean intoWater) {
-		return intoWater ? 0 : Math.max(0, blocks - GameFacts.SAFE_FALL) * 10;
+		return intoWater ? 0 : Math.max(0, blocks - GameFacts.SAFE_FALL) * Estimates.Moves.HEALTH_POINT;
 	}
 
 	/** A block across on foot: at walking speed, or swimming speed with the feet in water. */

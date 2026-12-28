@@ -62,7 +62,7 @@ public final class Memory {
 	public static final class Bot {
 		/**
 		 * What it picked up itself, by item, less what it threw away again: tidying the bag only ever
-		 * throws away these, never what a player gave it (BotPlayer#notePickedUp, #tidy).
+		 * throws away these, never what a player gave it (BotPlayer#notePickedUp, #tidyInventory).
 		 */
 		public final Map<Item, Integer> pickedUp = new HashMap<>();
 		/** The last things it did, for /bot log (BotPlayer#log); the oldest drop off past BotPlayer's LOG_SIZE. */

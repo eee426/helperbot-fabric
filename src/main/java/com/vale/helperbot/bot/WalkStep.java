@@ -67,7 +67,7 @@ final class WalkStep implements Doer {
 				flies = true;
 				if (grounded) {
 					m.body.verticalVelocity = GameFacts.JUMP_VELOCITY;
-					bot.causeFoodExhaustion(bot.isSprinting() ? 0.2f : 0.05f); // vanilla jump cost
+					bot.causeFoodExhaustion(bot.isSprinting() ? GameFacts.SPRINT_JUMP_EXHAUSTION : GameFacts.JUMP_EXHAUSTION);
 				}
 				m.body.tryMove(0, Math.min(m.body.verticalVelocity, rise), 0);
 				m.body.verticalVelocity = GameFacts.inAir(m.body.verticalVelocity);
@@ -98,8 +98,7 @@ final class WalkStep implements Doer {
 			// Like vanilla collision: if the full move is blocked, slide along whichever axis is free
 			// (e.g. a block at head height brushing the side of the body when off-centre).
 			if (m.body.slide(mx, mz)) {
-				// Vanilla hunger cost per block: 0.1 sprinting, 0.01 swimming, nothing for walking.
-				bot.causeFoodExhaustion((float) (s * (swimming ? 0.01 : sprint ? 0.1 : 0.0)));
+				bot.causeFoodExhaustion((float) (s * (swimming ? GameFacts.SWIM_EXHAUSTION_PER_BLOCK : sprint ? GameFacts.SPRINT_EXHAUSTION_PER_BLOCK : 0)));
 				m.blockedTicks = 0;
 				m.tickLeft = s < horizontal ? 0 : m.tickLeft - s / speed;
 			} else if (m.body.offCentre(step.from()) && m.body.recentre(step.from())) {

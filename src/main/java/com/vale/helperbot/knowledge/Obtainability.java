@@ -8,7 +8,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SpawnEggItem;
 
-import java.util.Set;
 
 /**
  * Items that must be refused before any searching starts, because no survival player can get
