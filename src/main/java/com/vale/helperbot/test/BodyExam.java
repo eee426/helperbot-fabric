@@ -37,6 +37,8 @@ final class BodyExam {
 		int asked, wrong;
 		/** Blocks whose shape reaches out of its own cell sideways or down (see {@link BodyBox}): not asked about. */
 		final java.util.Set<String> reachOut = new java.util.TreeSet<>();
+		/** Those taken for flat, though there's a hole in their top (see #holeInTop): not asked about in the middle of a cell. */
+		final java.util.Set<String> holes = new java.util.TreeSet<>();
 		/** By kind of question: how many wrong, and one of them. */
 		final Map<String, Integer> kinds = new TreeMap<>();
 		final Map<String, String> first = new TreeMap<>();
@@ -87,9 +89,9 @@ final class BodyExam {
 	private void ask() {
 		double x = CELL.getX() + random.nextDouble(), z = CELL.getZ() + random.nextDouble();
 		double landed = drop(x, z);
-		same("rest", landed, BodyBox.rest(cells, CELL, x, z), x, landed, z);
+		same("rest", landed, BodyBox.rest(cells, CELL, x, z, s -> true), x, landed, z);
 		double middle = drop(CELL.getX() + 0.5, CELL.getZ() + 0.5);
-		same("rest in the middle", middle, BodyBox.rest(cells, CELL, CELL.getX() + 0.5, CELL.getZ() + 0.5), CELL.getX() + 0.5, middle, CELL.getZ() + 0.5);
+		same("rest in the middle", middle, BodyBox.rest(cells, CELL, CELL.getX() + 0.5, CELL.getZ() + 0.5, s -> true), CELL.getX() + 0.5, middle, CELL.getZ() + 0.5);
 		// Where it came down, if it did; else anywhere.
 		double y = Double.isNaN(landed) || random.nextInt(4) == 0 ? CELL.getY() + random.nextDouble() : landed;
 		boolean fits = free(x, y, z);
@@ -97,6 +99,20 @@ final class BodyExam {
 		same("stands", held(x, y, z), BodyBox.stands(cells, x, y, z), x, y, z);
 		if (fits) {
 			askCell(x, y, z);
+		}
+		if (!holeInTop(CELL) && !holeInTop(CELL.below())) {
+			askTable();
+		}
+	}
+
+	/** What a plan goes by, in the middle of the cell: the table, of the cell and the one below it, so there's nothing over them now. */
+	private void askTable() {
+		cells.clearFrom(CELL.getY() + 1);
+		double x = CELL.getX() + 0.5, z = CELL.getZ() + 0.5, rest = drop(x, z);
+		same("rest by the table", rest, BodyBox.legsRest(cells, CELL, cells.getBlockState(CELL), CELL.below(), cells.getBlockState(CELL.below())), x, rest, z);
+		double y = Double.isNaN(rest) || random.nextInt(4) == 0 ? CELL.getY() + random.nextDouble() : rest;
+		if (free(x, y, z)) {
+			same("stands by the table", held(x, y, z), BodyBox.stands(cells, CELL, y), x, y, z);
 		}
 	}
 
@@ -121,6 +137,27 @@ final class BodyExam {
 			right = under;
 		}
 		same(right == null ? "cell, none has room" : "cell", right == null ? under : right, said, x, y, z);
+	}
+
+	/**
+	 * The block there is taken for flat on top in the middle of a cell, though the body would sink in if it stopped there (see
+	 * BodyBox#middleOf): by the game, held as high as its top half a tick's walk off the middle, whichever way, and not in it.
+	 */
+	private boolean holeInTop(BlockPos pos) {
+		VoxelShape shape = cells.getBlockState(pos).getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+		if (shape.isEmpty()) {
+			return false;
+		}
+		double top = shape.max(Direction.Axis.Y), step = GameFacts.WALK_SPEED / 2;
+		boolean hole = !on(shape, top, 0, 0) && on(shape, top, step, 0) && on(shape, top, -step, 0) && on(shape, top, 0, step) && on(shape, top, 0, -step);
+		if (hole) {
+			marks.holes.add(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(cells.getBlockState(pos).getBlock()).getPath());
+		}
+		return hole;
+	}
+
+	private static boolean on(VoxelShape shape, double top, double dx, double dz) {
+		return Shapes.joinIsNotEmpty(shape, Shapes.create(box(0.5 + dx, top - Foothold.ON_GROUND, 0.5 + dz)), net.minecraft.world.phys.shapes.BooleanOp.AND);
 	}
 
 	/** The game's: nothing in the way of the bot's box there. (It is put there: a few shapes go by where whoever asks is.) */
@@ -245,7 +282,7 @@ final class BodyExam {
 	private static void compare(Arena a, BotPlayer bot, Pose pose, BlockPos c) {
 		double x = bot.getX(), y = bot.getY(), z = bot.getZ();
 		boolean stands = BodyBox.stands(a.level, x, y, z);
-		double rest = BodyBox.rest(a.level, BlockPos.containing(x, y + 0.01, z), x, z);
+		double rest = BodyBox.rest(a.level, BlockPos.containing(x, y + 0.01, z), x, z, s -> true);
 		BlockPos cell = BodyBox.cell(a.level, x, y, z);
 		boolean right = stands == bot.onGround() && (!stands || Math.abs(rest - y) < 1e-3) && BodyBox.fits(a.level, cell.getX() + 0.5, y, cell.getZ() + 0.5);
 		com.vale.helperbot.HelperBot.LOGGER.info("BB2 {} {}: over its cell {}, {}; said {}, rests at {}, in cell {}", right ? "right" : "WRONG", pose.name,
@@ -274,6 +311,10 @@ final class BodyExam {
 				BlockState any = Block.BLOCK_STATE_REGISTRY.byId(random.nextInt(Block.BLOCK_STATE_REGISTRY.size()));
 				states[i] = r < 4 ? AIR : r < 6 || reachesOut(any) ? STONE : any;
 			}
+		}
+
+		private void clearFrom(int y) {
+			java.util.Arrays.fill(states, y * SIDE * SIDE, states.length, AIR);
 		}
 
 		private void set(BlockPos pos, BlockState state) {

@@ -16,6 +16,7 @@ import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import com.vale.helperbot.path.BlockTable;
+import com.vale.helperbot.path.Foothold;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.BreakTimes;
 import com.vale.helperbot.path.Escape;
@@ -823,7 +824,7 @@ public final class CraftPlanner {
 		if (Double.isInfinite(work)) {
 			return Double.POSITIVE_INFINITY;
 		}
-		BlockPos feet = BlockTable.water(level, p) ? p : p.above();
+		BlockPos feet = Double.isNaN(Foothold.footing(level, p)) ? p.above() : p; // where it is (kelp, a sea pickle), or on top of it
 		if (!BlockTable.water(level, feet) || Air.breathable(level, feet)) {
 			return down + work;
 		}

@@ -99,7 +99,8 @@
 | 附近哪里有某种方块 | `BlockScanner.find`，由近到远，不加载区块 |
 | 这一格加载了没有；有没有顶（地狱）；地面多高 | `Worlds.loaded`；`Worlds.hasCeiling`；`Worlds.surfaceY`（没加载的也能问） |
 | 这格进不进得去（空的或者能游的水）；是不是能游的水 | `Foothold.canBeIn`；`Foothold.isOpenWater` |
-| 站得住吗、脚在多高 | 只看一格 `Foothold.floorHeight`；在水里 `Foothold.swimHeight`（有底就站底上，没底才浮着）；路线要去的那格 `Foothold.footing`（多一种“水还没流到，等等”）；判断目标时 `PathGoal.floorAt`（先用规划给的高度） |
+| 有没有东西托着脚（能不能搭方块、往下挖、挖多快、落没落到底，都由它推出来） | `BodyBox.stands`：脚在这个高度；`Foothold.groundIn`：这格里能踩到的地面有多高；`Foothold.isSupport`：这块方块能不能当上面那格的地 |
+| 站得住吗、脚在多高 | 只看一格 `Foothold.floorHeight`；在水里 `Foothold.swimHeight`（有底就站底上，没底才浮着；真身体要带上自己的位置）；路线要去的那格 `Foothold.footing`（多一种“水还没流到，等等”）；判断目标时 `PathGoal.floorAt`（先用规划给的高度） |
 | 挖掉一块以后世界变成什么样；上面会掉下来几块沙砾 | `AfterRoute#dug`；`AfterRoute.topFalling` |
 | **要多久** | |
 | 挖一块；浮着挖慢多少；头在水里再慢多少 | `BreakTimes`（背后是 `game/Digging`）；`Air.digPenalty`；`Digging#under` |
@@ -282,15 +283,15 @@
 | `AirField` | `Escape` 背后的那张表：整片水共用一张，从水和空气挨着的地方往水里算，问到哪算到哪，最远到一口气够得着的地方（`Air#mostUp`，平常约 53 格）；一口气够不着、正在逃命时，按还能活多久看（`Air#life`） |
 | `LavaExit` | **从岩浆里怎么出去**：人已经泡在里面时，找最快能上的岸。只有 `BotPlayer#leaveLava` 问它；平时的寻路不进岩浆，也不知道有它 |
 | `Flood` | **挖开一格，水或岩浆会从哪进来，只有这一份**。水进来是气够不够的事，还能挖（`Air`、`AfterRoute`）；岩浆会进来的一律不挖（`Guard#canBreak`） |
-| `BodyBox` | **身体就是一个框**（宽 0.6、高 1.8），拿方块真实的碰撞箱算：放不放得下、有没有东西托着脚、落下来脚多高、算在哪一格。真身体和规划可以用同一个算法，不看是哪种方块。形状开服时由 `BlockTable#boxes` 备好。**2026-12-27 写好，还没人用它**：站没站着、脚多高现在仍然是 `Foothold`、`Air#digPenalty`、`LocalPathfinder#stance` 各答各的，接进去以后那几份删掉，顺序在 `REWORK_2026-12.md` 第 6½ 步 |
+| `BodyBox` | **身体就是一个框**（宽 0.6、高 1.8），拿方块真实的碰撞箱算，不看是哪种方块：有没有东西托着脚（`stands`）、落下来脚多高（`legsRest`、`rest`）、放不放得下（`fits`）、算在哪一格（`cell`，还没人用，见 `REWORK_2026-12.md` 第 6½ 步 ③）。规划问的是格子正中间，查表（`BlockTable#middle`）；真身体拿自己的位置问。中间有坑但走过去掉不进去的（漏斗、炼药锅、堆肥桶）当平顶。能不能踩是 `Foothold` 的规矩，不归它 |
 | `MineSpot` | **站在哪能挖到这一块**：选目标、规划器、走过去都问它。要挖的正好是自己脚下那块时，挖掉以后还得有地方落脚（`holdsAfter`） |
 | `InReach` | **站在这一格够不够得着某样东西，只有这一份**：挖矿、装水、打怪、捡东西都用它，范围多远、从哪量起也由它交给估计 |
 | `Mode` | 安全 / 普通 / 激进三种移动模式的参数：能跳多高、跑不跑、挖东西的顾虑、离岩浆多远 |
 | `Foothold` | **机器人能不能待在这一格、脚在多高，只有这一份**：进不进得去、站不站得住、浮在水面多高。真实世界、副本、路线改过的世界都能问，自己什么都不记。只收回答这个问题的函数，方块本身是什么归 `BlockTable`，加载了没有归 `Worlds`，能不能挖归 `Guard`，一步怎么走归 `MoveRules` |
-| `BlockTable` | 开服和 `/reload` 时给每种方块状态算好“空不空、多高、碰撞箱是哪几块、有没有水、危不危险、是不是海里的”，寻路查表。只看是什么方块，不看周围 |
+| `BlockTable` | 开服和 `/reload` 时给每种方块状态算好“空不空、多高、碰撞箱是哪几块、格子正中间碰得到哪些、有没有水、危不危险、是不是海里的”，寻路查表。只看是什么方块，不看周围 |
 | `BreakTimes`, `BuildingBlocks` | 挖一块要多久、用哪把工具最快（按游戏自己的公式 `game/Digging`）；背包里哪些方块可以拿来搭路、留多少 |
 
-能攀爬的方块（梯子、藤蔓）现在一律不当地面（`Foothold.climbable`），是个补丁，做爬梯子时要重新看（`PERF_BACKLOG.md` 新动作表第 8 行）。
+能攀爬的方块（梯子、藤蔓）踩不住：站在格子正中间，身体压不到贴墙那一薄片（`BodyBox`），不用另写规矩。也不走进去，从哪一面能过还没算；做爬梯子时要重新看（`PERF_BACKLOG.md` 新动作表第 8 行）。
 
 ### 规则 `guard/`
 
@@ -370,7 +371,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（295 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（297 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
 | `SceneExport` | 把存档里的一块地形导出成 `scenes/` 里的文件（环境变量 `HELPERBOT_EXPORT`） |

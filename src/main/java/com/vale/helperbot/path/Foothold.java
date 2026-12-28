@@ -39,7 +39,7 @@ public final class Foothold {
 		BlockState state = level.getBlockState(c);
 		boolean empty = BlockTable.empty(state, level, c);
 		double base;
-		if (empty && BlockTable.water(level, c)) {
+		if (empty && BlockTable.water(state)) {
 			if (BlockTable.dangerous(state)) {
 				return Double.NaN;
 			}
@@ -48,25 +48,19 @@ public final class Foothold {
 				return isOpenWater(level, c.above()) ? c.getY() : Double.NaN;
 			}
 			// Head out of the water: on the bottom of water a block deep, or swimming at the surface.
-			base = surfaceFeet(level, c);
+			base = atSurface(c, groundIn(level, c));
 		} else if (empty) {
-			double under = BlockTable.top(level.getBlockState(c.below()), level, c.below());
-			if (under > 1 + 1e-6 && BlockTable.clean(state)) {
-				// On top of a fence or a wall, half a block up in this cell: where it is if it dropped
-				// onto one, the props of a mineshaft say. Not standable, it was stuck there for good,
-				// with no first step to take. (Only got to from above: it's higher than a jump.)
-				base = c.getY() + under - 1;
-			} else if (!isPassable(level, c) || !isSupport(level, c.below())) {
-				return Double.NaN;
-			} else {
-				base = c.getY();
-			}
+			base = BlockTable.clean(state) ? groundIn(level, c) : Double.NaN;
 		} else {
-			// A low block in the feet cell (slab, path, snow layer, carpet) is the ground itself.
-			if (!low(state, level, c)) {
+			// On the block in the cell itself, a low one (a slab, a path, a carpet). One it would only stand beside (a ladder, a
+			// cake half eaten) isn't gone into: from which side there's a way in past it isn't known here.
+			base = low(state, level, c) ? groundIn(level, c) : Double.NaN;
+			if (base != c.getY() + BlockTable.top(state, level, c)) {
 				return Double.NaN;
 			}
-			base = c.getY() + BlockTable.top(state, level, c);
+		}
+		if (Double.isNaN(base)) {
+			return Double.NaN;
 		}
 		// Headroom: air, or water it can be in (feet in an air pocket under water, say: a block just
 		// dug out before the water flows in, where its drop lies). Breath is the air rules' business
@@ -98,32 +92,37 @@ public final class Foothold {
 
 	/** Feet height when swimming in water cell {@code c}: at the surface, or fully under. */
 	public static double swimHeight(BlockGetter level, BlockPos c) {
-		return Air.headUnder(level, c) ? c.getY() : surfaceFeet(level, c);
+		return Air.headUnder(level, c) ? c.getY() : atSurface(c, groundIn(level, c));
+	}
+
+	/** The same for the body itself, over this point of the cell, not its middle: beside a fence, say, on the bottom there (DG3). */
+	public static double swimHeight(BlockGetter level, BlockPos c, double x, double z) {
+		return Air.headUnder(level, c) ? c.getY() : atSurface(c, BodyBox.rest(level, c, x, z, Foothold::ground));
 	}
 
 	/**
-	 * Feet height in water cell {@code c} with the head out of it: on what's under it if that holds
-	 * the feet in this cell (a full block, or a fence or wall half a block up into it), as a player
-	 * stands in water a block deep, else afloat. Afloat over a bottom it could stand on, it would dig five
-	 * times slower than planned, and couldn't dig down or build from there. Under something lower (a slab, a chest)
-	 * the feet are down in that cell, not this one: on it, if it's low enough to be the ground. Beside a tall one (a
-	 * fence) it's on the same bottom as without it (DG3).
+	 * Feet height in water cell {@code c} with the head out of it: on the ground there, as a player stands in water a
+	 * block deep, else afloat. Afloat over a bottom it could stand on, it would dig five times slower than planned, and
+	 * couldn't dig down or build from there.
 	 */
-	private static double surfaceFeet(BlockGetter level, BlockPos c) {
-		BlockState in = level.getBlockState(c);
-		double ground = !BlockTable.empty(in, level, c) && low(in, level, c) ? c.getY() + BlockTable.top(in, level, c) : groundUnder(level, c);
+	private static double atSurface(BlockPos c, double ground) {
 		return Double.isNaN(ground) ? c.getY() + SWIM_FLOOR : ground;
 	}
 
-	/** Where the feet rest in {@code c} on the block under it, or NaN if that doesn't reach up into it. */
-	static double groundUnder(BlockGetter level, BlockPos c) {
-		BlockPos b = c.below();
-		BlockState under = level.getBlockState(b);
-		if (!Worlds.loaded(level, b) || BlockTable.empty(under, level, b) || !ground(under) || climbable(under)) {
-			return Double.NaN;
+	/**
+	 * How high the feet are on the ground in cell {@code c}, dry or in water: where the body comes to rest there (see
+	 * {@link BodyBox#rest}), if that's on something it may stand on (see {@link #ground}); NaN: nothing there holds it. If
+	 * there's room for the head is still to be asked.
+	 */
+	static double groundIn(BlockGetter level, BlockPos c) {
+		BlockPos below = c.below();
+		BlockState in = level.getBlockState(c), under = level.getBlockState(below);
+		double rest = BodyBox.legsRest(level, c, in, below, under);
+		if (Double.isNaN(rest)) {
+			return rest;
 		}
-		double top = BlockTable.top(under, level, b);
-		return top > 1 + 1e-6 ? c.getY() + top - 1 : top >= 1 - 1e-3 ? c.getY() : Double.NaN;
+		boolean onOwn = !BlockTable.empty(in, level, c) && rest == c.getY() + BlockTable.top(in, level, c);
+		return ground(onOwn ? in : under) ? rest : Double.NaN;
 	}
 
 	/**
@@ -180,28 +179,12 @@ public final class Foothold {
 		return BlockTable.empty(state, level, pos) && BlockTable.clean(state) && BlockTable.top(under, level, below) <= 1.0 + 1e-6;
 	}
 
-	/** A full-height block that can be stood on. */
+	/** The block there is a floor to the cell over it: it reaches up to it, and may be stood on. */
 	public static boolean isSupport(BlockGetter level, BlockPos pos) {
 		if (!Worlds.loaded(level, pos)) {
 			return false;
 		}
 		BlockState state = level.getBlockState(pos);
-		return !BlockTable.empty(state, level, pos)
-				&& BlockTable.top(state, level, pos) >= 0.999
-				&& BlockTable.clean(state)
-				&& !climbable(state);
-	}
-
-	/**
-	 * A ladder, a vine (the game's climbable tag): never a floor to stand on. A ladder's box is a
-	 * block tall, so it looked like one, but it's a thin plate against the wall: the middle of the
-	 * cell above it, where the plan has the feet, stands on nothing. Over the top of a long ladder in
-	 * a trial chamber it fell eleven blocks down the shaft, twice, and the second time died of it.
-	 *
-	 * <p>A patch until climbing is a move of its own (see PERF_BACKLOG.md, docs/BUGS.md): with that,
-	 * a ladder is the way up and down, and this may well have to go, or the plan will never take one.
-	 */
-	static boolean climbable(BlockState state) {
-		return state.is(net.minecraft.tags.BlockTags.CLIMBABLE);
+		return BodyBox.fillsUp(state, level, pos) && ground(state);
 	}
 }

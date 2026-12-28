@@ -36,8 +36,8 @@ public final class BlockTable {
 	private static final byte WATER = 16;
 	private static final byte SEA = 32;
 
-	/** {@code boxes}: see {@link #boxes}; states of the same shape share one. */
-	private record Table(byte[] flags, double[] top, double[][] boxes) {
+	/** {@code boxes}, {@code middle}: see {@link #boxes}, {@link #middle}; states of the same shape share one. */
+	private record Table(byte[] flags, double[] top, double[][] boxes, double[][] middle) {
 	}
 
 	private static volatile Table table;
@@ -50,7 +50,9 @@ public final class BlockTable {
 		byte[] flags = new byte[n];
 		double[] top = new double[n];
 		double[][] boxes = new double[n][];
+		double[][] middle = new double[n][];
 		java.util.Map<VoxelShape, double[]> shared = new java.util.IdentityHashMap<>();
+		java.util.Map<double[], double[]> middles = new java.util.IdentityHashMap<>();
 		for (BlockState state : Block.BLOCK_STATE_REGISTRY) {
 			int id = Block.getId(state);
 			com.vale.helperbot.game.Internals.slot(state, id);
@@ -75,10 +77,11 @@ public final class BlockTable {
 					top[id] = shape.max(Direction.Axis.Y);
 				}
 				boxes[id] = shared.computeIfAbsent(shape, BlockTable::boxesOf);
+				middle[id] = middles.computeIfAbsent(boxes[id], BodyBox::middleOf);
 			}
 			flags[id] = f;
 		}
-		table = new Table(flags, top, boxes);
+		table = new Table(flags, top, boxes, middle);
 		if (System.getenv("HELPERBOT_SCENARIOS") != null) {
 			selfCheck();
 		}
@@ -156,6 +159,18 @@ public final class BlockTable {
 		public VoxelShape getCollisionShape(BlockState state, CollisionGetter level, BlockPos pos) {
 			return state.getCollisionShape(level, pos, this);
 		}
+	}
+
+	/** What of the block there the body meets over the middle of its cell, as BodyBox#middleOf has it. {@code feet} as in {@link #boxes}. */
+	static double[] middle(BlockState state, BlockGetter level, BlockPos pos, double feet) {
+		Table t = table;
+		if (t != null) {
+			double[] m = t.middle[slot(state)];
+			if (m != null) {
+				return m;
+			}
+		}
+		return BodyBox.middleOf(boxes(level, pos, feet));
 	}
 
 	private static double[] boxesOf(VoxelShape shape) {

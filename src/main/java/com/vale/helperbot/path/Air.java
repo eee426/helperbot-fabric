@@ -200,18 +200,12 @@ public final class Air {
 	 * out of where it's shut in, and that's slower again: see Digging#under.)
 	 */
 	public static double digPenalty(BlockGetter level, BlockPos feet) {
-		return digPenalty(level, feet, Double.NaN);
+		return BlockTable.water(level, feet) ? digPenalty(true, !Double.isNaN(Foothold.groundIn(level, feet))) : 1;
 	}
 
-	/** The same with the feet at that height in the cell: over the bottom, not on it, it's afloat (NaN: on it, if there is one). */
-	static double digPenalty(BlockGetter level, BlockPos feet, double floor) {
-		if (!BlockTable.water(level, feet)) {
-			return 1;
-		}
-		BlockState in = level.getBlockState(feet);
-		double ground = !BlockTable.empty(in, level, feet) && Foothold.ground(in) ? feet.getY() + BlockTable.top(in, level, feet)
-				: Foothold.groundUnder(level, feet);
-		return ground == ground && !(Math.abs(floor - ground) >= Foothold.ON_GROUND) ? 1 : GameFacts.DIGS_SLOWER_AFLOAT;
+	/** The same, the feet in water or not, standing or not. */
+	static double digPenalty(boolean wet, boolean stands) {
+		return wet && !stands ? GameFacts.DIGS_SLOWER_AFLOAT : 1;
 	}
 
 	/** With feet in this cell (standing, or floating at the surface), is the head out of the water? */
@@ -243,7 +237,7 @@ public final class Air {
 
 	/** Water a block deep in {@code feet}, over a floor: stood in there, the head out. */
 	public static boolean standsIn(BlockGetter level, BlockPos feet) {
-		return BlockTable.water(level, feet) && !headUnder(level, feet) && !Double.isNaN(Foothold.groundUnder(level, feet));
+		return BlockTable.water(level, feet) && !headUnder(level, feet) && !Double.isNaN(Foothold.groundIn(level, feet));
 	}
 
 	/** Ice that is water the tick it's broken: over anything solid or liquid (vanilla). */

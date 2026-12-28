@@ -2614,7 +2614,7 @@ public final class Scenarios {
 				}, c -> {
 					BodyExam.Marks m = BODY_MARKS[0];
 					m.first.values().stream().limit(20).forEach(f -> com.vale.helperbot.HelperBot.LOGGER.warn("BB1 {}", f));
-					String said = m.asked + " 题，错 " + m.wrong + (m.wrong > 0 ? "：" + m.kinds : "") + "；没考（形状伸出自己那格）：" + m.reachOut;
+					String said = m.asked + " 题，错 " + m.wrong + (m.wrong > 0 ? "：" + m.kinds : "") + "；没考（形状伸出自己那格）：" + m.reachOut + "；当成平顶的（中间的坑走过去掉不进去）：" + m.holes;
 					return m.wrong == 0 && m.asked > 0 ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail(said);
 				}),
 
@@ -2625,6 +2625,36 @@ public final class Scenarios {
 					String said = BodyExam.tickPoses(c.arena(), c.bot(), c.ticks() - 1);
 					return said == null ? null : said.endsWith(" 0") ? Scenario.Outcome.pass(said) : Scenario.Outcome.fail(said);
 				}),
+
+				new Scenario("BB3", "三格宽都是基岩的窄道，地面一格一格换成含水的楼梯、树叶、上半砖、红树根、玻璃板，还有漏斗、炼药锅、堆肥桶：都从上面走过去，一块不挖", 20 * 20, (a, bot, me) -> {
+					a.fill(-2, 17, -2, 20, 25, 2, Blocks.BEDROCK);
+					a.fill(0, 20, 0, 18, 22, 0, Blocks.AIR);
+					for (int i = 0; i < LANE.size(); i++) {
+						a.level.setBlock(a.at(3 + i, 19, 0), LANE.get(i), 18);
+					}
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.STONE_PICKAXE, 1);
+					me.setPos(a.origin.getX() + 18.5, 20, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
+					return new ComeTask(me, Mode.NORMAL);
+				}, c -> {
+					for (int i = 0; i < LANE.size(); i++) {
+						if (!c.arena().level.getBlockState(c.arena().at(3 + i, 19, 0)).is(LANE.get(i).getBlock())) {
+							return Scenario.Outcome.fail("把地面挖了：" + LANE.get(i).getBlock());
+						}
+					}
+					return c.bot().getX() - c.arena().origin.getX() > 16 ? Scenario.Outcome.pass("走过去了，" + c.ticks() + " 刻") : null;
+				}),
+
+				new Scenario("BB4", "石头里一口一格宽的井，沙子掉下来埋住了机器人的腿，玩家在旁边 12 格的石头里：能把自己挖出来，走过去", MINUTE, (a, bot, me) -> {
+					a.fill(0, 20, 0, 0, 23, 0, Blocks.AIR);
+					a.fill(12, 20, 0, 12, 21, 0, Blocks.AIR);
+					bot.teleportTo(a.level, a.origin.getX() + 0.5, 20, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
+					a.set(0, 20, 0, Blocks.SAND);
+					give(bot, Items.STONE_PICKAXE, 1);
+					give(bot, Items.BREAD, 8);
+					me.setPos(a.origin.getX() + 12.5, 20, a.origin.getZ() + 0.5); // not a teleport: no client to answer it
+					return new ComeTask(me, Mode.NORMAL);
+				}, c -> c.bot().getX() - c.arena().origin.getX() > 9 ? Scenario.Outcome.pass("挖出来了，" + c.ticks() + " 刻") : null),
 
 				new Scenario("M9", "站在一排栅栏顶上（矿井的支撑架）：能走下来，不卡死", 2 * MINUTE, (a, bot, me) -> {
 					// A line of fences with walls of stone beside them: no way off but along the top, or down the end.
@@ -3111,8 +3141,8 @@ public final class Scenarios {
 					bot.teleportTo(a.level, a.origin.getX() + 0.05, 20.3, a.origin.getZ() + 0.5, Set.of(), 0, 0, true);
 					give(bot, Items.STONE_PICKAXE, 1);
 					return new AcquireTask(me, Items.RAW_IRON, 1, Mode.NORMAL);
-				}, c -> c.count(Items.RAW_IRON) < 1 ? null : c.ticks() <= 60 ? Scenario.Outcome.pass("站着挖的，" + c.ticks() + " 刻")
-						: Scenario.Outcome.fail("浮着挖的，" + c.ticks() + " 刻")),
+				}, c -> c.ticks() > 10 && !c.bot().onGround() ? Scenario.Outcome.fail("浮着，没踩到底")
+						: c.count(Items.RAW_IRON) < 1 ? null : Scenario.Outcome.pass("站着挖的，" + c.ticks() + " 刻")),
 
 				new Scenario("MT1", "对时间：基岩里一条只能一种走法的路，跑、跳上、走下、搭桥、挖隧道、挖台阶上、垫高、往下挖都有：每一步实际用的刻数和计划差不到 1 刻（以前挖和搭只用计划的一半）", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(-3, 4, -3, 34, 40, 3, Blocks.BEDROCK);
@@ -5287,6 +5317,15 @@ public final class Scenarios {
 	}
 
 	private static final BodyExam.Marks[] BODY_MARKS = new BodyExam.Marks[1];
+
+	/** What BB3's lane is paved with (leaves that don't wither). */
+	private static final List<net.minecraft.world.level.block.state.BlockState> LANE = java.util.stream.Stream.concat(
+			java.util.stream.Stream.of(Blocks.OAK_STAIRS.defaultBlockState(), Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true),
+					Blocks.MANGROVE_ROOTS.defaultBlockState(), Blocks.GLASS_PANE.defaultBlockState()).map(s -> s
+					.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true)),
+			java.util.stream.Stream.of(Blocks.OAK_SLAB.defaultBlockState().setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.TOP)
+							.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true),
+					Blocks.HOPPER.defaultBlockState(), Blocks.CAULDRON.defaultBlockState(), Blocks.COMPOSTER.defaultBlockState())).toList();
 
 	/** It sets off for a place that may have what it wants (what the steps log then). */
 	private static final java.util.regex.Pattern GOES_TO_LOOK = java.util.regex.Pattern.compile("去 -?\\d+, -?\\d+ 找");
