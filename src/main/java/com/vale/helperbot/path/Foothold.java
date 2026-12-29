@@ -90,6 +90,36 @@ public final class Foothold {
 		return Double.isNaN(floor) && isPassable(level, c) && Air.floodsOpen(level, c) ? WATER_COMING : floor;
 	}
 
+	/**
+	 * {@link #floorHeight} for the body itself, its middle over this point, not that of a cell: how high its feet come to rest on dry
+	 * ground, come from a height of {@code y} no more than a step up and {@code down} down; NaN: nothing there to stand on, no room, or
+	 * it would be in something wet or harmful.
+	 */
+	public static double feetAt(BlockGetter level, double x, double z, double y, double down) {
+		for (int cy = (int) Math.floor(y + GameFacts.STEP_HEIGHT + BodyBox.NEXT_CELL), last = (int) Math.floor(y - down + BodyBox.NEXT_CELL); cy >= last; cy--) {
+			double feet = BodyBox.rest(level, BlockPos.containing(x, cy, z), x, z, Foothold::ground);
+			if (feet <= y + GameFacts.STEP_HEIGHT + 1e-6) { // (NaN: not in this cell)
+				return feet >= y - down - 1e-6 && cleanRound(level, x, feet, z) ? feet : Double.NaN;
+			}
+		}
+		return Double.NaN;
+	}
+
+	/** No liquid, nothing that hurts or that it must not be in, in any cell the body is in, its feet at this point. */
+	private static boolean cleanRound(BlockGetter level, double x, double y, double z) {
+		BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+		for (int by = (int) Math.floor(y + BodyBox.NEXT_CELL); by < y + GameFacts.PLAYER_HEIGHT - 1e-4; by++) {
+			for (int bx = BodyBox.first(x); bx <= BodyBox.last(x); bx++) {
+				for (int bz = BodyBox.first(z); bz <= BodyBox.last(z); bz++) {
+					if (!BlockTable.clean(level.getBlockState(at.set(bx, by, bz)))) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	}
+
 	/** Feet height when swimming in water cell {@code c}: at the surface, or fully under. */
 	public static double swimHeight(BlockGetter level, BlockPos c) {
 		return Air.headUnder(level, c) ? c.getY() : atSurface(c, groundIn(level, c));

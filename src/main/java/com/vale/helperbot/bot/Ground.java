@@ -11,7 +11,8 @@ import net.minecraft.world.level.block.state.BlockState;
 /**
  * The ground round the bot, a column at a time, as far as it could get on foot in the moments a fight looks ahead (see Footwork): how
  * high it stands there, going no more than a step up and a block down at a time, so it can always go back the way it came. Taken once
- * and asked many times over. What may be stood on is {@link Foothold}'s to say, as for any way.
+ * a tick and asked many times over. What may be stood on, and how high, is {@link Foothold}'s to say, as for any way: once a column where the ground is
+ * as high all over it, and of the rest (stairs, beside a fence, a chest) at the very point the body would be.
  */
 public final class Ground {
 	/** Columns each way. */
@@ -20,13 +21,17 @@ public final class Ground {
 	private static final double DOWN = 1;
 	private static final int SIZE = 2 * AROUND + 1;
 
+	private final Level level;
 	private final int x0, z0;
 	/** Over that column the body's feet are no lower than {@link #low}, or it's in something or touches what hurts, and its head no higher than {@link #high}; infinite, not at all. */
 	private final double[] low = new double[SIZE * SIZE], high = new double[SIZE * SIZE];
-	/** What's at {@link #low} there may be stood on. */
+	/** What's at {@link #low} there may be stood on, in the middle of it at least. */
 	private final boolean[] holds = new boolean[SIZE * SIZE];
+	/** How high it is there goes by where over it the body is: to be asked at that point (see {@link Foothold#feetAt}). */
+	private final boolean[] uneven = new boolean[SIZE * SIZE];
 
 	public Ground(Level level, Foothold.Spot from) {
+		this.level = level;
 		BlockPos cell = from.cell();
 		x0 = cell.getX() - AROUND;
 		z0 = cell.getZ() - AROUND;
@@ -34,7 +39,8 @@ public final class Ground {
 		boolean[] seen = new boolean[SIZE * SIZE];
 		int[] queue = new int[SIZE * SIZE];
 		int head = 0, tail = 0, start = AROUND * SIZE + AROUND;
-		look(level, start, from.feet());
+		look(start, from.feet());
+		holds[start] = true; // (it stands there now, whatever on: a magma block, say, to be got off)
 		seen[start] = true;
 		queue[tail++] = start;
 		while (head < tail) {
@@ -46,7 +52,7 @@ public final class Ground {
 				int nx = cx + (side == 0 ? 1 : side == 1 ? -1 : 0), nz = cz + (side == 2 ? 1 : side == 3 ? -1 : 0), n = nx * SIZE + nz;
 				if (nx >= 0 && nz >= 0 && nx < SIZE && nz < SIZE && !seen[n]) {
 					seen[n] = true;
-					look(level, n, low[i]);
+					look(n, low[i]);
 					queue[tail++] = n;
 				}
 			}
@@ -54,19 +60,18 @@ public final class Ground {
 	}
 
 	/** That column, come to from ground as high as {@code y}. */
-	private void look(Level level, int i, double y) {
+	private void look(int i, double y) {
 		int x = x0 + i / SIZE, z = z0 + i % SIZE, cy = (int) Math.floor(y + 1e-4);
 		BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
 		high[i] = Double.POSITIVE_INFINITY;
 		for (int by = cy + 3; by >= cy - 2; by--) {
 			BlockState state = level.getBlockState(at.set(x, by, z));
-			boolean bad = BlockTable.dangerous(state) || Guard.isNoStep(state), water = BlockTable.water(state);
-			if (!bad && !water) {
-				if (BlockTable.empty(state, level, at)) {
-					continue;
-				}
-				bad = !BlockTable.level(level, at); // (stairs, a fence, a chest: how high it would be there depends on where over it, so it keeps off)
+			boolean empty = BlockTable.empty(state, level, at), wet = BlockTable.water(state), water = empty && wet, bad = BlockTable.dangerous(state) || Guard.isNoStep(state);
+			if (empty && !wet && !bad) {
+				continue;
 			}
+			// (Over its head too: there may be room beside it. With water in it, stairs say, it's dry on top and wet lower down.)
+			uneven[i] |= !empty && !bad && (wet || !BlockTable.level(level, at));
 			double top = by + (water ? 1 : Math.max(bad ? 1 : 0, BlockTable.top(state, level, at))); // (in water it goes by other rules: it keeps out)
 			if (by >= cy + 1 && top > y + GameFacts.STEP_HEIGHT) {
 				high[i] = by;
@@ -91,7 +96,7 @@ public final class Ground {
 	 */
 	public double at(double x, double z, double y) {
 		int middle = column((int) Math.floor(x), (int) Math.floor(z));
-		if (middle < 0 || !holds[middle] || low[middle] - y > GameFacts.STEP_HEIGHT || y - low[middle] > DOWN) {
+		if (middle < 0 || !holds[middle] || !uneven[middle] && (low[middle] - y > GameFacts.STEP_HEIGHT || y - low[middle] > DOWN)) {
 			return Double.NaN;
 		}
 		double feet = low[middle], head = Double.POSITIVE_INFINITY, touches = feet, half = GameFacts.PLAYER_WIDTH / 2;
@@ -101,6 +106,9 @@ public final class Ground {
 				int c = column(cx, cz);
 				if (c < 0) {
 					return Double.NaN;
+				}
+				if (uneven[c]) {
+					return Foothold.feetAt(level, x, z, y, DOWN);
 				}
 				touches = Math.max(touches, low[c]);
 				head = Math.min(head, high[c]);

@@ -116,7 +116,7 @@
 | 这格进不进得去（空的或者能游的水）；是不是能游的水 | `Foothold.canBeIn`；`Foothold.isOpenWater` |
 | 有没有东西托着脚（能不能搭方块、往下挖、挖多快、落没落到底，都由它推出来） | `BodyBox.stands`：脚在这个高度；`Foothold.groundIn`：这格里能踩到的地面有多高；`Foothold.isSupport`：这块方块能不能当上面那格的地 |
 | 机器人自己在哪一格、到正中间脚多高（从现在的位置规划，就从这出发） | `MovementController#feet`、`#floor`，背后是 `Foothold.spot`。别拿脚底下那一点取整：贴着栅栏、站在楼梯矮半边、踩在悬崖边上时，那一点不在它能待的格子里。只量大概远近的，用原版的 `blockPosition`；脚泡没泡在水里、岩浆里，看脚底下那一点（`Body#isInWater`） |
-| 站得住吗、脚在多高 | 只看一格 `Foothold.floorHeight`；在水里 `Foothold.swimHeight`（有底就站底上，没底才浮着；真身体要带上自己的位置）；路线要去的那格 `Foothold.footing`（多一种“水还没流到，等等”）；判断目标时 `PathGoal.floorAt`（先用规划给的高度） |
+| 站得住吗、脚在多高 | 只看一格 `Foothold.floorHeight`；真身体在某一点（不在格子正中间）`Foothold.feetAt`；在水里 `Foothold.swimHeight`（有底就站底上，没底才浮着；真身体要带上自己的位置）；路线要去的那格 `Foothold.footing`（多一种“水还没流到，等等”）；判断目标时 `PathGoal.floorAt`（先用规划给的高度） |
 | 挖掉一块以后世界变成什么样；上面会掉下来几块沙砾 | `AfterRoute#dug`；`AfterRoute.topFalling` |
 | **要多久** | |
 | 挖一块；浮着挖慢多少；头在水里再慢多少 | `BreakTimes`（背后是 `game/Digging`）；`Air.digPenalty`；`Digging#under` |
@@ -135,10 +135,10 @@
 | 包里有几个 | 原版的 `Inventory#countItem`，别自己数 |
 | 这东西生存能不能拿到、服务器让不让 | `Obtainability.refusal` |
 | 有了这些东西，还能做出什么（合成、熔炼、对方块或生物用） | `WhereFrom.made`；一轮轮推到底，`WhereFrom.spread` |
-| 这一只能不能打（宠物、有名字的、幼崽……不打）；哪件武器最疼、打一下多疼多久；拿上它；动手打一下，什么时候打才算数 | `MobDrops.mayHunt`；`Attacks.best`，规划和动手都用它；`Fight#holdWeapon`；`Fight#strike`，自卫和打猎都用它 |
+| 这一只能不能打（宠物、有名字的、幼崽……不打）；哪件武器最疼、打一下多疼多久；拿上它；动手打一下，什么时候打才算数 | `MobDrops.mayHunt`；`Attacks.best`，规划和动手都用它；`Fight#holdWeapon`；`Fight#strike`，自卫和打猎都用它（还要几刻才蓄满问 `Attacks.chargedIn`） |
 | 怪够得着多远、多久打一下、走多快、什么时候放箭；射来的东西往后飞到哪、打中没有 | `game/Attacks`（只答数） |
 | 接下来这样走会不会挨打、掉多少血 | `bot/Threats`，只有打架用 |
-| 四周哪里能落脚（走位用，比规划细，不按格子） | `bot/Ground`；格子能不能站仍归 `Foothold` |
+| 四周哪里能落脚（走位用，比规划细，不按格子） | `bot/Ground`，只负责记住这一刻四周的地；能不能站、脚多高都问 `Foothold`：整格一样高的地一列问一次，楼梯、栅栏、箱子旁边按身体在的那一点问（`feetAt`） |
 | 群系里有多少某种方块；刷什么怪 | `BiomeHints.perChunk`、`biomesFor`；`Spawning.spawns` |
 | 哪些结构有它；去哪一个 | `StructureIndex.holding`（方块）、`spawning`（生物）；找方块 `StructureOdds.nearestWorthIt`，找生物只比距离 `StructureIndex.nearest` |
 | **任务** | |
@@ -411,7 +411,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（336 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（337 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `FightExam` | 打架用的数跟游戏对答案（TH1～TH4）：箭会不会中、怪走多快够多远、脚下的地能不能站、别的飞行物飞到哪 |
 | `BodyExam` | 身体的框（`BodyBox`、`Foothold#spot`）跟游戏自己的碰撞对答案：出题考（BB1），真身体站一遍（BB2） |

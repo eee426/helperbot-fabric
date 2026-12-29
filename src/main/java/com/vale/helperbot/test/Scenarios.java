@@ -2998,6 +2998,12 @@ public final class Scenarios {
 
 				new Scenario("FT17b", "同 FT17，没有墙，5 只：绕得过去", MINUTE, (a, bot, me) -> abreast(a, bot, 5), fought(c -> c.ended() && c.bot().getX() > c.arena().at(39, 0, 0).getX())),
 
+				new Scenario("FT18", "同 FT4，满地是石楼梯：站在楼梯上也躲得了", 4 * MINUTE, (a, bot, me) -> {
+					com.vale.helperbot.bot.BotTask task = chop(a, bot, me, 3);
+					a.fill(-8, 40, -8, 12, 40, 8, Blocks.STONE_STAIRS);
+					return task;
+				}, fought(c -> c.count(Items.OAK_LOG) >= 6)),
+
 				// What the fighting goes by, against the game itself (see FightExam).
 				new Scenario("TH1", "从四面射来 1000 支箭，靶子走走停停：每支刚看见就说会不会中、哪一刻中，跟真的对，对上 99% 以上", 10 * MINUTE, (a, bot, me) -> {
 					teleport(bot, a, -45, Arena.SURFACE, 0); // (out of it)
@@ -3017,7 +3023,7 @@ public final class Scenarios {
 					return FightExam.flights(a);
 				}, c -> FightExam.said == null ? null : FightExam.right ? Scenario.Outcome.pass(FightExam.said) : Scenario.Outcome.fail(FightExam.said)),
 
-				new Scenario("TH3", "打架时看脚下的地：60 块乱七八糟的地（坑、台阶、半砖、栅栏、岩浆、仙人掌、火……），照它说的能站的地方走 24000 步，一步都不悬空、不挤进方块、不碰伤人的", MINUTE, (a, bot, me) -> {
+				new Scenario("TH3", "打架时看脚下的地：60 块乱七八糟的地（坑、台阶、半砖、栅栏、岩浆、仙人掌、火……），每三块有一块满地楼梯，照它说的能站的地方试 24000 步，走成的一步都不悬空、不挤进方块、不碰伤人的", MINUTE, (a, bot, me) -> {
 					FightExam.ground(a, bot, 60);
 					return null;
 				}, c -> FightExam.right ? Scenario.Outcome.pass(FightExam.said) : Scenario.Outcome.fail(FightExam.said)),

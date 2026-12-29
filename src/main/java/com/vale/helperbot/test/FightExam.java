@@ -262,12 +262,13 @@ final class FightExam {
 			.map(net.minecraft.world.level.block.Block::defaultBlockState).toList();
 
 	/**
-	 * Rough patches of ground, and the bot led about on each by what it takes the ground to be (see bot/Ground): wherever that says it
-	 * can be, it fits, it's held up, and touches nothing that hurts.
+	 * Rough patches of ground, every third with the bot set down on stairs, every third nothing but stairs any way round, some with water in them, and the bot led
+	 * about on each by what it takes the ground to be (see bot/Ground): wherever that says it can be, it fits, it's held up, and touches
+	 * nothing that hurts; and it gets about, on stairs as well.
 	 */
 	static void ground(Arena a, BotPlayer bot, int patches) {
 		Random random = new Random(11);
-		int asked = 0, wrong = 0;
+		int gone = 0, onStairs = 0, wrong = 0;
 		StringBuilder first = new StringBuilder();
 		for (int patch = 0; patch < patches; patch++) {
 			for (int x = -9; x <= 9; x++) {
@@ -277,27 +278,33 @@ final class FightExam {
 					a.fill(x, 41, z, x, 44, z, net.minecraft.world.level.block.Blocks.AIR);
 					a.set(x, 39, z, kind == 1 ? net.minecraft.world.level.block.Blocks.AIR : net.minecraft.world.level.block.Blocks.STONE); // a hole
 					a.set(x, 40, z, kind <= 2 && kind > 0 ? net.minecraft.world.level.block.Blocks.AIR : net.minecraft.world.level.block.Blocks.STONE); // a step down
-					if (kind >= 3 && kind < 3 + ODD.size()) {
+					if (patch % 3 == 2 || patch % 3 == 1 && x == 0 && z == 0) {
+						a.level.setBlock(a.at(x, x == 0 && z == 0 || random.nextInt(3) > 0 ? 40 : 41, z), net.minecraft.world.level.block.Blocks.STONE_STAIRS.defaultBlockState().setValue(
+								net.minecraft.world.level.block.StairBlock.FACING, net.minecraft.core.Direction.from2DDataValue(random.nextInt(4))).setValue(net.minecraft.world.level.block.StairBlock.WATERLOGGED, random.nextInt(3) == 0), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+					} else if (kind >= 3 && kind < 3 + ODD.size()) {
 						a.level.setBlock(a.at(x, random.nextBoolean() ? 40 : 41, z), ODD.get(kind - 3), net.minecraft.world.level.block.Block.UPDATE_CLIENTS | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE);
 					}
 				}
 			}
 			bot.setPos(a.origin.getX() + 0.5, 41, a.origin.getZ() + 0.5);
-			for (String bad : ledAbout(bot, random, 400)) {
-				wrong++;
+			List<String> bads = new ArrayList<>();
+			int went = ledAbout(bot, random, 400, bads);
+			gone += went;
+			onStairs += patch % 3 == 2 ? went : 0;
+			wrong += bads.size();
+			for (String bad : bads) {
 				if (first.length() < 600) {
 					first.append(bad).append("；");
 				}
 			}
-			asked += 400;
 		}
-		right = wrong == 0;
-		said = "走了 " + asked + " 步，站不住、挤进方块或者碰到伤人的 " + wrong + " 步" + (wrong > 0 ? "：" + first : "");
+		right = wrong == 0 && onStairs > patches / 3 * 400 / 4;
+		said = "试了 " + patches * 400 + " 步，走成 " + gone + " 步（满地楼梯上 " + onStairs + " 步），站不住、挤进方块、碰到伤人的或者踩进水里的 " + wrong + " 步" + (wrong > 0 ? "：" + first : "");
 	}
 
-	/** From where the bot stands, so many steps any way at all by that alone; says where it was wrong. */
-	private static List<String> ledAbout(BotPlayer bot, Random random, int steps) {
-		List<String> wrong = new ArrayList<>();
+	/** From where the bot stands, so many steps tried any way at all by that alone: how many of them went, and where it was wrong. */
+	private static int ledAbout(BotPlayer bot, Random random, int steps, List<String> wrong) {
+		int went = 0;
 		var level = bot.level();
 		Ground ground = new Ground(level, com.vale.helperbot.path.Foothold.spot(level, bot.getX(), bot.getY(), bot.getZ()));
 		double x = bot.getX(), y = bot.getY(), z = bot.getZ(), way = 0;
@@ -310,17 +317,19 @@ final class FightExam {
 				way = random.nextDouble() * 2 * Math.PI;
 				continue;
 			}
+			went++;
 			x = nx;
 			y = h;
 			z = nz;
 			net.minecraft.world.phys.AABB body = new net.minecraft.world.phys.AABB(x - 0.3, y, z - 0.3, x + 0.3, y + com.vale.helperbot.rules.GameFacts.PLAYER_HEIGHT, z + 0.3).deflate(1e-4);
 			boolean stuck = !level.noCollision(null, body), held = !level.noCollision(null, body.move(0, -0.05, 0));
 			boolean hurts = net.minecraft.core.BlockPos.betweenClosedStream(body).anyMatch(p -> com.vale.helperbot.path.BlockTable.dangerous(level.getBlockState(p)));
-			if (stuck || !held || hurts) {
-				wrong.add(String.format(Locale.ROOT, "(%.2f, %.2f, %.2f)%s%s%s", x, y, z, stuck ? " 挤进方块" : "", held ? "" : " 悬空", hurts ? " 碰到伤人的" : "")
+			boolean wet = level.getFluidState(net.minecraft.core.BlockPos.containing(x, y + 0.01, z)).is(net.minecraft.tags.FluidTags.WATER);
+			if (stuck || !held || hurts || wet) {
+				wrong.add(String.format(Locale.ROOT, "(%.2f, %.2f, %.2f)%s%s%s%s", x, y, z, stuck ? " 挤进方块" : "", held ? "" : " 悬空", hurts ? " 碰到伤人的" : "", wet ? " 踩在水里" : "")
 						+ net.minecraft.core.BlockPos.betweenClosedStream(body.expandTowards(0, -1, 0)).map(p -> p.toShortString() + "=" + level.getBlockState(p).getBlock().getName().getString()).toList());
 			}
 		}
-		return wrong;
+		return went;
 	}
 }
