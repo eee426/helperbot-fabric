@@ -62,6 +62,20 @@
 
 内核外面的代码不自己判断“到不了”“做不出”（`DEV_GUIDELINES.md` 第 3 节）。
 
+### 一趟路谁说了算
+
+**任务只说两样：去哪（`PathGoal`）、哪种模式（`Mode`，下单时选的）。怎么走全归寻路**，挖矿、打猎、捡东西、打架走的是同一套，谁也不另加。觉得哪条不对，改共用的那条。
+
+| 规矩 | 在哪 |
+|---|---|
+| 能不能挖、能不能放 | `Guard.canBreak`、`Placement` |
+| 能不能站、危不危险 | `Foothold`、`Guard.isDangerous` |
+| 往下能跳多高、一趟路摔得起多少血 | `Mode#maxDropFor`、`Mode.spareHealth` |
+| 跑不跑、多不愿意挖、离岩浆多远 | `Mode` |
+| 气够不够 | `Air.enough` |
+| 几条路里选哪条：都换算成时间，挑最少的 | 真的时间 `MoveTimes`、`BreakTimes`；不是时间的也折成时间：掉 1 点血、用掉 1 块方块（`Estimates.Moves`）、挖开有风险的地方（`Guard.breakRiskCost`） |
+| 没走成，还去不去 | `OutOfReach` |
+
 ### 每件事只问谁
 
 这是单一事实来源（single source of truth）的索引。写代码前先查：下面每件事只有一处回答，直接问它，**别自己另写、别在外面再加减一点**。表里没有的，看后面的类表，再按关键词搜代码。
