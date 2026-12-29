@@ -2,9 +2,11 @@ package com.vale.helperbot.bot;
 
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
+import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.player.Inventory;
@@ -75,12 +77,7 @@ public final class Fight {
 		if (Sight.canHit(bot, threat)) {
 			movement.stop();
 			chaseTicks = 0;
-			// Getting here may have meant digging or placing blocks (pickaxe, dirt in hand).
-			holdWeapon();
-			if (bot.getAttackStrengthScale(0.5f) >= 0.9f) {
-				bot.attack(threat);
-				bot.swing(InteractionHand.MAIN_HAND);
-			}
+			strike(threat);
 			return true;
 		}
 		// Out of reach: only ranged attackers get picked like that. Go get it.
@@ -105,6 +102,22 @@ public final class Fight {
 			movement.errand(Sight.attackSpot(bot, threat), at, "追击");
 			chaseAim = at;
 		}
+		return true;
+	}
+
+	/**
+	 * A blow at it, which it can reach from here (see Sight#canHit), if one would count now: with the weapon out first (getting here may
+	 * have meant digging or laying blocks, and taking it out starts the charge over), charged as far as gives it all its strength, and
+	 * not while the mob still shrugs off another of the same. Swung sooner, it costs the charge for a fifth of the damage or
+	 * none. True: it struck.
+	 */
+	public boolean strike(LivingEntity target) {
+		holdWeapon();
+		if (bot.getAttackStrengthScale(0.5f) <= GameFacts.FULL_CHARGE || target.invulnerableTime > GameFacts.SHRUGS_OFF_OVER) {
+			return false;
+		}
+		bot.attack(target);
+		bot.swing(InteractionHand.MAIN_HAND);
 		return true;
 	}
 

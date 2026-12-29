@@ -532,11 +532,7 @@ final class HuntTask {
 				}
 				return BotTask.Status.RUNNING;
 			}
-			if (bot.getAttackStrengthScale(0.5f) >= 0.95f) {
-				bot.fight().holdWeapon();
-				bot.attack(target);
-				bot.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-			}
+			bot.fight().strike(target);
 			return BotTask.Status.RUNNING;
 		}
 		// The prey keeps moving: follow it, re-aiming (without stopping) when it has wandered off.
