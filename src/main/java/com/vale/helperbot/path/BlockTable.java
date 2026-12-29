@@ -128,6 +128,12 @@ public final class BlockTable {
 		return boxesOf(state.getCollisionShape(level, pos, new Feet(feet)));
 	}
 
+	/** As high all over its cell, one box from side to side (a full block, a slab, a carpet): wherever over it a body is, it's held up at {@link #top}. */
+	public static boolean level(BlockGetter level, BlockPos pos) {
+		double[] b = boxes(level, pos, pos.getY() + 1);
+		return b.length == 6 && b[0] <= 0 && b[2] <= 0 && b[3] >= 1 && b[5] >= 1;
+	}
+
 	/** Someone with the feet at that height, for the blocks that go by it: no one in particular, not sneaking, no leather boots on. */
 	private record Feet(double y) implements CollisionContext {
 		@Override

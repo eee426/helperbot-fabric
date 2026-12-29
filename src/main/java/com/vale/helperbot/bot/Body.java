@@ -118,6 +118,41 @@ final class Body {
 		return !bot.level().getEntityCollisions(bot, box).isEmpty();
 	}
 
+	/** A tick on foot that way and no other, up onto what's no higher than a step, or down off it. False: something's in the way. */
+	boolean walk(double dx, double up, double dz, boolean sprints) {
+		bot.setSprinting(sprints);
+		face(dx, dz);
+		boolean went = up > EPS ? tryMove(0, up, 0) && slide(dx, dz) : slide(dx, dz);
+		if (went) {
+			bot.causeFoodExhaustion((float) (sprints ? Math.hypot(dx, dz) * GameFacts.SPRINT_EXHAUSTION_PER_BLOCK : 0));
+		}
+		fall(false);
+		return went;
+	}
+
+	/** A tick swimming that way. False: something's in the way. */
+	boolean swim(double dx, double dy, double dz, boolean sprints) {
+		verticalVelocity = 0;
+		bot.setSprinting(sprints);
+		if (Math.abs(dx) > EPS || Math.abs(dz) > EPS) {
+			face(dx, dz);
+		}
+		return swam(dx, dy, dz);
+	}
+
+	/** Swim by that much, or whatever of it is free, up or down and across apart. False if it didn't get anywhere. (Sprinting it's no more tiring.) */
+	boolean swam(double dx, double dy, double dz) {
+		boolean went = tryMove(dx, dy, dz);
+		if (!went) {
+			went = Math.abs(dy) > EPS && tryMove(0, dy, 0);
+			went |= (Math.abs(dx) > EPS || Math.abs(dz) > EPS) && slide(dx, dz);
+		}
+		if (went) {
+			bot.causeFoodExhaustion((float) (GameFacts.SWIM_EXHAUSTION_PER_BLOCK * Math.sqrt(dx * dx + dy * dy + dz * dz)));
+		}
+		return went;
+	}
+
 	/**
 	 * Moves down by {@code dy} (negative), or as far as possible if something is in the way.
 	 * Returns false if it landed on something before covering the full distance.

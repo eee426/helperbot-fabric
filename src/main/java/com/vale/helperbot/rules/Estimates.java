@@ -75,6 +75,27 @@ public final class Estimates {
 		public static final int PICKUP_TICKS = 40;
 	}
 
+	/**
+	 * From bot/Footwork.java: what a way of the next moments is worth, in points of health it would cost. From simulated fights
+	 * (docs/data/dodge-2026-12-28.txt).
+	 */
+	public static final class Fight {
+		private Fight() {
+		}
+
+		/** For each block off where it means to be at the end of it; the same for each block out of reach of one it's after. */
+		public static final double OFF_ITS_WAY = 0.05, OFF_ITS_FOE = 0.04;
+
+		/** A blow got in at one it's after is worth this much, and this more for each point of damage it does. */
+		public static final double BLOW = 0.25, BLOW_PER_POINT = 0.15;
+
+		/** What's a tick later counts for this much less, a blow it takes and one it gets in alike: by then it may be otherwise. */
+		public static final double LATER = 0.025;
+
+		/** Leaving what it's at has to save this much, or it isn't worth it. */
+		public static final double WORTH_IT = 0.02;
+	}
+
 	/** From task/HuntTask.java. */
 	public static final class Hunt {
 		private Hunt() {

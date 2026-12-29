@@ -2963,6 +2963,30 @@ public final class Scenarios {
 				new Scenario("FT14b", "同 FT14，没有方块", 4 * MINUTE, (a, bot, me) -> outOfReach(a, bot, me, 0),
 						fought(c -> c.count(Items.COBBLESTONE) >= 24)).measuredOnly(),
 
+				// What the fighting goes by, against the game itself (see FightExam).
+				new Scenario("TH1", "从四面射来 1000 支箭，靶子走走停停：每支刚看见就说会不会中、哪一刻中，跟真的对，对上 99% 以上", 10 * MINUTE, (a, bot, me) -> {
+					teleport(bot, a, -45, Arena.SURFACE, 0); // (out of it)
+					return FightExam.arrows(a, 1000);
+				},
+						c -> FightExam.said == null ? null : FightExam.right ? Scenario.Outcome.pass(FightExam.said) : Scenario.Outcome.fail(FightExam.said)),
+
+				new Scenario("TH2", "僵尸、尸壳、蜘蛛、溺尸、剑骷髅从 12 格外走过来打它：走多快、隔多远打得到，跟从游戏里读的对得上", 4 * MINUTE, (a, bot, me) -> {
+					fight(a);
+					teleport(bot, a, -45, Arena.SURFACE, 0); // (out of it)
+					return FightExam.closing(a, me, List.of(EntityType.ZOMBIE, EntityType.HUSK, EntityType.SPIDER, EntityType.DROWNED, EntityType.WITHER_SKELETON));
+				}, c -> FightExam.said == null ? null : FightExam.right ? Scenario.Outcome.pass(FightExam.said) : Scenario.Outcome.fail(FightExam.said)),
+
+				new Scenario("TH4", "箭和三叉戟在水里、药水、烈焰弹、恶魂火球：后面 20 刻各飞到哪，算的跟真的差不到 0.05 格", MINUTE, (a, bot, me) -> {
+					a.fill(-20, 28, -20, 20, 40, 20, Blocks.WATER);
+					teleport(bot, a, -40, Arena.SURFACE, 0);
+					return FightExam.flights(a);
+				}, c -> FightExam.said == null ? null : FightExam.right ? Scenario.Outcome.pass(FightExam.said) : Scenario.Outcome.fail(FightExam.said)),
+
+				new Scenario("TH3", "打架时看脚下的地：60 块乱七八糟的地（坑、台阶、半砖、栅栏、岩浆、仙人掌、火……），照它说的能站的地方走 24000 步，一步都不悬空、不挤进方块、不碰伤人的", MINUTE, (a, bot, me) -> {
+					FightExam.ground(a, bot, 60);
+					return null;
+				}, c -> FightExam.right ? Scenario.Outcome.pass(FightExam.said) : Scenario.Outcome.fail(FightExam.said)),
+
 				new Scenario("GD1", "不关游戏，退出存档再进来：上次开档记下的群系表不能接着用（里面的群系是上次的，跟新的对不上，去哪找方块都说没有）", MINUTE, (a, bot, me) -> null, c -> {
 					var before = com.vale.helperbot.game.BiomeHints.table(c.arena().level);
 					com.vale.helperbot.HelperBot.readGame(c.arena().level.getServer()); // what opening a world does

@@ -23,6 +23,20 @@ public final class Conduct {
 		/** Tidy the bag when this few free slots are left. */
 		public static final int LOW_FREE_SLOTS = 2;
 	}
+	/** From bot/Threats.java, bot/Fight.java. */
+	public static final class Fight {
+		private Fight() {
+		}
+
+		/** How far off it feels what's after it, blocks: a skeleton shoots from 15. */
+		public static final double FEELS = 16;
+
+		/** It goes after none further than this from what it was at, but one in its way back there. At 16, a skeleton stepping back would be let go again and again (FT4b). */
+		public static final double LED_OFF = 32;
+
+		/** Getting less far than this with what it's at in Budgets.Fight#STILL_TICKS, it's standing still (up and down count too). */
+		public static final double MOVES = 1;
+	}
 
 	/** From path/Mode.java. */
 	public static final class Drops {

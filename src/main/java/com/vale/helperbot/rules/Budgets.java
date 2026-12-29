@@ -33,6 +33,33 @@ public final class Budgets {
 		public static final int IGNORE_TICKS = 300;
 	}
 
+	/** From bot/Threats.java, bot/Footwork.java. */
+	public static final class Fight {
+		private Fight() {
+		}
+
+		/** Ticks looked ahead at what may hit it: an arrow from ten blocks off takes 7. */
+		public static final int AHEAD = 14;
+
+		/** Each way tried is one direction for the first few of them, then another for the rest: how many the first is held for. */
+		public static final int TURNS_AT = 4;
+
+		/** Standing still so long, it goes for what's after it (see Conduct.Fight#MOVES). Going round five zombies side by side takes more than a second, most of it to the side (FT17b). */
+		public static final int STILL_TICKS = 40;
+
+		/** Hardly getting anywhere for this long, straight back to what it was at, it looks for a way. */
+		public static final int BACK_TICKS = 10;
+
+		/** The longest it stays at one mob at a time; then back to its job, for {@link #STILL_TICKS} at the least. */
+		public static final int AT_IT = 300;
+
+		/** Directions tried, all round. */
+		public static final int DIRECTIONS = 16;
+
+		/** Taken to reach a mob from this far, blocks: a little short of what it does (Player's entity reach, 3), it may move. */
+		public static final double REACH = 2.9;
+	}
+
 	/** From knowledge/CraftPlanner.java. */
 	public static final class Planner {
 		private Planner() {
