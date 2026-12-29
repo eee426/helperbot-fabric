@@ -58,7 +58,7 @@
 |---|---|---|
 | 寻路 | 能不能到、走哪条路 | `path/LocalPathfinder`（A*、洪水），`bot/RouteSearch` 选搜索方式、读结果 |
 | 规划 | 拿到 N 个某物最省时间的一串动作 | `knowledge/CraftPlanner` |
-| 反射 | 出岩浆、换气、自卫、吃东西 | `bot/BotPlayer` 的 `leaveLava` / `breathe` / `combat` / `tryEat` |
+| 反射 | 出岩浆、换气、自卫、吃东西 | `bot/BotPlayer` 的 `leaveLava` / `breathe` / `tryEat`，自卫在 `bot/Fight` |
 
 内核外面的代码不自己判断“到不了”“做不出”（`DEV_GUIDELINES.md` 第 3 节）。
 
@@ -92,6 +92,7 @@
 | 一堆目标里有没有到得了的、是哪个（不挖） | `MovementController#findWay` 配 `PathGoal.anyOf`，一次搜完，别一个一个试；搜到的路到了哪一个，`wayReaches` |
 | 目标在哪成立（估计要靠它） | `PathGoal` 的 `reach`（目标周围多远都算）、`elsewhere`（别处至少多远，0 是哪儿都行）、`done`（到这里这一趟算不算完） |
 | 手上的路线是不是去现在这个目标的 | `MovementController#routeReachesGoal` |
+| 离开了手上的路（被推开、掉下去、打完架），能从哪几格接着走 | `Route#joins`；接回去是移动自己的事（`offRoute`），别处不用管 |
 | 这里是不是保护区；走出去往哪走 | `ProtectionZones.isProtected`；`ZoneExit` |
 | 附近没有，去远处找：去哪，半路走不动怎么办 | `Expedition`，三种步骤都用它；工作台找陆地是自己的（`Station`，只有探索点这一种） |
 | 去远处，走到哪、怎样算到 | `Habitat`：走到哪 `target`，怎样算到了 `arrived`，高度准不准 `heightKnown`；到没到地面上 `onSurface` |
@@ -134,7 +135,7 @@
 | 包里有几个 | 原版的 `Inventory#countItem`，别自己数 |
 | 这东西生存能不能拿到、服务器让不让 | `Obtainability.refusal` |
 | 有了这些东西，还能做出什么（合成、熔炼、对方块或生物用） | `WhereFrom.made`；一轮轮推到底，`WhereFrom.spread` |
-| 这一只能不能打（宠物、有名字的、幼崽……不打）；拿上最好的武器 | `MobDrops.mayHunt`；`BotPlayer#holdWeapon` |
+| 这一只能不能打（宠物、有名字的、幼崽……不打）；拿上最好的武器；动手打一下，什么时候打才算数 | `MobDrops.mayHunt`；`Fight#holdWeapon`；`Fight#strike`，自卫和打猎都用它 |
 | 群系里有多少某种方块；刷什么怪 | `BiomeHints.perChunk`、`biomesFor`；`Spawning.spawns` |
 | 哪些结构有它；去哪一个 | `StructureIndex.holding`（方块）、`spawning`（生物）；找方块 `StructureOdds.nearestWorthIt`，找生物只比距离 `StructureIndex.nearest` |
 | **任务** | |
@@ -147,7 +148,7 @@
 | **往哪放** | |
 | 数字和清单 | `rules/` 里对应的一份，代码里用名字引用 |
 | 运行时要记住的东西（名单、失败几次、试过没有） | `memory/Memory.java` 里按它活多久对应的那一层，不在各个类里另开字段；一趟路的计数进 `Memory.Trip` |
-| 任务的移动状态，借出去（换气、打架、补方块）再还回来 | `MovementController.TaskState`，整份收起、整份还回；新的状态加进它 |
+| 任务的移动状态，借出去（出岩浆、换气、打架、补方块）再还回来 | `MovementController#borrow`、`giveBack`：整份收起、整份还回，手上的路和找到一半的路都在里面。移动的状态全在 `bot/Going`，新的加进它 |
 | 要问游戏要东西、让游戏做事，用到的又不是稳定的游戏类型 | `game/`：有的先用，没有就在那里加一个我们起名的方法。改完跑 `scripts\check-game-layer.ps1` |
 
 ## ① 入口层：听玩家说什么
@@ -229,15 +230,15 @@
 |---|---|---|
 | 1 | 出岩浆 `leaveLava` | 泡在岩浆里，而且看得到能上去的岸（`path/LavaExit`）；看不到就不接管 |
 | 2 | 换气 `breathe` | 水下气只够游上去；游不出去时才能在水下挖（还是用寻路，哪边快往哪边） |
-| 3 | 自卫 `combat` | 有怪在打它、盯上它（远程 10 格内追过去 / 近战够得着） |
+| 3 | 自卫 `fight.tick` | 有怪在打它、盯上它（远程 10 格内追过去 / 近战够得着）；打上了就打到它死、跟丢或 10 秒够不着为止 |
 | 4 | 吃东西 `tryEat` | 吃了能用上至少 75% 的东西才吃（边走边吃，走着就能开始） |
 | 5 | 补方块 `restock` | 搭路的方块用到少于 32 个（一开始就没带的不算），或者寻路说“要搭路、方块不够”，而且附近有能挖的地面：补到 64 个。只在两步之间、站稳的时候接管 |
 | 6 | 任务 `task.tick` | 以上都没事。背包快满时先整理 `tidyInventory` |
-| — | 移动 `movement.tick` | 每刻最后执行，真正挪动身体（出岩浆、换气这两层自己调用） |
+| — | 移动 `movement.tick` | 每刻最后执行，真正挪动身体（出岩浆、换气、打架这三层自己调用） |
 
 捡掉落物不在这张表里：地上的东西是任务的一个来源（`task/DropFetch`）。`bot/Loot` 只在方块挖掉的那一刻记下掉了什么，给 `GatherTask.checkDrop` 核对掉落表。
 
-上层（自卫）要临时去别的地方时，用 `engage` 借用移动；结束时用 `disengage` 把任务原来的目的地还回去。补方块用 `lend` / `takeBack`，同样把任务原来的目的地原样还回去，任务不知道被打断过。
+上面几层要用身体时，都用 `MovementController#borrow` 把移动借走，用完 `giveBack`，任务不知道被打断过。借走时原来的整份放在一边（`bot/Going`），更急的可以从正借着的手里再借，后借的先还。还回来以后，人在原来那条路上就接着走；不在，就在四周 16 格里找一条路接回去，接不上才从头找。只有换气例外：气变了，路要重新想。打架借走时人要是站着干活（挖、烧、等），打完先走回原地再还。
 
 ### 在保护区里：灵魂状态
 
@@ -259,8 +260,11 @@
 
 | 文件 | 只负责 |
 |---|---|
-| `MovementController` | 跟着路线走：对外的 `goTo`、`status`、`follow`；照清单一件件做一步（`executeStep`），这一刻剩下的时间接着走下一步（`tickLeft`，只有走和游能接）；看门狗；借用移动（换气、打架、补方块）。每走完一步，拿规划以为的世界跟真实的对一次账（`checkStep`），对不上只记一条，不管 |
-| `RouteSearch` | 选哪种搜索、怎么看结果：全量搜索、窗口、洪水、保护区、边走边算下一段。这几件事都只在这里定：没找到路要不要放大再看（`lookWider`、`endsWhereItHasBeen`），算不算真没路（`nothingLeft`），一段路值不值得走（`worthIt`），换气时看多远（`window`） |
+| `MovementController` | 跟着路线走：对外的 `goTo`、`status`、`follow`；照清单一件件做一步（`executeStep`），这一刻剩下的时间接着走下一步（`tickLeft`，只有走和游能接）；看门狗；借出和还回（`borrow`、`giveBack`）；离开了路线怎么接回去（`offRoute`）。每走完一步，拿规划以为的世界跟真实的对一次账（`checkStep`），对不上只记一条，不管 |
+| `Going` | 移动正在做的一切，只存不做：去哪、怎么去、手上的路、正在找的路。借走时整份放一边 |
+| `Route` | 手上的一条路：规划给的步子、时间、气、摔多少血，走到第几步，哪几格能接着走（`joins`） |
+| `Fight` | 打架的规矩：打谁、先打谁、拿什么、什么时候出手；打猎动手也问它 |
+| `RouteSearch` | 选哪种搜索、怎么看结果：全量搜索、窗口、洪水、保护区、边走边算下一段、接回原来的路（`startRejoin`）。这几件事都只在这里定：没找到路要不要放大再看（`lookWider`、`endsWhereItHasBeen`），算不算真没路（`nothingLeft`），一段路值不值得走（`worthIt`），换气时看多远（`window`） |
 | `Doer` 和 `WalkStep` / `FallStep` / `PillarStep` / `BreatheStep` | 一步里的每件事（`path/Doing`）怎么一刻一刻做，每种一个，登记在 `MovementController.DOERS`。走和游都是 `WalkStep`；挖、放、等水下来写在 `MovementController` 里 |
 | `Hands` | 挖和放，全局总闸的执行层，工具选择。头在水下不许挖，只有封在水里时例外（`digOut`，只有换气层开关） |
 | `Body` | 碰撞、重力、摔伤、浮沉；被挡住时沿没挡的方向滑只有 `slide` 一处 |
@@ -296,7 +300,7 @@
 | `Avoided` | 搜索暂时绕开的格子（同一步失败 3 次或超时，绕开 30 秒），分两种：“其实是实心的”，里面有方块的照样可以挖过去；“别再去的终点”，挖也不往那里挖 |
 | `PathStep`, `Doing`, `Candidate`, `PathGoal` | 一步和它的清单（`Doing`：每件事带计划几刻，规划记下，身体照着做）、一个候选（代价和真实刻数分开记）、路线可以在哪结束（`toClear`：到那里还要原地挖掉什么；`extraWork`：在那里干活比最好的地方多花多久） |
 | `GoalLike` | 从别的目标改出来的目标的底子：自己没说的都照原来那个（`PathGoal.and` 那几个用它） |
-| `PathJob`, `Snapshot`, `Worlds` | 后台线程：主线程复制附近的区块（`Snapshot`），所有机器人共用 1 个后台线程在副本上算，换气的路不排队；`Worlds` 让同一段代码在真实世界和副本上都能跑 |
+| `PathJob`, `Snapshot`, `Worlds` | 后台线程：主线程复制附近的区块（`Snapshot`），所有机器人共用 1 个后台线程在副本上算，换气的路、打架追怪的路不排队；`Worlds` 让同一段代码在真实世界和副本上都能跑 |
 | `Air`, `Escape`, `EscapeAfter` | **水下的气量规则**：气的预算（剩余空气 + 允许扣的血）必须够它从当前位置出水。`Escape` 答“从这格游到能呼吸要多少刻”，不算挖；`EscapeAfter` 是路线改过的世界里的同一张表。寻路、换气、选目标都用它们 |
 | `AirField` | `Escape` 背后的那张表：整片水共用一张，从水和空气挨着的地方往水里算，问到哪算到哪，最远到一口气够得着的地方（`Air#mostUp`，平常约 53 格）；一口气够不着、正在逃命时，按还能活多久看（`Air#life`） |
 | `LavaExit` | **从岩浆里怎么出去**：人已经泡在里面时，找最快能上的岸。只有 `BotPlayer#leaveLava` 问它；平时的寻路不进岩浆，也不知道有它 |
@@ -346,12 +350,12 @@
 | 　这一回 | 一单里从上次重新开始算起（走出保护区就全忘） | `Memory.Attempt`：每样失败几次、不采集/不打猎、没走成的目标（`OutOfReach`）、去过的结构、同一步重复几次 | `Memory.Order` 里 |
 | 一步 | 一个采集/打猎/装水/补方块/捡东西的步骤 | `Memory.Gathering`、`Hunting`、`Scooping`、`Restocking`、`Fetching`、`Expedition`（出远门：查过远处群系没有、这一趟受阻几次） | 各步骤 |
 | 　一个目标 | 采集正要挖的那一块 | `Memory.Target`：到了却够不着几次 | `GatherTask` |
-| 一趟路 | 定目标到走到 | `Memory.Trip`：从哪出发、找不到路几次、最后一次没搜到时问的是什么（`path/Asked`）、路上挖不了几次、救急几次、多久没靠近、搜索从哪级起、节点上限、为什么失败、去过哪、看过哪（`path/Seen`，换气、打架、补方块都不清） | `MovementController`；换气、打架借走时整份复制存起来，还回来时再复制回去 |
+| 一趟路 | 定目标到走到 | `Memory.Trip`：从哪出发、找不到路几次、最后一次没搜到时问的是什么（`path/Asked`）、路上挖不了几次、救急几次、多久没靠近、搜索从哪级起、节点上限、为什么失败、去过哪、看过哪（`path/Seen`，换气、打架、补方块都不清） | `bot/Going`；移动被借走时跟着整份放一边 |
 | 一次搜索 | 一次 A* | （不在这里：`path/Changes`，挂在每个搜索节点上） | |
 
 缓存（知识层的表、`Escape.Kept`、`path/KeptMaps`、`Worlds#generated`、`path/BlockChanges`）只是把游戏数据算好存起来，不做决定，不在这里。
 
-几个小记号也没搬过来，留在用它的类里：打猎等过刷怪没有、等了多久、追了多久（`HuntTask`），采集看过一眼没有（`GatherTask`），打架安静了多久、追了多久（`BotPlayer`）。只有那一个类自己用，活不过这一步或这一架，搬了行为也不变。
+几个小记号也没搬过来，留在用它的类里：打猎等过刷怪没有、等了多久、追了多久（`HuntTask`），采集看过一眼没有（`GatherTask`），打架正打着谁、追了多久（`Fight`）。只有那一个类自己用，活不过这一步或这一架，搬了行为也不变。
 
 ### 游戏接口层 `game/`
 
@@ -419,9 +423,10 @@
 
 | 记在哪 | 类型 | 内容 |
 |---|---|---|
-| `BotPlayer` | `log`、`body`（每秒）、`bag`（每 5 秒）、`layer`、`fight.*`、`breath.*`、`pickup` | 说明日志的每一句；位置、血、气、谁在控制、任务和移动在干什么 |
+| `BotPlayer` | `log`、`body`（每秒）、`bag`（每 5 秒）、`layer`、`breath.*`、`pickup` | 说明日志的每一句；位置、血、气、谁在控制、任务和移动在干什么 |
 | `PathJob` / `LocalPathfinder#traceStart`、`#traceEnd` | `search.start`、`search.end` | 每次搜路：从哪、到哪、窗口、气、方块；搜了多少格、到上限还是搜完、离目标最近到过哪、还差多少、路线 |
-| `MovementController` | `move.*` | 去哪、找到的路线、每一步用了多少刻（和计划的比）、气剩多少（和计划的比）、对账对不上的（`off`）、到了、失败（连同这一趟的计数）、重新规划 |
+| `Fight` | `fight.*` | 开始、结束：谁、多远、剩多少血 |
+| `MovementController` | `move.*` | 去哪、找到的路线、借走和还回（`borrow`、`giveBack`）、离开路线和接回去（`off`、`rejoin`）、每一步用了多少刻（和计划的比）、气剩多少（和计划的比）、对账对不上的（`off`）、到了、失败（连同这一趟的计数）、重新规划 |
 | `AcquireTask` / `CraftPlanner#traceOptions` | `plan` | 计划；每个物品考虑过的每种做法和估价，没选的为什么（`skipped` 是下限已经比最好的贵） |
 | `BotPlayer#leaveLava` | `lava.look`、`lava.end` | 泡在岩浆里：看到的岸在哪、要游多久；出来时过了多久、剩多少血 |
 | `HuntTask`、`GatherTask` | `hunt.*`、`gather.*` | 挑目标时看到的每个候选、估价或被排除的原因、选了谁；一次找所有目标的路，结果 |
@@ -439,7 +444,7 @@
 | 泡在岩浆里不出来，或者往外游得不对 | `BotPlayer.leaveLava`（什么时候），`LavaExit`（往哪游），`Body.leaveLava`（身体怎么动） |
 | 水下：路线、目标选择 | `LocalPathfinder.airAfter`，`RouteSearch`，`GatherTask.spent` |
 | 说到不了，其实到得了（或反过来） | `RouteSearch.endLocked` / `endWay`，`OutOfReach` |
-| 打怪不对 | `BotPlayer.combat`（自卫），`HuntTask.chase`（打猎） |
+| 打怪不对 | `Fight`（自卫，和动手那一下），`HuntTask.chase`（打猎） |
 | 东西没捡 | `DropFetch`（地上的东西当来源）、`ItemEntityMixin`（要不要） |
 | 挖了没掉东西 | `GatherTask.mine`（挖之前核对手里的东西）、`GatherTask.checkDrop`（日志里的"异常"） |
 | 计划很蠢（舍近求远） | `CraftPlanner` 的成本 |

@@ -15,9 +15,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * All bots share one background thread: the server has few cores, and the game's own chunk work
  * needs some. A search no longer wanted is cancelled; it stops at its next check.
  * <p>
- * The way up for air doesn't queue: it's worked out between two slices of whatever is under way (see
+ * The way up for air doesn't queue, nor a fight's to its mob: it's worked out between two slices of whatever is under way (see
  * {@link #runUrgent}). A fraction of a millisecond's work, it waited behind a search of ten seconds, put
- * by and still going (RouteSearch#putBy), the bot standing there holding its breath till it drowned (WB11).
+ * by and still going (RouteSearch#keepQuestionOnly), the bot standing there holding its breath till it drowned (WB11).
  */
 public final class PathJob {
 	private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {

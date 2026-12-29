@@ -154,7 +154,7 @@ public class BotPlayer extends ServerPlayer {
 				lastTaskStatus = status;
 				task.onEnd(this, status);
 				task = null;
-				movement.stop();
+				movement.reset();
 			}
 		}
 		perf.add(Perf.Part.TASK, System.nanoTime() - started);
@@ -258,7 +258,7 @@ public class BotPlayer extends ServerPlayer {
 	 * collecting drops) each decide for themselves when they're needed and when they're done; this
 	 * only keeps track of who has control, says so in the log whenever it changes hands (so a
 	 * tug-of-war shows up as such), and holds the rules between them: each one, once it has
-	 * control, keeps it until it says it's done (see e.g. {@link #breathing}, {@link Budgets.Bot#CALM_TICKS}),
+	 * control, keeps it until it says it's done (see e.g. {@link #breathing}, {@link Fight#tick}),
 	 * and a reflex that has just handed control back doesn't grab it again for the same thing
 	 * (see {@link Loot}).
 	 */
@@ -288,7 +288,7 @@ public class BotPlayer extends ServerPlayer {
 	/** How a restock is found and done: the task layer's, set at start (see HelperBot). */
 	public static Restock.Finder restockFinder;
 	private Restock restocking;
-	/** The task it was lent from: another one now, and the restock is off. */
+	/** The task whose movement it has: another one now, and the restock is off. */
 	private BotTask restockFor;
 	private int restockLookAt;
 	/**

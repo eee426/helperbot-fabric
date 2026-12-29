@@ -490,7 +490,7 @@ public final class Scenarios {
 					BotPlayer b = c.bot();
 					BlockPos goal = c.arena().at(24, 32, 0);
 					boolean swimming = b.isSwimming();
-					// Under way on its own (swimming once already, not there yet, not taken over for air),
+					// Under way on its own (swimming once already, not there yet, nobody else has the movement),
 					// and moving: count every tick it's standing up instead.
 					boolean moved = SW2_AT[0] != null && b.position().distanceToSqr(SW2_AT[0]) > 1e-6;
 					boolean own = b.movement().holder() == BotPlayer.Layer.TASK;
@@ -5534,7 +5534,8 @@ public final class Scenarios {
 			if (LP[3] > 1) {
 				return Scenario.Outcome.fail("又来了一轮：" + seen);
 			}
-			return !c.ended() ? null : LP[4] > -140 ? Scenario.Outcome.fail("西头没看过就说去不了：" + seen) : Scenario.Outcome.pass("两头各看一遍就停下来了：" + seen);
+			// (The widest window sees 64 blocks off: from there on it has seen the west end, 160 off.)
+			return !c.ended() ? null : LP[4] > -(160 - 64) ? Scenario.Outcome.fail("西头没看过就说去不了：" + seen) : Scenario.Outcome.pass("两头各看一遍就停下来了：" + seen);
 		});
 	}
 

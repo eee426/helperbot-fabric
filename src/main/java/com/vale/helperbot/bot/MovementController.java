@@ -156,9 +156,8 @@ public final class MovementController {
 	 * Keep up with something that moves, close by, once it knows it can get there (see {@link #goTo}):
 	 * the small window first, again and again, as it drifts or runs, as fast as it gets, but only for a way
 	 * that gets there. When the small window has none, the whole search, not the wider windows: a bit of the way
-	 * in the hope of the rest, under water, dived on a breath for a squid that had gone deeper, came up
-	 * for air, and dived again, and the small windows never proved it out of reach. A whole search each time
-	 * would have it stand and think while the thing got away.
+	 * in the hope of the rest would have it dive on a breath for a squid that has gone deeper, come up for air and dive again, and
+	 * the small windows never prove it out of reach. A whole search each time would have it stand and think while the thing got away.
 	 */
 	public void follow(PathGoal goal, BlockPos target, Mode mode) {
 		goTo(goal, target, mode);
@@ -384,7 +383,7 @@ public final class MovementController {
 	}
 
 	/** It's a reflex's own errand, after a mob or up for a breath: not a trip it means to remember anything of. */
-	boolean errand() {
+	boolean onErrand() {
 		return holder() == BotPlayer.Layer.COMBAT || holder() == BotPlayer.Layer.BREATH;
 	}
 
@@ -463,13 +462,7 @@ public final class MovementController {
 			retarget(goal, target);
 			return;
 		}
-		go = new Going(go.mode);
-		go.goal = goal;
-		go.target = target;
-		go.tracking = true;
-		go.status = Status.MOVING;
-		go.trip.setOff(bot.blockPosition(), target, go.mode.speed());
-		resetStep();
+		follow(goal, target, go.mode);
 		com.vale.helperbot.trace.Trace.event(bot, "move.errand", "why", why, "by", holder(), "target", target, "from", feet());
 	}
 
@@ -650,7 +643,7 @@ public final class MovementController {
 			}
 			// Not where the next step sets off from: fell into a hole someone dug, got pushed.
 			if (go.route != null && !go.replanRequested && !at.cell().equals(go.route.at())) {
-				if (strike(go.route.step())) {
+				if (wentWrong(go.route.step())) {
 					replan("不在这一步的起点（被推开或掉下去了）：在 " + at.cell().toShortString() + "，应该在 " + go.route.at().toShortString());
 				} else {
 					offRoute();
@@ -783,7 +776,7 @@ public final class MovementController {
 		boolean nearest = distance < go.trip.bestDistance - 0.5;
 		// Somewhere it hasn't been, it isn't going round and round: the way may lead off from the target for long
 		// (LP10, ended half way along the only one there was). Of six trips this ended in the soaks, four were on their way.
-		if (!errand() && go.trip.comeSomewhereNew(here, nearest)) {
+		if (!onErrand() && go.trip.comeSomewhereNew(here, nearest)) {
 			go.trip.ticksWithoutProgress = 0;
 		}
 		if (nearest) {
@@ -1161,7 +1154,7 @@ public final class MovementController {
 	 * picture of it is wrong: keep out of where it leads for a while, so the next plan
 	 * finds another way. True: that's now. (Null, past the last one: nothing to go wrong.)
 	 */
-	private boolean strike(PathStep step) {
+	private boolean wentWrong(PathStep step) {
 		if (step == null) {
 			return false;
 		}
@@ -1187,7 +1180,7 @@ public final class MovementController {
 	/** The way in hand is no use any more, nor any search under way. */
 	private void dropRoute() {
 		if (go.route != null) {
-			strike(go.route.step());
+			wentWrong(go.route.step());
 		}
 		hands.abortBreaking();
 		go.route = null;
@@ -1201,8 +1194,7 @@ public final class MovementController {
 	/**
 	 * No way but perhaps by building, and too few blocks to build it: the movement waits, and the
 	 * restock reflex (see BotPlayer#restock) tops up from the ground around through the gathering task,
-	 * then gives the movement back (see {@link #restocked}). It used to dig the dozen cells next to its
-	 * feet itself, and only those: on a ledge by a lava lake there was nothing it might dig.
+	 * then gives the movement back (see {@link #restocked}).
 	 */
 	public boolean wantsBlocks() {
 		return go.wantsBlocks;
@@ -1229,7 +1221,7 @@ public final class MovementController {
 
 	/**
 	 * Between steps on firm ground of the world's own (not out on a bridge or pillar it laid), nothing
-	 * being dug, dived for, fought over or walked out of a zone: it may be lent. Halfway across a chasm
+	 * being dug, dived for, fought over or walked out of a zone: the restock may borrow it. Halfway across a chasm
 	 * the restock went off digging, from its own bridge.
 	 */
 	public boolean mayLend() {
@@ -1345,7 +1337,7 @@ public final class MovementController {
 		nowBegan = tick;
 		hands.abortBreaking(); // (a block that went some other way than by its hand)
 		resetDoing();
-		body.verticalVelocity = 0;
+		body.verticalVelocity = 0; // (where that leaves it is where it stops: what's next starts from rest)
 	}
 
 	private static boolean open(ServerLevel level, BlockPos pos) {

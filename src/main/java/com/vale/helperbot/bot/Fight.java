@@ -23,8 +23,9 @@ import java.util.UUID;
 public final class Fight {
 	private final BotPlayer bot;
 	private boolean on;
-	private int calmTicks;
-	private UUID chasing;
+	/** The one it's at, till it's dead, has lost interest or it gives up on it. */
+	private UUID foe;
+	/** Ticks after it without getting a blow in. */
 	private int chaseTicks;
 	private BlockPos chaseAim;
 
@@ -41,9 +42,10 @@ public final class Fight {
 	 * <li>melee mobs only once actually within reach (it reaches further than they do, so it still
 	 * strikes first); before that it just keeps working.</li>
 	 * </ul>
+	 * One it's at it stays at, going after it if a blow throws it back, till it's dead, or no longer after the bot, or out of sight.
 	 * The task is paused meanwhile, the weapon is taken out once and kept in hand (swapping items
 	 * resets the attack charge in vanilla), and it only swings at full charge. Afterwards it goes
-	 * back to what it was doing. Tamed pets are never attacked. Returns true while in combat.
+	 * back to what it was doing, where it was doing it. Tamed pets are never attacked. Returns true while in combat.
 	 */
 	boolean tick() {
 		MovementController movement = bot.movement();
@@ -52,15 +54,14 @@ public final class Fight {
 		}
 		Mob threat = pickThreat();
 		if (threat == null) {
-			if (on && --calmTicks <= 0) {
-				if (movement.headBack()) {
-					return true;
-				}
+			foe = null;
+			if (movement.holder() != BotPlayer.Layer.COMBAT) {
+				on = false; // (a new task meanwhile: see MovementController#reset)
+			}
+			if (on && !movement.headBack()) {
 				on = false;
-				chasing = null;
-				bot.log("周围安全了，继续任务");
 				com.vale.helperbot.trace.Trace.event(bot, "fight.end", "health", bot.getHealth());
-				movement.giveBack(BotPlayer.Layer.COMBAT, "战斗结束，回到原来的事");
+				movement.giveBack(BotPlayer.Layer.COMBAT, "周围安全了，回到原来的事");
 			}
 			return on;
 		}
@@ -72,7 +73,11 @@ public final class Fight {
 			holdWeapon();
 		}
 		movement.borrow(BotPlayer.Layer.COMBAT);
-		calmTicks = Budgets.Bot.CALM_TICKS;
+		if (!threat.getUUID().equals(foe)) {
+			foe = threat.getUUID();
+			chaseTicks = 0;
+			chaseAim = null;
+		}
 		movement.hands().lookAt(threat.getBoundingBox().getCenter());
 		if (Sight.canHit(bot, threat)) {
 			movement.stop();
@@ -80,18 +85,13 @@ public final class Fight {
 			strike(threat);
 			return true;
 		}
-		// Out of reach: only ranged attackers get picked like that. Go get it.
-		if (!threat.getUUID().equals(chasing)) {
-			chasing = threat.getUUID();
-			chaseTicks = 0;
-			chaseAim = null;
-		}
+		// Out of reach: go get it.
 		if (++chaseTicks > Budgets.Bot.CHASE_GIVE_UP
 				|| movement.status() == MovementController.Status.FAILED) {
 			com.vale.helperbot.trace.Trace.remember(bot, "timed.ignoredUntil", threat, threat.blockPosition(), "chased too long or the way failed");
 			bot.memory().timed.ignoredUntil.put(threat.getUUID(), bot.tickCount + Budgets.Bot.IGNORE_TICKS);
 			bot.log("够不着 " + name + "，先不管它");
-			chasing = null;
+			foe = null;
 			movement.stop();
 			return true;
 		}
@@ -108,7 +108,7 @@ public final class Fight {
 	/**
 	 * A blow at it, which it can reach from here (see Sight#canHit), if one would count now: with the weapon out first (getting here may
 	 * have meant digging or laying blocks, and taking it out starts the charge over), charged as far as gives it all its strength, and
-	 * not while the mob still shrugs off another of the same. Swung sooner, it costs the charge for a fifth of the damage or
+	 * not while the mob still shrugs off another of the same. Swung sooner, it would cost the charge for a fifth of the damage or
 	 * none. True: it struck.
 	 */
 	public boolean strike(LivingEntity target) {
@@ -121,7 +121,7 @@ public final class Fight {
 		return true;
 	}
 
-	/** Ranged attackers within range first (they keep shooting), else melee mobs within reach. */
+	/** Ranged attackers within range first (they keep shooting), else melee mobs within reach, or the one it's at. */
 	private Mob pickThreat() {
 		if (bot.isGhost()) {
 			return null; // nothing targets a ghost, and it hits nothing (a spectator's attack is "look through")
@@ -136,8 +136,8 @@ public final class Fight {
 		for (Mob m : threats) {
 			boolean inReach = bot.isWithinEntityInteractionRange(m, 0);
 			boolean ignored = bot.memory().timed.ignoredUntil.getOrDefault(m.getUUID(), 0) > bot.tickCount;
-			boolean ranged = isRanged(m) && bot.distanceTo(m) <= Conduct.Bot.RANGED_ENGAGE_RANGE && !ignored;
-			if (!(inReach || ranged)) {
+			boolean after = (isRanged(m) || m.getUUID().equals(foe)) && bot.distanceTo(m) <= Conduct.Bot.RANGED_ENGAGE_RANGE && !ignored;
+			if (!(inReach || after)) {
 				continue;
 			}
 			if (best == null || betterThreat(m, best)) {

@@ -2,6 +2,7 @@
 
 > 状态：**2026-12-28 开工**，玩家说从第 0 步直接做到第 5 步，中途有意外才停。做完归档到 `docs/archive/`。
 > 第 0 步做完：16 个场景（FT3、FT4、FT14 各两个），数在 `docs/data/fight-baseline-2026-12-28.txt`。
+> 第 1 步做完：手上的路是 `bot/Route`，移动的状态是 `bot/Going`，借还是 `MovementController#borrow`、`giveBack`，打架是 `bot/Fight`。
 > 数和模拟在 `docs/data/dodge-2026-12-28.txt`；模拟是平地上算的，真的好不好要看场景。
 
 ## 一、规矩（玩家定的）

@@ -4,7 +4,7 @@ import it.unimi.dsi.fastutil.longs.LongSet;
 
 /**
  * Cells a search steers round for now: what the bot found out by going there, which no plan sees
- * (MovementController#avoidUntil keeps them, each for a while). Every one of them is closed to
+ * (Memory.Timed#avoidUntil keeps them, each for a while). Every one of them is closed to
  * walking, standing and swimming. For digging there are two kinds, and they mean opposite things:
  *
  * <ul>

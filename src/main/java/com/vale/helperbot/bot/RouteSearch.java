@@ -388,7 +388,7 @@ final class RouteSearch {
 		}
 		LocalPathfinder finder = new LocalPathfinder(world, tools, c.go.mode, spare, start, startFloor,
 				goal, target, horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
-				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.errand() ? null : c.go.trip.seen);
+				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.onErrand() ? null : c.go.trip.seen);
 		if (reachOnly) {
 			int lowest = start.getY(), highest = lowest;
 			for (BlockPos t : c.go.wayTargets) {
@@ -400,7 +400,8 @@ final class RouteSearch {
 		if (c.go.forAir) {
 			finder.forAir(c.hands.digOut());
 		}
-		PathJob job = new PathJob(finder, c.go.forAir)
+		// (A fight's doesn't wait either: the task's own may be going on in the background, put by.)
+		PathJob job = new PathJob(finder, c.go.forAir || c.onErrand() && !whole)
 				.asked(new Asked(c.go.goal, world, limits, start, startFloor, tools, spare, air, avoided, null));
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		return job;
@@ -553,7 +554,7 @@ final class RouteSearch {
 
 	/**
 	 * The task's own search in the widest window, put by as the breath layer took over (see
-	 * {@link #putBy}), has come to something. A way worth it: from where it was, not from here; planning from
+	 * {@link #keepQuestionOnly}), has come to something. A way worth it: from where it was, not from here; planning from
 	 * here finds its own. None: there was none from there, as if it had come before the breath (and, if
 	 * breath was why, whether a breath would help is asked from there).
 	 */
@@ -608,12 +609,12 @@ final class RouteSearch {
 	 * goes isn't on the map, and back at the air hole it swam in again (WB9).
 	 */
 	private boolean endsWhereItHasBeen(LocalPathfinder.Result result) {
-		return !c.errand() && !result.reachesGoal() && !result.steps().isEmpty() && c.go.trip.beenBy(result.steps().get(result.steps().size() - 1).to());
+		return !c.onErrand() && !result.reachesGoal() && !result.steps().isEmpty() && c.go.trip.beenBy(result.steps().get(result.steps().size() - 1).to());
 	}
 
 	/** All it can get to on this trip has been seen past, and there's no way out left (see Seen). */
 	private boolean nothingLeft() {
-		return !c.errand() && c.go.trip.seen.nothingLeft();
+		return !c.onErrand() && c.go.trip.seen.nothingLeft();
 	}
 
 	/**
@@ -784,8 +785,10 @@ final class RouteSearch {
 			c.go.route = null;
 			return;
 		}
-		c.bot.log("规划出 " + result.steps().size() + " 步（±" + radius + " 格，"
-				+ (result.reachesGoal() ? "能到终点" : "先走一段") + ended + "）");
+		if (c.holder() != BotPlayer.Layer.COMBAT) { // (after something that moves, it plans again and again)
+			c.bot.log("规划出 " + result.steps().size() + " 步（±" + radius + " 格，"
+					+ (result.reachesGoal() ? "能到终点" : "先走一段") + ended + "）");
+		}
 		c.adopt(result, wasZone);
 		c.go.trip.emptyPlans = 0;
 		if (!wasZone && result.reachesGoal() && c.go.searchLevel > c.go.trip.minLevel) {

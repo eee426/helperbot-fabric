@@ -23,13 +23,10 @@ public final class Budgets {
 		/** Shut in under water with no way to dig out either, ticks between looks: what's round it may change. */
 		public static final int DIG_OUT_LOOK_TICKS = 100;
 
-		/** Stay on guard this long after the last threat before going back to the task. */
-		public static final int CALM_TICKS = 20;
-
 		/** Something that hit us this recently counts as a threat even if it isn't "targeting" us. */
 		public static final int RECENT_HIT_TICKS = 60;
 
-		/** Give up chasing a ranged attacker after this long (it's up a pillar, flying...)... */
+		/** Give up going after a mob after this long (it's up a pillar, flying...)... */
 		public static final int CHASE_GIVE_UP = 200;
 
 		/** ...and leave it alone (unless it comes within reach) for this long. */

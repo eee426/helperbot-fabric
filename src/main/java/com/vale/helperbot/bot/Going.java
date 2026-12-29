@@ -15,8 +15,8 @@ import java.util.List;
 /**
  * All the movement is at: where to and how, the way in hand, and the looking for one. Whoever takes the body for something more
  * urgent (see MovementController#borrow) puts it by whole and gives it back whole, so the task never sees it was taken; what's new
- * of a movement's state goes in here, and is put by with the rest. (Each used to keep a list of its own of what to put by, and
- * what one left out was started again from nothing every time: WB4, WB5.) What the body is doing this moment, half way
+ * of a movement's state goes in here, and is put by with the rest: left out, it would start again from nothing every time (WB4,
+ * WB5). What the body is doing this moment, half way
  * through a step, isn't put by: it starts the step again.
  */
 final class Going {
@@ -42,7 +42,7 @@ final class Going {
 	boolean forAir;
 	/**
 	 * Then, with no air as near as a breath is good for: how long it lives (see Air#life), and the way up is looked for as far as
-	 * that. Hurt, a breath is good for less, and 45 blocks down in open sea there was "no way up" (W78). 0: a breath will do.
+	 * that: hurt, a breath is good for less than the way up from deep in open sea (W78). 0: a breath will do.
 	 */
 	double life;
 
@@ -56,8 +56,8 @@ final class Going {
 	/** No way but perhaps by building, with too few blocks for it (see MovementController#wantsBlocks). */
 	boolean wantsBlocks;
 	/**
-	 * What's left to walk of the most recent route towards the current goal: favoured when planning again. (What it had walked was
-	 * too: back was always half price, and from a stretch's end it turned round, over and over, PP2.)
+	 * What's left to walk of the most recent route towards the current goal: favoured when planning again. (Not what it has walked:
+	 * back would be half price, and from a stretch's end it would turn round, over and over, PP2.)
 	 */
 	final LongOpenHashSet toWalk = new LongOpenHashSet();
 
