@@ -1,6 +1,7 @@
 package com.vale.helperbot.knowledge;
 
 import com.vale.helperbot.game.Furnace;
+import com.vale.helperbot.game.Attacks;
 import com.vale.helperbot.game.Vitals;
 import com.vale.helperbot.game.StructureOdds;
 import com.vale.helperbot.game.StructureIndex;
@@ -1611,44 +1612,24 @@ public final class CraftPlanner {
 	}
 
 	/**
-	 * Ticks of fighting per kill: the blows its health takes, each at the weapon's full charge, the
-	 * way it hits. Of the prey, the quickest one.
+	 * Ticks of fighting per kill: the blows its health takes, with what it will take in hand for it (see
+	 * Attacks#best). Of the prey, the quickest one.
 	 */
 	private double killTicks(Map<EntityType<?>, Double> prey) {
-		double[] weapon = weapon();
+		if (weapon == null) {
+			weapon = Attacks.best((LivingEntity) breaker, realInventory);
+		}
 		double best = Double.POSITIVE_INFINITY;
 		for (EntityType<?> type : prey.keySet()) {
 			double health = Vitals.defaultMaxHealth(type);
 			if (health >= 0) {
-				best = Math.min(best, Math.ceil(health / weapon[0]) * weapon[1]);
+				best = Math.min(best, Math.ceil(health / weapon.damage()) * weapon.every());
 			}
 		}
 		return Double.isInfinite(best) ? 0 : best;
 	}
 
-	/** {damage, ticks between full blows} of the best sword or axe in the bag, or the bare hand. */
-	private double[] weapon() {
-		if (weapon == null) {
-			LivingEntity who = (LivingEntity) breaker;
-			double[] base = Vitals.baseAttack(who);
-			double baseDamage = base[0], baseSpeed = base[1];
-			weapon = new double[]{baseDamage, 20 / baseSpeed};
-			for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
-				ItemStack stack = realInventory.getItem(slot);
-				if (!stack.is(ItemTags.SWORDS) && !stack.is(ItemTags.AXES)) {
-					continue;
-				}
-				double[] add = Vitals.attackBonus(stack);
-				double damage = baseDamage + add[0], delay = 20 / Math.max(0.1, baseSpeed + add[1]);
-				if (damage / delay > weapon[0] / weapon[1]) {
-					weapon = new double[]{damage, delay};
-				}
-			}
-		}
-		return weapon;
-	}
-
-	private double[] weapon;
+	private Attacks.Weapon weapon;
 
 	/** How many of this prey are around: as far as the hunt looks. */
 	private int nearbyPrey(Map<EntityType<?>, Double> prey) {

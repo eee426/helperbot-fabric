@@ -36,6 +36,8 @@ public final class GameFacts {
 
 	/** A player's height standing: the head's cell is the one over the feet's. */
 	public static final double PLAYER_HEIGHT = 1.8;
+	/** Its eyes, standing: a blow reaches so far from there. */
+	public static final double EYE_HEIGHT = 1.62;
 	/** And how far across, either way. */
 	public static final double PLAYER_WIDTH = 0.6;
 
@@ -43,6 +45,9 @@ public final class GameFacts {
 	public static final double WALK_SPEED = 0.2158;
 
 	public static final double SPRINT_SPEED = 0.2806;
+
+	/** Using what it holds (eating), it goes at this much of its speed (LocalPlayer#modifyInput). */
+	public static final double USING_SLOWS = 0.2;
 
 	/** Falling: this much speed gained a tick (blocks/tick²), then {@link #DRAG} of it kept (LivingEntity#travel). */
 	public static final double GRAVITY = 0.08;
