@@ -493,7 +493,7 @@ public final class Scenarios {
 					// Under way on its own (swimming once already, not there yet, not taken over for air),
 					// and moving: count every tick it's standing up instead.
 					boolean moved = SW2_AT[0] != null && b.position().distanceToSqr(SW2_AT[0]) > 1e-6;
-					boolean own = !b.movement().isEngaged();
+					boolean own = b.movement().holder() == BotPlayer.Layer.TASK;
 					boolean under = b.isEyeInFluid(net.minecraft.tags.FluidTags.WATER); // (head out, vanilla stands: no swimming pose)
 					// A jerk is standing up for two ticks or more and lying down again, all of it under water: a tick on its
 					// own is vanilla's (the pose follows sprinting a tick later), and coming up to go ashore it stands up
@@ -651,7 +651,8 @@ public final class Scenarios {
 					if (WB10[0] == 0) {
 						// As the fight does: the movement borrowed to go a few blocks off.
 						BlockPos off = c.arena().at(5, 20, 0);
-						m.engage((w, p, floor) -> p.equals(off), off);
+						m.borrow(BotPlayer.Layer.COMBAT);
+						m.errand((w, p, floor) -> p.equals(off), off, "追击");
 						WB10[0] = 1;
 						return null;
 					}
@@ -5520,11 +5521,12 @@ public final class Scenarios {
 			if (fights && LP[1] == 0 && x >= 10 && x <= 14 && now - LP[2] > 60 && m.status() == com.vale.helperbot.bot.MovementController.Status.MOVING) {
 				// As the fight does: the movement borrowed for a second, for a block to the side.
 				BlockPos off = c.arena().at(x, 41, 1 - (c.bot().getBlockZ() - c.arena().origin.getZ()));
-				m.engage((w, p, floor) -> p.equals(off), off);
+				m.borrow(BotPlayer.Layer.COMBAT);
+				m.errand((w, p, floor) -> p.equals(off), off, "追击");
 				LP[1] = 1;
 				LP[2] = now;
 			} else if (LP[1] == 1 && now - LP[2] > 20) {
-				m.disengage();
+				m.giveBack(BotPlayer.Layer.COMBAT, "战斗结束，回到原来的事");
 				LP[1] = 0;
 				LP[2] = now;
 			}

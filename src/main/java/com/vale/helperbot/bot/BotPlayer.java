@@ -93,7 +93,7 @@ public class BotPlayer extends ServerPlayer {
 		com.vale.helperbot.trace.Trace.event(this, "body", "pos", position(), "health", getHealth(), "food", getFoodData().getFoodLevel(),
 				"air", getAirSupply(), "water", isInWater(), "headUnder", movement.headUnderwater(), "ground", onGround(),
 				"layer", owner, "task", task == null ? null : task.describe(),
-				"move", movement.status, "target", movement.target, "mode", movement.mode);
+				"move", movement.go.status, "target", movement.go.target, "mode", movement.go.mode);
 		if (tickCount % 100 == 0) {
 			java.util.Map<String, Integer> bag = new java.util.TreeMap<>();
 			for (int i = 0; i < getInventory().getContainerSize(); i++) {
@@ -291,7 +291,6 @@ public class BotPlayer extends ServerPlayer {
 	/** How a restock is found and done: the task layer's, set at start (see HelperBot). */
 	public static Restock.Finder restockFinder;
 	private Restock restocking;
-	private MovementController.Lent restockLent;
 	/** The task it was lent from: another one now, and the restock is off. */
 	private BotTask restockFor;
 	private int restockLookAt;
@@ -314,8 +313,7 @@ public class BotPlayer extends ServerPlayer {
 	private boolean restock() {
 		if (restocking != null) {
 			if (task != restockFor) {
-				endRestock();
-				movement.dropLend(); // another task now: nothing to go back to
+				endRestock(); // (another task now, nothing to go back to: see MovementController#reset)
 				return false;
 			}
 			BotTask.Status status = restocking.tick(this);
@@ -324,9 +322,9 @@ public class BotPlayer extends ServerPlayer {
 			}
 			int have = com.vale.helperbot.path.BuildingBlocks.count(getInventory());
 			log(status == BotTask.Status.DONE ? "方块补到 " + have + " 个，回到原来的事" : "附近没补到方块（现有 " + have + "），回到原来的事");
-			MovementController.Lent lent = restockLent;
 			endRestock();
-			movement.takeBack(lent, status == BotTask.Status.DONE);
+			movement.giveBack(Layer.RESTOCK, "补完方块，回到原来的事");
+			movement.restocked(status == BotTask.Status.DONE);
 			restockLookAt = tickCount + Budgets.Bot.RESTOCK_LOOK_TICKS;
 			return false;
 		}
@@ -360,7 +358,7 @@ public class BotPlayer extends ServerPlayer {
 		int have = com.vale.helperbot.path.BuildingBlocks.count(getInventory());
 		log((asked ? "要搭路，方块不够（现有 " + have + "）" : "搭路的方块只剩 " + have + " 个") + "，先在附近补到 "
 				+ Conduct.Building.TOP_UP + " 个");
-		restockLent = movement.lend();
+		movement.borrow(Layer.RESTOCK);
 		restocking = found;
 		restockFor = task;
 		return restock();
@@ -369,7 +367,6 @@ public class BotPlayer extends ServerPlayer {
 	private void endRestock() {
 		restocking.end(this);
 		restocking = null;
-		restockLent = null;
 		restockFor = null;
 	}
 
@@ -392,7 +389,7 @@ public class BotPlayer extends ServerPlayer {
 				com.vale.helperbot.trace.Trace.event(this, "lava.end", "ticks", tickCount - lavaSince, "health", getHealth(), "at", position());
 				lavaSince = lavaLookAt = 0;
 				lavaStep = null;
-				movement.resume("从岩浆里出来了，接着走");
+				movement.giveBack(Layer.LAVA, "从岩浆里出来了，接着走");
 			}
 			return false;
 		}
@@ -411,13 +408,13 @@ public class BotPlayer extends ServerPlayer {
 				lavaSince = tickCount;
 			}
 			if (lavaStep == null && before != null) {
-				movement.resume("岩浆里看不到能上去的岸了");
+				movement.giveBack(Layer.LAVA, "岩浆里看不到能上去的岸了");
 			}
 		}
 		if (lavaStep == null) {
 			return false;
 		}
-		movement.pause();
+		movement.borrow(Layer.LAVA);
 		movement.leaveLava(lavaStep);
 		return true;
 	}
@@ -469,6 +466,7 @@ public class BotPlayer extends ServerPlayer {
 					+ (Double.isInfinite(escape) ? "?" : String.valueOf((int) Math.ceil(escape / 20))) + " 秒；实际 " + budget + " 刻"
 					+ (plan != null ? "；路线" + plan : "") + "）");
 			com.vale.helperbot.trace.Trace.event(this, "breath.start", "budget", budget, "escape", escape, "air", getAirSupply(), "at", position(), "routePlan", plan);
+			movement.borrow(Layer.BREATH);
 			movement.headForAir();
 			if (Double.isInfinite(movement.escapeTicks())) {
 				digOut("换气表说游不出去");
@@ -478,7 +476,8 @@ public class BotPlayer extends ServerPlayer {
 		if (underwater) {
 			// Taken away meanwhile (a new task started, and that stops the movement): heading for air
 			// again, or it stood there on the way up, its route gone, until it gave up on it.
-			if (!movement.isEngaged()) {
+			if (movement.holder() != Layer.BREATH) {
+				movement.borrow(Layer.BREATH);
 				movement.headForAir();
 			}
 			movement.tick();
@@ -501,8 +500,7 @@ public class BotPlayer extends ServerPlayer {
 		com.vale.helperbot.trace.Trace.event(this, "breath.end", "ticks", breathTicks, "air", getAirSupply(), "at", position());
 		breathing = false;
 		movement.hands().digOut(false);
-		movement.disengage();
-		movement.resume();
+		movement.giveBack(Layer.BREATH, "换好气了，回到原来的事");
 		return false;
 	}
 
@@ -543,8 +541,7 @@ public class BotPlayer extends ServerPlayer {
 				chasing = null;
 				log("周围安全了，继续任务");
 				com.vale.helperbot.trace.Trace.event(this, "fight.end", "health", getHealth());
-				movement.disengage();
-				movement.resume();
+				movement.giveBack(Layer.COMBAT, "战斗结束，回到原来的事");
 			}
 			return inCombat;
 		}
@@ -553,13 +550,13 @@ public class BotPlayer extends ServerPlayer {
 			inCombat = true;
 			log((isRanged(threat) ? "被远程怪 " : "遭到 ") + name + " 攻击，暂停任务先打它");
 			com.vale.helperbot.trace.Trace.event(this, "fight.start", "threat", threat, "dist", distanceTo(threat), "ranged", isRanged(threat), "health", getHealth());
-			movement.pause();
 			holdWeapon();
 		}
+		movement.borrow(Layer.COMBAT);
 		calmTicks = Budgets.Bot.CALM_TICKS;
 		movement.hands().lookAt(threat.getBoundingBox().getCenter());
 		if (Sight.canHit(this, threat)) {
-			movement.pause();
+			movement.stop();
 			chaseTicks = 0;
 			// Getting here may have meant digging or placing blocks (pickaxe, dirt in hand).
 			holdWeapon();
@@ -576,20 +573,19 @@ public class BotPlayer extends ServerPlayer {
 			chaseAim = null;
 		}
 		if (++chaseTicks > Budgets.Bot.CHASE_GIVE_UP
-				|| (movement.isEngaged() && movement.status() == MovementController.Status.FAILED)) {
+				|| movement.status() == MovementController.Status.FAILED) {
 			com.vale.helperbot.trace.Trace.remember(this, "timed.ignoredUntil", threat, threat.blockPosition(), "chased too long or the way failed");
 			memory.timed.ignoredUntil.put(threat.getUUID(), tickCount + Budgets.Bot.IGNORE_TICKS);
 			log("够不着 " + name + "，先不管它");
 			chasing = null;
-			movement.pause();
+			movement.stop();
 			return true;
 		}
 		BlockPos at = threat.blockPosition();
-		// Paused (it was within reach a moment ago, then the mob stepped back): set off again,
-		// even if the mob has barely moved. Otherwise it stood there staring, "walking" on paper.
-		if (chaseAim == null || chaseAim.distSqr(at) > 4 || !movement.isEngaged() || movement.isPaused()
-				|| movement.status() != MovementController.Status.MOVING) {
-			movement.engage(Sight.attackSpot(this, threat), at);
+		// Not on its way (it was within reach a moment ago, then the mob stepped back): it sets off again, even if
+		// the mob has barely moved.
+		if (chaseAim == null || chaseAim.distSqr(at) > 4 || movement.status() != MovementController.Status.MOVING) {
+			movement.errand(Sight.attackSpot(this, threat), at, "追击");
 			chaseAim = at;
 		}
 		return true;
@@ -731,7 +727,7 @@ public class BotPlayer extends ServerPlayer {
 		super.die(cause);
 		BotTask current = task;
 		task = null;
-		movement.stop();
+		movement.reset();
 		if (current != null) {
 			current.onEnd(this, BotTask.Status.FAILED);
 		}
@@ -759,7 +755,7 @@ public class BotPlayer extends ServerPlayer {
 		if (task != null) {
 			task.onEnd(this, BotTask.Status.CANCELLED);
 		}
-		movement.stop();
+		movement.reset();
 		task = newTask;
 	}
 
@@ -768,7 +764,7 @@ public class BotPlayer extends ServerPlayer {
 			task.onEnd(this, BotTask.Status.CANCELLED);
 			task = null;
 		}
-		movement.stop();
+		movement.reset();
 	}
 
 	public BotTask getTask() {

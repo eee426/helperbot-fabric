@@ -220,8 +220,7 @@ public final class Memory {
 
 	/**
 	 * One way somewhere (bot/MovementController), from goTo to arriving or failing: a new goal, a new
-	 * one. Lent out for a breath or a fight, the task's own is put by as it was (a copy, in
-	 * MovementController.TaskState) and taken back after.
+	 * one. Borrowed for a breath or a fight, it's put by with the rest of the movement and given back after (see bot/Going).
 	 */
 	public static final class Trip {
 		/** Nearest it has been to the target so far (MovementController#checkProgress). */
@@ -302,36 +301,6 @@ public final class Memory {
 		private static long cube(BlockPos p, int dx, int dy, int dz) {
 			int size = Budgets.Route.BEEN_BLOCKS;
 			return BlockPos.asLong(Math.floorDiv(p.getX(), size) + dx, Math.floorDiv(p.getY(), size) + dy, Math.floorDiv(p.getZ(), size) + dz);
-		}
-
-		/** A fight starts from here: how near it has got, and the strikes, start over; the rest goes on. */
-		public void chaseStart() {
-			bestDistance = Double.MAX_VALUE;
-			ticksWithoutProgress = 0;
-			emptyPlans = 0;
-			refusedDigs = 0;
-		}
-
-		/** As it is now, to put by (see Trip). */
-		public Trip copy() {
-			Trip t = new Trip();
-			t.bestDistance = bestDistance;
-			t.ticksWithoutProgress = ticksWithoutProgress;
-			t.recoveries = recoveries;
-			t.emptyPlans = emptyPlans;
-			t.nothing = nothing;
-			t.refusedDigs = refusedDigs;
-			t.minLevel = minLevel;
-			t.escalatedAtDistance = escalatedAtDistance;
-			t.lockNodes = lockNodes;
-			t.why = why;
-			t.from = from;
-			t.deadEnds.addAll(deadEnds);
-			t.seen = seen;
-			t.been = been;
-			t.straight = straight;
-			t.roundabout = roundabout;
-			return t;
 		}
 	}
 }
