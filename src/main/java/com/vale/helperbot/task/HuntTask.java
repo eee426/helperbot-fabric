@@ -251,7 +251,7 @@ final class HuntTask {
 		bot.log("盯上了 " + target.getType().getDescription().getString() + " @" + target.blockPosition().toShortString());
 		aimedAt = null;
 		chaseTicks = 0;
-		bot.holdWeapon();
+		bot.fight().holdWeapon();
 		setPhase(Phase.CHASE);
 		return BotTask.Status.RUNNING;
 	}
@@ -533,7 +533,7 @@ final class HuntTask {
 				return BotTask.Status.RUNNING;
 			}
 			if (bot.getAttackStrengthScale(0.5f) >= 0.95f) {
-				bot.holdWeapon();
+				bot.fight().holdWeapon();
 				bot.attack(target);
 				bot.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
 			}

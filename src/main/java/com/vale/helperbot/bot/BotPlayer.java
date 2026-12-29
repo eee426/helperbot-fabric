@@ -11,11 +11,7 @@ import com.vale.helperbot.path.LavaExit;
 import com.vale.helperbot.game.Players;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.tags.ItemTags;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.item.Item;
-import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -39,6 +35,7 @@ public class BotPlayer extends ServerPlayer {
 	/** What it remembers, from summoned to removed (see Memory). */
 	private final Memory.Bot memory = new Memory.Bot();
 	private final Loot loot = new Loot(this);
+	private final Fight fight = new Fight(this);
 	private BotTask task;
 	/** On by default during the beta so the plan is always visible. */
 	private boolean debugPath = true;
@@ -122,7 +119,7 @@ public class BotPlayer extends ServerPlayer {
 			perf.add(Perf.Part.SURVIVAL, System.nanoTime() - started);
 			return; // it moved itself this tick
 		}
-		if (combat()) {
+		if (fight.tick()) {
 			hand(Layer.COMBAT);
 			movement.tick();
 			perf.add(Perf.Part.SURVIVAL, System.nanoTime() - started);
@@ -511,159 +508,6 @@ public class BotPlayer extends ServerPlayer {
 		movement.hands().digOut(true);
 	}
 
-	private boolean inCombat;
-	private int calmTicks;
-	private java.util.UUID chasing;
-	private int chaseTicks;
-	private BlockPos chaseAim;
-
-	/**
-	 * Fight back, putting its own safety before the task. Threats are mobs (hostile or not, e.g. a
-	 * polar bear guarding a cub) that target it or just hit it, and that it can see:
-	 * <ul>
-	 * <li>ranged attackers within {@link Conduct.Bot#RANGED_ENGAGE_RANGE} come first, since they keep shooting:
-	 * it goes after them, to a spot it can hit from;</li>
-	 * <li>melee mobs only once actually within reach (it reaches further than they do, so it still
-	 * strikes first); before that it just keeps working.</li>
-	 * </ul>
-	 * The task is paused meanwhile, the weapon is taken out once and kept in hand (swapping items
-	 * resets the attack charge in vanilla), and it only swings at full charge. Afterwards it goes
-	 * back to what it was doing. Tamed pets are never attacked. Returns true while in combat.
-	 */
-	private boolean combat() {
-		if (tickCount % Budgets.Bot.IGNORE_TICKS == 0) {
-			memory.timed.ignoredUntil.values().removeIf(until -> until < tickCount);
-		}
-		Mob threat = pickThreat();
-		if (threat == null) {
-			if (inCombat && --calmTicks <= 0) {
-				if (movement.headBack()) {
-					return true;
-				}
-				inCombat = false;
-				chasing = null;
-				log("周围安全了，继续任务");
-				com.vale.helperbot.trace.Trace.event(this, "fight.end", "health", getHealth());
-				movement.giveBack(Layer.COMBAT, "战斗结束，回到原来的事");
-			}
-			return inCombat;
-		}
-		String name = threat.getType().getDescription().getString();
-		if (!inCombat) {
-			inCombat = true;
-			log((isRanged(threat) ? "被远程怪 " : "遭到 ") + name + " 攻击，暂停任务先打它");
-			com.vale.helperbot.trace.Trace.event(this, "fight.start", "threat", threat, "dist", distanceTo(threat), "ranged", isRanged(threat), "health", getHealth());
-			holdWeapon();
-		}
-		movement.borrow(Layer.COMBAT);
-		calmTicks = Budgets.Bot.CALM_TICKS;
-		movement.hands().lookAt(threat.getBoundingBox().getCenter());
-		if (Sight.canHit(this, threat)) {
-			movement.stop();
-			chaseTicks = 0;
-			// Getting here may have meant digging or placing blocks (pickaxe, dirt in hand).
-			holdWeapon();
-			if (getAttackStrengthScale(0.5f) >= 0.9f) {
-				attack(threat);
-				swing(InteractionHand.MAIN_HAND);
-			}
-			return true;
-		}
-		// Out of reach: only ranged attackers get picked like that. Go get it.
-		if (!threat.getUUID().equals(chasing)) {
-			chasing = threat.getUUID();
-			chaseTicks = 0;
-			chaseAim = null;
-		}
-		if (++chaseTicks > Budgets.Bot.CHASE_GIVE_UP
-				|| movement.status() == MovementController.Status.FAILED) {
-			com.vale.helperbot.trace.Trace.remember(this, "timed.ignoredUntil", threat, threat.blockPosition(), "chased too long or the way failed");
-			memory.timed.ignoredUntil.put(threat.getUUID(), tickCount + Budgets.Bot.IGNORE_TICKS);
-			log("够不着 " + name + "，先不管它");
-			chasing = null;
-			movement.stop();
-			return true;
-		}
-		BlockPos at = threat.blockPosition();
-		// Not on its way (it was within reach a moment ago, then the mob stepped back): it sets off again, even if
-		// the mob has barely moved.
-		if (chaseAim == null || chaseAim.distSqr(at) > 4 || movement.status() != MovementController.Status.MOVING) {
-			movement.errand(Sight.attackSpot(this, threat), at, "追击");
-			chaseAim = at;
-		}
-		return true;
-	}
-
-	/** Ranged attackers within range first (they keep shooting), else melee mobs within reach. */
-	private Mob pickThreat() {
-		if (isGhost()) {
-			return null; // nothing targets a ghost, and it hits nothing (a spectator's attack is "look through")
-		}
-		List<Mob> threats = level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(Conduct.Bot.RANGED_ENGAGE_RANGE),
-				m -> m.isAlive() && (m.getTarget() == this
-						|| (m == getLastHurtByMob() && tickCount - getLastHurtByMobTimestamp() < Budgets.Bot.RECENT_HIT_TICKS))
-						&& !(m instanceof TamableAnimal pet && pet.isTame())
-						// Like a player, it can't hit what it can't see (e.g. a mob behind the wall).
-						&& hasLineOfSight(m));
-		Mob best = null;
-		for (Mob m : threats) {
-			boolean inReach = isWithinEntityInteractionRange(m, 0);
-			boolean ignored = memory.timed.ignoredUntil.getOrDefault(m.getUUID(), 0) > tickCount;
-			boolean ranged = isRanged(m) && distanceTo(m) <= Conduct.Bot.RANGED_ENGAGE_RANGE && !ignored;
-			if (!(inReach || ranged)) {
-				continue;
-			}
-			if (best == null || betterThreat(m, best)) {
-				best = m;
-			}
-		}
-		return best;
-	}
-
-	private boolean betterThreat(Mob a, Mob b) {
-		if (isRanged(a) != isRanged(b)) {
-			return isRanged(a);
-		}
-		return distanceToSqr(a) < distanceToSqr(b);
-	}
-
-	private static boolean isRanged(Mob mob) {
-		return mob instanceof net.minecraft.world.entity.monster.RangedAttackMob
-				|| mob instanceof net.minecraft.world.entity.monster.CrossbowAttackMob;
-	}
-
-	/**
-	 * Hold the best weapon the player gave it (sword, else axe), if any. Does nothing if one of
-	 * that kind is already in hand: every swap resets the attack charge in vanilla.
-	 */
-	public void holdWeapon() {
-		int weapon = bestWeaponSlot();
-		if (weapon < 0) {
-			return;
-		}
-		ItemStack held = getMainHandItem();
-		boolean swordBest = getInventory().getItem(weapon).is(ItemTags.SWORDS);
-		if (held.is(ItemTags.SWORDS) || (!swordBest && held.is(ItemTags.AXES))) {
-			return;
-		}
-		movement.hands().selectSlot(weapon);
-	}
-
-	private int bestWeaponSlot() {
-		Inventory inv = getInventory();
-		int axe = -1;
-		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
-			ItemStack stack = inv.getItem(slot);
-			if (stack.is(ItemTags.SWORDS)) {
-				return slot;
-			}
-			if (axe < 0 && stack.is(ItemTags.AXES)) {
-				axe = slot;
-			}
-		}
-		return axe;
-	}
-
 	/** Eats food the player gave it when hungry, or when hurt and able to regenerate. */
 	private boolean tryEat() {
 		if (!movement.mayEat()) {
@@ -783,6 +627,11 @@ public class BotPlayer extends ServerPlayer {
 
 	public MovementController movement() {
 		return movement;
+	}
+
+	/** Fighting back, and hitting things. */
+	public Fight fight() {
+		return fight;
 	}
 
 	public Loot loot() {
