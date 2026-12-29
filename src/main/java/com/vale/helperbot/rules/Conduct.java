@@ -24,6 +24,15 @@ public final class Conduct {
 		public static final int LOW_FREE_SLOTS = 2;
 	}
 
+	/** From path/Mode.java. */
+	public static final class Drops {
+		private Drops() {
+		}
+
+		/** Health it keeps, whatever it jumps down on a way (3 hearts). Diving keeps more: {@link Diving#KEEP_HEALTH}. */
+		public static final int KEEP_HEALTH = 6;
+	}
+
 	/** From guard/Guard.java. */
 	public static final class Footing {
 		private Footing() {

@@ -84,15 +84,16 @@ public final class LocalPathfinder {
 	 * {@code ticks}: for each step, the real time it should take (no preferences): the walker gives up on a step
 	 * that takes far longer than this (see MovementController).
 	 * {@code air}: the breath budget the plan expects on arriving at the end of each step (see Air).
+	 * {@code hurt}: the health each step takes, landing.
 	 * {@code work}: what's to be mined from where it ends for the goal to hold, in that order (see
 	 * PathGoal#toClear), checked like the digs on the way; null if nothing.
 	 * {@code end}: the world as the route leaves it where it ends (see AfterRoute), what the goal held on; null for
 	 * the world as it is. Which goal it reaches is asked of this, never of the world as it was (W41).
 	 * {@code expect}: what the plan takes the world to be at the end of each step (see {@link Expect}).
 	 */
-	public record Result(List<PathStep> steps, boolean reachesGoal, List<Double> ticks, List<Integer> air, List<BlockPos> work, BlockGetter end,
+	public record Result(List<PathStep> steps, boolean reachesGoal, List<Double> ticks, List<Integer> air, List<Integer> hurt, List<BlockPos> work, BlockGetter end,
 						 List<Expect> expect) {
-		static final Result EMPTY = new Result(List.of(), false, List.of(), List.of(), null, null, List.of());
+		static final Result EMPTY = new Result(List.of(), false, List.of(), List.of(), List.of(), null, null, List.of());
 	}
 
 	/**
@@ -151,6 +152,8 @@ public final class LocalPathfinder {
 		int heapIndex = -1;
 		/** Building blocks left when it gets here: a route can't lay more than it has. */
 		int blocks;
+		/** Health landings may still cost it from here on (see Mode#spareHealth): a route can't lose more than it has. */
+		int spare;
 		/** What this route has changed of the world (see {@link Doings}). */
 		Changes changes;
 		/** There, with what it went there for done (see {@link #arrived}): reaching it is the end. */
@@ -173,9 +176,10 @@ public final class LocalPathfinder {
 		}
 
 		/** The rest of what the step that led here makes of it. */
-		void after(Candidate c, AfterRoute world, int blocks, double back, double under) {
+		void after(Candidate c, AfterRoute world, int blocks, int spare, double back, double under) {
 			this.ticks = c.ticks();
 			this.blocks = blocks;
+			this.spare = spare;
 			this.changes = world.changes;
 			this.back = back;
 			this.dive = back == 0 ? null : parent.back > 0 ? parent.dive : this;
@@ -187,7 +191,6 @@ public final class LocalPathfinder {
 	private final BlockGetter level;
 	private final Inventory inventory;
 	private final Mode mode;
-	private final int maxDrop;
 	private final BlockPos origin;
 	private final BlockPos target;
 	/** The target's height is unknown (e.g. a far-away biome): steer by horizontal distance only. */
@@ -247,20 +250,22 @@ public final class LocalPathfinder {
 	private double progress;
 	private int expanded;
 	private int blocksShort;
+	/** Turned down a drop it would take with more health. */
+	private boolean shortOfHealth;
 	private Result result;
 
 	/**
 	 * Prepares a search; call {@link #step(long)} until it returns true, then read {@link #result()}.
 	 *
 	 * @param startFloor the bot's actual feet Y
-	 * @param maxDrop    highest drop onto solid ground allowed right now (already limited by health);
-	 *                   drops into water are only limited by the search window
+	 * @param spare      health landings may cost it, all told (see Mode#spareHealth); drops into water cost none,
+	 *                   and are only limited by the search window
 	 * @param air        the bot's breath: under water, only routes it can always get back up from
 	 */
-	public LocalPathfinder(BlockGetter level, Inventory inventory, Mode mode, int maxDrop, BlockPos start, double startFloor,
+	public LocalPathfinder(BlockGetter level, Inventory inventory, Mode mode, int spare, BlockPos start, double startFloor,
 						   PathGoal goal, BlockPos target, boolean horizontalOnly, Limits limits,
 						   Avoided avoid, Air.Profile air, LongPredicate favored) {
-		this(level, inventory, mode, maxDrop, start, startFloor, goal, target, horizontalOnly, limits, avoid, air, favored, false, null, false);
+		this(level, inventory, mode, spare, start, startFloor, goal, target, horizontalOnly, limits, avoid, air, favored, false, null, false);
 	}
 
 	/** See {@link #forAir}. */
@@ -281,7 +286,7 @@ public final class LocalPathfinder {
 	}
 
 	/** @param whole see {@link #whole}; @param ahead see {@link #ahead}, or null; @param reachOnly see {@link #reachOnly} */
-	public LocalPathfinder(BlockGetter level, Inventory inventory, Mode mode, int maxDrop, BlockPos start, double startFloor,
+	public LocalPathfinder(BlockGetter level, Inventory inventory, Mode mode, int spare, BlockPos start, double startFloor,
 						   PathGoal goal, BlockPos target, boolean horizontalOnly, Limits limits,
 						   Avoided avoid, Air.Profile air, LongPredicate favored,
 						   boolean whole, ToDoubleFunction<BlockPos> ahead, boolean reachOnly) {
@@ -296,7 +301,6 @@ public final class LocalPathfinder {
 		this.level = level;
 		this.inventory = inventory;
 		this.mode = mode;
-		this.maxDrop = maxDrop;
 		this.origin = start;
 		this.target = target;
 		this.horizontalOnly = horizontalOnly;
@@ -318,6 +322,7 @@ public final class LocalPathfinder {
 		// (Its way up and its estimate on the first step, on the searches' thread: see #prime.)
 		startNode = new Node(start, startFloor, 0, 0, null, null, startAir);
 		startNode.blocks = BuildingBlocks.count(inventory);
+		startNode.spare = spare;
 		open.add(startNode);
 		keep(start, startNode);
 		closest = startNode;
@@ -461,7 +466,7 @@ public final class LocalPathfinder {
 				}
 				long key = c.step().to().asLong();
 				double g = node.g + c.cost() * (favored.test(key) ? Budgets.Search.FAVOR_PREVIOUS : 1);
-				arrive(node, c, after, g, airLeft, blocks, back);
+				arrive(node, c, after, g, airLeft, blocks, node.spare - c.hurt(), back);
 			}
 		}
 		Node end = partialEnd();
@@ -500,6 +505,7 @@ public final class LocalPathfinder {
 		Node end = new Node(node.pos, node.floor, node.g + cost, 0, node.parent, node.step, node.air);
 		end.ticks = node.ticks;
 		end.blocks = node.blocks;
+		end.spare = node.spare;
 		end.changes = node.changes;
 		end.back = node.back;
 		end.under = node.under;
@@ -819,7 +825,7 @@ public final class LocalPathfinder {
 			if (!byAir) {
 				ends.addAll(shortOfAir);
 			}
-			seen.add(gotTo, ends, open.isEmpty() && blocksShort == 0 && avoid.closed().isEmpty() && maxDrop >= mode.maxDrop);
+			seen.add(gotTo, ends, open.isEmpty() && blocksShort == 0 && avoid.closed().isEmpty() && !shortOfHealth);
 		}
 	}
 
@@ -996,7 +1002,7 @@ public final class LocalPathfinder {
 			return null;
 		}
 		double ticks = Math.ceil((air.full() - node.air) / air.refill());
-		return new Candidate(new PathStep(node.pos, node.pos, new Doing(Doing.Kind.BREATHE, node.pos, ticks, null)), node.floor, ticks, ticks, 0, node.air, here);
+		return new Candidate(new PathStep(node.pos, node.pos, new Doing(Doing.Kind.BREATHE, node.pos, ticks, null)), node.floor, ticks, ticks, 0, node.air, 0, here);
 	}
 
 	/**
@@ -1010,8 +1016,10 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * A way of reaching the cell step {@code c} ends in: gone on from, unless one there is already as soon and has
-	 * as much air, or it's of no use. It is if it's the soonest, or has the most air there is by the way it went
+	 * A way of reaching the cell step {@code c} ends in: gone on from, unless one there is already as soon, with
+	 * as much health to spare and as much air, or it's of no use. It is of use if none as soon has as much health:
+	 * the soonest may have jumped down on what the way on can't do without (FH4). And if it's the soonest of those
+	 * with as much, or has the most air there is by the way it went
 	 * under (see {@link #mostThereIs}): where the soonest has the air to go on, it's the better, and where it
 	 * hasn't, the other has all that can be had. What's in between is never needed to get somewhere. What can be
 	 * lost is time (the most air may have been kept by going along the top, slower).
@@ -1019,16 +1027,18 @@ public final class LocalPathfinder {
 	 * <p>In water no route has touched that's two a cell; each opening a route has dug may add one. With some kept
 	 * for each step of air instead, a cell of open sea would be gone through some 15 times (SWIM_LIMIT 11.8).
 	 */
-	private void arrive(Node from, Candidate c, AfterRoute after, double g, int airLeft, int blocks, double back) {
+	private void arrive(Node from, Candidate c, AfterRoute after, double g, int airLeft, int blocks, int spare, double back) {
 		BlockPos to = c.step().to();
 		boolean soonest = true;
 		for (Node n = kept(to); n != null; n = n.also) {
 			// (The flood goes by the air alone: it only asks if it can get there.)
 			boolean asSoon = n.g <= g || reachOnly;
-			if (asSoon && n.air >= airLeft) {
-				return;
+			if (asSoon && n.spare >= spare) {
+				if (n.air >= airLeft) {
+					return;
+				}
+				soonest = false;
 			}
-			soonest &= !asSoon;
 		}
 		if (!soonest && !reachOnly && !everyArrival && !mostThereIs(from, c, after, airLeft)) {
 			return;
@@ -1040,7 +1050,7 @@ public final class LocalPathfinder {
 		Node next = null, left = null;
 		for (Node n = kept(to), also; n != null; n = also) {
 			also = n.also;
-			if (n.air > airLeft || n.g < g && !reachOnly) {
+			if (n.air > airLeft || n.spare > spare || n.g < g && !reachOnly) {
 				n.also = left;
 				left = n;
 			} else if (next == null && n.heapIndex >= 0 && !reachOnly && g + toGoal * heuristicWeight <= n.f) {
@@ -1054,11 +1064,11 @@ public final class LocalPathfinder {
 		}
 		if (next != null) {
 			next.set(c.floor(), g, toGoal * heuristicWeight, from, c.step(), airLeft);
-			next.after(c, after, blocks, back, under);
+			next.after(c, after, blocks, spare, back, under);
 			open.decreased(next);
 		} else {
 			next = new Node(to, c.floor(), g, toGoal * heuristicWeight, from, c.step(), airLeft);
-			next.after(c, after, blocks, back, under);
+			next.after(c, after, blocks, spare, back, under);
 			if (reachOnly) {
 				next.f += (air.full() - airLeft) * MOST_AIR_FIRST + (to.getY() < lowest || to.getY() > highest ? OFF_LAST : 0);
 			}
@@ -1118,7 +1128,7 @@ public final class LocalPathfinder {
 		if (reachOnly || partial || expanded > CHECK_AGAIN || !air.limited() || airRejected == 0) {
 			return;
 		}
-		LocalPathfinder all = new LocalPathfinder(level, inventory, mode, maxDrop, origin, startNode.floor, goal, target, horizontalOnly, limits,
+		LocalPathfinder all = new LocalPathfinder(level, inventory, mode, startNode.spare, origin, startNode.floor, goal, target, horizontalOnly, limits,
 				avoid, air, favored, whole, ahead, false);
 		all.everyArrival = true;
 		while (!all.step(Long.MAX_VALUE / 2)) {
@@ -1322,7 +1332,7 @@ public final class LocalPathfinder {
 			double breath = air.limited() && air.full() < Air.UNLIMITED ? air.full() : Double.POSITIVE_INFINITY;
 			if (keptMaps != null && level instanceof Snapshot world) {
 				mapKey = new KeptMaps.Key(origin, x0, y0, z0, x1, y1, z1, target, horizontalOnly, goal.places(), mode,
-						sprintSwim(), maxDrop, canBuild, favor, breath, Math.max(0, air.workTicks()), seen == null ? 0 : seen.version());
+						sprintSwim(), mode.maxDropFor(startNode.spare), canBuild, favor, breath, Math.max(0, air.workTicks()), seen == null ? 0 : seen.version());
 				map = keptMaps.take(mapKey, world, inventory, favoredSet);
 			}
 			if (map != null) {
@@ -1332,7 +1342,7 @@ public final class LocalPathfinder {
 				map.by(escape);
 			} else {
 				map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.places(),
-						favored, favor, maxDrop, canBuild, breath, Math.max(0, air.workTicks()), seen, escape);
+						favored, favor, mode.maxDropFor(startNode.spare), canBuild, breath, Math.max(0, air.workTicks()), seen, escape);
 			}
 		}
 		double h = map.ticks(pos, under, enough), other = elsewhere * map.perBlock();
@@ -1432,11 +1442,13 @@ public final class LocalPathfinder {
 		List<PathStep> steps = new ArrayList<>();
 		List<Double> ticks = new ArrayList<>();
 		List<Integer> air = new ArrayList<>();
+		List<Integer> hurt = new ArrayList<>();
 		List<Expect> expect = new ArrayList<>();
 		for (Node n = node; n.step != null; n = n.parent) {
 			steps.add(n.step);
 			ticks.add(n.ticks);
 			air.add(n.air);
+			hurt.add(n.parent.spare - n.spare);
 			AfterRoute world = worldAt(n);
 			List<BlockPos> dry = new ArrayList<>();
 			for (BlockPos b : n.step.toBreak()) {
@@ -1449,6 +1461,7 @@ public final class LocalPathfinder {
 		Collections.reverse(steps);
 		Collections.reverse(ticks);
 		Collections.reverse(air);
+		Collections.reverse(hurt);
 		Collections.reverse(expect);
 		if (!reachesGoal && steps.size() >= Budgets.Search.CUTOFF_MIN_STEPS) {
 			int keep = (int) (steps.size() * Budgets.Search.CUTOFF_KEEP);
@@ -1458,9 +1471,10 @@ public final class LocalPathfinder {
 			steps = new ArrayList<>(steps.subList(0, keep));
 			ticks = new ArrayList<>(ticks.subList(0, keep));
 			air = new ArrayList<>(air.subList(0, keep));
+			hurt = new ArrayList<>(hurt.subList(0, keep));
 			expect = new ArrayList<>(expect.subList(0, keep));
 		}
-		return new Result(steps, reachesGoal, ticks, air, work, reachesGoal ? end : null, expect);
+		return new Result(steps, reachesGoal, ticks, air, hurt, work, reachesGoal ? end : null, expect);
 	}
 
 	// ---- neighbours ---------------------------------------------------------------------
@@ -1501,6 +1515,8 @@ public final class LocalPathfinder {
 		private BlockPos pos;
 		private double floor;
 		private double cost, ticks, inPlace, breath;
+		/** Health it has cost, landing. */
+		private int hurt;
 		/** The head is out of the water where it sets off, by now. */
 		private boolean dry;
 		/** Something in it can't be done: the rest needn't be looked at. */
@@ -1587,6 +1603,7 @@ public final class LocalPathfinder {
 			pos = at.pos;
 			floor = at.floor;
 			cost = ticks = inPlace = 0;
+			hurt = 0;
 			breath = Math.max(0, at.air);
 			dry = dryThere;
 			refused = false;
@@ -1724,7 +1741,7 @@ public final class LocalPathfinder {
 					double dy = f - floor;
 					boolean up = dy > GameFacts.STEP_HEIGHT, down = dy < -GameFacts.STEP_HEIGHT;
 					if (dy > GameFacts.JUMP_HEIGHT || down && !entryClear || diagonal && (up || down)
-							|| !MoveRules.mayDrop(-dy, BlockTable.water(here, c), maxDrop)
+							|| !mayDrop(-dy, BlockTable.water(here, c))
 							|| up && !headroom(MoveRules.climbsStair(here, c, dx, dz, dy) ? dy : GameFacts.JUMP_HEIGHT)) {
 						break;
 					}
@@ -1736,6 +1753,13 @@ public final class LocalPathfinder {
 			}
 			refused = true;
 			return this;
+		}
+
+		/** On the health it has left by now. */
+		private boolean mayDrop(double blocks, boolean intoWater) {
+			boolean may = MoveRules.mayDrop(blocks, intoWater, mode.maxDropFor(at.spare));
+			shortOfHealth |= !may && MoveRules.mayDrop(blocks, false, mode.maxDrop);
+			return may;
 		}
 
 		/**
@@ -1775,8 +1799,11 @@ public final class LocalPathfinder {
 			} else if (dy <= GameFacts.STEP_HEIGHT || !MoveRules.climbsStair(here, to, dx, dz, dy)) {
 				t += MoveTimes.rise(dy, across);
 			}
-			// Water breaks the fall, so only solid landings pay for damage: what it's loath to, not time.
-			cost += MoveRules.landing(-dy, BlockTable.water(here, to));
+			if (!BlockTable.water(here, to)) { // (water breaks the fall)
+				int lost = MoveRules.hurt(-dy);
+				hurt += lost;
+				cost += lost * Estimates.Moves.HEALTH_POINT; // what it's loath to, not time
+			}
 			return go(Doing.Kind.WALK, to, toFloor, t);
 		}
 
@@ -1858,7 +1885,7 @@ public final class LocalPathfinder {
 		}
 
 		private Candidate sum() {
-			return new Candidate(new PathStep(at.pos, pos, last), floor, cost, ticks, inPlace, breath, here);
+			return new Candidate(new PathStep(at.pos, pos, last), floor, cost, ticks, inPlace, breath, hurt, here);
 		}
 	}
 

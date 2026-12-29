@@ -9,6 +9,7 @@ import com.vale.helperbot.path.Foothold;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.Asked;
 import com.vale.helperbot.path.LocalPathfinder;
+import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathGoal;
 import com.vale.helperbot.path.PathJob;
 import com.vale.helperbot.path.PathStep;
@@ -362,12 +363,12 @@ final class RouteSearch {
 		}
 		Inventory tools = com.vale.helperbot.game.Digging.copyBag(c.bot);
 		com.vale.helperbot.path.Avoided avoided = avoidedNow();
-		int maxDrop = c.mode.maxDropFor(c.bot.getHealth());
+		int spare = spareAtStart >= 0 ? spareAtStart : Mode.spareHealth(c.bot.getHealth());
 		it.unimi.dsi.fastutil.longs.LongOpenHashSet favored = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
 		if (start.equals(c.feet())) {
 			favored.addAll(c.toWalk); // (thinking ahead from the path's end, all of it is behind)
 		}
-		LocalPathfinder finder = new LocalPathfinder(world, tools, c.mode, maxDrop, start, startFloor,
+		LocalPathfinder finder = new LocalPathfinder(world, tools, c.mode, spare, start, startFloor,
 				goal, c.target, c.horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
 				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.engaged ? null : c.trip.seen);
 		if (reachOnly) {
@@ -382,7 +383,7 @@ final class RouteSearch {
 			finder.forAir(c.hands.digOut());
 		}
 		PathJob job = new PathJob(finder, c.ignoreAir)
-				.asked(new Asked(c.goal, world, limits, start, startFloor, tools, maxDrop, air, avoided, null));
+				.asked(new Asked(c.goal, world, limits, start, startFloor, tools, spare, air, avoided, null));
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		return job;
 	}
@@ -399,11 +400,13 @@ final class RouteSearch {
 		}
 		Air.Profile air = c.airProfile();
 		return then.same(new Asked(c.goal, Snapshot.around(c.bot.level(), c.feet(), then.limits(), air.limited()), then.limits(), c.feet(), c.floor(),
-				com.vale.helperbot.game.Digging.copyBag(c.bot), c.mode.maxDropFor(c.bot.getHealth()), air, avoidedNow(), null));
+				com.vale.helperbot.game.Digging.copyBag(c.bot), Mode.spareHealth(c.bot.getHealth()), air, avoidedNow(), null));
 	}
 
 	/** A search for further along: the breath the plan has for there, not what it has now. -1: now. */
 	private int breathAtStart = -1;
+	/** The same for the health it has to spare by then (see Mode#spareHealth). */
+	private int spareAtStart = -1;
 
 	/** Where the search under way (one of startPlanning's) set off from, and on what breath. */
 	private BlockPos searchFrom;
@@ -811,8 +814,10 @@ final class RouteSearch {
 			return; // (nowhere to go on from yet)
 		}
 		breathAtStart = c.pathAir.isEmpty() ? -1 : c.pathAir.get(c.pathAir.size() - 1);
+		spareAtStart = Math.max(0, Mode.spareHealth(c.bot.getHealth()) - c.hurtAhead());
 		lookahead = startSearch(end, endFloor, levels[c.trip.minLevel]).trace(c.bot, "lookahead");
 		breathAtStart = -1;
+		spareAtStart = -1;
 	}
 
 	/**

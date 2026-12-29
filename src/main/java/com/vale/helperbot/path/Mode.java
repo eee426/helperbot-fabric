@@ -1,5 +1,6 @@
 package com.vale.helperbot.path;
 
+import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 
 /**
@@ -12,7 +13,7 @@ public enum Mode {
 	NORMAL(5, true, 1.5, 1),
 	AGGRESSIVE(12, true, 1.0, 1);
 
-	/** Highest drop the bot will consider. Further limited by current health. */
+	/** Highest drop onto something hard it takes at all; hurt, less (see {@link #maxDropFor}). */
 	public final int maxDrop;
 	public final boolean sprint;
 	/**
@@ -65,11 +66,16 @@ public enum Mode {
 	}
 
 	/**
-	 * Drop limit for the current health: falls over {@link GameFacts#SAFE_FALL} blocks deal a point a block
-	 * more, and the bot always keeps at least 6 health (3 hearts) after landing.
+	 * Health a way that sets off on {@code health} may cost it in landings, all of them together: what's over
+	 * the {@link Conduct.Drops#KEEP_HEALTH} it keeps. Asked of each landing on its own, five ledges of 11 would
+	 * each be fine on full health, and kill it (FH1).
 	 */
-	public int maxDropFor(float health) {
-		int safeExtra = Math.max(0, (int) Math.floor(health) - 6);
-		return Math.min(maxDrop, GameFacts.SAFE_FALL + (this == SAFE ? 0 : safeExtra));
+	public static int spareHealth(float health) {
+		return Math.max(0, (int) Math.floor(health) - Conduct.Drops.KEEP_HEALTH);
+	}
+
+	/** Highest drop onto something hard with {@code spare} health to lose (see {@link #spareHealth}, MoveRules#hurt). */
+	public int maxDropFor(int spare) {
+		return Math.min(maxDrop, GameFacts.SAFE_FALL + spare);
 	}
 }

@@ -750,6 +750,10 @@ public final class MovementController {
 			if (path != null && index < path.size() && !feet().equals(path.get(index).from())) {
 				replan("不在这一步的起点（被推开或掉下去了）：在 " + feet().toShortString() + "，应该在 " + path.get(index).from().toShortString());
 			}
+			// Hurt since the plan was made (an arrow, hunger), it may not have the health for this landing any more.
+			if (path != null && index < path.size() && pathHurt.get(index) > Mode.spareHealth(bot.getHealth())) {
+				replan("血不够往下跳了（剩 " + (int) bot.getHealth() + " 点，这一跳要掉 " + pathHurt.get(index) + " 点）");
+			}
 			// Under water a route that gets there is walked to the end: thinking again every second
 			// cost nearly half the breath, standing still. Even with less breath than the plan has for
 			// here: whether what's left still does is the breathing layer's to say, every tick, from
@@ -1076,6 +1080,17 @@ public final class MovementController {
 	private double plannedTicks;
 	/** Breath the plan expects at the end of each step (see LocalPathfinder.Result#air). */
 	List<Integer> pathAir = List.of();
+	/** Health the plan has each step take, landing. */
+	private List<Integer> pathHurt = List.of();
+
+	/** What's left of the route takes so much health, landing. */
+	int hurtAhead() {
+		int hurt = 0;
+		for (int i = index; i < pathHurt.size(); i++) {
+			hurt += pathHurt.get(i);
+		}
+		return hurt;
+	}
 
 	/**
 	 * For the log: where it is in the plan, as the plan saw it (the step, the breath it expected at
@@ -1156,6 +1171,7 @@ public final class MovementController {
 		pathTicks = result.ticks();
 		plannedTicks = pathTicks.stream().mapToDouble(Double::doubleValue).sum();
 		pathAir = result.air();
+		pathHurt = result.hurt();
 		pathExpect = result.expect();
 		stepBegan = bot.tickCount;
 		pathReachesGoal = result.reachesGoal();

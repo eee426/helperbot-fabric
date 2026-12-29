@@ -34,18 +34,8 @@ public class HelperBot implements ModInitializer {
 		com.vale.helperbot.bot.MovementController.checkDoers();
 		// The restock reflex lives in the body; the fetching is the task layer's (see bot/Restock).
 		com.vale.helperbot.bot.BotPlayer.restockFinder = com.vale.helperbot.task.RestockStep::find;
-		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> BotCommands.register(dispatcher, registryAccess));		// Loot tables and world-gen data can change on /reload: forget what we derived from them.
-		ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
-			DropAnalysis.clearCache();
-			BiomeHints.clearCache();
-			RecipeIndex.clearCache();
-			com.vale.helperbot.game.MobDrops.clearCache();
-			com.vale.helperbot.game.StructureIndex.clearCache();
-			com.vale.helperbot.game.Interactions.clearCache();
-			com.vale.helperbot.knowledge.WhereFrom.clearCache();
-			com.vale.helperbot.knowledge.BuildingSources.clearCache();
-			warmUp(server);
-		});
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> BotCommands.register(dispatcher, registryAccess));
+		ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> readGame(server));
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> com.vale.helperbot.game.StructureOdds.stop());
 
@@ -53,10 +43,7 @@ public class HelperBot implements ModInitializer {
 			ProtectionZones.load(server);
 			com.vale.helperbot.guard.Restrictions.load(server);
 			long start = System.nanoTime();
-			warmUp(server);
-			BiomeHints.biomesFor(server.overworld(), java.util.List.of()); // reads every world-gen feature once
-			com.vale.helperbot.game.StructureIndex.warmUp(server.overworld());
-			com.vale.helperbot.game.Interactions.warmUp(server.overworld());
+			readGame(server);
 			// How likely each structure is to have what it can have: read from the world's data folder,
 			// or built in the background; no orders until then (see BotCommands).
 			com.vale.helperbot.game.StructureOdds.start(server);
@@ -128,13 +115,26 @@ public class HelperBot implements ModInitializer {
 	private static final Map<UUID, Long> lastBotInteraction = new HashMap<>();
 
 	/**
-	 * Builds what the first plan would otherwise build on the spot, freezing the game meanwhile
+	 * Everything read off the game's data, read anew: on opening a world and on /reload. What's known from
+	 * before goes first, for the data may have changed, and in single player the game may have had another world
+	 * open, or this one: its biomes and structures were other objects then, and none of what the tables say of
+	 * them would match (GD1). Something new that's remembered from the game's data is cleared here too.
+	 *
+	 * <p>Then what the first plan would otherwise build on the spot, freezing the game meanwhile
 	 * (about a third of a second here, some 20 seconds on a phone): every block's drops, every
-	 * recipe, every mob's drops (each killed 60 times on paper) and where mobs spawn. The mobs'
-	 * "killer" is a stand-in player, since none is around yet; drops come out the same.
-	 * Also what the pathfinder asks of each block state (tags may have changed on reload).
+	 * recipe, every mob's drops (each killed 60 times on paper) and where mobs spawn, what biomes and
+	 * structures have. The mobs' "killer" is a stand-in player, since none is around yet; drops come out
+	 * the same. Also what the pathfinder asks of each block state (tags may have changed on reload).
 	 */
-	private static void warmUp(net.minecraft.server.MinecraftServer server) {
+	public static void readGame(net.minecraft.server.MinecraftServer server) {
+		DropAnalysis.clearCache();
+		BiomeHints.clearCache();
+		RecipeIndex.clearCache();
+		com.vale.helperbot.game.MobDrops.clearCache();
+		com.vale.helperbot.game.StructureIndex.clearCache();
+		com.vale.helperbot.game.Interactions.clearCache();
+		com.vale.helperbot.knowledge.WhereFrom.clearCache();
+		com.vale.helperbot.knowledge.BuildingSources.clearCache();
 		var level = server.overworld();
 		com.vale.helperbot.path.BlockTable.build();
 		DropAnalysis.warmUp(level);
@@ -145,5 +145,8 @@ public class HelperBot implements ModInitializer {
 		com.vale.helperbot.game.MobDrops.sources(level, net.fabricmc.fabric.api.entity.FakePlayer.get(level),
 				net.minecraft.world.item.Items.BONE);
 		com.vale.helperbot.game.MobDrops.spawnBiomes(level, net.minecraft.world.entity.EntityType.PIG);
+		BiomeHints.biomesFor(level, java.util.List.of());
+		com.vale.helperbot.game.StructureIndex.warmUp(level);
+		com.vale.helperbot.game.Interactions.warmUp(level);
 	}
 }

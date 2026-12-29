@@ -9,7 +9,8 @@ package com.vale.helperbot.path;
  * @param floor   the feet's height where it ends
  * @param inPlace how much of its time is spent where it sets off, before it goes anywhere
  * @param breath  what it has by then
+ * @param hurt    health it takes, landing
  * @param after   the world once it's done: what it digs dug, what it lays laid
  */
-public record Candidate(PathStep step, double floor, double cost, double ticks, double inPlace, double breath, AfterRoute after) {
+public record Candidate(PathStep step, double floor, double cost, double ticks, double inPlace, double breath, int hurt, AfterRoute after) {
 }

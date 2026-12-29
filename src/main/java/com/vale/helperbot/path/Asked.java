@@ -10,6 +10,7 @@ import net.minecraft.world.entity.player.Inventory;
  * trip has seen (see Seen), which only ever takes ways out away.
  *
  * @param floor  how high it stands in {@code from}
+ * @param spare  health landings may cost it (see Mode#spareHealth)
  * @param bag    tools and blocks, a copy (see Digging#copyBag)
  * @param air    under water no two are the same: the breath runs on
  * @param closed cells it was steering round for a while (see Avoided)
@@ -18,19 +19,19 @@ import net.minecraft.world.entity.player.Inventory;
  *               may have been cut short, and all of the copy counts. In the Nether the lava runs somewhere all the time, or a
  *               chunk comes in: with all 64 blocks round to be the same, no two looks ever were
  */
-public record Asked(PathGoal goal, Snapshot world, LocalPathfinder.Limits limits, BlockPos from, double floor, Inventory bag, int maxDrop,
+public record Asked(PathGoal goal, Snapshot world, LocalPathfinder.Limits limits, BlockPos from, double floor, Inventory bag, int spare,
 					Air.Profile air, Avoided closed, Box looked) {
 	/** The cells between these two. */
 	public record Box(BlockPos from, BlockPos to) {
 	}
 
 	Asked looked(Box all) {
-		return new Asked(goal, world, limits, from, floor, bag, maxDrop, air, closed, all);
+		return new Asked(goal, world, limits, from, floor, bag, spare, air, closed, all);
 	}
 
 	/** Not with cells to steer round for a while: they open again, by themselves. */
 	public boolean same(Asked now) {
-		return goal == now.goal && limits.equals(now.limits) && from.equals(now.from) && floor == now.floor && maxDrop == now.maxDrop && air.equals(now.air)
+		return goal == now.goal && limits.equals(now.limits) && from.equals(now.from) && floor == now.floor && spare == now.spare && air.equals(now.air)
 				&& closed.closed().isEmpty() && now.closed.closed().isEmpty() && KeptMaps.sameBag(bag, now.bag)
 				&& (looked == null ? world.sameBlocks(now.world) : world.sameBlocks(now.world, looked.from, looked.to));
 	}

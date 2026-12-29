@@ -1,5 +1,6 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.path.moves.MoveRules;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.BlockTable;
 import com.vale.helperbot.path.Foothold;
@@ -315,9 +316,9 @@ final class Body {
 			return;
 		}
 		if (!Double.isNaN(airborneFromY)) {
-			double fallen = airborneFromY - y;
-			if (fallen > GameFacts.SAFE_FALL) {
-				bot.hurtServer(bot.level(), bot.damageSources().fall(), (float) Math.ceil(fallen - GameFacts.SAFE_FALL));
+			int hurt = MoveRules.hurt(airborneFromY - y);
+			if (hurt > 0) {
+				bot.hurtServer(bot.level(), bot.damageSources().fall(), hurt);
 			}
 		}
 		airborneFromY = Double.NaN;
