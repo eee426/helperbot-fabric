@@ -70,9 +70,9 @@ final class RouteSearch {
 		if (c.go.search != null) {
 			c.go.search.cancel();
 		}
-		c.go.search = startSearch(from, c.floor(), new LocalPathfinder.Limits(radius, last.up(), last.down(), Budgets.Route.ZONE_NODES), searchGoal, ahead).trace(c.bot, "zone");
+		started(startSearch(from, c.floor(), new LocalPathfinder.Limits(radius, last.up(), last.down(), Budgets.Route.ZONE_NODES), searchGoal, c.go.target, c.go.horizontalOnly, ahead, true)
+				.trace(c.bot, "zone"), from);
 		c.go.zoneSearch = true;
-		c.go.searchedAt = c.bot.tickCount;
 		return true;
 	}
 
@@ -116,10 +116,9 @@ final class RouteSearch {
 		int lowest = level.getMinY();
 		int side = 16 + Math.max(Math.max(from.getX() - minX, maxX - from.getX()), Math.max(from.getZ() - minZ, maxZ - from.getZ()));
 		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(side, top - from.getY(), from.getY() - lowest, Budgets.Route.WAY_NODES);
-		c.go.search = startSearch(Snapshot.box(level, minX, lowest, minZ, maxX, top, maxZ), from, c.floor(), limits, c.go.goal, null, true, true)
-				.trace(c.bot, c.go.wayDug ? "way-dig" : "way");
+		started(startSearch(Snapshot.box(level, minX, lowest, minZ, maxX, top, maxZ), from, c.floor(), limits, c.go.goal, c.go.target, c.go.horizontalOnly, null, true, true)
+				.trace(c.bot, c.go.wayDug ? "way-dig" : "way"), from);
 		c.go.zoneSearch = false;
-		c.go.searchedAt = c.bot.tickCount;
 	}
 
 	/** What the search of MovementController#findWay came to. */
@@ -155,7 +154,7 @@ final class RouteSearch {
 		c.go.wayEnd = result.steps().isEmpty() ? c.feet() : result.steps().get(result.steps().size() - 1).to();
 		c.go.wayWorld = result.end();
 		if (result.steps().isEmpty()) {
-			c.arrived(null);
+			there(null);
 			return;
 		}
 		c.adopt(result, false);
@@ -209,10 +208,9 @@ final class RouteSearch {
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		// The kernel's own estimate, from the blocks (see BlockMap). It was the trip estimate, which took
 		// the sea for rock: 21 blocks down in a pool was 10000 ticks off, and the way was never found (W34).
-		c.go.search = startSearch(world, from, c.floor(), limits, c.go.goal, null, true, false).trace(c.bot, "locked");
+		started(startSearch(world, from, c.floor(), limits, c.go.goal, c.go.target, c.go.horizontalOnly, null, true, false).trace(c.bot, "locked"), from);
 		c.go.lockedSearch = true;
 		c.go.search.await(Budgets.Route.PLAN_WAIT_NANOS);
-		c.go.searchedAt = c.bot.tickCount;
 	}
 
 	/** What {@link #startLocked} came to. No is only believed with the head out: see {@link MovementController.Why#NO_WAY}. */
@@ -225,7 +223,7 @@ final class RouteSearch {
 		LocalPathfinder.Result result = job.result();
 		if (result.reachesGoal()) {
 			if (result.steps().isEmpty()) {
-				c.arrived(result.work());
+				there(result.work());
 				return;
 			}
 			c.bot.log("规划出 " + result.steps().size() + " 步（全量，能到终点）");
@@ -260,6 +258,71 @@ final class RouteSearch {
 		return true;
 	}
 
+	/**
+	 * The way back onto the route in hand, to any of the cells it can be gone on with from (see Route#joins), whichever gets it to the
+	 * furthest of them soonest: in the smallest window, gone through to the end.
+	 */
+	void startRejoin(java.util.Map<BlockPos, Integer> joins) {
+		cancelSearches();
+		Route route = c.go.route;
+		int last = joins.values().stream().mapToInt(i -> i).max().orElseThrow();
+		java.util.Map<BlockPos, Double> left = new java.util.HashMap<>();
+		joins.forEach((cell, step) -> left.put(cell, route.ticks(step, last)));
+		PathGoal goal = new PathGoal() {
+			@Override
+			public boolean test(net.minecraft.world.level.BlockGetter world, BlockPos feet, double floor) {
+				return left.containsKey(feet);
+			}
+
+			@Override
+			public double extraWork(net.minecraft.world.level.BlockGetter world, BlockPos feet, double floor) {
+				return left.getOrDefault(feet, 0.0);
+			}
+
+			@Override
+			public List<Place> places() {
+				return left.keySet().stream().map(cell -> new Place(net.minecraft.world.phys.Vec3.atBottomCenterOf(cell), 0)).toList();
+			}
+		};
+		BlockPos from = c.feet();
+		BlockPos nearest = joins.keySet().stream().min(java.util.Comparator.comparingDouble(from::distSqr)).orElseThrow();
+		started(startSearch(from, c.floor(), LocalPathfinder.levels(c.headUnderwater())[0], goal, nearest, false, null, true).trace(c.bot, "rejoin"), from);
+		c.go.joins = joins;
+		c.go.search.await(Budgets.Route.PLAN_WAIT_NANOS);
+	}
+
+	/** What {@link #startRejoin} came to: on along the route, or, with no way back near here, the whole way over again. */
+	private void endRejoin() {
+		LocalPathfinder.Result back = c.go.search.result();
+		java.util.Map<BlockPos, Integer> joins = c.go.joins;
+		BlockPos end = back.steps().isEmpty() ? c.go.searchFrom : back.steps().get(back.steps().size() - 1).to();
+		int radius = c.go.search.limits().radiusXZ();
+		c.go.search = null;
+		c.go.joins = null;
+		c.resetStep();
+		if (back.reachesGoal() && joins.containsKey(end)) {
+			c.rejoin(back, joins.get(end));
+		} else {
+			c.replan("±" + radius + " 格内接不回原来的路");
+		}
+	}
+
+	/** The search under way from now on. */
+	private void started(PathJob job, BlockPos from) {
+		c.go.search = job;
+		c.go.searchFrom = from;
+		c.go.searchedAt = c.bot.tickCount;
+	}
+
+	/** It's where it was going as it is, says a search; that's where it was when it asked: not there now, it asks again. */
+	private void there(List<BlockPos> work) {
+		if (c.feet().equals(c.go.searchFrom)) {
+			c.arrived(work);
+		} else {
+			c.replan("想好的时候已经不在原来站的地方了");
+		}
+	}
+
 	void startPlanning(int levelIndex) {
 		if (c.go.locked) {
 			startLocked();
@@ -273,18 +336,16 @@ final class RouteSearch {
 		if (c.go.search != null) {
 			c.go.search.cancel();
 		}
-		c.go.searchFrom = c.feet();
 		c.go.searchFloor = c.floor();
 		c.go.searchBreath = Air.budget(c.bot);
 		// On the way up for air the window is gone through to the end (see LocalPathfinder#whole): the
 		// goal is anywhere to breathe, and the place it heads for is only straight up. As a partial
 		// search it stopped at the window's edge, under a lid of rock 18 up, with the air 8 blocks off
 		// to the side under a wall, and drowned there.
-		c.go.search = startSearch(c.feet(), c.floor(), window(levelIndex), c.go.goal, null, c.go.forAir).trace(c.bot, "level-" + levelIndex);
+		started(startSearch(c.feet(), c.floor(), window(levelIndex), c.go.forAir).trace(c.bot, "level-" + levelIndex), c.feet());
 		long started = System.nanoTime();
 		c.go.search.await(Budgets.Route.PLAN_WAIT_NANOS);
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
-		c.go.searchedAt = c.bot.tickCount;
 	}
 
 	/**
@@ -302,22 +363,16 @@ final class RouteSearch {
 	 * it reads (tools, cells to avoid, the last route), so it never touches what the server thread
 	 * is changing meanwhile. The copying is timed as pathfinding on the server thread.
 	 */
-	private PathJob startSearch(BlockPos start, double startFloor, LocalPathfinder.Limits limits) {
-		return startSearch(start, startFloor, limits, c.go.goal, null, false);
+	private PathJob startSearch(BlockPos start, double startFloor, LocalPathfinder.Limits limits, boolean whole) {
+		return startSearch(start, startFloor, limits, c.go.goal, c.go.target, c.go.horizontalOnly, null, whole);
 	}
 
-	/** A search through a protected area (see startZoneSearch). */
-	private PathJob startSearch(BlockPos start, double startFloor, LocalPathfinder.Limits limits, PathGoal goal,
-								java.util.function.ToDoubleFunction<BlockPos> ahead) {
-		return startSearch(start, startFloor, limits, goal, ahead, true);
-	}
-
-	private PathJob startSearch(BlockPos start, double startFloor, LocalPathfinder.Limits limits, PathGoal goal,
+	private PathJob startSearch(BlockPos start, double startFloor, LocalPathfinder.Limits limits, PathGoal goal, BlockPos target, boolean horizontalOnly,
 								java.util.function.ToDoubleFunction<BlockPos> ahead, boolean whole) {
-		return startSearch(Snapshot.around(c.bot.level(), start, limits, c.airProfile().limited()), start, startFloor, limits, goal, ahead, whole, false);
+		return startSearch(Snapshot.around(c.bot.level(), start, limits, c.airProfile().limited()), start, startFloor, limits, goal, target, horizontalOnly, ahead, whole, false);
 	}
 
-	private PathJob startSearch(Snapshot world, BlockPos start, double startFloor, LocalPathfinder.Limits limits, PathGoal goal,
+	private PathJob startSearch(Snapshot world, BlockPos start, double startFloor, LocalPathfinder.Limits limits, PathGoal goal, BlockPos target, boolean horizontalOnly,
 								java.util.function.ToDoubleFunction<BlockPos> ahead, boolean whole, boolean reachOnly) {
 		long started = System.nanoTime();
 		Air.Profile air = c.airProfile();
@@ -332,7 +387,7 @@ final class RouteSearch {
 			favored.addAll(c.go.toWalk); // (thinking ahead from the path's end, all of it is behind)
 		}
 		LocalPathfinder finder = new LocalPathfinder(world, tools, c.go.mode, spare, start, startFloor,
-				goal, c.go.target, c.go.horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
+				goal, target, horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
 				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.errand() ? null : c.go.trip.seen);
 		if (reachOnly) {
 			int lowest = start.getY(), highest = lowest;
@@ -432,7 +487,7 @@ final class RouteSearch {
 		}
 		breathAtStart = breath;
 		cancelQuestion();
-		c.go.question = new Question(startSearch(from, floor, limits, c.go.goal, null, c.go.forAir).trace(c.bot, "air-check"), c.go.goal, from, floor, limits, breathThen, breath);
+		c.go.question = new Question(startSearch(from, floor, limits, c.go.forAir).trace(c.bot, "air-check"), c.go.goal, from, floor, limits, breathThen, breath);
 		breathAtStart = -1;
 		c.go.searchedAt = c.bot.tickCount;
 		return true;
@@ -593,6 +648,8 @@ final class RouteSearch {
 
 	void cancelSearches() {
 		c.go.lockedSearch = false;
+		c.go.zoneSearch = false;
+		c.go.joins = null;
 		if (c.go.search != null) {
 			c.go.search.cancel();
 			c.go.search = null;
@@ -619,6 +676,10 @@ final class RouteSearch {
 		}
 		if (c.go.wayTargets != null) {
 			endWay();
+			return;
+		}
+		if (c.go.joins != null) {
+			endRejoin();
 			return;
 		}
 		if (c.go.lockedSearch) {
@@ -692,7 +753,7 @@ final class RouteSearch {
 		c.go.search = null;
 		c.resetStep();
 		if (result.reachesGoal() && result.steps().isEmpty()) {
-			c.arrived(result.work()); // it's already where the plan would have it
+			there(result.work());
 			return;
 		}
 		if (result.steps().isEmpty()) {
@@ -763,7 +824,7 @@ final class RouteSearch {
 		}
 		breathAtStart = c.go.route.air.get(c.go.route.air.size() - 1);
 		spareAtStart = Math.max(0, Mode.spareHealth(c.bot.getHealth()) - c.go.route.hurtAhead());
-		c.go.lookahead = startSearch(end, endFloor, c.go.levels[c.go.trip.minLevel]).trace(c.bot, "lookahead");
+		c.go.lookahead = startSearch(end, endFloor, c.go.levels[c.go.trip.minLevel], false).trace(c.bot, "lookahead");
 		breathAtStart = -1;
 		spareAtStart = -1;
 	}

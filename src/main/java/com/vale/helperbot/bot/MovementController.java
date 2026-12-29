@@ -419,9 +419,33 @@ public final class MovementController {
 		stop();
 		go = borrowed.pop().was();
 		com.vale.helperbot.trace.Trace.event(bot, "move.giveBack", "by", by, "at", feet(), "status", go.status, "target", go.target);
-		if (go.status == Status.MOVING) {
-			replan(why);
+		if (go.status != Status.MOVING) {
+			return;
 		}
+		if (by == BotPlayer.Layer.BREATH) {
+			replan(why); // (with other breath than it had, it's another question)
+			return;
+		}
+		bot.log(why);
+		if (go.route != null && !go.replanRequested && !feet().equals(go.route.at())) {
+			offRoute();
+		}
+	}
+
+	/**
+	 * Before {@link #giveBack}, what it was taken from being at something where it stood (mining from there, by its furnace, standing
+	 * about): back there first. True: it's on its way.
+	 */
+	public boolean headBack() {
+		Borrowed from = borrowed.peek();
+		if (from == null || from.was().status == Status.MOVING || from.was().status == Status.FAILED || go.status == Status.FAILED || feet().equals(from.at())) {
+			return false;
+		}
+		if (go.status != Status.MOVING || !from.at().equals(go.target)) {
+			stop();
+			errand((w, p, floor) -> p.equals(from.at()), from.at(), "回到原来站的地方");
+		}
+		return true;
 	}
 
 	/** Whatever it's at, whoever has it: over. A new task, or none. */
@@ -560,12 +584,11 @@ public final class MovementController {
 	private void tickMoving() {
 		// Gravity first, whatever it's busy with (mining, waiting, thinking): only going somewhere
 		// moves it vertically itself, or falling where the step says so. If the floor went (e.g. a player dug it out
-		// mid-mining), drop what it was doing and re-plan from wherever it lands.
+		// mid-mining), drop what it was doing, and on from wherever it lands (see #offRoute).
 		boolean falls = !underWay && !body.isSupported();
 		if (falls && !fallsNext()) {
-			if (hands.breaking() != null || now > 0) {
-				replan("脚下的方块没了，先掉下去");
-			}
+			hands.abortBreaking();
+			resetStep();
 			body.fall(go.status == Status.ARRIVED);
 			return;
 		}
@@ -615,7 +638,7 @@ public final class MovementController {
 			boolean atEnd = go.route != null && go.route.over();
 			Foothold.Spot at = body.spot();
 			if (go.goal.test(bot.level(), at.cell(), at.feet()) && (atEnd && routeReachesGoal() || go.goal.extraWork(bot.level(), at.cell(), at.feet()) <= 0)
-					|| atEnd && go.route.work != null) {
+					|| atEnd && go.route.work != null && at.cell().equals(go.route.end())) {
 				// Arrived means at the middle of the cell, which is where plans and goals take it to
 				// stand (what it sees and reaches from there). Pushed or shuffled off it (after picking
 				// something up, say), it saw a block from the middle that was hidden from where it was.
@@ -625,10 +648,19 @@ public final class MovementController {
 				arrived(go.route == null ? null : go.route.work);
 				return false;
 			}
-			// Not where the next step starts (fell into a hole someone dug, got pushed...): the rest
-			// of this path no longer applies.
-			if (go.route != null && !go.route.over() && !feet().equals(go.route.at())) {
-				replan("不在这一步的起点（被推开或掉下去了）：在 " + feet().toShortString() + "，应该在 " + go.route.at().toShortString());
+			// Not where the next step sets off from: fell into a hole someone dug, got pushed.
+			if (go.route != null && !go.replanRequested && !at.cell().equals(go.route.at())) {
+				if (strike(go.route.step())) {
+					replan("不在这一步的起点（被推开或掉下去了）：在 " + at.cell().toShortString() + "，应该在 " + go.route.at().toShortString());
+				} else {
+					offRoute();
+					if (go.search != null) {
+						routes.continuePlanning();
+					}
+				}
+				if (go.search != null || go.route != null && !at.cell().equals(go.route.at())) {
+					return false;
+				}
 			}
 			// Hurt since the plan was made (an arrow, hunger), it may not have the health for this landing any more.
 			if (go.route != null && !go.route.over() && go.route.hurt.get(go.route.index) > Mode.spareHealth(bot.getHealth())) {
@@ -1017,6 +1049,32 @@ public final class MovementController {
 		follow(new Route(result, go.goal, zone)); // (a goal changed since the search began cancels it: see retarget, replan)
 	}
 
+	/**
+	 * The route in hand still goes there, and it's off it (pushed, fallen, back from a fight): on from here, if a step to come sets off
+	 * from here; else back onto it wherever that gets there soonest (see RouteSearch#startRejoin). The whole way over again takes
+	 * seconds on a slow machine, standing there, and is asked for only if there's no way back.
+	 */
+	private void offRoute() {
+		java.util.Map<BlockPos, Integer> joins = go.route.joins(bot.level());
+		Integer on = joins.get(feet());
+		com.vale.helperbot.trace.Trace.event(bot, "move.off", "at", feet(), "should", go.route.at(), "step", go.route.index, "of", go.route.steps.size(), "joins", joins.size(), "on", on);
+		hands.abortBreaking();
+		resetStep();
+		if (on == null) {
+			routes.startRejoin(joins);
+			return;
+		}
+		go.route.index = on;
+		stepBegan = bot.tickCount;
+	}
+
+	/** Back onto the route in hand by this way, and on from step {@code on} of it. */
+	void rejoin(LocalPathfinder.Result back, int on) {
+		bot.log("走 " + back.steps().size() + " 步接回原来的路（第 " + (on + 1) + "/" + go.route.steps.size() + " 步）");
+		com.vale.helperbot.trace.Trace.event(bot, "move.rejoin", "steps", back.steps().size(), "on", on, "of", go.route.steps.size());
+		follow(go.route.after(back, on));
+	}
+
 	private void follow(Route route) {
 		go.route = route;
 		stepBegan = bot.tickCount;
@@ -1097,28 +1155,39 @@ public final class MovementController {
 		dropRoute();
 	}
 
+	/**
+	 * This step went wrong. Whatever the reason, the same step from the same place going wrong again and again
+	 * (e.g. in a waterfall: plan one step up, it fails, plan the same step...) means the plan's
+	 * picture of it is wrong: keep out of where it leads for a while, so the next plan
+	 * finds another way. True: that's now. (Null, past the last one: nothing to go wrong.)
+	 */
+	private boolean strike(PathStep step) {
+		if (step == null) {
+			return false;
+		}
+		Memory.Timed timed = bot.memory().timed;
+		if (step.sameAs(timed.failedStep) && bot.tickCount - timed.failedStepTick <= Budgets.Watchdog.SAME_STEP_WINDOW) {
+			timed.failedStepCount++;
+		} else {
+			timed.failedStep = step;
+			timed.failedStepCount = 1;
+		}
+		timed.failedStepTick = bot.tickCount;
+		if (timed.failedStepCount < Budgets.Watchdog.SAME_STEP_FAILURES) {
+			return false;
+		}
+		giveUpOn(step);
+		bot.log("同一步（" + step.from().toShortString() + " → " + step.to().toShortString() + "）连续失败 "
+				+ timed.failedStepCount + " 次，暂时当它走不通");
+		timed.failedStep = null;
+		timed.failedStepCount = 0;
+		return true;
+	}
+
 	/** The way in hand is no use any more, nor any search under way. */
 	private void dropRoute() {
-		if (go.route != null && !go.route.over()) {
-			// Whatever the reason, the same step from the same place going wrong again and again
-			// (e.g. in a waterfall: plan one step up, it fails, plan the same step...) means the plan's
-			// picture of it is wrong: keep out of where it leads for a while, so the next plan
-			// finds another way.
-			PathStep step = go.route.step();
-			if (step.sameAs(bot.memory().timed.failedStep) && bot.tickCount - bot.memory().timed.failedStepTick <= Budgets.Watchdog.SAME_STEP_WINDOW) {
-				bot.memory().timed.failedStepCount++;
-			} else {
-				bot.memory().timed.failedStep = step;
-				bot.memory().timed.failedStepCount = 1;
-			}
-			bot.memory().timed.failedStepTick = bot.tickCount;
-			if (bot.memory().timed.failedStepCount >= Budgets.Watchdog.SAME_STEP_FAILURES) {
-				giveUpOn(step);
-				bot.log("同一步（" + step.from().toShortString() + " → " + step.to().toShortString() + "）连续失败 "
-						+ bot.memory().timed.failedStepCount + " 次，暂时当它走不通");
-				bot.memory().timed.failedStep = null;
-				bot.memory().timed.failedStepCount = 0;
-			}
+		if (go.route != null) {
+			strike(go.route.step());
 		}
 		hands.abortBreaking();
 		go.route = null;
@@ -1227,10 +1296,11 @@ public final class MovementController {
 	}
 
 	private void executeStep(PathStep step) {
-		// Dropped below both ends of this step (the floor was dug out from under us): re-plan
+		// Dropped below both ends of this step (the floor was dug out from under us): on
 		// from where we are instead of jumping at a ledge that's no longer within reach.
 		if (bot.getY() < Math.min(step.from().getY(), step.to().getY()) - 0.6 && !body.isInWater()) {
-			replan("掉到了这一步的起点和终点下面");
+			hands.abortBreaking();
+			resetStep(); // (then it's off the route: see #goOn)
 			return;
 		}
 		Doing d = doing();

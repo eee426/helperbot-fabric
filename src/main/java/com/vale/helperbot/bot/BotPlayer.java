@@ -537,6 +537,9 @@ public class BotPlayer extends ServerPlayer {
 		Mob threat = pickThreat();
 		if (threat == null) {
 			if (inCombat && --calmTicks <= 0) {
+				if (movement.headBack()) {
+					return true;
+				}
 				inCombat = false;
 				chasing = null;
 				log("周围安全了，继续任务");
