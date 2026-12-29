@@ -321,10 +321,9 @@ public final class Fight {
 		return Math.max(mob.getY() - eye, eye - mob.getY() - mob.getBbHeight()) < Budgets.Fight.REACH / 2 ? way : null;
 	}
 
-	/** Ticks till a blow at it would count (see {@link #strike}). */
+	/** Ticks till a blow at it would count (see {@link #strike}): charged in full, and the mob hurt again by it. */
 	private int charged(LivingEntity target) {
-		float full = bot.getCurrentItemAttackStrengthDelay();
-		return Math.max(target.invulnerableTime - GameFacts.SHRUGS_OFF_OVER, (int) Math.ceil((GameFacts.FULL_CHARGE - bot.getAttackStrengthScale(0.5f)) * full));
+		return Math.max(target.invulnerableTime - GameFacts.SHRUGS_OFF_OVER, Attacks.chargedIn(bot));
 	}
 
 	/**
@@ -335,7 +334,7 @@ public final class Fight {
 	 */
 	public boolean strike(LivingEntity target) {
 		holdWeapon();
-		if (bot.getAttackStrengthScale(0.5f) <= GameFacts.FULL_CHARGE || target.invulnerableTime > GameFacts.SHRUGS_OFF_OVER) {
+		if (charged(target) > 0) {
 			return false;
 		}
 		bot.attack(target);
@@ -346,7 +345,7 @@ public final class Fight {
 	/** Take out what hurts most (see Attacks#best). Nothing if what's in hand is as good: every swap starts the charge over. */
 	public void holdWeapon() {
 		Attacks.Weapon best = Attacks.best(bot, bot.getInventory()), held = Attacks.weapon(bot, bot.getInventory().getSelectedSlot(), bot.getMainHandItem());
-		if (best.slot() >= 0 && best.damage() / best.every() > held.damage() / held.every()) {
+		if (best.slot() >= 0 && best.beats(held)) {
 			bot.movement().hands().selectSlot(best.slot());
 		}
 	}

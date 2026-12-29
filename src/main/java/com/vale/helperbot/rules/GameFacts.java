@@ -175,9 +175,6 @@ public final class GameFacts {
 
 	// ---- Fighting
 
-	/** Charged over this much, a blow has all its strength, and its extras (Player#attack). */
-	public static final float FULL_CHARGE = 0.9f;
-
 	/** Hurt, a mob (or a player) is safe for 20 ticks (Entity#invulnerableTime), and with more than this many left shrugs off anything no stronger than what hurt it (LivingEntity#hurtServer). */
 	public static final int SHRUGS_OFF_OVER = 10;
 

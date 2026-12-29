@@ -20,6 +20,7 @@ import net.minecraft.world.entity.projectile.hurtingprojectile.SmallFireball;
 import net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -73,16 +74,27 @@ public final class Attacks {
 		return who.getAttribute(Attributes.ATTACK_DAMAGE) == null ? 0 : who.getAttributeValue(Attributes.ATTACK_DAMAGE);
 	}
 
+	/** So many whole ticks of a charge, but for a hair: the game's own sums come out that much short of full, a sword's speed is 1.5999999. */
+	private static double whole(double ticks) {
+		return Math.ceil(ticks - 1e-3);
+	}
+
+	/** Ticks till a blow of its is charged in full, with what it has in hand; sooner it's worth a fifth, and the rest by the square of the charge (Player#baseDamageScaleFactor). */
+	public static int chargedIn(Player who) {
+		return Math.max(0, (int) whole((1 - who.getAttackStrengthScale(0.5f)) * who.getCurrentItemAttackStrengthDelay()));
+	}
+
 	/** One weapon, or the bare hand (slot -1): the damage of a blow with all its strength, before armour, and the ticks from one that counts to the next. */
 	public record Weapon(int slot, double damage, double every) {
-		private boolean beats(Weapon other) {
+		/** Hurts more than that one, blow after blow. */
+		public boolean beats(Weapon other) {
 			return damage / every > other.damage / other.every;
 		}
 	}
 
 	/**
 	 * What in this bag hurts most, blow after blow: sword, axe, pickaxe, whatever has the numbers, but for one worn down to its last point (see
-	 * BreakTimes#usedUp). Struck sooner than charged, a blow is worth a fifth, and sooner than {@link GameFacts#SHRUGS_OFF_OVER} ticks after the last, nothing.
+	 * BreakTimes#usedUp). Each blow is let charge in full (see {@link #chargedIn}); sooner than {@link GameFacts#SHRUGS_OFF_OVER} ticks after the last, it would be worth nothing.
 	 */
 	public static Weapon best(LivingEntity who, Inventory bag) {
 		Weapon best = weapon(who, -1, ItemStack.EMPTY);
@@ -101,7 +113,7 @@ public final class Attacks {
 	/** This one, or the bare hand for an empty stack. */
 	public static Weapon weapon(LivingEntity who, int slot, ItemStack stack) {
 		double[] bare = Vitals.baseAttack(who), add = Vitals.attackBonus(stack);
-		return new Weapon(slot, bare[0] + add[0], Math.max(GameFacts.SHRUGS_OFF_OVER, Math.ceil(GameFacts.FULL_CHARGE * 20 / Math.max(0.1, bare[1] + add[1]))));
+		return new Weapon(slot, bare[0] + add[0], Math.max(GameFacts.SHRUGS_OFF_OVER, whole(20 / Math.max(0.1, bare[1] + add[1]) - 0.5)));
 	}
 
 	/** Blocks a tick it comes at on foot, going at it: pushed by the square of its speed, as mobs are (Mob#setSpeed, LivingEntity#moveRelative). */
