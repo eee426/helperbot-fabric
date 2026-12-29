@@ -389,7 +389,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（311 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（327 个），编号和 `REGRESSION_TESTS.md` 对应 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `BodyExam` | 身体的框（`BodyBox`、`Foothold#spot`）跟游戏自己的碰撞对答案：出题考（BB1），真身体站一遍（BB2） |
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
@@ -407,9 +407,11 @@
 | 每一步和计划对时间 | `timeSteps`、`timeDoings`、`dugOnTime`；整趟合计 `timeWay`、`onTime`。背后只有一个钩子（`MovementController.stepTap`），后开的会顶掉先开的 |
 | 保护区；岩浆池；地窖；瀑布悬崖；水洞；1×1 的深坑（要放工作台）；顶上封死、空气在旁边的水池 | `protect`、`zoneWithDeadEnds`；`lavaPool`；`cellar`；`cliffWithWaterfall`；`airHole`；`pit`；`inRoofedPool` |
 | 隔着沟、没方块过不去的小岛；机器人路上挖一格就往它头上倒水（让它挖不了） | `gulf`；`waterOnItsHead` |
+| 打架：换成夜里和普通难度；放一只盯着它的怪；让它站着不动；放在自己的柱子上；活着做完就过，顺便报血和想了几次路 | `fight`；`foe`；`stuck`；`perched`；`fought` |
+| 只看怎么样、不判输赢 | `Scenario#measuredOnly` |
 | 把气降到刚好要去换；规划不出来时说原因 | `needsAirNow`；`whyNoPlan` |
 
-改了整个服务器的设置（视距之类）要能自己恢复，场景可能中途就结束：放在 `ScenarioRunner` 的收尾里。
+改了整个服务器的设置（视距、难度、时间之类）要能自己恢复，场景可能中途就结束：放在 `ScenarioRunner` 的收尾里。
 
 ### 详细记录 `trace/`
 

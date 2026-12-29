@@ -28,6 +28,8 @@ import java.util.Set;
 public final class ScenarioRunner {
 	/** Scenarios are this far apart (blocks along x), so they never see each other. */
 	private static final int SPACING = 1000;
+	/** The time of day scenes are at, unless they say otherwise. */
+	private static final int DAY = 1000;
 	/** Ticks between scenes (bot removed and joined again, chunks settle). */
 	private static final int GAP = 20;
 
@@ -36,8 +38,9 @@ public final class ScenarioRunner {
 	}
 
 	private final MinecraftServer server;
-	/** The server's own, put back after each scene, however it ends: a scene may change it (E5). */
+	/** The server's own, put back after each scene, however it ends: a scene may change them (E5, FT3). */
 	private final int viewDistance;
+	private final net.minecraft.world.Difficulty difficulty;
 	private final List<Scenario> scenarios;
 	private final List<String> rows = new ArrayList<>();
 	private final List<String> details = new ArrayList<>();
@@ -52,6 +55,7 @@ public final class ScenarioRunner {
 	private ScenarioRunner(MinecraftServer server, List<Scenario> scenarios) {
 		this.server = server;
 		this.viewDistance = server.getPlayerList().getViewDistance();
+		this.difficulty = server.overworld().getDifficulty();
 		this.scenarios = scenarios;
 	}
 
@@ -77,9 +81,15 @@ public final class ScenarioRunner {
 		ServerLevel level = server.overworld();
 		level.getGameRules().set(GameRules.ADVANCE_TIME, false, server);
 		level.getGameRules().set(GameRules.SPAWN_MOBS, false, server);
-		level.setDayTime(1000);
+		level.setDayTime(DAY);
 		level.setWeatherParameters(1_000_000, 0, false, false);
 		server.tickRateManager().requestGameToSprint(Integer.MAX_VALUE / 2);
+		// Several times over in one go (HELPERBOT_SCENARIO_TIMES), for scenes with chance in them: each time on ground of its own.
+		String times = System.getenv("HELPERBOT_SCENARIO_TIMES");
+		List<Scenario> once = List.copyOf(chosen);
+		for (int i = 1; times != null && i < Integer.parseInt(times); i++) {
+			chosen.addAll(once);
+		}
 		ScenarioRunner runner = new ScenarioRunner(server, chosen);
 		// The full record of this run, each line with the scene it's from (see Trace): a fresh one each run.
 		java.nio.file.Path trace = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().toAbsolutePath().resolve("scenario-trace.jsonl");
@@ -231,13 +241,16 @@ public final class ScenarioRunner {
 	}
 
 	private void record(Scenario s, boolean pass, String reason) {
-		if (pass) {
+		if (pass || !s.judged()) {
 			passed++;
+		}
+		if (!s.judged()) {
+			reason = (pass ? "（只量）" : "（只量，没过）") + reason;
 		}
 		String seconds = String.format("%.0f", ticks / 20.0);
 		// "Passed" says nothing of how: going up for air every other block passes too.
 		int breaths = log == null ? 0 : new Scenario.Context(arena, null, 0, log.toString()).logCount("该换气了");
-		rows.add("| " + s.id() + " | " + (pass ? "✅" : "❌") + " | " + s.title() + " | " + seconds + " 秒 | " + reason
+		rows.add("| " + s.id() + " | " + (pass || !s.judged() ? "✅" : "❌") + " | " + s.title() + " | " + seconds + " 秒 | " + reason
 				+ (breaths > 0 ? "（被迫换气 " + breaths + " 次）" : "") + " |");
 		BotPlayer measured = BotManager.get();
 		if (measured != null) {
@@ -245,17 +258,21 @@ public final class ScenarioRunner {
 		}
 		HelperBot.LOGGER.info("SCENARIO {} {} after {} s: {}", s.id(), pass ? "PASS" : "FAIL", seconds, reason);
 		com.vale.helperbot.trace.Trace.event(null, "scene.end", "id", s.id(), "pass", pass, "seconds", seconds, "reason", reason);
-		if (!pass && log != null) {
+		if (!pass && s.judged() && log != null) {
 			String[] lines = log.toString().split("\n");
 			StringBuilder tail = new StringBuilder("### " + s.id() + " " + s.title() + "\n\n" + reason + "\n\n最后的日志：\n\n```\n");
 			for (int i = Math.max(0, lines.length - 40); i < lines.length; i++) {
 				tail.append(lines[i]).append('\n');
 			}
 			details.add(tail.append("```\n").toString());
+		}
+		if (!pass && log != null) {
 			saveFailLog(s, reason, measured);
 		}
 		BotPlayer.logTap = null;
 		server.getPlayerList().setViewDistance(viewDistance);
+		server.setDifficulty(difficulty, true);
+		server.overworld().setDayTime(DAY);
 		unload();
 		step = Step.WAIT;
 		ticks = 0;

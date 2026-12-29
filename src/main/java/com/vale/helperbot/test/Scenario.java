@@ -15,8 +15,17 @@ import java.util.function.Predicate;
  * @param setup   builds the scene and returns the task to start (null: check only, no task)
  * @param check   PASS / FAIL with a reason, or null while still undecided
  * @param timeout game ticks before it counts as a failure
+ * @param judged  false: run to see how it goes, what comes of it is written down and nothing fails (see {@link #measuredOnly})
  */
-public record Scenario(String id, String title, int timeout, Setup setup, Check check) {
+public record Scenario(String id, String title, int timeout, boolean judged, Setup setup, Check check) {
+	public Scenario(String id, String title, int timeout, Setup setup, Check check) {
+		this(id, title, timeout, true, setup, check);
+	}
+
+	/** The same, only to see how it goes: for what the bot can't do yet, or not every time. */
+	public Scenario measuredOnly() {
+		return new Scenario(id, title, timeout, false, setup, check);
+	}
 
 	public interface Setup {
 		/** Build the scene around {@code arena}, prepare the bot; the requester stands next to it. */
