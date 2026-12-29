@@ -260,7 +260,7 @@ final class RouteSearch {
 
 	/**
 	 * The way back onto the route in hand, to any of the cells it can be gone on with from (see Route#joins), whichever gets it to the
-	 * furthest of them soonest: in the smallest window, gone through to the end.
+	 * furthest of them soonest: in the smallest window the nearest of them is in, gone through to the end.
 	 */
 	void startRejoin(java.util.Map<BlockPos, Integer> joins) {
 		cancelSearches();
@@ -286,7 +286,13 @@ final class RouteSearch {
 		};
 		BlockPos from = c.feet();
 		BlockPos nearest = joins.keySet().stream().min(java.util.Comparator.comparingDouble(from::distSqr)).orElseThrow();
-		started(startSearch(from, c.floor(), LocalPathfinder.levels(c.headUnderwater())[0], goal, nearest, false, null, true).trace(c.bot, "rejoin"), from);
+		LocalPathfinder.Limits window = null;
+		for (LocalPathfinder.Limits w : LocalPathfinder.levels(c.headUnderwater())) {
+			if (window == null || !window.holds(from, nearest)) {
+				window = w;
+			}
+		}
+		started(startSearch(from, c.floor(), window, goal, nearest, false, null, true).trace(c.bot, "rejoin"), from);
 		c.go.joins = joins;
 		c.go.search.await(Budgets.Route.PLAN_WAIT_NANOS);
 	}
@@ -693,6 +699,14 @@ final class RouteSearch {
 		if (c.go.tracking && !wasZone && !result.reachesGoal() && c.go.target != null && c.inSight(c.go.target)) {
 			// Keeping up with something: the small window gets there, or the whole search says (see
 			// MovementController#follow). Never a bit of the way, never the wider windows.
+			if (c.holder() == BotPlayer.Layer.COMBAT) {
+				// (But not for a fight: what it's after is well inside that window, and the whole search takes a slow machine
+				// longer than it stays after one it can't get at, standing there. A zombie over a ravine isn't worth that: L8.)
+				PathJob job = c.go.search;
+				c.go.search = null;
+				c.fail(why(job), "±" + job.limits().radiusXZ() + " 格内到不了 " + c.go.target.toShortString() + unfinished(job));
+				return;
+			}
 			c.go.locked = true;
 			c.resetStep();
 			// Two reasons, said apart: it went through all it could and there was none, or it stopped

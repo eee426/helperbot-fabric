@@ -165,6 +165,9 @@ final class DropFetch {
 		// Moved since the plan was made, or the plan is over (its goal was where the item used to be).
 		boolean moved = aimedAt == null || e.position().distanceTo(aimedAt) > Budgets.Steps.REAIM_DISTANCE;
 		boolean idle = m.status() != MovementController.Status.MOVING;
+		if (moved) {
+			memory.falseArrivals = 0; // (where it was, it may well have been there)
+		}
 		if (idle && !moved && m.status() == MovementController.Status.ARRIVED && ++memory.falseArrivals >= 3) {
 			// The planner's idea of where it stands and what it reaches isn't what happens: a bug to
 			// fix there, not something to work around here.

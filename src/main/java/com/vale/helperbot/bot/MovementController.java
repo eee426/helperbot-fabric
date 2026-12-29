@@ -409,7 +409,7 @@ public final class MovementController {
 	}
 
 	/**
-	 * Back to what it was at when {@code by} took it. Nothing if they no longer have it (a new task started: see {@link #reset}).
+	 * Back to what it was at when {@code by} took it, saying why (null: not worth a line). Nothing if they no longer have it (a new task started: see {@link #reset}).
 	 */
 	public void giveBack(BotPlayer.Layer by, String why) {
 		if (holder() != by) {
@@ -425,10 +425,17 @@ public final class MovementController {
 			replan(why); // (with other breath than it had, it's another question)
 			return;
 		}
-		bot.log(why);
+		if (why != null) {
+			bot.log(why);
+		}
 		if (go.route != null && !go.replanRequested && !feet().equals(go.route.at())) {
 			offRoute();
 		}
+	}
+
+	/** Where the body was at its own thing: here, or where it was as {@code by} took it from that. */
+	Vec3 home(BotPlayer.Layer by) {
+		return holder() == by ? Vec3.atBottomCenterOf(borrowed.peek().at()) : bot.position();
 	}
 
 	/**
@@ -443,6 +450,7 @@ public final class MovementController {
 		if (go.status != Status.MOVING || !from.at().equals(go.target)) {
 			stop();
 			errand((w, p, floor) -> p.equals(from.at()), from.at(), "回到原来站的地方");
+			go.trip.minLevel = go.levels.length - 1; // (it may be led off further than the smaller windows see)
 		}
 		return true;
 	}
@@ -464,6 +472,138 @@ public final class MovementController {
 		}
 		follow(goal, target, go.mode);
 		com.vale.helperbot.trace.Trace.event(bot, "move.errand", "why", why, "by", holder(), "target", target, "from", feet());
+	}
+
+	// ---- steered a tick at a time, for a fight (see Fight, Footwork) ---------------------
+
+	/** On its feet on dry ground. */
+	boolean onFoot() {
+		return body.isGrounded() && !body.isInWater() && !body.inLava() && bot.getPose() == net.minecraft.world.entity.Pose.STANDING;
+	}
+
+	/** How it can be steered here and now (see {@link #step}); null: not at all, falling, or in lava. */
+	Footwork.Legs legs(Threats threats) {
+		return body.isInWater() && !body.inLava() ? Footwork.swimming(bot.level(), go.mode.runs(bot)) : onFoot() ? Footwork.walking(threats.ground(), fullSpeed()) : null;
+	}
+
+	boolean falling() {
+		return !body.isSupported();
+	}
+
+	/** Blocks a tick, going as fast as it may. */
+	double fullSpeed() {
+		return go.mode.runs(bot) ? GameFacts.SPRINT_SPEED : GameFacts.WALK_SPEED;
+	}
+
+	/** Nothing in its hands that would be spoilt by a blow in between: no digging, no meal, no jump with a block to lay. */
+	boolean handsFree() {
+		return hands.breaking() == null && !bot.isUsingItem() && !(underWay && doing() != null && doing().kind() == Doing.Kind.PILLAR);
+	}
+
+	/** Where it will be after each of the next ticks, as things are: along its way as far as that's only going, up to the next thing to dig, lay or wait for; or right here. */
+	Footwork.Way ahead() {
+		return ahead(go, null);
+	}
+
+	/** The same if it went on now with what it was taken from (see {@link #borrow}): back to where that can be gone on with, and on. */
+	Footwork.Way back() {
+		return ahead(borrowed.peek().was(), borrowed.peek().at());
+	}
+
+	/** Blocks it still has to go: along its way as far as that's only going, from wherever it is now, the way back onto it with it; or back to where it stood. */
+	double toGo() {
+		return (holder() == BotPlayer.Layer.COMBAT ? onto(borrowed.peek().was(), borrowed.peek().at()) : onto(go, null)).blocks();
+	}
+
+	/** Where it goes on with a way soonest, from which step, up to which, and how far that is from here to the end of it; or just back {@code to} where it stood (null: it's to stay here). */
+	private record Onto(Route route, BlockPos to, int step, int last, double blocks) {
+	}
+
+	private Onto onto(Going of, BlockPos home) {
+		double x = bot.getX(), y = bot.getY(), z = bot.getZ(), speed = goes(), up = rises();
+		boolean wet = body.isInWater();
+		Route route = of.status == Status.MOVING && of.search == null && of.question == null && !of.wantsBlocks && !of.replanRequested ? of.route : null;
+		if (route == null) {
+			return new Onto(null, home, 0, 0, home == null ? 0 : Vec3.atBottomCenterOf(home).distanceTo(bot.position()));
+		}
+		java.util.Map<BlockPos, Integer> joins = route.joins(bot.level());
+		int last = joins.values().stream().mapToInt(i -> i).max().orElse(0), step = last;
+		BlockPos to = null;
+		double soonest = Double.MAX_VALUE;
+		for (java.util.Map.Entry<BlockPos, Integer> join : joins.entrySet()) {
+			double off = Math.hypot(join.getKey().getX() + 0.5 - x, join.getKey().getZ() + 0.5 - z) / speed, high = Math.abs(join.getKey().getY() - y);
+			if (!wet && high > GameFacts.JUMP_HEIGHT) {
+				continue; // (further down the shaft it's in, say: not to be walked to)
+			}
+			double ticks = Math.max(off, wet ? high / up : 0) + route.ticks(join.getValue(), last);
+			if (ticks < soonest) {
+				soonest = ticks;
+				to = join.getKey();
+				step = join.getValue();
+			}
+		}
+		return new Onto(route, to, step, last, soonest * speed);
+	}
+
+	/** Blocks a tick, as it goes now. */
+	private double goes() {
+		return body.isInWater() ? swimsFast() ? GameFacts.SPRINT_SWIM_SPEED : GameFacts.SWIM_SPEED : bot.isUsingItem() ? fullSpeed() * GameFacts.USING_SLOWS : fullSpeed();
+	}
+
+	/** Blocks a tick up or down, in water. */
+	private double rises() {
+		return swimsFast() ? GameFacts.SPRINT_SWIM_UP_SPEED : GameFacts.SWIM_UP_SPEED;
+	}
+
+	private boolean swimsFast() {
+		return body.isInWater() && go.mode.runs(bot) && Air.submerged(bot.level(), feet());
+	}
+
+	private Footwork.Way ahead(Going of, BlockPos home) {
+		Footwork.Way way = new Footwork.Way();
+		double x = bot.getX(), y = bot.getY(), z = bot.getZ(), speed = goes(), up = rises();
+		boolean wet = body.isInWater();
+		Onto onto = onto(of, home);
+		BlockPos to = onto.to();
+		int step = onto.step();
+		for (int t = 0; t < way.x.length; t++) {
+			for (double left = 1; to != null && left > Body.EPS; ) {
+				double dx = to.getX() + 0.5 - x, dz = to.getZ() + 0.5 - z, dy = wet ? Foothold.swimHeight(bot.level(), to) - y : 0;
+				double takes = Math.max(Math.hypot(dx, dz) / speed, Math.abs(dy) / up), part = takes <= left ? 1 : left / takes;
+				x += dx * part;
+				z += dz * part;
+				y = wet ? y + dy * part : Math.hypot(dx, dz) * (1 - part) < 0.5 ? to.getY() : y;
+				left -= takes;
+				if (part == 1) {
+					to = step < onto.last() ? onto.route().steps.get(step++).to() : null;
+				}
+			}
+			way.x[t] = x;
+			way.y[t] = y;
+			way.z[t] = z;
+		}
+		return way;
+	}
+
+	/** Where what it was taken from can be gone on with (see {@link #giveBack}): on its route, or where it stood. */
+	boolean isBack() {
+		Going was = borrowed.peek().was();
+		if (was.status == Status.MOVING && was.search == null) {
+			return was.route == null || was.replanRequested || was.route.joins(bot.level()).containsKey(feet());
+		}
+		return was.status == Status.FAILED || feet().equals(borrowed.peek().at()) && !body.offCentre(feet());
+	}
+
+	/** A tick by that step, on foot or swimming, whatever it was at. False: something's in the way. */
+	boolean step(Footwork.Step step) {
+		if (bot.isUsingItem()) {
+			bot.stopUsingItem();
+		}
+		boolean went = body.isInWater() ? body.swim(step.dx(), step.dy(), step.dz(), go.mode.runs(bot) && Air.submerged(bot.level(), feet()))
+				: body.walk(step.dx(), step.dy(), step.dz(), go.mode.runs(bot));
+		body.trackFallDamage();
+		bot.setOnGround(body.isGrounded());
+		return went;
 	}
 
 	// ---- breath -------------------------------------------------------------------------
@@ -643,7 +783,9 @@ public final class MovementController {
 			}
 			// Not where the next step sets off from: fell into a hole someone dug, got pushed.
 			if (go.route != null && !go.replanRequested && !at.cell().equals(go.route.at())) {
-				if (wentWrong(go.route.step())) {
+				if (onErrand()) {
+					go.replanRequested = true; // (stepped aside of something, most likely: it's a short way, and what it's after may have moved too)
+				} else if (wentWrong(go.route.step())) {
 					replan("不在这一步的起点（被推开或掉下去了）：在 " + at.cell().toShortString() + "，应该在 " + go.route.at().toShortString());
 				} else {
 					offRoute();
@@ -651,7 +793,7 @@ public final class MovementController {
 						routes.continuePlanning();
 					}
 				}
-				if (go.search != null || go.route != null && !at.cell().equals(go.route.at())) {
+				if (go.search != null || go.route != null && !go.replanRequested && !at.cell().equals(go.route.at())) {
 					return false;
 				}
 			}
@@ -1526,15 +1668,8 @@ public final class MovementController {
 			}
 			// Same safety net as walking: slide along whatever is free, and if nothing moves at all
 			// for a while, remember the obstacle and plan around it.
-			boolean moved = body.tryMove(mx, my, mz);
-			if (!moved) {
-				moved = Math.abs(my) > Body.EPS && body.tryMove(0, my, 0);
-				moved |= (Math.abs(mx) > Body.EPS || Math.abs(mz) > Body.EPS) && body.slide(mx, mz);
-			}
-			if (moved) {
+			if (body.swam(mx, my, mz)) {
 				blockedTicks = 0;
-				// (Sprinting doesn't add to it in water.)
-				bot.causeFoodExhaustion((float) (GameFacts.SWIM_EXHAUSTION_PER_BLOCK * Math.sqrt(mx * mx + my * my + mz * mz)));
 			} else if (++blockedTicks >= Budgets.Movement.BLOCKED_LEARN_TICKS) {
 				learnObstacle(bot.getBoundingBox().move(mx, my, mz));
 				replan("游泳时被挡住");

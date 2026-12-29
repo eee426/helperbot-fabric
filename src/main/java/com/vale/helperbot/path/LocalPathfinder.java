@@ -46,6 +46,12 @@ public final class LocalPathfinder {
 			return new Limits(window[0], window[1], window[2], window[3]);
 		}
 
+		/** Is {@code at} in it, the window being round {@code middle}? */
+		public boolean holds(BlockPos middle, BlockPos at) {
+			return Math.abs(at.getX() - middle.getX()) <= radiusXZ && Math.abs(at.getZ() - middle.getZ()) <= radiusXZ
+					&& at.getY() - middle.getY() <= up && middle.getY() - at.getY() <= down;
+		}
+
 		/** The same window, but at least {@code blocks} each way. */
 		public Limits holding(int blocks) {
 			return new Limits(Math.max(radiusXZ, blocks), Math.max(up, blocks), Math.max(down, blocks), maxNodes);
@@ -1966,8 +1972,7 @@ public final class LocalPathfinder {
 	}
 
 	private boolean inWindow(BlockPos pos) {
-		return !pastASide(pos) && pos.getY() - origin.getY() <= limits.up()
-				&& origin.getY() - pos.getY() <= limits.down();
+		return limits.holds(origin, pos);
 	}
 
 	// ---- a cell, as far as this search knows (its own changes, what it steers round; see Foothold) ----

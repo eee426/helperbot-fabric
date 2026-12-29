@@ -1,108 +1,330 @@
 package com.vale.helperbot.bot;
 
+import com.vale.helperbot.game.Attacks;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.core.BlockPos;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
- * Fighting back: the rules of it. Who counts as a threat and which comes first, what it's hit with and when; and for hunting too, the
- * blow itself. How it gets to one is the pathfinder's, by the rules of any other way (see MovementController#errand); a
- * fight has none of its own.
+ * Fighting back: the rules of it. Who it goes after and which comes first, what it's hit with and when; and for hunting too, the
+ * blow itself. What's about to hurt it is Threats' to say, and where to put its feet for that Footwork's; how it gets to one it can't
+ * just walk up to is the pathfinder's, by the rules of any other way (see MovementController#errand).
  */
 public final class Fight {
 	private final BotPlayer bot;
+	private final Footwork footwork = new Footwork();
 	private boolean on;
 	/** The one it's at, till it's dead, has lost interest or it gives up on it. */
 	private UUID foe;
-	/** Ticks after it without getting a blow in. */
-	private int chaseTicks;
+	/** Ticks after it, and of those the last ones without getting a blow in. */
+	private int atItTicks, chaseTicks;
 	private BlockPos chaseAim;
+	/** How it has been getting on with what it's at, tick by tick over the last {@link Budgets.Fight#STILL_TICKS}, while anybody is after it. */
+	private final java.util.ArrayDeque<Got> trail = new java.util.ArrayDeque<>();
+
+	/** Where the body was at its own thing (see MovementController#home), and the blocks it still had to go, from where it really was (see MovementController#toGo). */
+	private record Got(Vec3 at, double toGo) {
+	}
+
+	/** Ticks in a row it has hardly got anywhere, stepping straight back to what it was at. */
+	private int backTicks;
+	/** It would be hurt going on as it was, by what it knew this tick. */
+	private boolean inDanger;
 
 	Fight(BotPlayer bot) {
 		this.bot = bot;
 	}
 
+	/** In a fight, not only stepping aside. */
+	boolean on() {
+		return on;
+	}
+
+	/** No time for a meal: something's about to hit it. */
+	boolean inDanger() {
+		return inDanger;
+	}
+
 	/**
-	 * Fight back, putting its own safety before the task. Threats are mobs (hostile or not, e.g. a
-	 * polar bear guarding a cub) that target it or just hit it, and that it can see:
+	 * Its own safety before the task, by one rule: on its way it steps aside, standing it clears them off, and what comes in reach it hits.
+	 * What of (see {@link Threats}): mobs that are after it, hostile or not (a polar bear guarding a cub), and what flies at it. Those that leave it alone it leaves alone,
+	 * and tamed pets always.
 	 * <ul>
-	 * <li>ranged attackers within {@link Conduct.Bot#RANGED_ENGAGE_RANGE} come first, since they keep shooting:
-	 * it goes after them, to a spot it can hit from;</li>
-	 * <li>melee mobs only once actually within reach (it reaches further than they do, so it still
-	 * strikes first); before that it just keeps working.</li>
+	 * <li>All the while it steps aside of what would hit it if it went on as it is (see Footwork), and on it goes.</li>
+	 * <li>Standing still, that is two seconds without getting {@link Conduct.Fight#MOVES} blocks on with what it's at, whatever that is (mining, smelting, thinking, shut in, driven back): it goes
+	 * for the nearest of them (and while that's out of reach, for whichever is in it), till that's dead, or no longer after it, or out of sight, or too far from where the bot was at it, or it has been at it long enough. On its way it would only be held up. Nor in
+	 * water, where it's slower than they are, and its breath runs.</li>
+	 * <li>One in reach gets a blow in passing, if its hands are free.</li>
 	 * </ul>
-	 * One it's at it stays at, going after it if a blow throws it back, till it's dead, or no longer after the bot, or out of sight.
-	 * The task is paused meanwhile, the weapon is taken out once and kept in hand (swapping items
-	 * resets the attack charge in vanilla), and it only swings at full charge. Afterwards it goes
-	 * back to what it was doing, where it was doing it. Tamed pets are never attacked. Returns true while in combat.
+	 * Afterwards it goes back to what it was doing, where it was doing it.
+	 *
+	 * <p>True: the body was its own this tick, and has moved.
 	 */
 	boolean tick() {
-		MovementController movement = bot.movement();
+		inDanger = false;
 		if (bot.tickCount % Budgets.Bot.IGNORE_TICKS == 0) {
 			bot.memory().timed.ignoredUntil.values().removeIf(until -> until < bot.tickCount);
 		}
-		Mob threat = pickThreat();
-		if (threat == null) {
-			foe = null;
-			if (movement.holder() != BotPlayer.Layer.COMBAT) {
-				on = false; // (a new task meanwhile: see MovementController#reset)
+		if (bot.isGhost()) { // nothing targets a ghost, and it hits nothing (a spectator's attack is "look through")
+			return goOn(null);
+		}
+		Threats threats = new Threats(bot);
+		Mob mob = pick(threats);
+		if (mob == null) {
+			if (foe != null) {
+				foe = null;
+				trail.clear(); // (a while at its job at least, before it looks up again)
+				if (bot.movement().holder() == BotPlayer.Layer.COMBAT) {
+					bot.movement().stop(); // (it was after that one)
+				}
 			}
-			if (on && !movement.headBack()) {
-				on = false;
-				com.vale.helperbot.trace.Trace.event(bot, "fight.end", "health", bot.getHealth());
-				movement.giveBack(BotPlayer.Layer.COMBAT, "周围安全了，回到原来的事");
+			strikeInPassing(threats);
+			return goOn(threats);
+		}
+		goAt(mob, threats);
+		return true;
+	}
+
+	/** Has it been getting anywhere with what it's at, these last two seconds: is that further on, or it nearer to it? Driven back it's neither, however far it went. Asked once a tick: it notes this one. */
+	private boolean gettingOn() {
+		Got now = new Got(bot.movement().home(BotPlayer.Layer.COMBAT), bot.movement().toGo());
+		trail.addLast(now);
+		if (trail.size() > Budgets.Fight.STILL_TICKS) {
+			trail.removeFirst();
+		}
+		Got then = trail.getFirst();
+		return trail.size() < Budgets.Fight.STILL_TICKS || then.at.distanceTo(now.at) >= Conduct.Fight.MOVES || then.toGo - now.toGo >= Conduct.Fight.MOVES;
+	}
+
+	/** The one to go for: the one it's at, or another that's in reach while that isn't (in its way there, most likely); else, standing still, the nearest it can see. Null: nobody. */
+	private Mob pick(Threats threats) {
+		if (threats.after.isEmpty()) {
+			trail.clear();
+			return null;
+		}
+		boolean gettingOn = gettingOn();
+		if (bot.movement().isInWater()) {
+			if (foe != null) {
+				leaveBe(foe, "it's to be got at through water");
 			}
-			return on;
+			return null;
 		}
-		String name = threat.getType().getDescription().getString();
-		if (!on) {
-			on = true;
-			bot.log((isRanged(threat) ? "被远程怪 " : "遭到 ") + name + " 攻击，暂停任务先打它");
-			com.vale.helperbot.trace.Trace.event(bot, "fight.start", "threat", threat, "dist", bot.distanceTo(threat), "ranged", isRanged(threat), "health", bot.getHealth());
-			holdWeapon();
+		Mob its = null, best = null;
+		Vec3 home = bot.movement().home(BotPlayer.Layer.COMBAT);
+		for (Mob m : threats.after) {
+			double off = m.position().distanceTo(home);
+			if (off > Conduct.Fight.LED_OFF && off > bot.position().distanceTo(home) // (nearer home than the bot itself, it doesn't lead it off: it's in the way back)
+					|| m instanceof TamableAnimal pet && pet.isTame() || bot.memory().timed.ignoredUntil.getOrDefault(m.getUUID(), 0) > bot.tickCount
+					|| !bot.hasLineOfSight(m)) { // like a player, it can't hit what it can't see (e.g. a mob behind the wall)
+				continue;
+			}
+			if (m.getUUID().equals(foe)) {
+				its = atItTicks <= Budgets.Fight.AT_IT ? m : null;
+			} else if (best == null || bot.distanceToSqr(m) < bot.distanceToSqr(best)) {
+				best = m;
+			}
 		}
-		movement.borrow(BotPlayer.Layer.COMBAT);
-		if (!threat.getUUID().equals(foe)) {
-			foe = threat.getUUID();
-			chaseTicks = 0;
-			chaseAim = null;
+		if (its == null) {
+			return gettingOn ? null : best;
 		}
-		movement.hands().lookAt(threat.getBoundingBox().getCenter());
-		if (Sight.canHit(bot, threat)) {
-			movement.stop();
-			chaseTicks = 0;
-			strike(threat);
+		return best != null && !Sight.canHit(bot, its) && Sight.canHit(bot, best) ? best : its;
+	}
+
+	/** One of them in reach, and its hands free: a blow, its feet going on. */
+	private void strikeInPassing(Threats threats) {
+		if (threats.after.isEmpty() || !bot.movement().handsFree()) {
+			return;
+		}
+		for (Mob m : threats.after) {
+			if (!(m instanceof TamableAnimal pet && pet.isTame()) && charged(m) <= 0 && Sight.canHit(bot, m)) {
+				bot.movement().hands().lookAt(m.getBoundingBox().getCenter());
+				strike(m);
+				return;
+			}
+		}
+	}
+
+	/** The step aside of what would hit it going on that way; null: none's called for, or none helps, or it can't be steered now. */
+	private Footwork.Step aside(Threats threats, Footwork.Way on) {
+		Footwork.Legs legs = threats.none() ? null : bot.movement().legs(threats);
+		Footwork.Step step = legs == null ? null : footwork.step(threats, legs, bot.getX(), bot.getY(), bot.getZ(), on, null, 0, 0);
+		inDanger = legs != null && footwork.hurtGoingOn() > 0;
+		return step;
+	}
+
+	/** Up for a breath and having it (see BotPlayer#breathe), only that: aside of what would hit it, if it {@code may}, asked when there's something. True: it has moved. */
+	boolean stepAside(java.util.function.BooleanSupplier may) {
+		Threats threats = new Threats(bot);
+		if (threats.none() || bot.isGhost() || !may.getAsBoolean()) {
+			return false;
+		}
+		Footwork.Step step = aside(threats, bot.movement().ahead());
+		return step != null && bot.movement().step(step);
+	}
+
+	/** Nobody to go after: on with what it was at, only stepping aside of what would hit it. True: not back at that yet. */
+	private boolean goOn(Threats threats) {
+		MovementController movement = bot.movement();
+		boolean away = movement.holder() == BotPlayer.Layer.COMBAT;
+		Footwork.Way way = null;
+		if (threats != null && !threats.none()) {
+			way = away ? movement.back() : movement.ahead();
+			Footwork.Step step = aside(threats, way);
+			if (step != null) {
+				backTicks = 0;
+				if (!away) {
+					movement.borrow(BotPlayer.Layer.COMBAT);
+					com.vale.helperbot.trace.Trace.event(bot, "fight.aside", "at", bot.position(), "dx", step.dx(), "dy", step.dy(), "dz", step.dz(), "health", bot.getHealth());
+				} else if (movement.status() == MovementController.Status.MOVING) {
+					movement.stop();
+				}
+				movement.step(step);
+				return true;
+			}
+		}
+		if (!away) {
+			on = false; // (or was, and there's a new task: see MovementController#reset)
+			return false;
+		}
+		if (!movement.isBack() && !comeBack(threats, way)) {
 			return true;
 		}
-		// Out of reach: go get it.
-		if (++chaseTicks > Budgets.Bot.CHASE_GIVE_UP
-				|| movement.status() == MovementController.Status.FAILED) {
-			com.vale.helperbot.trace.Trace.remember(bot, "timed.ignoredUntil", threat, threat.blockPosition(), "chased too long or the way failed");
-			bot.memory().timed.ignoredUntil.put(threat.getUUID(), bot.tickCount + Budgets.Bot.IGNORE_TICKS);
+		com.vale.helperbot.trace.Trace.event(bot, "fight.end", "fought", on, "at", bot.position(), "health", bot.getHealth());
+		backTicks = 0;
+		movement.giveBack(BotPlayer.Layer.COMBAT, on ? "周围安全了，回到原来的事" : null);
+		on = false;
+		return false;
+	}
+
+	/** A tick on the way back to what it was at. True: that's to be given back now, from here (it finds its own way on). */
+	private boolean comeBack(Threats threats, Footwork.Way way) {
+		MovementController movement = bot.movement();
+		if (movement.falling()) {
+			movement.tick();
+			return false;
+		}
+		if (movement.status() == MovementController.Status.IDLE && threats != null && backTicks < Budgets.Fight.BACK_TICKS) {
+			// Straight there, as it mostly can. (Where it can't, up on a shore, say, that takes a way.)
+			Footwork.Way to = way != null ? way : movement.back();
+			double y = movement.isInWater() ? to.y[0] : threats.ground().at(to.x[0], to.z[0], bot.getY());
+			Vec3 from = bot.position(), step = Double.isNaN(y) ? Vec3.ZERO : new Vec3(to.x[0], y, to.z[0]).subtract(from); // (none: no going there on foot, or nowhere near)
+			if (step.length() > Body.EPS && movement.step(new Footwork.Step(step.x, step.y, step.z))) {
+				backTicks = bot.position().distanceTo(from) < step.length() / 2 ? backTicks + 1 : 0;
+				return false;
+			}
+		}
+		if (!movement.headBack()) {
+			return true;
+		}
+		movement.tick();
+		return false;
+	}
+
+	/** A tick of going at that one: at it on foot, stepping aside of what would hit it, and a blow whenever one would count; by the pathfinder's way where it can't walk straight up to it. */
+	private void goAt(Mob mob, Threats threats) {
+		MovementController movement = bot.movement();
+		String name = mob.getType().getDescription().getString();
+		if (!on) {
+			on = true;
+			bot.log(name + " 盯着它，先去打掉");
+			com.vale.helperbot.trace.Trace.event(bot, "fight.start", "threat", mob, "dist", bot.distanceTo(mob), "byHand", Attacks.byHand(mob), "health", bot.getHealth());
+		}
+		holdWeapon();
+		movement.borrow(BotPlayer.Layer.COMBAT);
+		if (!mob.getUUID().equals(foe)) {
+			foe = mob.getUUID();
+			atItTicks = chaseTicks = 0;
+			chaseAim = null;
+		}
+		atItTicks++;
+		boolean reaches = Sight.canHit(bot, mob);
+		if (reaches) {
+			chaseTicks = 0;
+		} else if (++chaseTicks > Budgets.Bot.CHASE_GIVE_UP || movement.status() == MovementController.Status.FAILED) {
+			leaveBe(foe, "chased too long or the way failed");
 			bot.log("够不着 " + name + "，先不管它");
 			foe = null;
 			movement.stop();
-			return true;
+			movement.tick();
+			return;
 		}
-		BlockPos at = threat.blockPosition();
-		// Not on its way (it was within reach a moment ago, then the mob stepped back): it sets off again, even if
-		// the mob has barely moved.
-		if (chaseAim == null || chaseAim.distSqr(at) > 4 || movement.status() != MovementController.Status.MOVING) {
-			movement.errand(Sight.attackSpot(bot, threat), at, "追击");
-			chaseAim = at;
+		Footwork.Way straight = movement.onFoot() ? straightAt(mob, threats) : null;
+		if (straight != null) {
+			movement.stop();
+			Footwork.Step step = footwork.step(threats, movement.legs(threats), bot.getX(), bot.getY(), bot.getZ(), straight, mob, Attacks.blow(bot), charged(mob));
+			movement.step(step != null ? step : new Footwork.Step(straight.x[0] - bot.getX(), straight.y[0] - bot.getY(), straight.z[0] - bot.getZ()));
+		} else {
+			if (reaches) {
+				movement.stop();
+			} else {
+				// Not on its way (it was within reach a moment ago, then the mob stepped back): it sets off again, even if
+				// the mob has barely moved.
+				BlockPos at = mob.blockPosition();
+				if (chaseAim == null || chaseAim.distSqr(at) > 4 || movement.status() != MovementController.Status.MOVING) {
+					movement.errand(Sight.attackSpot(bot, mob), at, "追击");
+					chaseAim = at;
+				}
+			}
+			Footwork.Step step = aside(threats, movement.ahead());
+			if (step != null) {
+				movement.step(step);
+			} else {
+				movement.tick();
+			}
 		}
-		return true;
+		movement.hands().lookAt(mob.getBoundingBox().getCenter());
+		if (Sight.canHit(bot, mob)) {
+			strike(mob);
+		}
+	}
+
+	/** Not to be gone for again for a while: there's no getting at it. */
+	private void leaveBe(UUID mob, String why) {
+		com.vale.helperbot.trace.Trace.remember(bot, "timed.ignoredUntil", mob, bot.blockPosition(), why);
+		bot.memory().timed.ignoredUntil.put(mob, bot.tickCount + Budgets.Bot.IGNORE_TICKS);
+	}
+
+	/** Straight up to it on foot, till it's in reach; null: there's no walking there. */
+	private Footwork.Way straightAt(Mob mob, Threats threats) {
+		Footwork.Way way = new Footwork.Way();
+		double x = bot.getX(), y = bot.getY(), z = bot.getZ(), speed = bot.movement().fullSpeed(), near = Budgets.Fight.REACH + mob.getBbWidth() / 2;
+		if (Math.abs(mob.getX() - x) > Ground.AROUND || Math.abs(mob.getZ() - z) > Ground.AROUND) {
+			return null;
+		}
+		for (int t = 0; ; t++) {
+			double dx = mob.getX() - x, dz = mob.getZ() - z, far = Math.hypot(dx, dz), s = Math.min(speed, far - near);
+			if (s > Body.EPS) {
+				x += dx / far * s;
+				z += dz / far * s;
+				y = threats.ground().at(x, z, y);
+				if (Double.isNaN(y)) {
+					return null;
+				}
+			}
+			if (t < way.x.length) {
+				way.x[t] = x;
+				way.y[t] = y;
+				way.z[t] = z;
+			} else if (s <= Body.EPS) {
+				break;
+			}
+		}
+		double eye = y + GameFacts.EYE_HEIGHT;
+		return Math.max(mob.getY() - eye, eye - mob.getY() - mob.getBbHeight()) < Budgets.Fight.REACH / 2 ? way : null;
+	}
+
+	/** Ticks till a blow at it would count (see {@link #strike}). */
+	private int charged(LivingEntity target) {
+		float full = bot.getCurrentItemAttackStrengthDelay();
+		return Math.max(target.invulnerableTime - GameFacts.SHRUGS_OFF_OVER, (int) Math.ceil((GameFacts.FULL_CHARGE - bot.getAttackStrengthScale(0.5f)) * full));
 	}
 
 	/**
@@ -121,73 +343,11 @@ public final class Fight {
 		return true;
 	}
 
-	/** Ranged attackers within range first (they keep shooting), else melee mobs within reach, or the one it's at. */
-	private Mob pickThreat() {
-		if (bot.isGhost()) {
-			return null; // nothing targets a ghost, and it hits nothing (a spectator's attack is "look through")
-		}
-		List<Mob> threats = bot.level().getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(Conduct.Bot.RANGED_ENGAGE_RANGE),
-				m -> m.isAlive() && (m.getTarget() == bot
-						|| (m == bot.getLastHurtByMob() && bot.tickCount - bot.getLastHurtByMobTimestamp() < Budgets.Bot.RECENT_HIT_TICKS))
-						&& !(m instanceof TamableAnimal pet && pet.isTame())
-						// Like a player, it can't hit what it can't see (e.g. a mob behind the wall).
-						&& bot.hasLineOfSight(m));
-		Mob best = null;
-		for (Mob m : threats) {
-			boolean inReach = bot.isWithinEntityInteractionRange(m, 0);
-			boolean ignored = bot.memory().timed.ignoredUntil.getOrDefault(m.getUUID(), 0) > bot.tickCount;
-			boolean after = (isRanged(m) || m.getUUID().equals(foe)) && bot.distanceTo(m) <= Conduct.Bot.RANGED_ENGAGE_RANGE && !ignored;
-			if (!(inReach || after)) {
-				continue;
-			}
-			if (best == null || betterThreat(m, best)) {
-				best = m;
-			}
-		}
-		return best;
-	}
-
-	private boolean betterThreat(Mob a, Mob b) {
-		if (isRanged(a) != isRanged(b)) {
-			return isRanged(a);
-		}
-		return bot.distanceToSqr(a) < bot.distanceToSqr(b);
-	}
-
-	private static boolean isRanged(Mob mob) {
-		return mob instanceof net.minecraft.world.entity.monster.RangedAttackMob
-				|| mob instanceof net.minecraft.world.entity.monster.CrossbowAttackMob;
-	}
-
-	/**
-	 * Hold the best weapon the player gave it (sword, else axe), if any. Does nothing if one of
-	 * that kind is already in hand: every swap resets the attack charge in vanilla.
-	 */
+	/** Take out what hurts most (see Attacks#best). Nothing if what's in hand is as good: every swap starts the charge over. */
 	public void holdWeapon() {
-		int weapon = bestWeaponSlot();
-		if (weapon < 0) {
-			return;
+		Attacks.Weapon best = Attacks.best(bot, bot.getInventory()), held = Attacks.weapon(bot, bot.getInventory().getSelectedSlot(), bot.getMainHandItem());
+		if (best.slot() >= 0 && best.damage() / best.every() > held.damage() / held.every()) {
+			bot.movement().hands().selectSlot(best.slot());
 		}
-		ItemStack held = bot.getMainHandItem();
-		boolean swordBest = bot.getInventory().getItem(weapon).is(ItemTags.SWORDS);
-		if (held.is(ItemTags.SWORDS) || (!swordBest && held.is(ItemTags.AXES))) {
-			return;
-		}
-		bot.movement().hands().selectSlot(weapon);
-	}
-
-	private int bestWeaponSlot() {
-		Inventory inv = bot.getInventory();
-		int axe = -1;
-		for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
-			ItemStack stack = inv.getItem(slot);
-			if (stack.is(ItemTags.SWORDS)) {
-				return slot;
-			}
-			if (axe < 0 && stack.is(ItemTags.AXES)) {
-				axe = slot;
-			}
-		}
-		return axe;
 	}
 }

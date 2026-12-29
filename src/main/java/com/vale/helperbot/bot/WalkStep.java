@@ -90,7 +90,7 @@ final class WalkStep implements Doer {
 			bot.setSprinting(sprint);
 			double speed = swimming ? GameFacts.SWIM_SPEED : sprint ? GameFacts.SPRINT_SPEED : GameFacts.WALK_SPEED;
 			if (eating) {
-				speed *= 0.2;
+				speed *= GameFacts.USING_SLOWS;
 			}
 			double s = Math.min(speed * m.tickLeft, horizontal);
 			m.body.face(hx, hz);

@@ -203,7 +203,7 @@ public final class Memory {
 		 * item was. They're weighed by that while the item stays put (DropFetch#cost), not given up for good.
 		 */
 		public final Map<UUID, Known> known = new HashMap<>();
-		/** Times the plan said "there, in reach of it" and it wasn't, the item not having moved; starts over with each item. */
+		/** Times in a row the plan said "there, in reach of it" and it wasn't, the item not having moved; starts over with each item, and once it has. */
 		public int falseArrivals;
 
 		public record Known(double ticks, Vec3 itemAt) {

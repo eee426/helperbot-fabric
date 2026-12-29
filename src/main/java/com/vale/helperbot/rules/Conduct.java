@@ -17,12 +17,10 @@ public final class Conduct {
 		private Bot() {
 		}
 
-		/** Ranged attackers (skeletons, witches, pillagers...) this close are chased down. */
-		public static final double RANGED_ENGAGE_RANGE = 10;
-
 		/** Tidy the bag when this few free slots are left. */
 		public static final int LOW_FREE_SLOTS = 2;
 	}
+
 	/** From bot/Threats.java, bot/Fight.java. */
 	public static final class Fight {
 		private Fight() {

@@ -120,8 +120,9 @@ public class BotPlayer extends ServerPlayer {
 			return; // it moved itself this tick
 		}
 		if (fight.tick()) {
-			hand(Layer.COMBAT);
-			movement.tick();
+			if (fight.on()) {
+				hand(Layer.COMBAT); // (just stepping aside of something isn't worth a word)
+			}
 			perf.add(Perf.Part.SURVIVAL, System.nanoTime() - started);
 			return;
 		}
@@ -471,11 +472,15 @@ public class BotPlayer extends ServerPlayer {
 		}
 		breathTicks++;
 		if (underwater) {
-			// Taken away meanwhile (a new task started, and that stops the movement): heading for air
-			// again, or it stood there on the way up, its route gone, until it gave up on it.
-			if (movement.holder() != Layer.BREATH) {
+			// Taken away meanwhile (a new task started, and that stops the movement), or it was up already and has gone under
+			// again, stepping aside of something: heading for air again, or it would stay there till it gave up on it.
+			if (movement.holder() != Layer.BREATH || movement.status() == MovementController.Status.ARRIVED) {
 				movement.borrow(Layer.BREATH);
 				movement.headForAir();
+			}
+			// Aside of what would hit it on its way up too, as long as its breath is good for the way and that besides.
+			if (fight.stepAside(() -> Air.budget(this) > movement.escapeTicks() + Budgets.Fight.AHEAD)) {
+				return true;
 			}
 			movement.tick();
 			if (movement.status() == MovementController.Status.FAILED) {
@@ -490,7 +495,9 @@ public class BotPlayer extends ServerPlayer {
 		}
 		// Head in air: a full breath first.
 		if (getAirSupply() < getMaxAirSupply()) {
-			movement.tick();
+			if (!fight.stepAside(() -> true)) {
+				movement.tick();
+			}
 			return true;
 		}
 		log("换好气了，继续");
@@ -510,7 +517,7 @@ public class BotPlayer extends ServerPlayer {
 
 	/** Eats food the player gave it when hungry, or when hurt and able to regenerate. */
 	private boolean tryEat() {
-		if (!movement.mayEat()) {
+		if (fight.inDanger() || !movement.mayEat()) {
 			return false;
 		}
 		int food = getFoodData().getFoodLevel();
