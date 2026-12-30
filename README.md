@@ -60,7 +60,7 @@ scripts\run-scenarios.ps1 W -Repeat 5   # 有随机性的场景多跑几遍，�
 | 文档 | 内容 |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层和每个包做什么 |
-| [archive/DESIGN.md](docs/archive/DESIGN.md) | 最早的设计稿，留作记录 |
+| [DESIGN.md](docs/DESIGN.md) | 大的设计决定，和为什么这么定 |
 | [HelperBot 行为图.html](docs/HelperBot%20行为图.html) | 每条任务链实际怎么走 |
 | [BUGS.md](docs/BUGS.md) | 找到过的 bug：原因、修法、对应的场景和提交 |
 | [archive/UNDERWATER_PLAN.md](docs/archive/UNDERWATER_PLAN.md) | 水下（换气、潜水）的老方案，留作记录 |
