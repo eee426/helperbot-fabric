@@ -29,3 +29,4 @@
 | 几个太胖的脚本打算怎么拆（临时，做完归档，这行也删） | `docs/plans/SPLIT_PLAN_2026-12.md` |
 | 真实世界实测怎么跑 | `docs/tests/SOAK_FOR_AI.md` |
 | 万物互联（文档里叫“统一比价”）打算怎么做，还有哪些模块没理（临时，做完归档，这行也删） | `docs/plans/MODULES_2026-12.md` |
+| 跟 Baritone 逐个机制对过一遍，值得学的（临时，做完归档，这行也删） | `docs/plans/BARITONE_2026-12-30.md` |
