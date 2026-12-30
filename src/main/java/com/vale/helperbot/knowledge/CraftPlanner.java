@@ -1,48 +1,26 @@
 package com.vale.helperbot.knowledge;
 
 import com.vale.helperbot.game.Furnace;
-import com.vale.helperbot.game.Attacks;
-import com.vale.helperbot.game.Vitals;
-import com.vale.helperbot.game.StructureOdds;
-import com.vale.helperbot.game.StructureIndex;
-import com.vale.helperbot.game.BiomeHints;
 import com.vale.helperbot.game.Interactions;
 import com.vale.helperbot.game.DropAnalysis;
-import com.vale.helperbot.game.MobDrops;
 import com.vale.helperbot.game.RecipeIndex;
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.GameFacts;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
-import com.vale.helperbot.path.Air;
-import com.vale.helperbot.path.BreakTimes;
-import com.vale.helperbot.path.Escape;
-import com.vale.helperbot.path.MineCost;
 import com.vale.helperbot.path.Mode;
 import net.minecraft.network.chat.Component;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.structure.Structure;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -55,6 +33,9 @@ import java.util.Set;
  * <p>Plans against a virtual copy of the inventory, so leftovers of one step (4 planks from a log)
  * feed the next, and stations are made once and reused. The caller executes only the first action
  * and plans again from the real inventory, which absorbs any surprises.
+ *
+ * <p>Whether something can be had one way from here, and what that takes, is for that way to say:
+ * ByMining, ByHunting, ByUsing, ByMaking, each from what's Given. This is the search over them.
  */
 public final class CraftPlanner {
 	public sealed interface Action permits Gather, Hunt, Craft, Smelt, Use {
@@ -91,11 +72,6 @@ public final class CraftPlanner {
 	private int budget = Budgets.Planner.SEARCH_BUDGET;
 	private long timeLimit = Budgets.Planner.TIME_LIMIT_NANOS;
 	private long deadline;
-	/** Where the time went (nanoseconds), for {@link #stats()}. */
-	private long tScan, tRoute, tDrops, tHunt, tBiome;
-	/** Of tScan: asking the drop tables what to look for (the rest is looking at blocks). */
-	private long tScanKnowledge;
-	private final Map<Item, Long> scanTimes = new HashMap<>();
 
 	/**
 	 * Planning again straight after {@code timedOut} ran out of time, from the same place: what it
@@ -103,9 +79,7 @@ public final class CraftPlanner {
 	 * and this one gets on further in its time. Only for that retry: any other plan looks afresh.
 	 */
 	public CraftPlanner reuseScans(CraftPlanner timedOut) {
-		sites.putAll(timedOut.sites);
-		sourceBlocks.putAll(timedOut.sourceBlocks);
-		gatherRate.putAll(timedOut.gatherRate);
+		mining.reuseScans(timedOut.mining);
 		return this;
 	}
 
@@ -120,11 +94,11 @@ public final class CraftPlanner {
 
 	/** Search nodes, and time spent looking at the world and at loot tables, of the last plan. */
 	public String stats() {
-		String slowest = scanTimes.entrySet().stream().sorted(Map.Entry.<Item, Long>comparingByValue().reversed()).limit(4)
+		String slowest = mining.scanTimes.entrySet().stream().sorted(Map.Entry.<Item, Long>comparingByValue().reversed()).limit(4)
 				.map(e -> e.getKey() + "=" + e.getValue() / 1_000_000).toList().toString();
-		return "节点 " + (Budgets.Planner.SEARCH_BUDGET - budget) + "，扫描资源 " + scanTimes.size() + " 种 " + tScan / 1_000_000 + " ms（其中查掉落表 " + tScanKnowledge / 1_000_000
-				+ " ms，看方块 " + (tScan - tScanKnowledge) / 1_000_000 + " ms） " + slowest + "，估路线 " + tRoute / 1_000_000
-				+ " ms，掉落判断 " + tDrops / 1_000_000 + " ms，猎物 " + tHunt / 1_000_000 + " ms，群系 " + tBiome / 1_000_000 + " ms";
+		return "节点 " + (Budgets.Planner.SEARCH_BUDGET - budget) + "，扫描资源 " + mining.scanTimes.size() + " 种 " + mining.tScan / 1_000_000 + " ms（其中查掉落表 " + mining.tScanKnowledge / 1_000_000
+				+ " ms，看方块 " + (mining.tScan - mining.tScanKnowledge) / 1_000_000 + " ms） " + slowest + "，估路线 " + mining.tRoute / 1_000_000
+				+ " ms，掉落判断 " + mining.tDrops / 1_000_000 + " ms，猎物 " + hunting.tHunt / 1_000_000 + " ms，群系 " + mining.tBiome / 1_000_000 + " ms";
 	}
 	private boolean timedOut;
 	/**
@@ -134,23 +108,11 @@ public final class CraftPlanner {
 	 */
 	private Item reserved;
 
-	private final Mode mode;
-	/** Per block across open ground, the quickest way any move goes (see Moves#acrossOpenGround). */
-	private final double perBlock;
-	private final ServerLevel level;
-	private final Player breaker;
-	private final Inventory realInventory;
-	/** Items whose gathering already failed this task: don't plan to gather them again. */
-	private final Set<Item> noGather;
-	/** Items whose hunting already failed this task: hunting them is out, gathering isn't. */
-	private final Set<Item> noHunt;
-	private final Set<Component> problems = new LinkedHashSet<>();
-	/** Source blocks found nearby, nearest first. */
-	private final Map<Item, List<BlockPos>> sites = new HashMap<>();
-	private final Map<Item, Set<Block>> sourceBlocks = new HashMap<>();
-	private final Map<Item, Map<EntityType<?>, Double>> huntSources = new HashMap<>();
-	/** Expected items per broken block. */
-	private final Map<Item, Double> gatherRate = new HashMap<>();
+	private final Given given;
+	private final ByHunting hunting;
+	private final ByMining mining;
+	private final ByUsing using;
+	private final ByMaking making;
 
 	public CraftPlanner(ServerLevel level, Player breaker, Inventory realInventory, Set<Item> noGather) {
 		this(level, breaker, realInventory, noGather, Set.of(), Mode.DEFAULT);
@@ -161,18 +123,11 @@ public final class CraftPlanner {
 	}
 
 	public CraftPlanner(ServerLevel level, Player breaker, Inventory realInventory, Set<Item> noGather, Set<Item> noHunt, Mode mode) {
-		this.mode = mode;
-		this.perBlock = com.vale.helperbot.path.moves.Moves.acrossOpenGround(mode);
-		this.level = level;
-		this.breaker = breaker;
-		this.realInventory = realInventory;
-		this.noGather = noGather;
-		this.noHunt = noHunt;
-	}
-
-	/** Getting {@code blocks} across open ground, the quickest way any move goes (walking, as it is). */
-	private double ticks(double blocks) {
-		return blocks * perBlock;
+		given = new Given(level, breaker, realInventory, noGather, noHunt, mode);
+		hunting = new ByHunting(given);
+		mining = new ByMining(given, hunting);
+		using = new ByUsing(given, mining, hunting);
+		making = new ByMaking(given);
 	}
 
 	/** Snapshot of an inventory as item counts. Used-up tools don't count: they won't be used. */
@@ -205,11 +160,11 @@ public final class CraftPlanner {
 		State state = new State(inv);
 		if (!acquire(state, item, count, 0, new HashSet<>())) {
 			if (timedOut) {
-				problems.add(Component.literal("规划超时（物品链太复杂）"));
+				given.problems.add(Component.literal("规划超时（物品链太复杂）"));
 			}
-			return new Plan(null, problems, timedOut, Double.NaN);
+			return new Plan(null, given.problems, timedOut, Double.NaN);
 		}
-		return new Plan(state.actions, problems, timedOut, state.cost);
+		return new Plan(state.actions, given.problems, timedOut, state.cost);
 	}
 
 	/**
@@ -315,11 +270,11 @@ public final class CraftPlanner {
 		resolving.add(item);
 		State best = null;
 
-		if (gatherable(item)) {
+		if (mining.gatherable(item)) {
 			State t = s.copy();
 			// The right tool first, if it takes one the bot doesn't have (make it, like any ingredient).
 			if (ensureGatherTool(t, item, depth, resolving)) {
-				double trip = gatherCost(item, n, !RecipeIndex.craftsFor(level, item).isEmpty());
+				double trip = mining.gatherCost(item, n, !RecipeIndex.craftsFor(given.level, item).isEmpty());
 				if (!Double.isNaN(trip)) {
 					t.cost += trip;
 					t.actions.add(new Gather(item, n));
@@ -329,10 +284,10 @@ public final class CraftPlanner {
 			} else {
 				option(item, n, depth, "gather", "no tool");
 			}
-		} else if (noGather.contains(item)) {
+		} else if (given.noGather.contains(item)) {
 			option(item, n, depth, "gather", "ruled out: it failed before in this order");
 		}
-		for (Interactions.Way way : usable(item)) {
+		for (Interactions.Way way : using.usable(item)) {
 			if (best != null && useFloor(way, n) >= best.cost - s.cost) {
 				option(item, n, depth, "use " + way.kind() + " " + way.input(), "skipped: at least " + useFloor(way, n));
 				continue;
@@ -344,16 +299,16 @@ public final class CraftPlanner {
 				best = t;
 			}
 		}
-		Map<EntityType<?>, Double> prey = huntSources(item);
-		if (prey.isEmpty() && huntProblem.containsKey(item)) {
-			problems.add(huntProblem.get(item));
+		Map<EntityType<?>, Double> prey = hunting.huntSources(item);
+		if (prey.isEmpty() && hunting.problem(item) != null) {
+			given.problems.add(hunting.problem(item));
 		}
-		if (noHunt.contains(item)) {
+		if (given.noHunt.contains(item)) {
 			option(item, n, depth, "hunt", "ruled out: it failed before in this order");
 		}
 		if (!prey.isEmpty()) {
 			State t = s.copy();
-			t.cost += huntCost(prey, n);
+			t.cost += hunting.huntCost(prey, n);
 			t.actions.add(new Hunt(item, n, prey));
 			option(item, n, depth, "hunt " + prey.keySet(), t.cost - s.cost);
 			if (t.beats(best)) {
@@ -365,7 +320,7 @@ public final class CraftPlanner {
 		List<Object> ways = new ArrayList<>();
 		Map<Object, Double> wayCost = new HashMap<>();
 		int tried = 0;
-		for (RecipeIndex.Craft craft : RecipeIndex.craftsFor(level, item)) {
+		for (RecipeIndex.Craft craft : RecipeIndex.craftsFor(given.level, item)) {
 			if (tried++ >= Budgets.Planner.MAX_RECIPES) {
 				break;
 			}
@@ -375,7 +330,7 @@ public final class CraftPlanner {
 			ways.add(craft);
 			wayCost.put(craft, craftWay(s, craft, n));
 		}
-		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(level, item)) {
+		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(given.level, item)) {
 			ways.add(smelt);
 			wayCost.put(smelt, smeltWay(s, smelt, n));
 		}
@@ -399,9 +354,9 @@ public final class CraftPlanner {
 		resolving.remove(item);
 		option(item, n, depth, "chosen", best == null ? "none" : best.cost - s.cost);
 		if (best == null) {
-			if (ways.isEmpty() && prey.isEmpty() && !huntProblem.containsKey(item) && !gatherable(item) && usable(item).isEmpty()
-					&& Obtainability.refusal(level, item) == null) {
-				problems.add(Component.literal("不知道怎么弄到").append(item.getName()).append("：挖、打、做都得不到"));
+			if (ways.isEmpty() && prey.isEmpty() && hunting.problem(item) == null && !mining.gatherable(item) && using.usable(item).isEmpty()
+					&& Obtainability.refusal(given.level, item) == null) {
+				given.problems.add(Component.literal("不知道怎么弄到").append(item.getName()).append("：挖、打、做都得不到"));
 			}
 			if (cutShort == cutsBefore) {
 				// Only a real dead end: one that was cut short (too deep, out of budget) may work elsewhere.
@@ -458,23 +413,12 @@ public final class CraftPlanner {
 		return best == null ? Double.MAX_VALUE : best.cost;
 	}
 
-
-	/** Ticks to do this recipe so many times, putting the table down (one there is, or the bag has) and all. */
-	private double craftTicks(RecipeIndex.Craft craft, int times) {
-		return Estimates.Planner.CRAFT_PER_OP * times + (craft.needsTable() ? stationUse(Items.CRAFTING_TABLE) : 0);
-	}
-
-	/** Ticks to smelt so many inputs, putting the furnace down and all; the fuel is apart. */
-	private double smeltTicks(RecipeIndex.Smelt smelt, int inputs) {
-		return stationUse(Items.FURNACE) + (double) inputs * smelt.cookingTime();
-	}
-
 	private boolean craftInto(State t, RecipeIndex.Craft craft, int n, int depth, Set<Item> resolving, double limit) {
 		int times = craft.times(n);
 		if (craft.needsTable() && !keepStation(t, Items.CRAFTING_TABLE, depth, resolving)) {
 			return false;
 		}
-		for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
+		for (Map.Entry<List<Item>, Integer> e : ByMaking.group(craft.ingredients()).entrySet()) {
 			if (t.cost >= limit) {
 				return false;
 			}
@@ -482,7 +426,7 @@ public final class CraftPlanner {
 				return false;
 			}
 		}
-		t.cost += craftTicks(craft, times);
+		t.cost += making.craftTicks(craft, times);
 		t.actions.add(new CraftPlanner.Craft(craft, times));
 		t.add(craft.result(), times * craft.resultCount() - n); // leftovers stay in the bag
 		return true;
@@ -495,7 +439,7 @@ public final class CraftPlanner {
 				|| !acquireFuel(t, inputs * smelt.cookingTime(), depth, resolving)) {
 			return false;
 		}
-		t.cost += smeltTicks(smelt, inputs);
+		t.cost += making.smeltTicks(smelt, inputs);
 		t.actions.add(new CraftPlanner.Smelt(smelt, inputs));
 		t.add(smelt.result(), inputs * smelt.resultCount() - n);
 		return true;
@@ -507,7 +451,7 @@ public final class CraftPlanner {
 			return true;
 		}
 		if (!acquire(t, station, 1, depth + 1, resolving)) {
-			problems.add(Component.literal("需要").append(station.getName()).append("，但做不出来"));
+			given.problems.add(Component.literal("需要").append(station.getName()).append("，但做不出来"));
 			return false;
 		}
 		t.add(station, 1);
@@ -585,9 +529,9 @@ public final class CraftPlanner {
 	/** Enough fuel for {@code burnTicks} of smelting: from the bag first, else the cheapest fuel to get. */
 	private boolean acquireFuel(State t, int burnTicks, int depth, Set<Item> resolving) {
 		List<Item> owned = new ArrayList<>(t.inv.keySet());
-		owned.sort(Comparator.comparingInt((Item i) -> Furnace.burnTicks(level, new ItemStack(i))).reversed());
+		owned.sort(Comparator.comparingInt((Item i) -> Furnace.burnTicks(given.level, new ItemStack(i))).reversed());
 		for (Item item : owned) {
-			int per = Furnace.burnTicks(level, new ItemStack(item));
+			int per = Furnace.burnTicks(given.level, new ItemStack(item));
 			if (per <= 0 || item == Items.LAVA_BUCKET) {
 				continue; // a lava bucket would come back as an empty bucket: keep it simple
 			}
@@ -600,7 +544,7 @@ public final class CraftPlanner {
 		}
 		State best = null;
 		for (Item candidate : GameFacts.FUEL_CANDIDATES) {
-			int per = Furnace.burnTicks(level, new ItemStack(candidate));
+			int per = Furnace.burnTicks(given.level, new ItemStack(candidate));
 			if (per <= 0 || resolving.contains(candidate)) {
 				continue;
 			}
@@ -611,27 +555,12 @@ public final class CraftPlanner {
 			}
 		}
 		if (best == null) {
-			problems.add(Component.literal("熔炼需要燃料（煤、木炭、原木、木板等），但弄不到"));
+			given.problems.add(Component.literal("熔炼需要燃料（煤、木炭、原木、木板等），但弄不到"));
 			return false;
 		}
 		t.become(best);
 		return true;
 	}
-
-	/** Some block drops it, and it may be gathered at all. */
-	private boolean gatherable(Item item) {
-		return gatherable.computeIfAbsent(item, i -> {
-			String restricted = com.vale.helperbot.guard.Restrictions.refusal(i);
-			if (restricted != null) {
-				problems.add(Component.literal(restricted)); // say so, so it isn't taken for "can't find any"
-				return false;
-			}
-			return !noGather.contains(i) && Obtainability.refusal(level, i) == null
-					&& !DropAnalysis.candidates(level, breaker, i).isEmpty();
-		});
-	}
-
-	private final Map<Item, Boolean> gatherable = new HashMap<>();
 
 	/**
 	 * Make sure the plan has something to mine {@code item} with: the bare hand, a tool already in
@@ -640,11 +569,11 @@ public final class CraftPlanner {
 	 * bot happened to own one already). The tool is kept, not used up. False if none can be had.
 	 */
 	private boolean ensureGatherTool(State t, Item item, int depth, Set<Item> resolving) {
-		List<Item> tools = gatherTools(item);
-		if (tools == NO_PLAIN_TOOL) {
+		List<Item> tools = mining.gatherTools(item);
+		if (tools == ByMining.NO_PLAIN_TOOL) {
 			// Only with something that can't be made (silk touch...): the player has to give it.
-			problems.add(Component.literal("采").append(item.getName()).append("需要："
-					+ DropAnalysis.describeOptions(DropAnalysis.candidates(level, breaker, item))));
+			given.problems.add(Component.literal("采").append(item.getName()).append("需要："
+					+ DropAnalysis.describeOptions(DropAnalysis.candidates(given.level, given.breaker, item))));
 			return false;
 		}
 		if (tools.isEmpty() || tools.stream().anyMatch(tool -> t.have(tool) > 0)) {
@@ -668,182 +597,14 @@ public final class CraftPlanner {
 			}
 		}
 		if (best == null) {
-			problems.add(Component.literal("采").append(item.getName()).append("要先有").append(tools.get(0).getName()).append("，但做不出来"));
+			given.problems.add(Component.literal("采").append(item.getName()).append("要先有").append(tools.get(0).getName()).append("，但做不出来"));
 			return false;
 		}
 		t.become(best);
 		return true;
 	}
 
-	/**
-	 * Ticks to gather {@code n}, from where its sources really are: walking from one to the next,
-	 * digging to the ones that are buried, mining each (see MineCost). A tree next to the bot is cheap; chests at the bottom of a mineshaft are not, even
-	 * though both are "nearby". (It used to be a flat cost for anything in the loaded chunks, and
-	 * dug up four buried chests for ten minutes rather than chop a tree.) With no source nearby:
-	 * a trip to a biome that makes it, or NaN if none does (structures only, player-placed).
-	 */
-	private double gatherCost(Item item, int n, boolean quiet) {
-		List<BlockPos> found = sites(item);
-		Route r = found.isEmpty() ? null : route(item, found);
-		if (r == null || r.cost.length == 1) {
-			long started = System.nanoTime();
-			boolean nowhere = BiomeHints.biomesFor(level, sourceBlocks.get(item)).isEmpty();
-			tBiome += System.nanoTime() - started;
-			// What a structure is built with: only what nothing else gives. Gold blocks are made from
-			// ingots, not taken off ruined portals two at a time.
-			Set<Holder<Structure>> built = nowhere && onlyInStructures(item) ? StructureIndex.holding(level, sourceBlocks.get(item)) : Set.of();
-			if (nowhere && built.isEmpty()) {
-				if (!quiet) problems.add(found.isEmpty() ? Component.literal("附近没有").append(item.getName()).append("，也不知道该去哪找")
-						: Component.literal("附近的").append(item.getName()).append("拿不到（挖的时候头得在水下，或者一口气不够），也不知道别处该去哪找"));
-				return Double.NaN;
-			}
-			// To a structure: as far as one that has it, by the chance one does (see StructureOdds).
-			return ticks(nowhere ? StructureOdds.typicalTrip(level, built, sourceBlocks.get(item)) : Estimates.Planner.TRIP_BLOCKS)
-					+ Math.ceil(n / Math.max(1e-3, gatherRate(item))) * perSource(item);
-		}
-		int all = r.cost.length - 1;
-		for (int k = 1; k <= all; k++) {
-			if (r.yield[k] >= n) {
-				return r.cost[k];
-			}
-		}
-		// More than the nearby ones give: the rest at the same cost per item, somewhere else if
-		// that's all there is around here.
-		double rest = (n - r.yield[all]) * (r.cost[all] / Math.max(1e-3, r.yield[all]));
-		return r.cost[all] + rest + (found.size() < Budgets.Planner.MAX_SITES ? ticks(Estimates.Planner.TRIP_BLOCKS) : 0);
-	}
-
-	/**
-	 * One source of it, somewhere it doesn't know yet: the way from the last one, mining it. The
-	 * way between them is by how many a chunk of the richest biome has (one in 256 columns: 16
-	 * blocks apart, the whole surface: next to each other).
-	 */
-	private double perSource(Item item) {
-		double mine = Double.POSITIVE_INFINITY;
-		BlockPos here = breaker.blockPosition();
-		for (Block block : sourceBlocks.get(item)) {
-			mine = Math.min(mine, breakTicks(item, here, block.defaultBlockState()));
-		}
-		double perChunk = BiomeHints.richest(level, sourceBlocks.get(item));
-		double apart = perChunk > 0 ? Math.max(1, Math.sqrt(256 / perChunk)) : Estimates.Planner.BETWEEN_SOURCES_BLOCKS;
-		return ticks(apart) + (Double.isInfinite(mine) ? 0 : mine) + GameFacts.PICKUP_DELAY;
-	}
-
-	/**
-	 * Ticks to mine this block once, with the tool it would use for the job: the one in the bag, or
-	 * the first that gets {@code item} if the bag has none (one the plan makes first).
-	 */
-	private double breakTicks(Item item, BlockPos p, BlockState state) {
-		int slot = BreakTimes.bestToolSlot(realInventory, state);
-		ItemStack tool = slot < 0 ? ItemStack.EMPTY : realInventory.getItem(slot);
-		if (!com.vale.helperbot.game.Digging.rightTool(tool, state)) {
-			List<Item> tools = gatherTools(item);
-			if (!tools.isEmpty()) {
-				tool = new ItemStack(tools.get(0));
-			}
-		}
-		int ticks = BreakTimes.ticksWith(realInventory, tool, level, p, state);
-		return ticks == Integer.MAX_VALUE ? Double.POSITIVE_INFINITY : ticks;
-	}
-
-	/**
-	 * A station used once: putting it down, and picking it up again if it can (without the right
-	 * tool it stays where it is).
-	 */
-	private double stationUse(Item station) {
-		BlockState state = Block.byItem(station).defaultBlockState();
-		int slot = BreakTimes.bestToolSlot(realInventory, state);
-		ItemStack tool = slot < 0 ? ItemStack.EMPTY : realInventory.getItem(slot);
-		if (!com.vale.helperbot.game.Digging.rightTool(tool, state)) {
-			return Estimates.Planner.PLACE_TICKS;
-		}
-		return Estimates.Planner.PLACE_TICKS + BreakTimes.ticksWith(realInventory, tool, level, breaker.blockPosition(), state) + GameFacts.PICKUP_DELAY;
-	}
-
-	/** Visiting the first k sources, cheapest first: what that costs, and how many of the item it gives. */
-	private record Route(double[] cost, double[] yield) {
-	}
-
-	/**
-	 * {@link Route} for every k, worked out once per item and plan. (It used to be redone, columns
-	 * of blocks counted again, every time an option was costed: thousands of times for a dyed
-	 * carpet, which froze the server for half a minute.) Each source counts what its own block gives:
-	 * sticks are 1 per dead bush but 1 in 50 leaves (it used to count every source at the best
-	 * rate, so two leaves looked like two sticks, and it went for leaves instead of making sticks).
-	 */
-	private Route route(Item item, List<BlockPos> found) {
-		return routes.computeIfAbsent(item, i -> {
-			long started = System.nanoTime();
-			Air.Profile air = Air.profile(breaker, true, 0, mode.runs(breaker) ? Air.sprintBlocks(breaker) : 0);
-			MineCost mining = new MineCost(level, breaker, air, new Escape(level, realInventory, air).fromAbove());
-			// What mining each takes, once there: under water its share of the dives for all of them. What it won't mine isn't a source.
-			Map<BlockPos, Double> work = new HashMap<>();
-			for (BlockPos p : found) {
-				double dig = breakTicks(item, p, level.getBlockState(p)), w = Double.isInfinite(dig) ? Double.NaN : mining.work(p, dig, found.size()) / found.size();
-				if (!Double.isNaN(w)) {
-					work.put(p, w);
-				}
-			}
-			BlockPos start = breaker.blockPosition();
-			Map<BlockPos, Double> first = new HashMap<>();
-			work.forEach((p, w) -> first.put(p, wayTo(item, breaker.getEyePosition(), start, p) + w));
-			List<BlockPos> order = new ArrayList<>(work.keySet());
-			order.sort(Comparator.comparingDouble(first::get));
-			double[] cost = new double[order.size() + 1];
-			double[] yield = new double[order.size() + 1];
-			BlockPos prev = start;
-			for (int k = 0; k < order.size(); k++) {
-				BlockPos p = order.get(k);
-				// (From the one before: a vein is dug down to once.)
-				cost[k + 1] = cost[k] + (k == 0 ? first.get(p) : wayTo(item, Vec3.atCenterOf(prev), prev, p) + work.get(p)) + GameFacts.PICKUP_DELAY;
-				yield[k + 1] = yield[k] + DropAnalysis.rate(item, level.getBlockState(p).getBlock());
-				prev = p;
-			}
-			tRoute += System.nanoTime() - started;
-			return new Route(cost, yield);
-		});
-	}
-
-	/** Ticks from one place to a source of the item, digging its way in (see MineCost#wayIn) with the tool it will have for that; the sources in between it mines anyway. */
-	private double wayTo(Item item, Vec3 eye, BlockPos from, BlockPos to) {
-		return ticks(Math.sqrt(from.distSqr(to))) + MineCost.wayIn(level, eye, to, sourceBlocks.get(item), (q, state) -> breakTicks(item, q, state));
-	}
-
-	/** Ticks from where the bot is to something that isn't to be mined itself, with what's in the bag. */
-	private double wayTo(BlockPos to) {
-		return ticks(Math.sqrt(breaker.blockPosition().distSqr(to)))
-				+ MineCost.wayIn(level, breaker.getEyePosition(), to, Set.of(), (q, state) -> BreakTimes.ticks(realInventory, level, q, state));
-	}
-
-	private final Map<Item, Route> routes = new HashMap<>();
-
-	/** Expected items per broken block. */
-	private double gatherRate(Item item) {
-		sites(item);
-		return gatherRate.getOrDefault(item, 1.0);
-	}
-
-	private List<BlockPos> sites(Item item) {
-		return sites.computeIfAbsent(item, i -> {
-			long started = System.nanoTime();
-			Set<Block> blocks = DropAnalysis.candidates(level, breaker, i).keySet();
-			long known = System.nanoTime();
-			tScanKnowledge += known - started;
-			sourceBlocks.put(i, blocks);
-			gatherRate.put(i, DropAnalysis.bestRate(i, blocks));
-			List<BlockPos> found = BlockScanner.find(level, breaker.blockPosition(), Budgets.Planner.NEARBY_CHUNKS,
-					state -> blocks.contains(state.getBlock()) && DropAnalysis.dropsFrom(i, state),
-					// The same test the gathering step uses: protected chunks and restrictions count.
-					p -> com.vale.helperbot.guard.Guard.canBreak(level, p, level.getBlockState(p)), Budgets.Planner.MAX_SITES);
-			long took = System.nanoTime() - started;
-			tScan += took;
-			scanTimes.put(i, took);
-			return found;
-		});
-	}
-
 	// ---- estimates ----------------------------------------------------------------------
-
 
 	/**
 	 * Estimated cost of {@code item} from nothing, in two parts: what each one takes, and what's
@@ -900,20 +661,20 @@ public final class CraftPlanner {
 			}
 			estimates.put(item, Est.NONE);
 			items.add(item);
-			for (Interactions.Way way : usable(item)) {
+			for (Interactions.Way way : using.usable(item)) {
 				queue.add(way.input());
-				queue.addAll(useTools(way));
+				queue.addAll(using.useTools(way));
 			}
-			for (RecipeIndex.Craft craft : recipes(item)) {
+			for (RecipeIndex.Craft craft : making.recipes(item)) {
 				for (List<Item> ingredient : craft.ingredients()) {
 					queue.addAll(ingredient);
 				}
 			}
-			for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(level, item)) {
+			for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(given.level, item)) {
 				queue.addAll(smelt.input());
 			}
-			if (gatherable(item)) {
-				queue.addAll(gatherTools(item));
+			if (mining.gatherable(item)) {
+				queue.addAll(mining.gatherTools(item));
 			}
 		}
 		for (int round = 0; round < 64; round++) {
@@ -938,38 +699,38 @@ public final class CraftPlanner {
 	/** One item's estimate from the current estimates of what it's made from. */
 	private Est localEstimate(Item item) {
 		Est best = Est.NONE;
-		if (gatherable(item)) {
-			Est gather = gatherBase.computeIfAbsent(item, i -> split(gatherCost(i, 1, true), gatherCost(i, SPLIT_AT, true)));
-			List<Item> tools = gatherTools(item);
-			double tool = tools.isEmpty() && tools != NO_PLAIN_TOOL ? 0 : Double.POSITIVE_INFINITY;
+		if (mining.gatherable(item)) {
+			Est gather = gatherBase.computeIfAbsent(item, i -> split(mining.gatherCost(i, 1, true), mining.gatherCost(i, SPLIT_AT, true)));
+			List<Item> tools = mining.gatherTools(item);
+			double tool = tools.isEmpty() && tools != ByMining.NO_PLAIN_TOOL ? 0 : Double.POSITIVE_INFINITY;
 			for (Item t : tools) {
 				tool = Math.min(tool, estimates.getOrDefault(t, Est.NONE).total());
 			}
 			best = new Est(gather.unit(), gather.once() + tool);
 		}
-		for (Interactions.Way way : usable(item)) {
+		for (Interactions.Way way : using.usable(item)) {
 			Est input = estimates.getOrDefault(way.input(), Est.NONE);
-			Est use = split(useCost(way, 1), useCost(way, SPLIT_AT));
+			Est use = split(using.useCost(way, 1), using.useCost(way, SPLIT_AT));
 			double tools = 0;
-			for (Item tool : useTools(way)) {
+			for (Item tool : using.useTools(way)) {
 				tools += estimates.getOrDefault(tool, Est.NONE).total();
 			}
 			if (way.kind() == Interactions.Kind.STRIP) {
 				tools = Double.POSITIVE_INFINITY; // any one axe
-				for (Item axe : useTools(way)) {
+				for (Item axe : using.useTools(way)) {
 					tools = Math.min(tools, estimates.getOrDefault(axe, Est.NONE).total());
 				}
 			}
 			best = cheaper(best, new Est(input.unit() + use.unit(), input.once() + use.once() + tools));
 		}
-		Map<EntityType<?>, Double> prey = huntSources(item);
+		Map<EntityType<?>, Double> prey = hunting.huntSources(item);
 		if (!prey.isEmpty()) {
-			best = cheaper(best, split(huntCost(prey, 1), huntCost(prey, SPLIT_AT)));
+			best = cheaper(best, split(hunting.huntCost(prey, 1), hunting.huntCost(prey, SPLIT_AT)));
 		}
-		for (RecipeIndex.Craft craft : recipes(item)) {
+		for (RecipeIndex.Craft craft : making.recipes(item)) {
 			best = cheaper(best, craftEstimate(craft));
 		}
-		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(level, item)) {
+		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(given.level, item)) {
 			best = cheaper(best, smeltEstimate(smelt));
 		}
 		return best;
@@ -991,76 +752,15 @@ public final class CraftPlanner {
 
 	private final Map<Item, Est> gatherBase = new HashMap<>();
 
-	/** The recipes the search would try for this item. */
-	private List<RecipeIndex.Craft> recipes(Item item) {
-		List<RecipeIndex.Craft> all = RecipeIndex.craftsFor(level, item);
-		return all.size() > Budgets.Planner.MAX_RECIPES ? all.subList(0, Budgets.Planner.MAX_RECIPES) : all;
-	}
-
-	/**
-	 * Tools to make before gathering it; empty if the hand or something in the bag will do;
-	 * {@link #NO_PLAIN_TOOL} if only something that can't be made does (silk touch: the iron ore
-	 * block itself). That last one used to come back empty too, so the estimate read it as "by
-	 * hand": smelting iron ore looked cheapest, failed in the full search, and pushed the real way
-	 * (raw iron) out of range, leaving hunting zombies for ingots.
-	 */
-	private List<Item> gatherTools(Item item) {
-		return gatherTools.computeIfAbsent(item, i -> {
-			long started = System.nanoTime();
-			List<Item> tools = new ArrayList<>();
-			boolean ready = false;
-			for (Block block : found(i, DropAnalysis.candidates(level, breaker, i).keySet())) {
-				if (DropAnalysis.handDrops(level, breaker, block, i)
-						|| DropAnalysis.toolSlotFor(level, breaker, realInventory, block, i) != DropAnalysis.NONE) {
-					ready = true;
-					tools.clear();
-					break;
-				}
-				for (Item tool : DropAnalysis.toolItemsFor(level, breaker, block, i)) {
-					if (!tools.contains(tool)) {
-						tools.add(tool);
-					}
-				}
-			}
-			tDrops += System.nanoTime() - started;
-			return !ready && tools.isEmpty() ? NO_PLAIN_TOOL : tools;
-		});
-	}
-
-	/**
-	 * Of the blocks that drop it, those it would really find: around it, or made by the world
-	 * (biomes, see BiomeHints). All of them if none is. Redstone wire gives redstone to a bare hand,
-	 * but nobody's laid any in the wild: going by it, redstone looked like it took no pickaxe, and
-	 * the ore it found then couldn't be mined.
-	 */
-	private Collection<Block> found(Item item, Collection<Block> candidates) {
-		Set<Block> there = new HashSet<>();
-		for (BlockPos p : sites(item)) {
-			there.add(level.getBlockState(p).getBlock());
-		}
-		for (Block block : candidates) {
-			if (!BiomeHints.perChunk(level, List.of(block)).isEmpty()) {
-				there.add(block);
-			}
-		}
-		there.retainAll(candidates);
-		return there.isEmpty() ? candidates : there;
-	}
-
-	/** See {@link #gatherTools}: compared by identity. */
-	private static final List<Item> NO_PLAIN_TOOL = java.util.Collections.unmodifiableList(new ArrayList<>());
-
-	private final Map<Item, List<Item>> gatherTools = new HashMap<>();
-
 	/** A station to have: nothing extra if it's the bag's already. */
 	private double stationEstimate(Item station) {
-		return estimates.getOrDefault(station, Est.NONE).total() + stationUse(station);
+		return estimates.getOrDefault(station, Est.NONE).total() + making.stationUse(station);
 	}
 
 	/** Per item made, from the current estimates of the ingredients. */
 	private Est craftEstimate(RecipeIndex.Craft craft) {
 		double unit = Estimates.Planner.CRAFT_PER_OP, once = craft.needsTable() ? stationEstimate(Items.CRAFTING_TABLE) : 0;
-		for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
+		for (Map.Entry<List<Item>, Integer> e : ByMaking.group(craft.ingredients()).entrySet()) {
 			Est option = cheapestOption(e.getKey());
 			unit += e.getValue() * option.unit();
 			once += option.once();
@@ -1079,7 +779,7 @@ public final class CraftPlanner {
 	private double fuelPerTick() {
 		double best = Double.POSITIVE_INFINITY;
 		for (Item candidate : GameFacts.FUEL_CANDIDATES) {
-			int burn = Furnace.burnTicks(level, new ItemStack(candidate));
+			int burn = Furnace.burnTicks(given.level, new ItemStack(candidate));
 			if (burn > 0) {
 				best = Math.min(best, estimates.getOrDefault(candidate, Est.NONE).unit() / burn);
 			}
@@ -1101,11 +801,11 @@ public final class CraftPlanner {
 	 */
 	private double craftWay(State s, RecipeIndex.Craft craft, int n) {
 		int times = craft.times(n);
-		double cost = craftTicks(craft, times);
+		double cost = making.craftTicks(craft, times);
 		if (craft.needsTable() && s.have(Items.CRAFTING_TABLE) == 0) {
 			cost += estimate(Items.CRAFTING_TABLE).total();
 		}
-		for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
+		for (Map.Entry<List<Item>, Integer> e : ByMaking.group(craft.ingredients()).entrySet()) {
 			cost += stillToGet(s, e.getKey(), e.getValue() * times);
 		}
 		return cost;
@@ -1113,7 +813,7 @@ public final class CraftPlanner {
 
 	private double smeltWay(State s, RecipeIndex.Smelt smelt, int n) {
 		int inputs = smelt.times(n);
-		return smeltTicks(smelt, inputs) + (s.have(Items.FURNACE) > 0 ? 0 : estimate(Items.FURNACE).total())
+		return making.smeltTicks(smelt, inputs) + (s.have(Items.FURNACE) > 0 ? 0 : estimate(Items.FURNACE).total())
 				+ stillToGet(s, smelt.input(), inputs);
 	}
 
@@ -1166,30 +866,30 @@ public final class CraftPlanner {
 			return 0;
 		}
 		double best = Double.POSITIVE_INFINITY;
-		if (gatherable(item)) {
-			double g = gatherCost(item, count, true);
+		if (mining.gatherable(item)) {
+			double g = mining.gatherCost(item, count, true);
 			if (!Double.isNaN(g)) {
 				best = g;
 			}
 		}
-		for (Interactions.Way way : usable(item)) {
+		for (Interactions.Way way : using.usable(item)) {
 			best = Math.min(best, useFloor(way, count));
 		}
-		Map<EntityType<?>, Double> prey = huntSources(item);
+		Map<EntityType<?>, Double> prey = hunting.huntSources(item);
 		if (!prey.isEmpty()) {
-			best = Math.min(best, huntCost(prey, count));
+			best = Math.min(best, hunting.huntCost(prey, count));
 		}
-		for (RecipeIndex.Craft craft : recipes(item)) {
+		for (RecipeIndex.Craft craft : making.recipes(item)) {
 			int times = craft.times(count);
-			double c = craftTicks(craft, times);
-			for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
+			double c = making.craftTicks(craft, times);
+			for (Map.Entry<List<Item>, Integer> e : ByMaking.group(craft.ingredients()).entrySet()) {
 				c += optionFloor(e.getKey(), e.getValue() * times);
 			}
 			best = Math.min(best, c);
 		}
-		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(level, item)) {
+		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(given.level, item)) {
 			int inputs = smelt.times(count);
-			best = Math.min(best, smeltTicks(smelt, inputs) + optionFloor(smelt.input(), inputs));
+			best = Math.min(best, making.smeltTicks(smelt, inputs) + optionFloor(smelt.input(), inputs));
 		}
 		flooring.remove(item);
 		known.put(count, best);
@@ -1212,15 +912,15 @@ public final class CraftPlanner {
 	private double wayFloor(State s, Object way, int n) {
 		if (way instanceof RecipeIndex.Craft craft) {
 			int times = craft.times(n);
-			double c = craftTicks(craft, times);
-			for (Map.Entry<List<Item>, Integer> e : group(craft.ingredients()).entrySet()) {
+			double c = making.craftTicks(craft, times);
+			for (Map.Entry<List<Item>, Integer> e : ByMaking.group(craft.ingredients()).entrySet()) {
 				c += optionFloor(e.getKey(), missing(s, e.getKey(), e.getValue() * times));
 			}
 			return c;
 		}
 		RecipeIndex.Smelt smelt = (RecipeIndex.Smelt) way;
 		int inputs = smelt.times(n);
-		return smeltTicks(smelt, inputs) + optionFloor(smelt.input(), missing(s, smelt.input(), inputs));
+		return making.smeltTicks(smelt, inputs) + optionFloor(smelt.input(), missing(s, smelt.input(), inputs));
 	}
 
 	/** How many of these still to get, after what the bag holds. */
@@ -1233,207 +933,12 @@ public final class CraftPlanner {
 		return Math.max(0, n);
 	}
 
-	/**
-	 * Mobs the bot could hunt for this item here: they drop it, and are either around already or
-	 * spawn somewhere in this dimension (no waiting for blazes in the overworld).
-	 */
-	private Map<EntityType<?>, Double> huntSources(Item item) {
-		if (noHunt.contains(item) || !(breaker instanceof Player killer)) {
-			return Map.of();
-		}
-		Map<EntityType<?>, Double> known = huntSources.get(item);
-		if (known != null) {
-			return known;
-		}
-		long started = System.nanoTime();
-		Map<EntityType<?>, Double> found = findHuntSources(item, killer);
-		huntSources.put(item, found);
-		tHunt += System.nanoTime() - started;
-		return found;
-	}
-
-	private Map<EntityType<?>, Double> findHuntSources(Item item, Player killer) {
-		Map<EntityType<?>, Double> all = MobDrops.sources(level, killer, item);
-		Map<EntityType<?>, Double> usable = new HashMap<>();
-		for (Map.Entry<EntityType<?>, Double> e : all.entrySet()) {
-			if (canBeFound(e.getKey())) {
-				usable.put(e.getKey(), e.getValue());
-			}
-		}
-		if (usable.isEmpty() && !all.isEmpty()) {
-			// Phantoms, wither skeletons, guardians...: they need special conditions or structures.
-			net.minecraft.network.chat.MutableComponent who = Component.empty();
-			int n = 0;
-			for (EntityType<?> type : all.keySet()) {
-				if (n++ > 0) {
-					who.append("、");
-				}
-				who.append(type.getDescription());
-				if (n == 3) {
-					break;
-				}
-			}
-			huntProblem.put(item, Component.literal("掉").append(item.getName()).append("的").append(who)
-					.append("不会在这里的群系里自然刷新（只在特殊条件或特定结构里出现），附近也没有"));
-		}
-		return usable;
-	}
-
-	/** This kind lives in this dimension: some biome of it spawns it, or a structure. */
-	private boolean livesHere(EntityType<?> type) {
-		return !MobDrops.spawnBiomes(level, type).isEmpty() || !StructureIndex.spawning(level, type).isEmpty();
-	}
-
-	/** One can be found here: it lives here, or one is around already. */
-	private boolean canBeFound(EntityType<?> type) {
-		return livesHere(type) || nearbyPrey(Map.of(type, 1.0)) > 0;
-	}
-
-	/** Why an item can't be hunted here, shown only if it's actually considered. */
-	private final Map<Item, Component> huntProblem = new HashMap<>();
-
-	/**
-	 * Ticks to hunt {@code n} of something: the trip (prey in sight, animals in a known biome, or
-	 * waiting for it to get dark for monsters), then the kills it takes at its drop rate, the ones
-	 * around first.
-	 */
-	private double huntCost(Map<EntityType<?>, Double> prey, double n) {
-		return huntCost(prey, n, killTicks(prey) + ticks(Estimates.Planner.CHASE_BLOCKS) + GameFacts.PICKUP_DELAY);
-	}
-
-	/** {@code kill}: what each one takes once there (a fight, or using something on it). */
-	private double huntCost(Map<EntityType<?>, Double> prey, double n, double kill) {
-		double perKill = prey.values().stream().mapToDouble(Double::doubleValue).max().orElse(1.0);
-		double kills = n / Math.max(1e-3, perKill);
-		int around = nearbyPrey(prey);
-		boolean animals = prey.keySet().stream().anyMatch(t -> t.getCategory() != MobCategory.MONSTER);
-		double trip = around > 0 ? toNearestPrey(prey) : structureOnly(prey) ? ticks(structureDistance(prey))
-				: animals ? ticks(Estimates.Planner.TRIP_BLOCKS) : ticksToDark();
-		double near = Math.min(kills, around);
-		return trip + near * kill + (kills - near) * (kill + waitPerKill(prey));
-	}
-
-	/**
-	 * Ticks to the next one, once those around are used up: an average animal is the walk to the
-	 * next herd, an average monster the wait for one to spawn. By how common each is among its kind
-	 * (spawn weights, see MobDrops#commonness), and by what it drops: a witch turns up for every
-	 * eleven of an average monster, so waiting for one takes eleven times as long. (They were all one,
-	 * and witches, dropping a bit of everything, came up in plan after plan.)
-	 */
-	private double waitPerKill(Map<EntityType<?>, Double> prey) {
-		double best = Double.POSITIVE_INFINITY;
-		for (EntityType<?> type : prey.keySet()) {
-			double base = type.getCategory() == MobCategory.MONSTER ? Estimates.Planner.SPAWN_WAIT_PER_KILL : ticks(Estimates.Planner.NEXT_HERD_BLOCKS);
-			double common = MobDrops.spawnBiomes(level, type).isEmpty() ? 1 : MobDrops.commonness(level, type);
-			best = Math.min(best, base / Math.max(1e-3, common));
-		}
-		return Double.isInfinite(best) ? Estimates.Planner.SPAWN_WAIT_PER_KILL : best;
-	}
-
-	/** None of it spawns out in the world: it's in structures or nowhere. */
-	private boolean structureOnly(Map<EntityType<?>, Double> prey) {
-		return prey.keySet().stream().allMatch(t -> MobDrops.spawnBiomes(level, t).isEmpty());
-	}
-
-	private int structureDistance(Map<EntityType<?>, Double> prey) {
-		Set<Holder<Structure>> where = new java.util.HashSet<>();
-		prey.keySet().forEach(t -> where.addAll(StructureIndex.spawning(level, t)));
-		return StructureIndex.typicalDistance(level, where);
-	}
-
-	/**
-	 * Nothing out in the world gives it: no biome grows it, no mob drops it, and no recipe makes it
-	 * from things that are. The one case where a structure is where to go. A recipe that only leads
-	 * back to itself doesn't count: wheat is made from hay bales and hay bales from wheat, and with
-	 * "made by a recipe" alone, villages were never looked at for either.
-	 */
-	private boolean onlyInStructures(Item item) {
-		if (worldly == null) {
-			worldly = fromTheWorld();
-		}
-		return !worldly.contains(item);
-	}
-
-	/** Everything that comes from out in the world (see #onlyInStructures), worked out once a plan. */
-	private Set<Item> worldly;
-
-	/**
-	 * What a biome grows or a mob drops, and whatever comes of those (see WhereFrom#spread). What structures are
-	 * built of is left out: whatever isn't in this is only to be had from one (see #onlyInStructures).
-	 */
-	private Set<Item> fromTheWorld() {
-		Set<Item> yes = new HashSet<>();
-		List<Item> rest = new ArrayList<>();
-		for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
-			Set<Block> blocks = sourceBlocks.computeIfAbsent(item, i -> DropAnalysis.candidates(level, breaker, i).keySet());
-			// A mob that spawns out in the world drops it (quietly: not every item's hunt is a problem).
-			boolean dropped = breaker instanceof Player killer && MobDrops.sources(level, killer, item).keySet().stream()
-					.anyMatch(this::livesHere);
-			if (!BiomeHints.biomesFor(level, blocks).isEmpty() || dropped) {
-				yes.add(item);
-			} else {
-				rest.add(item);
-			}
-		}
-		WhereFrom.spread(yes, rest, item -> WhereFrom.made(level, item, yes, at -> !BiomeHints.biomesFor(level, at).isEmpty(), this::livesHere));
-		return yes;
-	}
-
 	// ---- using things on blocks and mobs (see Interactions) --------------------------------
-
-	private final Map<Item, List<Interactions.Way>> usable = new HashMap<>();
-
-	/** The ways of using something that make it and can be done from here: what to use it on is around, or out in the world. */
-	private List<Interactions.Way> usable(Item item) {
-		List<Interactions.Way> known = usable.get(item);
-		if (known != null) {
-			return known;
-		}
-		List<Interactions.Way> out = new ArrayList<>();
-		for (Interactions.Way way : Interactions.waysTo(level, item)) {
-			boolean ok = switch (way.kind()) {
-				case MOB -> !noHunt.contains(item) && breaker instanceof Player && !mobsFor(way).isEmpty();
-				case SCOOP -> !noGather.contains(item) && !Double.isNaN(scoopTrip(way));
-				default -> !noGather.contains(item);
-			};
-			if (ok) {
-				out.add(way);
-			}
-		}
-		usable.put(item, out);
-		return out;
-	}
-
-	/** What a way needs in the bag and keeps: an axe (any one), or the water bucket and the pick for concrete. */
-	private List<Item> useTools(Interactions.Way way) {
-		return switch (way.kind()) {
-			case STRIP -> axes();
-			case SOLIDIFY -> {
-				List<Item> tools = new ArrayList<>(List.of(Items.WATER_BUCKET));
-				List<Item> pick = gatherTools(way.result());
-				if (!pick.isEmpty() && pick != NO_PLAIN_TOOL) {
-					tools.add(pick.get(0));
-				}
-				yield tools;
-			}
-			default -> List.of();
-		};
-	}
-
-	private List<Item> axes;
-
-	private List<Item> axes() {
-		if (axes == null) {
-			axes = new ArrayList<>();
-			net.minecraft.core.registries.BuiltInRegistries.ITEM.getTagOrEmpty(ItemTags.AXES).forEach(h -> axes.add(h.value()));
-		}
-		return axes;
-	}
 
 	private boolean useInto(State t, Interactions.Way way, int n, int depth, Set<Item> resolving, double limit) {
 		switch (way.kind()) {
 			case STRIP -> {
-				if (!keepAny(t, axes(), depth, resolving)) {
+				if (!keepAny(t, using.axes(), depth, resolving)) {
 					return false;
 				}
 			}
@@ -1445,7 +950,7 @@ public final class CraftPlanner {
 			default -> {
 			}
 		}
-		double cost = useCost(way, n);
+		double cost = using.useCost(way, n);
 		if (Double.isNaN(cost) || Double.isInfinite(cost) || t.cost >= limit) {
 			return false;
 		}
@@ -1453,7 +958,7 @@ public final class CraftPlanner {
 			return false;
 		}
 		t.cost += cost;
-		t.actions.add(new Use(way, n, way.kind() == Interactions.Kind.MOB ? mobsFor(way) : Map.of()));
+		t.actions.add(new Use(way, n, way.kind() == Interactions.Kind.MOB ? using.mobsFor(way) : Map.of()));
 		return true;
 	}
 
@@ -1477,153 +982,14 @@ public final class CraftPlanner {
 			}
 		}
 		if (!tools.isEmpty()) {
-			problems.add(Component.literal("需要").append(tools.get(0).getName()).append("，但做不出来"));
+			given.problems.add(Component.literal("需要").append(tools.get(0).getName()).append("，但做不出来"));
 		}
 		return false;
 	}
 
-	/**
-	 * Ticks for {@code n} once the input is in the bag: putting the block down, using the tool,
-	 * mining it back (with what the bag has, see #breakTicks) and the drop coming in; the way to
-	 * what it's used on and the filling; the way to a mob and using it (as a hunt, see #huntCost).
-	 */
-	private double useCost(Interactions.Way way, int n) {
-		BlockPos here = breaker.blockPosition();
-		return switch (way.kind()) {
-			case STRIP -> n * (2 * Estimates.Planner.PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + GameFacts.PICKUP_DELAY);
-			// Powder down, water on, water back up, then the concrete.
-			case SOLIDIFY -> n * (3 * Estimates.Planner.PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + GameFacts.PICKUP_DELAY);
-			case SCOOP -> scoopTrip(way) + Estimates.Planner.FILL_PER_ITEM * n + (n - 1) * ticks(Estimates.Planner.NEXT_FILL_BLOCKS);
-			case MOB -> {
-				Map<EntityType<?>, Double> mobs = mobsFor(way);
-				yield mobs.isEmpty() ? Double.NaN : huntCost(mobs, n, Estimates.Planner.PLACE_TICKS + ticks(Estimates.Planner.CHASE_BLOCKS));
-			}
-			case USE -> n * Estimates.Planner.PLACE_TICKS;
-		};
-	}
-
 	/** What it takes at the very least (see #floor): the use itself, and the floor of what's used up. */
 	private double useFloor(Interactions.Way way, int n) {
-		double use = useCost(way, n);
+		double use = using.useCost(way, n);
 		return Double.isNaN(use) ? Double.POSITIVE_INFINITY : use + floor(way.input(), n);
-	}
-
-	private final Map<Interactions.Way, Double> scoopTrips = new HashMap<>();
-
-	/**
-	 * Ticks to the nearest of what it's used on, around (digging to it if it's under the
-	 * ground, see MineCost#wayIn); a trip if only the biomes have it; NaN if nowhere does.
-	 */
-	private double scoopTrip(Interactions.Way way) {
-		Double known = scoopTrips.get(way);
-		if (known != null) {
-			return known;
-		}
-		List<BlockPos> found = BlockScanner.find(level, breaker.blockPosition(), Budgets.Planner.NEARBY_CHUNKS,
-				state -> way.at().contains(state.getBlock()) && (state.getFluidState().isEmpty() || state.getFluidState().isSource()),
-				p -> !com.vale.helperbot.guard.ProtectionZones.isProtected(level, p), 1);
-		double trip;
-		if (!found.isEmpty()) {
-			trip = wayTo(found.get(0));
-		} else {
-			trip = BiomeHints.biomesFor(level, way.at()).isEmpty() ? Double.NaN : ticks(Estimates.Planner.TRIP_BLOCKS);
-		}
-		scoopTrips.put(way, trip);
-		return trip;
-	}
-
-	private final Map<Interactions.Way, Map<EntityType<?>, Double>> mobsFor = new HashMap<>();
-
-	/** The way's mobs that are around, live in the world or in its structures; one use each. */
-	private Map<EntityType<?>, Double> mobsFor(Interactions.Way way) {
-		Map<EntityType<?>, Double> known = mobsFor.get(way);
-		if (known != null) {
-			return known;
-		}
-		Map<EntityType<?>, Double> out = new HashMap<>();
-		for (EntityType<?> type : way.mobs()) {
-			if (canBeFound(type)) {
-				out.put(type, 1.0);
-			}
-		}
-		mobsFor.put(way, out);
-		return out;
-	}
-
-	/** Ticks until monsters spawn in the open: none under cover, or at night. */
-	private double ticksToDark() {
-		if (!level.canSeeSky(breaker.blockPosition())) {
-			return 0;
-		}
-		long time = level.getDayTime() % GameFacts.DAY_TICKS;
-		return time >= GameFacts.DARK_FROM && time < GameFacts.DARK_TO ? 0 : Math.floorMod(GameFacts.DARK_FROM - time, GameFacts.DAY_TICKS);
-	}
-
-	/**
-	 * Ticks of fighting per kill: the blows its health takes, with what it will take in hand for it (see
-	 * Attacks#best). Of the prey, the quickest one.
-	 */
-	private double killTicks(Map<EntityType<?>, Double> prey) {
-		if (weapon == null) {
-			weapon = Attacks.best(breaker, realInventory);
-		}
-		double best = Double.POSITIVE_INFINITY;
-		for (EntityType<?> type : prey.keySet()) {
-			double health = Vitals.defaultMaxHealth(type);
-			if (health >= 0) {
-				best = Math.min(best, Math.ceil(health / weapon.damage()) * weapon.every());
-			}
-		}
-		return Double.isInfinite(best) ? 0 : best;
-	}
-
-	private Attacks.Weapon weapon;
-
-	/** How many of this prey are around: as far as the hunt looks. */
-	private int nearbyPrey(Map<EntityType<?>, Double> prey) {
-		if (nearbyTypes == null) {
-			// One look around per plan (it used to search for mobs every time a hunt was costed).
-			nearbyTypes = new HashMap<>();
-			nearbyAt = new HashMap<>();
-			for (Mob m : level.getEntitiesOfClass(Mob.class, breaker.getBoundingBox().inflate(Budgets.Hunt.SCAN_RADIUS),
-					m -> m.isAlive() && MobDrops.mayHunt(m))) {
-				nearbyTypes.merge(m.getType(), 1, Integer::sum);
-				nearbyAt.computeIfAbsent(m.getType(), k -> new ArrayList<>()).add(m.blockPosition());
-			}
-		}
-		int n = 0;
-		for (EntityType<?> type : prey.keySet()) {
-			n += nearbyTypes.getOrDefault(type, 0);
-		}
-		return n;
-	}
-
-	/** Huntable mobs around (see {@link #nearbyPrey}), by kind, looked up once per plan; and where they are. */
-	private Map<EntityType<?>, Integer> nearbyTypes;
-	private Map<EntityType<?>, List<BlockPos>> nearbyAt;
-
-	/**
-	 * Ticks to the nearest of these around: the walk, and the digging to get to it if it's under
-	 * the ground (as for a block to mine: see MineCost#wayIn). A spider in a
-	 * mineshaft forty blocks down was a walk of 32 blocks, while the cobwebs next to it were costed
-	 * with all the digging: it went for spiders it couldn't get to.
-	 */
-	private double toNearestPrey(Map<EntityType<?>, Double> prey) {
-		nearbyPrey(prey);
-		double best = Double.POSITIVE_INFINITY;
-		for (EntityType<?> type : prey.keySet()) {
-			for (BlockPos p : nearbyAt.getOrDefault(type, List.of())) {
-				best = Math.min(best, wayTo(p));
-			}
-		}
-		return Double.isInfinite(best) ? ticks(32) : best;
-	}
-
-	private static Map<List<Item>, Integer> group(List<List<Item>> ingredients) {
-		Map<List<Item>, Integer> grouped = new LinkedHashMap<>();
-		for (List<Item> ingredient : ingredients) {
-			grouped.merge(ingredient, 1, Integer::sum);
-		}
-		return grouped;
 	}
 }

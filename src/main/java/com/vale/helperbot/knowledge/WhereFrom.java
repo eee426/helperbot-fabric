@@ -33,7 +33,7 @@ import java.util.function.Predicate;
  * Where each item can be had from, for the remote's item list: the Overworld alone, or only with the Nether, or
  * only with the End, or not at all. For each set of dimensions: what each one's biomes and structures have and what
  * its mobs drop, and what comes of those ({@link #spread}, {@link #made}, which the planner's "out in the world"
- * goes by too, from less to start with: see CraftPlanner#fromTheWorld). A block only counts if a plain tool already
+ * goes by too, from less to start with: see ByMining#fromTheWorld). A block only counts if a plain tool already
  * counted (or the hand) gets it: silk touch never does.
  *
  * <p>It says where things come from, not that a plan will find them from where the bot is.

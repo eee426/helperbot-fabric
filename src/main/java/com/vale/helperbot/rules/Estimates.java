@@ -16,7 +16,7 @@ public final class Estimates {
 		}
 
 		// All costs are real game ticks: what walking, mining, cooking and fighting take is worked out
-		// from the game (see CraftPlanner#ticks, #breakTicks, #killTicks, #stationUse). What can't be known before
+		// from the game (see Given#ticks, ByMining#breakTicks, ByHunting#killTicks, ByMaking#stationUse). What can't be known before
 		// going is said in blocks, and turned into ticks at the bot's real speed.
 		/** With nothing in the loaded chunks: about how far off the next place that has it is. */
 		public static final int TRIP_BLOCKS = 500;
