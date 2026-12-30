@@ -9,7 +9,7 @@
 #   scripts/run-scenarios.ps1 -Coverage       then gradlew coverageReport: build/reports/jacoco/coverageReport/html/index.html
 #   scripts\run-scenarios.ps1 TE -Hcheck     every route found checks the estimate along it; any over is printed (HCHECK)
 # The report is written to run\scenario-report.md (with -Repeat: run\repeat\report-N.md and
-# run\repeat\summary.md). Scenes: src\main\java\com\vale\helperbot\test\Scenarios.java
+# run\repeat\summary.md). Scenes: src\main\java\com\vale\helperbot\test\*Scenes.java
 param([string[]]$Only = @("all"), [int]$Repeat = 1, [switch]$Coverage, [string]$Seed = "", [switch]$Hcheck)
 
 $root = Split-Path -Parent $PSScriptRoot

@@ -51,21 +51,28 @@ new Scenario("S1", "跨过沟走到你身边", 2 * MINUTE, (a, bot, me) -> {
 
 ## 4. 现成的工具，先找再写
 
-都在 `Scenarios` 里（除了写明的）。没有的才自己写；写了别的场景也用得上的，在这张表里补一行。
+没有的才自己写。只有一类场景用的，写在那一类自己的文件里；第二类也要用了，就搬到 `SceneKit`，别抄一份。写了别人也用得上的，在这张表里补一行。
 
-| 要做什么 | 用什么 |
-|---|---|
-| 摆地形 | `Arena` 的 `set`、`fill`、`tree`、`spawn`、`paste`（贴真实存档的一块） |
-| 放好机器人；给东西；附魔工具；受伤挨饿；抗火 | `teleport`；`give`；`efficient`；`hungry`；`fireproof` |
-| 只走路，不干活 | 走到附近 `farTrip`，走到那一格 `toCell`；先等场景稳了再开始 `first` |
-| 判过没过 | `Scenario.has`；`Context` 的 `ended`、`count`、`logHas`、`logCount`；`staysDry`、`roundTheEdge` |
-| 直接问寻路一次 | `searched`、`searchFor`；挖某一块站哪 `mineRoute`；量估计准不准 `ruler` |
-| 每一步和计划对时间 | `timeSteps`、`timeDoings`、`dugOnTime`；整趟合计 `timeWay`、`onTime`。背后只有一个钩子（`MovementController.stepTap`），后开的会顶掉先开的 |
-| 保护区；岩浆池；地窖；瀑布悬崖；水洞；1×1 的深坑（要放工作台）；顶上封死、空气在旁边的水池 | `protect`、`zoneWithDeadEnds`；`lavaPool`；`cellar`；`cliffWithWaterfall`；`airHole`；`pit`；`inRoofedPool` |
-| 隔着沟、没方块过不去的小岛；机器人路上挖一格就往它头上倒水（让它挖不了） | `gulf`；`waterOnItsHead` |
-| 打架：换成夜里和普通难度；放一只盯着它的怪；让它站着不动；放在自己的柱子上；活着做完就过，顺便报血和想了几次路 | `fight`；`foe`；`stuck`；`perched`；`fought` |
-| 只看怎么样、不判输赢 | `Scenario#measuredOnly` |
-| 把气降到刚好要去换；规划不出来时说原因 | `needsAirNow`；`whyNoPlan` |
+| 要做什么 | 用什么 | 在哪 |
+|---|---|---|
+| 摆地形 | `set`、`fill`、`tree`、`spawn`、`paste`（贴真实存档的一块） | `Arena` |
+| 判过没过 | `Scenario.has`；`Context` 的 `ended`、`count`、`logHas`、`logCount` | `Scenario` |
+| 只看怎么样、不判输赢 | `measuredOnly` | `Scenario` |
+| 放好机器人；给东西；附魔工具；受伤挨饿 | `teleport`；`give`；`efficient`；`hungry` | `SceneKit` |
+| 只走路，不干活 | 走到附近 `farTrip`，走到那一格 `toCell`；先等场景稳了再开始 `first` | `SceneKit` |
+| 直接问寻路一次 | `searched`、`searchFor` | `SceneKit` |
+| 每一步和计划对时间 | `timeSteps`、`timeDoings`。背后只有一个钩子（`MovementController.stepTap`），后开的会顶掉先开的；`DigScenes` 的 `timeWay` 用的也是它 | `SceneKit` |
+| 把一个区块设成保护区；瀑布悬崖 | `protect`；`cliffWithWaterfall` | `SceneKit` |
+| 机器人路上挖一格就往它头上倒水（让它挖不了） | `waterOnItsHead` | `SceneKit` |
+| 地窖；1×1 的深坑（要放工作台） | `cellar`；`pit` | `WalkScenes` |
+| 一大片沟或岩浆挡着：绕过去了，没在边上来回走 | `roundTheEdge` | `NoWayScenes` |
+| 挖某一块站哪；量估计准不准 | `mineRoute`；`ruler` | `KernelScenes` |
+| 水洞；顶上封死、空气在旁边的水池；把气降到刚好要去换；挖着走的路对时间 | `airHole`；`inRoofedPool`；`needsAirNow`；`dugOnTime` | `SwimScenes` |
+| 头一直没进水，去别处找了 | `staysDry` | `DiveScenes` |
+| 岩浆池；抗火；整趟路合计对时间 | `lavaPool`；`fireproof`；`timeWay`、`onTime` | `DigScenes` |
+| 隔着沟、没方块过不去的小岛；规划不出来时说原因 | `gulf`；`whyNoPlan` | `TaskScenes` |
+| 打架：换成夜里和普通难度；放一只盯着它的怪；让它站着不动；放在自己的柱子上；活着做完就过，顺便报血和想了几次路 | `fight`；`foe`；`stuck`；`perched`；`fought` | `FightScenes` |
+| 带死胡同的大保护区 | `zoneWithDeadEnds` | `RuleScenes` |
 
 ## 5. 怎样才算搭得好
 
@@ -80,7 +87,21 @@ new Scenario("S1", "跨过沟走到你身边", 2 * MINUTE, (a, bot, me) -> {
 ## 6. 加完做什么
 
 1. **编号**：同一类接着往下排（`FT19` 后面是 `FT20`），真是新的一类才起新字母。只跑一部分时按开头匹配，写 `W2` 会把 `W20`～`W28` 也跑了。
-2. **放哪**：`Scenarios#all` 里，挨着同类的。
+2. **放哪**：看它考的是哪件事，放进下面十份里的一份，挨着像的。`Scenarios` 只把十份拼成一张总表，不往里写场景。
+
+   | 文件 | 考什么 |
+   |---|---|
+   | `WalkScenes` | 走路：爬坑、下悬崖、过沟、走远路 |
+   | `NoWayScenes` | 死胡同、路不通、方块不够：绕过去、去补，或者说清楚走不了 |
+   | `KernelScenes` | 只问寻路，不真走：找没找到、路选得对不对、估得准不准 |
+   | `SwimScenes` | 在水里怎么动：游、换气、被封在水里怎么出来、水灌进来 |
+   | `DiveScenes` | 要在水里干的活：该不该下去，拿没拿到（海带、黏土、水底的矿、鱼、鱿鱼） |
+   | `DigScenes` | 跟方块打交道：挖穿、沙砾掉下来、岩浆、挖多久、身体放不放得下 |
+   | `TaskScenes` | 弄东西：规划、合成、装桶，附近没有去哪找 |
+   | `HuntScenes` | 打猎，还有一边干活一边吃 |
+   | `FightScenes` | 挨打的时候：活没活下来、手上的活干没干完 |
+   | `RuleScenes` | 不许做的和听指挥的：保护区、限制、指令、名字、召唤 |
+
 3. **分四份跑的名单**：`work/parts4.txt` 按编号开头分。新起的字母要自己加进去，不然跑全部时会漏掉它，还没有任何提示。
 4. **文档**：`REGRESSION_TESTS.md` 加一行（编号、搭法、期望、来历）；场景总数写在 `ARCHITECTURE.md`、`DEV_GUIDELINES.md` 第 6 节和 `REGRESSION_TESTS.md` 开头，跟着改。
 

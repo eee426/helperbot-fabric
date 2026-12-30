@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-29（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
-服务端约 3.79 万行（149 个文件，其中测试 `test/` 约 8,100 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
+服务端约 3.82 万行（160 个文件，其中测试 `test/` 约 8,400 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
 每条任务链实际怎么走、每个函数被测试跑过多少，看 `HelperBot 行为图.html`。
 
@@ -414,7 +414,9 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（340 个），编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（340 个）的总表，把下面十份拼起来；编号和 `REGRESSION_TESTS.md` 对应 |
+| `WalkScenes`, `NoWayScenes`, `KernelScenes`, `SwimScenes`, `DiveScenes`, `DigScenes`, `TaskScenes`, `HuntScenes`, `FightScenes`, `RuleScenes` | 场景本身，一类一份；哪份考什么见 `SCENES.md` 第 6 节 |
+| `SceneKit` | 不止一类场景要用的帮手；只有一类用的，在那一类自己的文件里 |
 | `Scenario`, `Arena`, `ScenarioRunner` | 一个场景的定义；它在测试世界里的那块地；一个接一个跑、写报告、关服 |
 | `FightExam` | 打架用的数跟游戏对答案（TH1～TH4）：箭会不会中、怪走多快够多远、脚下的地两头查（它说能走的真能走，寻路说能走的它也走得成）、别的飞行物飞到哪 |
 | `BodyExam` | 身体的框（`BodyBox`、`Foothold#spot`）跟游戏自己的碰撞对答案：出题考（BB1），真身体站一遍（BB2） |
