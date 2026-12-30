@@ -1,6 +1,6 @@
 # Node-limit reports (HELPERBOT_GAP, stash debug-gap-tool (with limit report)), soak seed 18049787748125, glow_ink_sac x24 30 min.
 # Runs swim1-glow24 (1 job), swim2-glow24 (2 jobs), swim3-glow24 (2 jobs; these also have 'the search on it' lines: B=breathable, C=water coming over the head, number=Escape ticks to air).
-# Only the full searches (1000000 nodes). See docs/SWIM_LIMIT_2026-12-09.md for the reading.
+# Only the full searches (1000000 nodes). See docs/bugs/SWIM_LIMIT_2026-12-09.md for the reading.
 
 ######## swim1-glow24/01-glow_ink_sac-18049787748125
 [23:26:00] [HelperBot pathfinder/INFO] (helperbot) LIMIT 20, 31, 12 from -34, 86, -4: 1000000 nodes, airRejected 427742, tooLittleAir 21735, closest 20, 38, 10 air 220 h 10.5; start h 906.7

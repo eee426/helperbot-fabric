@@ -10,7 +10,7 @@ import java.util.function.Predicate;
 
 /**
  * One test scene: build it, give the bot a job, then check every tick whether it passed, failed
- * or is still going. The ids match docs/REGRESSION_TESTS.md where a row exists.
+ * or is still going. The ids match docs/tests/REGRESSION_TESTS.md where a row exists.
  *
  * @param setup   builds the scene and returns the task to start (null: check only, no task)
  * @param check   PASS / FAIL with a reason, or null while still undecided

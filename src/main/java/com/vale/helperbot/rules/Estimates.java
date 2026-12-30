@@ -4,7 +4,7 @@ package com.vale.helperbot.rules;
 /**
  * Numbers in the cost and time estimates that the game doesn't give us, gathered so they can be
  * seen together. Each one that is still a guess is a candidate for game data (see
- * docs/DEV_GUIDELINES.md, "game data, not tuned factors").
+ * docs/core/DEV_GUIDELINES.md, "game data, not tuned factors").
  */
 public final class Estimates {
 	private Estimates() {

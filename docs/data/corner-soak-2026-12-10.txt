@@ -1,5 +1,5 @@
 # Soak corner-glow24, 2026-12-10: after the corner fix (ebd0f79) and the leak fix (4f4d962), with the stash tool debug-gap-tool (with limit report), HELPERBOT_GAP=100000000.
-# Seed 18049787748125, glow_ink_sac x24 30 min, 4 jobs, 2 at once (-Xmx1800M each). Compare docs/SWIM_LIMIT_2026-12-09.md (swim1-3: 5 jobs, 86 limits).
+# Seed 18049787748125, glow_ink_sac x24 30 min, 4 jobs, 2 at once (-Xmx1800M each). Compare docs/bugs/SWIM_LIMIT_2026-12-09.md (swim1-3: 5 jobs, 86 limits).
 
 ## Jobs
 01-glow_ink_sac-18049787748125: | 1 | minecraft:glow_ink_sac ×24 | 超时 | 10 | 30.0 | 14.5 | 14 |  limits=0

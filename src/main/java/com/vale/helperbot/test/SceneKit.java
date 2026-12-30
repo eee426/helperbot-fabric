@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.Blocks;
 import java.util.Set;
 
 /**
- * What scenes of more than one kind build and check with (the table in docs/SCENES.md says which is for what). What only one kind uses is
+ * What scenes of more than one kind build and check with (the table in docs/tests/SCENES.md says which is for what). What only one kind uses is
  * in that kind's own file, and comes here when a second one needs it.
  */
 final class SceneKit {

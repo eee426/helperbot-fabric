@@ -47,7 +47,7 @@
 
 ## 测试
 
-没有单元测试，测的是**场景**：在新建的超平坦世界里搭好地形、放好机器人，跑真实的游戏刻，看它做没做对。现在有 340 个场景（`src/main/java/com/vale/helperbot/test/` 里的 `*Scenes.java`，怎么搭见 [docs/SCENES.md](docs/SCENES.md)，每个的来历见 [docs/REGRESSION_TESTS.md](docs/REGRESSION_TESTS.md)）。
+没有单元测试，测的是**场景**：在新建的超平坦世界里搭好地形、放好机器人，跑真实的游戏刻，看它做没做对。现在有 340 个场景（`src/main/java/com/vale/helperbot/test/` 里的 `*Scenes.java`，怎么搭见 [docs/tests/SCENES.md](docs/tests/SCENES.md)，每个的来历见 [docs/tests/REGRESSION_TESTS.md](docs/tests/REGRESSION_TESTS.md)）。
 
 ```powershell
 scripts\run-scenarios.ps1               # 全部场景，报告写到 run\scenario-report.md
@@ -59,19 +59,19 @@ scripts\run-scenarios.ps1 W -Repeat 5   # 有随机性的场景多跑几遍，�
 
 | 文档 | 内容 |
 |---|---|
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层和每个包做什么 |
-| [DESIGN.md](docs/DESIGN.md) | 大的设计决定，和为什么这么定 |
-| [HelperBot 行为图.html](docs/HelperBot%20行为图.html) | 每条任务链实际怎么走 |
-| [BUGS.md](docs/BUGS.md) | 找到过的 bug：原因、修法、对应的场景和提交 |
+| [ARCHITECTURE.md](docs/core/ARCHITECTURE.md) | 分层和每个包做什么 |
+| [DESIGN.md](docs/design/DESIGN.md) | 大的设计决定，和为什么这么定 |
+| [HelperBot 行为图.html](docs/design/HelperBot%20行为图.html) | 每条任务链实际怎么走 |
+| [BUGS.md](docs/bugs/BUGS.md)、[BUGS_KNOWN.md](docs/bugs/BUGS_KNOWN.md)、[BUGS_FIXED.md](docs/bugs/BUGS_FIXED.md) | 找到过的 bug：没修的、不用修的、修好的（原因、修法、对应的场景和提交） |
 | [archive/UNDERWATER_PLAN.md](docs/archive/UNDERWATER_PLAN.md) | 水下（换气、潜水）的老方案，留作记录 |
 | [archive/TRAVEL_ESTIMATE_PLAN.md](docs/archive/TRAVEL_ESTIMATE_PLAN.md) | 寻路的估计（代价图、赶路估计、动作规矩只有一份）：为什么重做、怎么做的、尺子量出来的结果 |
-| [SOAK.md](docs/SOAK.md) | 真实世界的批量实测：怎么跑、怎么看结果、怎么清理 |
-| [PERF_BACKLOG.md](docs/PERF_BACKLOG.md) | 性能优化和计划中的新动作 |
-| [SWIM_LIMIT_2026-12-09.md](docs/SWIM_LIMIT_2026-12-09.md) | 水下全量搜索撞上限：分类、修了哪些、还剩哪些、试过的办法 |
+| [SOAK.md](docs/tests/SOAK.md) | 真实世界的批量实测：怎么跑、怎么看结果、怎么清理 |
+| [PERF_BACKLOG.md](docs/plans/PERF_BACKLOG.md) | 性能优化和计划中的新动作 |
+| [SWIM_LIMIT_2026-12-09.md](docs/bugs/SWIM_LIMIT_2026-12-09.md) | 水下全量搜索撞上限：分类、修了哪些、还剩哪些、试过的办法 |
 | [archive/BARITONE_LESSONS_2026-12-15.md](docs/archive/BARITONE_LESSONS_2026-12-15.md) | 从 Baritone 提交历史里找坑：哪些咱们也有、哪些没有 |
-| [ARCHIVE.md](docs/ARCHIVE.md) | 归档：试过没留的原型、调试工具、旧分支、实测文件夹 |
+| [ARCHIVE.md](docs/archive/ARCHIVE.md) | 归档：试过没留的原型、调试工具、旧分支、实测文件夹 |
 | [archive/LAUNCH_CHECKLIST.md](docs/archive/LAUNCH_CHECKLIST.md) | 上正式服之前要收紧的地方（2026-12-25 的情况，不再更新） |
-| [VISION.md](docs/VISION.md) | 长期方向 |
+| [VISION.md](docs/design/VISION.md) | 长期方向 |
 
 ## 设计原则
 

@@ -1,6 +1,6 @@
 # 整个项目对照准则查一遍（2026-12-27）
 
-7 个小模型分头读完了全部主代码、遥控模组、测试场景、脚本和现行文档，对着 `docs/DEV_GUIDELINES.md` 查，共报了一百二十多条。
+7 个小模型分头读完了全部主代码、遥控模组、测试场景、脚本和现行文档，对着 `docs/core/DEV_GUIDELINES.md` 查，共报了一百二十多条。
 重复的并在一起，我逐条或抽样回代码核对过，下面是留下的 60 条。
 
 **2026-12-27 做完，归档。** 有 ✅ 的都改了。没做完的不在这里跟，去处：
@@ -18,7 +18,7 @@
 
 ## 一、真的会出错（7 条）
 
-**2026-12-27：1、3、4、5、6、7 已修；第 2 条玩家说先搁一搁（`docs/BUGS.md` 2026-12-19 那行）。**
+**2026-12-27：1、3、4、5、6、7 已修；第 2 条玩家说先搁一搁（`docs/bugs/BUGS.md` 2026-12-19 那行）。**
 
 | # | 在哪 | 问题 | 核对 | 建议 |
 |---|---|---|---|---|
@@ -71,10 +71,10 @@
 |---|---|---|---|
 | 33 ✅ | `Hands`:211、271；`MovementController`:534；`RouteSearch`:236；`LocalPathfinder`:99、1969；`MineSpot`:130；`StructureIndex`:372；`Station`:187；`GatherTask`:79、134；`Scenarios` 几处 | 说明挂在别的方法上面，或者孤零零没有主人 | ✔ 抽查 6 处都对 |
 | 34 ✅ | `MoveRules`:13、`Loot`:18、`Estimates`:14、`Budgets` 三处 | 指向已经改名、搬走的类和方法（`Vanilla`、`checkDrop`、`knowledge/…`） | ✔ |
-| 35 ✅ | `docs/ARCHITECTURE.md`:182，`docs/BUGS.md` 11-14、12-19 两行 | 提到的名字代码里已经没有（`avoidUntil` 搬了家、`SAME_POCKET`、`PLACE_COST`） | ✔ |
-| 36 ✅ | `docs/REGRESSION_TESTS.md` | M1、D1、H1～H3 一个编号用在两件事上；S1 写的是“死胡同”，代码里是“跨过沟” | ✔ |
+| 35 ✅ | `docs/core/ARCHITECTURE.md`:182，`docs/bugs/BUGS.md` 11-14、12-19 两行 | 提到的名字代码里已经没有（`avoidUntil` 搬了家、`SAME_POCKET`、`PLACE_COST`） | ✔ |
+| 36 ✅ | `docs/tests/REGRESSION_TESTS.md` | M1、D1、H1～H3 一个编号用在两件事上；S1 写的是“死胡同”，代码里是“跨过沟” | ✔ |
 | 37 ✅ | `scripts/run-sweep.ps1`:4、32；`scripts/trace.ps1`:14 | 说会写的文件其实不写；找的日志早没有了；类型清单少了新加的几种 | ✔ |
-| 38 ✅ | `docs/LAUNCH_CHECKLIST.md`:74，`docs/SOAK*.md` | 少写了按正常速度跑实测的开关（`-RealTime`） | ✔ |
+| 38 ✅ | `docs/archive/LAUNCH_CHECKLIST.md`:74，`docs/SOAK*.md` | 少写了按正常速度跑实测的开关（`-RealTime`） | ✔ |
 
 ## 五、没人用的
 
@@ -107,7 +107,7 @@
 
 ## 八、2026-12-27 第二轮（6 个小模型反过来找“已经集中、文档没记”的，顺带看到的）
 
-该记的已补进 `docs/ARCHITECTURE.md`“每件事只问谁”和测试一节。下面是顺带看到的重复，都回代码核对过，没改。
+该记的已补进 `docs/core/ARCHITECTURE.md`“每件事只问谁”和测试一节。下面是顺带看到的重复，都回代码核对过，没改。
 
 | # | 在哪 | 问题 | 轻重 |
 |---|---|---|---|

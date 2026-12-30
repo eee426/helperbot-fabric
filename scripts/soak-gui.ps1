@@ -1,7 +1,7 @@
 ﻿# 实测（soak）的窗口：新建一次实测、看正在跑的、看结果。双击项目根目录的 实测.bat 打开。
 # 它不自己跑任何东西：开始、停止、删除调的是 run-soak.ps1、stop-soak.ps1、clean-soak.ps1，结果页的
 # 详细内容就是 soak-check.ps1 的原样输出。所以人从这里跑、AI 从命令行跑，写出和读到的都是同一批文件
-# （soak\<名字>\），见 docs/SOAK_FOR_AI.md。
+# （soak\<名字>\），见 docs/tests/SOAK_FOR_AI.md。
 # 物品名单来自 scripts\soak-items.tsv（换游戏版本时要重新生成，见那个文件的第一行）。
 param()
 

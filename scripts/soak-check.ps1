@@ -1,4 +1,4 @@
-﻿# First look at a soak run (see docs/SOAK_FOR_AI.md): for each server, its report as written, its
+﻿# First look at a soak run (see docs/tests/SOAK_FOR_AI.md): for each server, its report as written, its
 # events as written (all but the once-a-minute status lines, unless -Status), how often each line in
 # scripts\soak-patterns.txt appears in its console.log, its error lines, and its captures.
 # Nothing is merged, guessed or summed up: what's printed is what's in the files.

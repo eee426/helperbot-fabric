@@ -12,7 +12,7 @@ bug 分三份记：
 
 新发现的先记在这份；修好了挪到 `BUGS_FIXED.md` 最上面；定了不修的挪到 `BUGS_KNOWN.md`，写上为什么。
 别处写着“`BUGS.md` 某天那条”的，这份没有就在另两份或 `SCENE_ISSUES.md` 里，都按日期找。
-更早的水下遗留见 `archive/UNDERWATER_PLAN.md` 的“已知遗留”，每个场景的来历见 `REGRESSION_TESTS.md`。
+更早的水下遗留见 `docs/archive/UNDERWATER_PLAN.md` 的“已知遗留”，每个场景的来历见 `REGRESSION_TESTS.md`。
 
 | 发现日期 | 现象 | 原因 | 状态 |
 |---|---|---|---|

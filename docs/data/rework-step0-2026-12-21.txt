@@ -1,4 +1,4 @@
-# Step 0 of the rework (docs/REWORK_2026-12.md), 2026-12-21.
+# Step 0 of the rework (docs/plans/REWORK_2026-12.md), 2026-12-21.
 
 ## Planned against real ticks per step, 39 soaks (all of soak/), 59426 steps (trace move.step: took, planned = Candidate#ticks)
 kind              n     took(med)  planned(med)  took p25..p75   planned p25..p75

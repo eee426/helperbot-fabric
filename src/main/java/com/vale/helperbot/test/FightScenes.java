@@ -34,7 +34,7 @@ final class FightScenes {
 					return new AcquireTask(me, Items.COBBLESTONE, 16, Mode.NORMAL);
 				}, Scenario.has(Items.COBBLESTONE, 16, c -> c.logCount("控制权") <= 100, "控制权换手超过 100 次（各层在来回抢）")),
 
-				// Fights, at night on normal (see docs/REGRESSION_TESTS.md 5c).
+				// Fights, at night on normal (see docs/tests/REGRESSION_TESTS.md 5c).
 				new Scenario("FT1", "空手，去 40 格外，路要想好几秒，一只僵尸老是凑过来：不每打一下就从头想", 2 * MINUTE, (a, bot, me) -> {
 					fight(a);
 					BlockPos there = a.at(40, Arena.SURFACE, 0);

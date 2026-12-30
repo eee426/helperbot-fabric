@@ -2,7 +2,7 @@
 
 > 临时文档：做完归档，`CLAUDE.md` 和 `REWORK_2026-12.md` 里指过来的那行也删。
 > 玩家定的（2026-12-29）：趁 token 多，最近就做；就在同一个对话里做，每做完一步压缩一次（或者换新会话，一样省）。
-> 压缩完或新会话里，开头只要一句：“按 `docs/SPLIT_PLAN_2026-12.md` 做第 N 步”。
+> 压缩完或新会话里，开头只要一句：“按 `docs/plans/SPLIT_PLAN_2026-12.md` 做第 N 步”。
 
 ## 为什么拆
 
@@ -29,7 +29,7 @@
 
 ### 第 1 步：`BUGS.md` 拆成两份（只动文档）
 
-未修的留在 `BUGS.md`（约 1.8 万字符），已修的挪到 `docs/BUGS_FIXED.md`（约 6.8 万）。平时查 bug 只用读前一份。`BUGS.md` 顶上写一句已修的在哪；`DEV_GUIDELINES.md` 第 6 节“修好后挪到已修”、`CLAUDE.md` 的表跟着改。注释里写着“see BUGS.md 日期”的不用改，两份都按日期找。
+未修的留在 `BUGS.md`（约 1.8 万字符），已修的挪到 `docs/bugs/BUGS_FIXED.md`（约 6.8 万）。平时查 bug 只用读前一份。`BUGS.md` 顶上写一句已修的在哪；`DEV_GUIDELINES.md` 第 6 节“修好后挪到已修”、`CLAUDE.md` 的表跟着改。注释里写着“see BUGS.md 日期”的不用改，两份都按日期找。
 
 ### 第 2 步：`test/Scenarios`（做完了，2026-12-29）
 
