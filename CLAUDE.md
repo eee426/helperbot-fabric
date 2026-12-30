@@ -19,7 +19,9 @@
 | 还没修的 bug | `docs/BUGS.md` |
 | 已知、不用修的 bug（有意的，或者不影响的） | `docs/BUGS_KNOWN.md` |
 | 修好的 bug（按日期、编号搜，不用整份读） | `docs/BUGS_FIXED.md` |
+| 怎么搭测试场景（教程、现成的工具） | `docs/SCENES.md` |
 | 每个测试场景的来历 | `docs/REGRESSION_TESTS.md` |
+| 哪个场景会偶尔挂、场景自己的毛病 | `docs/SCENE_ISSUES.md` |
 | 待做的优化和新动作 | `docs/PERF_BACKLOG.md` |
 | 水下搜索撞上限，查到哪了 | `docs/SWIM_LIMIT_2026-12-09.md` |
 | 试过没留的原型、调试工具 | `docs/ARCHIVE.md` |

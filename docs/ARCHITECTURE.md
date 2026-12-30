@@ -421,23 +421,7 @@
 | `SoakRunner` | 真实世界的批量实测，见 `SOAK.md` |
 | `SceneExport` | 把存档里的一块地形导出成 `scenes/` 里的文件（环境变量 `HELPERBOT_EXPORT`） |
 
-写场景时有这些现成的，都在 `Scenarios` 里（除了写明的），先找再写：
-
-| 要做什么 | 用什么 |
-|---|---|
-| 摆地形 | `Arena` 的 `set`、`fill`、`tree`、`spawn`、`paste`（贴真实存档的一块） |
-| 放好机器人；给东西；附魔工具；受伤挨饿；抗火 | `teleport`；`give`；`efficient`；`hungry`；`fireproof` |
-| 只走路，不干活 | 走到附近 `farTrip`，走到那一格 `toCell`；先等场景稳了再开始 `first` |
-| 判过没过 | `Scenario.has`；`Context` 的 `ended`、`count`、`logHas`、`logCount`；`staysDry`、`roundTheEdge` |
-| 直接问寻路一次 | `searched`、`searchFor`；挖某一块站哪 `mineRoute`；量估计准不准 `ruler` |
-| 每一步和计划对时间 | `timeSteps`、`timeDoings`、`dugOnTime`；整趟合计 `timeWay`、`onTime`。背后只有一个钩子（`MovementController.stepTap`），后开的会顶掉先开的 |
-| 保护区；岩浆池；地窖；瀑布悬崖；水洞；1×1 的深坑（要放工作台）；顶上封死、空气在旁边的水池 | `protect`、`zoneWithDeadEnds`；`lavaPool`；`cellar`；`cliffWithWaterfall`；`airHole`；`pit`；`inRoofedPool` |
-| 隔着沟、没方块过不去的小岛；机器人路上挖一格就往它头上倒水（让它挖不了） | `gulf`；`waterOnItsHead` |
-| 打架：换成夜里和普通难度；放一只盯着它的怪；让它站着不动；放在自己的柱子上；活着做完就过，顺便报血和想了几次路 | `fight`；`foe`；`stuck`；`perched`；`fought` |
-| 只看怎么样、不判输赢 | `Scenario#measuredOnly` |
-| 把气降到刚好要去换；规划不出来时说原因 | `needsAirNow`；`whyNoPlan` |
-
-改了整个服务器的设置（视距、难度、时间之类）要能自己恢复，场景可能中途就结束：放在 `ScenarioRunner` 的收尾里。
+怎么搭场景、有哪些现成的工具，见 `SCENES.md`。
 
 ### 详细记录 `trace/`
 
