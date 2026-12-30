@@ -2,7 +2,6 @@ package com.vale.helperbot.bot;
 
 import com.vale.helperbot.game.Attacks;
 import com.vale.helperbot.game.Rays;
-import com.vale.helperbot.path.Foothold;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.Estimates;
@@ -130,7 +129,7 @@ final class Threats {
 	/** The ground round it, looked at once it's asked for. */
 	Ground ground() {
 		if (ground == null) {
-			ground = new Ground(bot.level(), Foothold.spot(bot.level(), bot.getX(), bot.getY(), bot.getZ()));
+			ground = new Ground(bot.level(), bot.getX(), bot.getY(), bot.getZ());
 		}
 		return ground;
 	}

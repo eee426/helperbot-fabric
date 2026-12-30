@@ -11,8 +11,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Where a block can be mined from: the one reckoning for choosing a target (the planner, and
- * gathering's MineCost) and for walking to it (see {@link #reachGoal}), so they can't disagree
+ * Where a block can be mined from: the one reckoning for choosing a target (see {@link MineCost})
+ * and for walking to it (see {@link #reachGoal}), so they can't disagree
  * about what's in reach. It holds nothing, and knows only the world and the bot's reach.
  */
 public final class MineSpot {
@@ -36,31 +36,6 @@ public final class MineSpot {
 	/** How far it may stand from what it mines. */
 	public static double reach(Player player) {
 		return player.blockInteractionRange() - Budgets.Mining.REACH_MARGIN;
-	}
-
-	/**
-	 * Mining it, is the head out of the water? Going by where it would stand, if there's anywhere
-	 * near; buried, with nowhere to stand yet, digging a way there is the plan's business.
-	 */
-	public static boolean headOut(ServerLevel level, BlockPos p, double reach, double eyeHeight) {
-		boolean mustSee = exposed(level, p);
-		Vec3 center = Vec3.atCenterOf(p);
-		int r = (int) Math.ceil(reach);
-		boolean anySpot = false;
-		for (int dy = -r - 1; dy <= r; dy++) {
-			for (int dx = -r; dx <= r; dx++) {
-				for (int dz = -r; dz <= r; dz++) {
-					BlockPos q = p.offset(dx, dy, dz);
-					if (isSpot(level, q, p, center, reach, eyeHeight, mustSee)) {
-						if (Air.breathable(level, q)) {
-							return true;
-						}
-						anySpot |= stillWater(level, q);
-					}
-				}
-			}
-		}
-		return !anySpot;
 	}
 
 	/**

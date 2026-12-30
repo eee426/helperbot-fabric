@@ -71,9 +71,6 @@ public final class Budgets {
 		/** Sources looked at when estimating a trip (the nearest ones). */
 		public static final int MAX_SITES = 64;
 
-		/** Solid blocks counted at the most over a source that's buried, digging down to it: past that it's dear enough. */
-		public static final int DIG_DOWN_BLOCKS = 80;
-
 		/** Deep enough for e.g. diamond pickaxe <- diamond <- iron pickaxe <- iron <- stone pickaxe <- cobblestone <- wooden pickaxe <- planks <- log. */
 		public static final int MAX_DEPTH = 16;
 
@@ -428,7 +425,7 @@ public final class Budgets {
 		public static final int KEEP_COLUMNS = 1 << 20;
 	}
 
-	/** From path/MineSpot.java, task/MineCost.java. */
+	/** From path/MineSpot.java, path/MineCost.java. */
 	public static final class Mining {
 		private Mining() {
 		}
@@ -436,7 +433,7 @@ public final class Budgets {
 		/** Kept short of the bot's full reach, blocks: to be safe of rounding and of standing a bit off the middle. */
 		public static final double REACH_MARGIN = 0.3;
 
-		/** Most cells looked at along a tunnel (beyond that it's too far to dig anyway). */
+		/** Solid blocks counted at the most on the way to something buried, straight there or down to it: past that it's dear enough. */
 		public static final int MAX_TUNNEL = 96;
 	}
 

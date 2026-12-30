@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
  *
  * <p>Only what answers that goes in here, however many ask it. What a kind of block is, wherever it stands, is
  * {@link BlockTable}'s (is it water, is it empty); whether the chunk's there and how high the land is, {@link Worlds}';
- * what may be dug, {@link Guard}'s; breath, {@link Air}'s; how a step goes from one cell to the next, MoveRules'. What a search knows besides (cells it steers round, lava
+ * what may be dug, {@link Guard}'s; breath, {@link Air}'s; how a step goes from one cell to the next, OnFoot's and MoveRules'. What a search knows besides (cells it steers round, lava
  * near by) it adds itself (see LocalPathfinder#floor, #passable).
  */
 public final class Foothold {
@@ -92,13 +92,13 @@ public final class Foothold {
 
 	/**
 	 * {@link #floorHeight} for the body itself, its middle over this point, not that of a cell: how high its feet come to rest on dry
-	 * ground, come from a height of {@code y} no more than a step up and {@code down} down; NaN: nothing there to stand on, no room, or
+	 * ground, come from a height of {@code y} no more than {@code up} up (a step, or a jump) and {@code down} down; NaN: nothing there to stand on, no room, or
 	 * it would be in something wet or harmful.
 	 */
-	public static double feetAt(BlockGetter level, double x, double z, double y, double down) {
-		for (int cy = (int) Math.floor(y + GameFacts.STEP_HEIGHT + BodyBox.NEXT_CELL), last = (int) Math.floor(y - down + BodyBox.NEXT_CELL); cy >= last; cy--) {
+	public static double feetAt(BlockGetter level, double x, double z, double y, double up, double down) {
+		for (int cy = (int) Math.floor(y + up + BodyBox.NEXT_CELL), last = (int) Math.floor(y - down + BodyBox.NEXT_CELL); cy >= last; cy--) {
 			double feet = BodyBox.rest(level, BlockPos.containing(x, cy, z), x, z, Foothold::ground);
-			if (feet <= y + GameFacts.STEP_HEIGHT + 1e-6) { // (NaN: not in this cell)
+			if (feet <= y + up + 1e-6) { // (NaN: not in this cell)
 				return feet >= y - down - 1e-6 && cleanRound(level, x, feet, z) ? feet : Double.NaN;
 			}
 		}

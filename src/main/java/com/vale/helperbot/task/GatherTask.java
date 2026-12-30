@@ -13,9 +13,9 @@ import com.vale.helperbot.game.BiomeHints;
 import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.BreakTimes;
-import com.vale.helperbot.path.Escape;
 import com.vale.helperbot.game.DropAnalysis;
 import com.vale.helperbot.knowledge.Obtainability;
+import com.vale.helperbot.path.MineCost;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathGoal;
@@ -280,7 +280,6 @@ public class GatherTask implements BotTask {
 		DropFetch.Best lyingBest = drops.best(bot, item, Budgets.Gather.DROP_RANGE, needed);
 		net.minecraft.world.entity.item.ItemEntity bestItem = lyingBest.item();
 		double bestItemCost = lyingBest.cost();
-		Escape escape = bot.movement().newEscape();
 		// (Unless the way to it is dearer than another block: one that fell down a shaft, see DropFetch#tooDear.)
 		if (bestItem != null && lyingBest.lying() >= needed && onlyFrom == null // (see tick, for a restock)
 				&& bestItemCost <= cheapestBlock(bot)) {
@@ -298,6 +297,7 @@ public class GatherTask implements BotTask {
 		// Of the nearest few, the one that's cheapest to get: under water that includes the air it
 		// costs. Ones it can't reach on a breath, or can't reach at all, are skipped; e.g. the bottom
 		// of a kelp stalk deeper than it can dive, when the top of the same stalk is right there.
+		MineCost mining = mining(bot);
 		BlockPos best = null;
 		double bestCost = Double.MAX_VALUE;
 		// The nearest few; and if some of those are in water, also the nearest few on dry land, even
@@ -319,7 +319,7 @@ public class GatherTask implements BotTask {
 			if (!wet) {
 				dryChecked++;
 			}
-			double cost = MineCost.cost(bot, p, item, toolFor.getOrDefault(level.getBlockState(p).getBlock(), Hands.HAND), wanted - collected(bot), escape);
+			double cost = cost(bot, p, mining);
 			if (compared != null) {
 				compared.add(com.vale.helperbot.trace.Trace.fields("pos", p, "cost", cost, "wet", wet, "dist", Math.sqrt(p.distSqr(here))));
 			}
@@ -367,19 +367,43 @@ public class GatherTask implements BotTask {
 		return toolFor.containsKey(state.getBlock()) && DropAnalysis.dropsFrom(item, state);
 	}
 
+	private static MineCost mining(BotPlayer bot) {
+		return new MineCost(bot.level(), bot, bot.movement().airProfile(), bot.movement().newEscape());
+	}
+
 	/**
-	 * What the cheapest of the nearest few blocks costs now (see MineCost#cost), infinite if none: what an
+	 * Rough ticks to get {@code p}, per item it gives (a dead bush, about a stick each, before leaves, 1 in 50); NaN: it can't be, or it
+	 * won't mine it (see {@link MineCost}). What being in water takes on top is counted for all that's still wanted: near but under
+	 * water loses to dry land further off, unless it's only a block or two more.
+	 */
+	private double cost(BotPlayer bot, BlockPos p, MineCost mining) {
+		ServerLevel level = bot.level();
+		BlockState state = level.getBlockState(p);
+		// With the tool it will really use for this block (not just the fastest in the bag).
+		int slot = toolFor.getOrDefault(state.getBlock(), Hands.HAND);
+		int dig = BreakTimes.ticksWith(bot.getInventory(), slot >= 0 ? bot.getInventory().getItem(slot) : ItemStack.EMPTY, level, p, state);
+		if (dig == Integer.MAX_VALUE) {
+			return Double.NaN;
+		}
+		double perBlock = Math.max(0.01, DropAnalysis.rate(item, state.getBlock()));
+		int blocks = (int) Math.ceil(Math.max(1, wanted - collected(bot)) / perBlock);
+		double work = mining.work(p, dig, blocks) - (blocks - 1) * dig; // (its own, and all the water adds)
+		return Double.isNaN(work) ? work : (MineCost.way(level, bot, p, toolFor.keySet()) + work) / Math.min(1, perBlock);
+	}
+
+	/**
+	 * What the cheapest of the nearest few blocks costs now (see {@link #cost}), infinite if none: what an
 	 * item on the ground is weighed against while it's being fetched (see DropFetch#start).
 	 */
 	private double cheapestBlock(BotPlayer bot) {
 		ServerLevel level = bot.level();
 		BlockPos here = bot.blockPosition();
-		Escape escape = bot.movement().newEscape();
+		MineCost mining = mining(bot);
 		double best = Double.POSITIVE_INFINITY;
 		List<BlockPos> nearest = targets.stream().filter(p -> stillGood(bot, p))
 				.sorted(Comparator.comparingDouble(p -> p.distSqr(here))).limit(Budgets.Gather.TARGETS_COMPARED).toList();
 		for (BlockPos p : nearest) {
-			double cost = MineCost.cost(bot, p, item, toolFor.getOrDefault(level.getBlockState(p).getBlock(), Hands.HAND), wanted - collected(bot), escape);
+			double cost = cost(bot, p, mining);
 			if (!Double.isNaN(cost)) {
 				best = Math.min(best, cost);
 			}

@@ -22,6 +22,12 @@ final class Footwork {
 	static final class Way {
 		final double[] x = new double[AHEAD], y = new double[AHEAD], z = new double[AHEAD];
 
+		void set(int t, Ground.At at) {
+			x[t] = at.x;
+			y[t] = at.y;
+			z[t] = at.z;
+		}
+
 		/** From tick {@code t} on, there. */
 		void stay(int t, double toX, double toY, double toZ) {
 			for (; t < AHEAD; t++) {
@@ -32,42 +38,44 @@ final class Footwork {
 		}
 	}
 
-	/** A tick's step, in blocks. On foot, {@code dy} is how much higher (or lower) the ground is there. */
-	record Step(double dx, double dy, double dz) {
+	/** A tick's step, in blocks; {@code up}: how fast it goes on up after it, or down, in the air (0: it stands, or swims). */
+	record Step(double dx, double dy, double dz, double up) {
+		/** From where the body is to there. */
+		static Step to(BotPlayer bot, Ground.At at) {
+			return new Step(at.x - bot.getX(), at.y - bot.getY(), at.z - bot.getZ(), at.up);
+		}
 	}
 
 	/** How it gets about where it is: the ways it can go for a tick, 0 being to stay put, and where each takes it. */
 	interface Legs {
 		int ways();
 
-		/** A tick that way from {@code at} (x, y, z), which is moved; false, and not moved: no going there. */
-		boolean go(int way, double[] at);
+		/** {@code at} is where the body is now. */
+		void from(Ground.At at);
+
+		/** A tick that way from {@code at}, which is moved; false, and not moved: no going there. */
+		boolean go(int way, Ground.At at);
 
 		/** Having gone that way first, is it worth trying to go on that one? */
 		boolean worth(int first, int then);
 	}
 
-	/** On dry ground: all round, by {@link Ground}. */
-	static Legs walking(Ground ground, double speed) {
+	/** On dry ground, or in the air over it going up at {@code up}: all round, by {@link Ground}. */
+	static Legs walking(BotPlayer bot, Ground ground, double speed, double up) {
 		return new Legs() {
+			@Override
+			public void from(Ground.At at) {
+				ground.from(at, bot.getX(), bot.getY(), bot.getZ(), up);
+			}
+
 			@Override
 			public int ways() {
 				return WAYS + 1;
 			}
 
 			@Override
-			public boolean go(int way, double[] at) {
-				if (way == 0) {
-					return true;
-				}
-				double nx = at[0] + speed * COS[way - 1], nz = at[2] + speed * SIN[way - 1], h = ground.at(nx, nz, at[1]);
-				if (Double.isNaN(h)) {
-					return false;
-				}
-				at[0] = nx;
-				at[1] = h;
-				at[2] = nz;
-				return true;
+			public boolean go(int way, Ground.At at) {
+				return way == 0 ? ground.go(0, 0, at) : ground.go(speed * COS[way - 1], speed * SIN[way - 1], at);
 			}
 
 			@Override
@@ -81,19 +89,25 @@ final class Footwork {
 	 * In water: eight ways level, eight slanting down and eight up, straight up and straight down. Slow as it is, one way
 	 * all along or none is all that's worth trying. It stays in the water, afloat at the top of it at the highest.
 	 */
-	static Legs swimming(Level level, boolean sprints) {
+	static Legs swimming(BotPlayer bot, boolean sprints) {
+		Level level = bot.level();
 		return new Legs() {
+			@Override
+			public void from(Ground.At at) {
+				at.set(bot.getX(), bot.getY(), bot.getZ(), 0, bot.getY());
+			}
+
 			@Override
 			public int ways() {
 				return 27;
 			}
 
 			@Override
-			public boolean go(int way, double[] at) {
+			public boolean go(int way, Ground.At at) {
 				if (way == 0) {
 					return true;
 				}
-				BlockPos in = BlockPos.containing(at[0], at[1] + 0.01, at[2]);
+				BlockPos in = BlockPos.containing(at.x, at.y + 0.01, at.z);
 				boolean fast = sprints && Air.submerged(level, in);
 				double across = way > 24 ? 0 : fast ? GameFacts.SPRINT_SWIM_SPEED : GameFacts.SWIM_SPEED, up = fast ? GameFacts.SPRINT_SWIM_UP_SPEED : GameFacts.SWIM_UP_SPEED;
 				int slant = way == 25 ? 1 : way == 26 ? -1 : way <= 8 ? 0 : way <= 16 ? -1 : 1;
@@ -101,7 +115,7 @@ final class Footwork {
 					across *= Math.sqrt(0.5);
 					up *= Math.sqrt(0.5);
 				}
-				double nx = at[0] + across * COS[(way - 1) % 8 * 2], ny = at[1] + slant * up, nz = at[2] + across * SIN[(way - 1) % 8 * 2];
+				double nx = at.x + across * COS[(way - 1) % 8 * 2], ny = at.y + slant * up, nz = at.z + across * SIN[(way - 1) % 8 * 2];
 				BlockPos to = BlockPos.containing(nx, ny + 0.01, nz);
 				if (!BlockTable.water(level, to)) {
 					to = to.below();
@@ -118,9 +132,7 @@ final class Footwork {
 						return false;
 					}
 				}
-				at[0] = nx;
-				at[1] = ny;
-				at[2] = nz;
+				at.set(nx, ny, nz, 0, ny);
 				return true;
 			}
 
@@ -143,13 +155,12 @@ final class Footwork {
 	/**
 	 * The step to take now; null: on as it was is as good as any.
 	 *
-	 * @param x       where it is, feet
 	 * @param on      where it would be if it went on as it was
 	 * @param foe     one it means to get at, or null
 	 * @param damage  what a blow of it takes from that one
 	 * @param charged ticks till its next blow is worth striking
 	 */
-	Step step(Threats threats, Legs legs, double x, double y, double z, Way on, LivingEntity foe, double damage, int charged) {
+	Step step(Threats threats, Legs legs, Way on, LivingEntity foe, double damage, int charged) {
 		hurtGoingOn = 0;
 		if (threats.none() && foe == null) {
 			return null;
@@ -157,60 +168,48 @@ final class Footwork {
 		double least = cost(threats, on, on, foe, damage, charged, Double.MAX_VALUE) - Estimates.Fight.WORTH_IT;
 		hurtGoingOn = goes.hurt;
 		Step best = null;
+		legs.from(from);
 		// (-1: on as it was.)
 		for (int first = -1; first < legs.ways(); first++) {
-			at[0] = x;
-			at[1] = y;
-			at[2] = z;
-			double dx = 0, dy = 0, dz = 0;
+			at.set(from);
 			for (int t = 0; t < TURNS_AT; t++) {
 				if (first < 0) {
-					at[0] = on.x[t];
-					at[1] = on.y[t];
-					at[2] = on.z[t];
-				} else {
-					legs.go(first, at);
-					if (t == 0) {
-						dx = at[0] - x;
-						dy = at[1] - y;
-						dz = at[2] - z;
-					}
+					at.set(on.x[t], on.y[t], on.z[t], 0, on.y[t]);
+				} else if (!legs.go(first, at) && t == 0) {
+					break;
+				} else if (t == 0) {
+					next.set(at);
 				}
-				way.x[t] = at[0];
-				way.y[t] = at[1];
-				way.z[t] = at[2];
+				way.set(t, at);
 			}
-			if (first > 0 && dx == 0 && dy == 0 && dz == 0) {
+			if (first > 0 && at.x == from.x && at.y == from.y && at.z == from.z) {
 				continue; // (no way there: standing still has been tried)
 			}
-			double fx = at[0], fy = at[1], fz = at[2];
+			turn.set(at);
 			for (int then = 0; then < legs.ways(); then++) {
 				if (first >= 0 && !legs.worth(first, then)) {
 					continue;
 				}
-				at[0] = fx;
-				at[1] = fy;
-				at[2] = fz;
+				at.set(turn);
 				for (int t = TURNS_AT; t < AHEAD; t++) {
 					if (!legs.go(then, at)) {
-						way.stay(t, at[0], at[1], at[2]);
+						way.stay(t, at.x, at.y, at.z);
 						break;
 					}
-					way.x[t] = at[0];
-					way.y[t] = at[1];
-					way.z[t] = at[2];
+					way.set(t, at);
 				}
 				double cost = cost(threats, way, on, foe, damage, charged, least);
 				if (cost < least) {
 					least = cost;
-					best = first < 0 ? null : new Step(dx, dy, dz);
+					best = first < 0 ? null : new Step(next.x - from.x, next.y - from.y, next.z - from.z, next.up);
 				}
 			}
 		}
 		return best;
 	}
 
-	private final double[] at = new double[3];
+	/** Where it is now, a tick on the way tried, where it turns on that, and as it's gone along. */
+	private final Ground.At from = new Ground.At(), next = new Ground.At(), turn = new Ground.At(), at = new Ground.At();
 
 	/** In points of health: what it takes from the bot, less the blow it gets in, and how far off it leaves it from where it means to be. */
 	private double cost(Threats threats, Way way, Way on, LivingEntity foe, double damage, int charged, double most) {

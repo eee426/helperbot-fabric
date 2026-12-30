@@ -1860,6 +1860,30 @@ public final class Scenarios {
 							+ " 个；近处矿堆剩 " + leftNear + " 个") : null;
 				}),
 
+				new Scenario("GP1", "石头里两块钻石：一块 7 格外、埋着，一块 13 格外、隔着石头、旁边有个小空洞：挖近的，隔着的石头两块都算（玩家报告：4 格外的绿宝石不挖）", MINUTE, (a, bot, me) -> {
+					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
+					teleport(bot, a, 0, 0, 0);
+					a.set(7, 0, 0, Blocks.DIAMOND_ORE);
+					a.set(-13, 0, 0, Blocks.DIAMOND_ORE);
+					a.fill(-13, 0, 1, -13, 2, 1, Blocks.AIR);
+					a.set(-13, 1, 0, Blocks.AIR); // (it's seen from there)
+					give(bot, Items.IRON_PICKAXE, 1);
+					give(bot, Items.COBBLESTONE, 64);
+					return new AcquireTask(me, Items.DIAMOND, 1, Mode.NORMAL);
+				}, c -> c.bot().getX() < c.arena().at(-4, 0, 0).getX() ? Scenario.Outcome.fail("去挖远的那块了") : c.count(Items.DIAMOND) >= 1 ? Scenario.Outcome.pass("挖了近的") : null),
+
+				new Scenario("GP2", "要木板：埋在地下的木板旁边都挨着水，去了也不会挖；60 格外有棵树：直接去砍树（玩家报告：做钻石剑不砍树，去挖沉船里的木板，一块没拿到）", 2 * MINUTE, (a, bot, me) -> {
+					for (int z = -3; z <= 3; z += 2) {
+						a.set(5, 37, z, Blocks.OAK_PLANKS);
+						a.set(5, 36, z, Blocks.WATER);
+					}
+					a.tree(-60, 0, 5);
+					give(bot, Items.IRON_AXE, 1);
+					give(bot, Items.IRON_SHOVEL, 1);
+					give(bot, Items.IRON_PICKAXE, 1);
+					return new AcquireTask(me, Items.OAK_PLANKS, 4, Mode.NORMAL);
+				}, c -> c.logCount("附近没有能站着伸手够到的位置") > 0 ? Scenario.Outcome.fail("先去挖了那些挖不了的木板") : c.count(Items.OAK_PLANKS) >= 4 ? Scenario.Outcome.pass("砍了树") : null),
+
 				new Scenario("V1", "矿洞里 5 格外的钻石：直接挖过去，不先上地面", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
 					teleport(bot, a, 0, 0, 0);
@@ -2509,8 +2533,8 @@ public final class Scenarios {
 					return new AcquireTask(me, Items.KELP, 1, Mode.AGGRESSIVE);
 				}, c -> c.logCount("该换气了") > 2 ? Scenario.Outcome.fail("来回下潜了")
 						: !c.ended() ? null
-						: c.bot().lastTaskStatus() == com.vale.helperbot.bot.BotTask.Status.FAILED && java.util.regex.Pattern.compile("不算记下到不了的 [1-9]").matcher(c.log()).find()
-						? Scenario.Outcome.pass("记下了到不了，放弃了") : Scenario.Outcome.fail("结束了（" + c.bot().lastTaskStatus() + "），没说到不了")),
+						: c.bot().lastTaskStatus() == com.vale.helperbot.bot.BotTask.Status.FAILED && java.util.regex.Pattern.compile("附近的.*拿不到").matcher(c.log()).find()
+						? Scenario.Outcome.pass("说了拿不到，放弃了") : Scenario.Outcome.fail("结束了（" + c.bot().lastTaskStatus() + "），没说到不了")),
 
 				new Scenario("W47", "决策测试（不走路）：把 2026-11-04 海带日志的气量和位置灌进去，反复决策，不选同一根", MINUTE, (a, bot, me) -> {
 					kelpInACrack(a);
@@ -3001,6 +3025,19 @@ public final class Scenarios {
 				new Scenario("FT18", "同 FT4，满地是石楼梯：站在楼梯上也躲得了", 4 * MINUTE, (a, bot, me) -> {
 					com.vale.helperbot.bot.BotTask task = chop(a, bot, me, 3);
 					a.fill(-8, 40, -8, 12, 40, 8, Blocks.STONE_STAIRS);
+					return task;
+				}, fought(c -> c.count(Items.OAK_LOG) >= 6)),
+
+				new Scenario("FT19", "同 FT4，地面坑坑洼洼，每格随机高 0 或 1：掉在四面高一格的坑里也会跳出来躲", 4 * MINUTE, (a, bot, me) -> {
+					com.vale.helperbot.bot.BotTask task = chop(a, bot, me, 3);
+					java.util.Random random = new java.util.Random(5);
+					for (int x = -12; x <= 16; x++) {
+						for (int z = -12; z <= 12; z++) {
+							if ((x != 0 || z != 0) && (x != 4 || Math.abs(z) > 4 || z == 0) && random.nextBoolean()) {
+								a.set(x, Arena.SURFACE, z, Blocks.STONE);
+							}
+						}
+					}
 					return task;
 				}, fought(c -> c.count(Items.OAK_LOG) >= 6)),
 

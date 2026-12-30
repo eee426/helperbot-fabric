@@ -4,6 +4,11 @@ import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.Ground;
 import com.vale.helperbot.game.Attacks;
+import com.vale.helperbot.path.BlockTable;
+import com.vale.helperbot.path.Foothold;
+import com.vale.helperbot.path.moves.OnFoot;
+import com.vale.helperbot.rules.GameFacts;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
@@ -264,11 +269,12 @@ final class FightExam {
 	/**
 	 * Rough patches of ground, every third with the bot set down on stairs, every third nothing but stairs any way round, some with water in them, and the bot led
 	 * about on each by what it takes the ground to be (see bot/Ground): wherever that says it can be, it fits, it's held up, and touches
-	 * nothing that hurts; and it gets about, on stairs as well.
+	 * nothing that hurts; and it gets about, on stairs as well, wherever the pathfinder would (see {@link #asThePathfinder}).
 	 */
 	static void ground(Arena a, BotPlayer bot, int patches) {
 		Random random = new Random(11);
-		int gone = 0, onStairs = 0, wrong = 0;
+		int gone = 0, onStairs = 0, wrong = 0, steps = 0;
+		List<String> refused = new ArrayList<>();
 		StringBuilder first = new StringBuilder();
 		for (int patch = 0; patch < patches; patch++) {
 			for (int x = -9; x <= 9; x++) {
@@ -286,9 +292,16 @@ final class FightExam {
 					}
 				}
 			}
+			for (BlockPos p : BlockPos.betweenClosed(a.at(-9, 40, -9), a.at(9, 41, 9))) {
+				if (a.level.getBlockState(p).is(net.minecraft.world.level.block.Blocks.OAK_FENCE)) { // (joined to what's beside it, as fences are)
+					a.level.setBlock(p, net.minecraft.world.level.block.Block.updateFromNeighbourShapes(a.level.getBlockState(p), a.level, p),
+							net.minecraft.world.level.block.Block.UPDATE_CLIENTS | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE);
+				}
+			}
 			bot.setPos(a.origin.getX() + 0.5, 41, a.origin.getZ() + 0.5);
 			List<String> bads = new ArrayList<>();
 			int went = ledAbout(bot, random, 400, bads);
+			steps += asThePathfinder(bot, refused);
 			gone += went;
 			onStairs += patch % 3 == 2 ? went : 0;
 			wrong += bads.size();
@@ -298,38 +311,114 @@ final class FightExam {
 				}
 			}
 		}
-		right = wrong == 0 && onStairs > patches / 3 * 400 / 4;
-		said = "试了 " + patches * 400 + " 步，走成 " + gone + " 步（满地楼梯上 " + onStairs + " 步），站不住、挤进方块、碰到伤人的或者踩进水里的 " + wrong + " 步" + (wrong > 0 ? "：" + first : "");
+		right = wrong == 0 && refused.isEmpty() && onStairs > patches / 3 * 400 / 4;
+		said = "试了 " + patches * 400 + " 步，走成 " + gone + " 步（满地楼梯上 " + onStairs + " 步），站不住、挤进方块、碰到伤人的或者踩进水里的 " + wrong + " 步" + (wrong > 0 ? "：" + first : "")
+				+ "；寻路说能走的 " + steps + " 步，它走不成的 " + refused.size() + " 步" + (refused.isEmpty() ? "" : "：" + refused.subList(0, Math.min(5, refused.size())));
 	}
 
 	/** From where the bot stands, so many steps tried any way at all by that alone: how many of them went, and where it was wrong. */
 	private static int ledAbout(BotPlayer bot, Random random, int steps, List<String> wrong) {
 		int went = 0;
 		var level = bot.level();
-		Ground ground = new Ground(level, com.vale.helperbot.path.Foothold.spot(level, bot.getX(), bot.getY(), bot.getZ()));
-		double x = bot.getX(), y = bot.getY(), z = bot.getZ(), way = 0;
+		Ground ground = new Ground(level, bot.getX(), bot.getY(), bot.getZ());
+		Ground.At at = new Ground.At();
+		ground.from(at, bot.getX(), bot.getY(), bot.getZ(), 0);
+		double way = 0;
 		for (int i = 0; i < steps; i++) {
 			if (random.nextInt(6) == 0) {
 				way = random.nextDouble() * 2 * Math.PI;
 			}
-			double nx = x + com.vale.helperbot.rules.GameFacts.SPRINT_SPEED * Math.cos(way), nz = z + com.vale.helperbot.rules.GameFacts.SPRINT_SPEED * Math.sin(way), h = ground.at(nx, nz, y);
-			if (Double.isNaN(h)) {
+			if (!ground.go(GameFacts.SPRINT_SPEED * Math.cos(way), GameFacts.SPRINT_SPEED * Math.sin(way), at)) {
 				way = random.nextDouble() * 2 * Math.PI;
 				continue;
 			}
 			went++;
-			x = nx;
-			y = h;
-			z = nz;
-			net.minecraft.world.phys.AABB body = new net.minecraft.world.phys.AABB(x - 0.3, y, z - 0.3, x + 0.3, y + com.vale.helperbot.rules.GameFacts.PLAYER_HEIGHT, z + 0.3).deflate(1e-4);
-			boolean stuck = !level.noCollision(null, body), held = !level.noCollision(null, body.move(0, -0.05, 0));
-			boolean hurts = net.minecraft.core.BlockPos.betweenClosedStream(body).anyMatch(p -> com.vale.helperbot.path.BlockTable.dangerous(level.getBlockState(p)));
-			boolean wet = level.getFluidState(net.minecraft.core.BlockPos.containing(x, y + 0.01, z)).is(net.minecraft.tags.FluidTags.WATER);
-			if (stuck || !held || hurts || wet) {
-				wrong.add(String.format(Locale.ROOT, "(%.2f, %.2f, %.2f)%s%s%s%s", x, y, z, stuck ? " 挤进方块" : "", held ? "" : " 悬空", hurts ? " 碰到伤人的" : "", wet ? " 踩在水里" : "")
-						+ net.minecraft.core.BlockPos.betweenClosedStream(body.expandTowards(0, -1, 0)).map(p -> p.toShortString() + "=" + level.getBlockState(p).getBlock().getName().getString()).toList());
+			String bad = wrongAt(level, at);
+			if (bad != null) {
+				wrong.add(bad);
 			}
 		}
 		return went;
+	}
+
+	/** What's wrong with the body being there, or null: in a block, held by nothing where it's said to stand, touching what hurts, in water. */
+	private static String wrongAt(net.minecraft.server.level.ServerLevel level, Ground.At at) {
+		net.minecraft.world.phys.AABB body = new net.minecraft.world.phys.AABB(at.x - 0.3, at.y, at.z - 0.3, at.x + 0.3, at.y + GameFacts.PLAYER_HEIGHT, at.z + 0.3).deflate(1e-6);
+		boolean stuck = !level.noCollision(null, body), held = at.up != 0 || at.y > at.ground + 1e-4 || !level.noCollision(null, body.move(0, -0.05, 0));
+		boolean hurts = BlockPos.betweenClosedStream(body).anyMatch(p -> BlockTable.dangerous(level.getBlockState(p)));
+		boolean wet = level.getFluidState(BlockPos.containing(at.x, at.y + 0.01, at.z)).is(net.minecraft.tags.FluidTags.WATER);
+		return !stuck && held && !hurts && !wet ? null : String.format(Locale.ROOT, "(%.2f, %.2f, %.2f)%s%s%s%s", at.x, at.y, at.z, stuck ? " 挤进方块" : "", held ? "" : " 悬空", hurts ? " 碰到伤人的" : "", wet ? " 踩在水里" : "")
+				+ BlockPos.betweenClosedStream(body.expandTowards(0, -1, 0)).map(p -> p.toShortString() + "=" + level.getBlockState(p).getBlock().getName().getString()).toList();
+	}
+
+	/**
+	 * The other way about: every step on foot the pathfinder's rule has in that patch (see path/moves/OnFoot), no further down than a block,
+	 * from the middle of one cell to the middle of the next, gone tick by tick by {@link Ground}. How many there were; {@code refused}:
+	 * those it wouldn't take, or that came out elsewhere. (But for those past water, or what's not to be stepped on: a fight keeps out of both, and
+	 * between the middles of two cells, dry both, the body may dip into a stair with water in it, or rest a corner on magma.)
+	 */
+	private static int asThePathfinder(BotPlayer bot, List<String> refused) {
+		var level = bot.level();
+		OnFoot.Around cells = new OnFoot.Around() {
+			@Override
+			public net.minecraft.world.level.BlockGetter level() {
+				return level;
+			}
+
+			@Override
+			public double floor(BlockPos c) {
+				return BlockTable.water(level, c) ? Double.NaN : Foothold.floorHeight(level, c);
+			}
+
+			@Override
+			public boolean passable(BlockPos c) {
+				return Foothold.isPassable(level, c);
+			}
+
+			@Override
+			public boolean mayDrop(double blocks, BlockPos to) {
+				return blocks <= 1.001;
+			}
+
+			@Override
+			public int lowest() {
+				return bot.getBlockY() - 4;
+			}
+		};
+		Foothold.Spot start = Foothold.spot(level, bot.getX(), bot.getY(), bot.getZ());
+		Ground ground = new Ground(level, bot.getX(), bot.getY(), bot.getZ());
+		java.util.Map<BlockPos, Double> floors = new java.util.HashMap<>(java.util.Map.of(start.cell(), start.feet()));
+		java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>(List.of(start.cell()));
+		OnFoot beside = new OnFoot();
+		int steps = 0;
+		while (!queue.isEmpty()) {
+			BlockPos from = queue.poll();
+			double floor = floors.get(from);
+			for (int way = 0; way < 9; way++) {
+				int dx = way / 3 - 1, dz = way % 3 - 1;
+				BlockPos to = way == 4 || !beside.into(cells, from, floor, dx, dz) ? null : beside.to;
+				if (to == null || Math.abs(to.getX() - start.cell().getX()) > 7 || Math.abs(to.getZ() - start.cell().getZ()) > 7) {
+					continue;
+				}
+				steps++;
+				double there = beside.feet, tx = to.getX() + 0.5, tz = to.getZ() + 0.5, left = Math.hypot(dx, dz), far = left;
+				Ground.At at = new Ground.At().set(from.getX() + 0.5, floor, from.getZ() + 0.5, 0, floor);
+				boolean goes = true;
+				for (int t = 0; t < 30 && goes && (left > 1e-6 || at.y > there + 1e-3); t++) {
+					double s = Math.min(GameFacts.SPRINT_SPEED, left);
+					goes = ground.go(dx / far * s, dz / far * s, at);
+					left = Math.hypot(tx - at.x, tz - at.z);
+				}
+				BlockPos least = BlockPos.min(from, to).below(), most = BlockPos.max(from, to).above(2);
+				if ((!goes || left > 1e-6 || Math.abs(at.y - there) > 1e-3) && BlockPos.betweenClosedStream(least, most).allMatch(p -> BlockTable.clean(level.getBlockState(p)))) {
+					refused.add(String.format(Locale.ROOT, "%s（%.2f）到 %s（%.2f）停在 %.2f, %.2f, %.2f %s", from.toShortString(), floor, to.toShortString(), there, at.x, at.y, at.z,
+							BlockPos.betweenClosedStream(least, most).map(p -> p.toShortString() + "=" + level.getBlockState(p).getBlock().getName().getString()).filter(b -> !b.endsWith("=Air")).toList()));
+				}
+				if (floors.putIfAbsent(to, there) == null) {
+					queue.add(to);
+				}
+			}
+		}
+		return steps;
 	}
 }

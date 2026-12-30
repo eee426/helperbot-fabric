@@ -5,6 +5,7 @@ import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.ProtectionZones;
+import com.vale.helperbot.path.MineCost;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathGoal;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -99,12 +100,11 @@ final class DropFetch {
 	}
 
 	/**
-	 * What getting it takes, per item, on the scale of a block's cost (MineCost#cost): the way there.
-	 * Under water, it used to be a whole dive from the surface, with the bot right next to it: a squid
-	 * ten blocks off won over the ink at its feet. Whether the breath lasts is for the planner to say.
+	 * What getting it takes, per item, on the scale of a block's cost (GatherTask#cost): the way there.
+	 * Whether the breath lasts under water is for the planner to say.
 	 */
 	static double cost(BotPlayer bot, ItemEntity e, int needed, Memory.Fetching.Known known) {
-		double way = Mode.DEFAULT.ticks(bot.distanceTo(e));
+		double way = MineCost.way(bot.level(), bot, e.blockPosition(), java.util.Set.of());
 		if (known != null && e.position().distanceTo(known.itemAt()) <= Budgets.Steps.REAIM_DISTANCE) {
 			way = Math.max(way, known.ticks()); // the planner's word on the way, the last it gave
 		}

@@ -12,6 +12,7 @@ import com.vale.helperbot.guard.Placement;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.path.moves.Move;
 import com.vale.helperbot.path.moves.Moves;
+import com.vale.helperbot.path.moves.OnFoot;
 import com.vale.helperbot.path.moves.Recipe;
 import com.vale.helperbot.path.moves.Stroke;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -1727,68 +1728,45 @@ public final class LocalPathfinder {
 			return this;
 		}
 
-		/**
-		 * The first floor down that column. (Of the whole window down: onto something hard no further than it may
-		 * drop, into water as far as it likes.)
-		 */
+		/** (Of the whole window down: onto something hard no further than it may drop, into water as far as it likes.) */
 		@Override
 		public Recipe onFoot(int dx, int dz) {
-			BlockPos p = at.pos, col = p.offset(dx, 0, dz);
-			boolean diagonal = dx != 0 && dz != 0;
-			if (diagonal && !(columnOpen(p.offset(dx, 0, 0)) && columnOpen(p.offset(0, 0, dz)))) {
-				refused = true;
-				return this;
-			}
-			boolean entryClear = columnOpen(col);
-			for (int y = (int) Math.floor(floor + GameFacts.JUMP_HEIGHT); y >= origin.getY() - limits.down(); y--) {
-				BlockPos c = new BlockPos(col.getX(), y, col.getZ());
-				double f = LocalPathfinder.this.floor(c);
-				if (!Double.isNaN(f)) {
-					double dy = f - floor;
-					boolean up = dy > GameFacts.STEP_HEIGHT, down = dy < -GameFacts.STEP_HEIGHT;
-					if (dy > GameFacts.JUMP_HEIGHT || down && !entryClear || diagonal && (up || down)
-							|| !mayDrop(-dy, BlockTable.water(here, c))
-							|| up && !headroom(MoveRules.climbsStair(here, c, dx, dz, dy) ? dy : GameFacts.JUMP_HEIGHT)) {
-						break;
-					}
-					return walk(c, f);
-				}
-				if (y <= p.getY() && !passable(c)) {
-					break;
-				}
-			}
-			refused = true;
-			return this;
+			refused = refused || !beside.into(around, at.pos, floor, dx, dz);
+			return refused ? this : walk(beside.to, beside.feet);
 		}
 
-		/** On the health it has left by now. */
-		private boolean mayDrop(double blocks, boolean intoWater) {
-			boolean may = MoveRules.mayDrop(blocks, intoWater, mode.maxDropFor(at.spare));
-			shortOfHealth |= !may && MoveRules.mayDrop(blocks, false, mode.maxDrop);
-			return may;
-		}
+		private final OnFoot beside = new OnFoot();
 
-		/**
-		 * Room over the head to rise so far where it stands. Going up a stair from its low side is two half steps,
-		 * no jump: headroom for standing up a block higher is enough. Asked for a jump's, it could walk down a
-		 * cellar staircase under a low ceiling and never back up (ST1). Anything else is jumped, and a jump arcs
-		 * higher than the ledge.
-		 */
-		private boolean headroom(double rises) {
-			BlockPos p = at.pos;
-			int headTop = (int) Math.floor(floor + rises + GameFacts.PLAYER_HEIGHT - 1e-4);
-			for (int y = p.getY() + 1; y <= headTop; y++) {
-				if (!passable(new BlockPos(p.getX(), y, p.getZ()))) {
-					return false;
-				}
+		/** The world there, as far as this search knows. */
+		private final OnFoot.Around around = new OnFoot.Around() {
+			@Override
+			public BlockGetter level() {
+				return here;
 			}
-			return true;
-		}
 
-		/** Room to walk past or in: this cell and the one over it, open (water isn't). */
-		private boolean columnOpen(BlockPos pos) {
-			return passable(pos) && passable(pos.above());
-		}
+			@Override
+			public double floor(BlockPos c) {
+				return LocalPathfinder.this.floor(c);
+			}
+
+			@Override
+			public boolean passable(BlockPos c) {
+				return LocalPathfinder.this.passable(c);
+			}
+
+			/** (On the health it has left by now.) */
+			@Override
+			public boolean mayDrop(double blocks, BlockPos to) {
+				boolean water = BlockTable.water(here, to), may = MoveRules.mayDrop(blocks, water, mode.maxDropFor(at.spare));
+				shortOfHealth |= !may && MoveRules.mayDrop(blocks, false, mode.maxDrop);
+				return may;
+			}
+
+			@Override
+			public int lowest() {
+				return origin.getY() - limits.down();
+			}
+		};
 
 		@Override
 		public Recipe walk(BlockPos to) {

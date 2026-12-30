@@ -44,8 +44,7 @@ public enum Mode {
 
 	/**
 	 * Ticks for {@code blocks} in a straight line at that: the way to a block, an item or a mob, where a task
-	 * weighs them against each other (see task/MineCost, DropFetch, HuntTask). One reckoning for all three: with
-	 * two, the one reckoned slower would lose to what's further off (HU8).
+	 * weighs them against each other (see MineCost#way).
 	 */
 	public double ticks(double blocks) {
 		return blocks / speed();

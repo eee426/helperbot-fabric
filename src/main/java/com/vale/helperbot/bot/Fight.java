@@ -155,7 +155,7 @@ public final class Fight {
 	/** The step aside of what would hit it going on that way; null: none's called for, or none helps, or it can't be steered now. */
 	private Footwork.Step aside(Threats threats, Footwork.Way on) {
 		Footwork.Legs legs = threats.none() ? null : bot.movement().legs(threats);
-		Footwork.Step step = legs == null ? null : footwork.step(threats, legs, bot.getX(), bot.getY(), bot.getZ(), on, null, 0, 0);
+		Footwork.Step step = legs == null ? null : footwork.step(threats, legs, on, null, 0, 0);
 		inDanger = legs != null && footwork.hurtGoingOn() > 0;
 		return step;
 	}
@@ -207,19 +207,26 @@ public final class Fight {
 	/** A tick on the way back to what it was at. True: that's to be given back now, from here (it finds its own way on). */
 	private boolean comeBack(Threats threats, Footwork.Way way) {
 		MovementController movement = bot.movement();
-		if (movement.falling()) {
-			movement.tick();
-			return false;
-		}
 		if (movement.status() == MovementController.Status.IDLE && threats != null && backTicks < Budgets.Fight.BACK_TICKS) {
 			// Straight there, as it mostly can. (Where it can't, up on a shore, say, that takes a way.)
 			Footwork.Way to = way != null ? way : movement.back();
-			double y = movement.isInWater() ? to.y[0] : threats.ground().at(to.x[0], to.z[0], bot.getY());
-			Vec3 from = bot.position(), step = Double.isNaN(y) ? Vec3.ZERO : new Vec3(to.x[0], y, to.z[0]).subtract(from); // (none: no going there on foot, or nowhere near)
-			if (step.length() > Body.EPS && movement.step(new Footwork.Step(step.x, step.y, step.z))) {
-				backTicks = bot.position().distanceTo(from) < step.length() / 2 ? backTicks + 1 : 0;
+			Vec3 from = bot.position(), off = new Vec3(to.x[0], to.y[0], to.z[0]).subtract(from);
+			Ground.At at = new Ground.At();
+			boolean afoot = movement.onFoot(threats);
+			if (afoot) {
+				threats.ground().from(at, from.x, from.y, from.z, movement.rising());
+			}
+			Footwork.Step step = movement.isInWater() ? new Footwork.Step(off.x, off.y, off.z, 0)
+					: afoot && threats.ground().go(off.x, off.z, at) ? Footwork.Step.to(bot, at) : null; // (none: no going there on foot, or nowhere near)
+			double far = step == null ? 0 : Math.sqrt(step.dx() * step.dx() + step.dy() * step.dy() + step.dz() * step.dz());
+			if (far > Body.EPS && movement.step(step)) {
+				backTicks = bot.position().distanceTo(from) < far / 2 ? backTicks + 1 : 0;
 				return false;
 			}
+		}
+		if (movement.falling()) {
+			movement.tick();
+			return false;
 		}
 		if (!movement.headBack()) {
 			return true;
@@ -256,11 +263,12 @@ public final class Fight {
 			movement.tick();
 			return;
 		}
-		Footwork.Way straight = movement.onFoot() ? straightAt(mob, threats) : null;
+		Ground.At first = new Ground.At();
+		Footwork.Way straight = movement.onFoot(threats) ? straightAt(mob, threats, first) : null;
 		if (straight != null) {
 			movement.stop();
-			Footwork.Step step = footwork.step(threats, movement.legs(threats), bot.getX(), bot.getY(), bot.getZ(), straight, mob, Attacks.blow(bot), charged(mob));
-			movement.step(step != null ? step : new Footwork.Step(straight.x[0] - bot.getX(), straight.y[0] - bot.getY(), straight.z[0] - bot.getZ()));
+			Footwork.Step step = footwork.step(threats, movement.legs(threats), straight, mob, Attacks.blow(bot), charged(mob));
+			movement.step(step != null ? step : Footwork.Step.to(bot, first));
 		} else {
 			if (reaches) {
 				movement.stop();
@@ -292,32 +300,31 @@ public final class Fight {
 		bot.memory().timed.ignoredUntil.put(mob, bot.tickCount + Budgets.Bot.IGNORE_TICKS);
 	}
 
-	/** Straight up to it on foot, till it's in reach; null: there's no walking there. */
-	private Footwork.Way straightAt(Mob mob, Threats threats) {
+	/** Straight up to it on foot, till it's in reach, {@code first} being where that takes it this tick; null: there's no walking there. */
+	private Footwork.Way straightAt(Mob mob, Threats threats, Ground.At first) {
 		Footwork.Way way = new Footwork.Way();
-		double x = bot.getX(), y = bot.getY(), z = bot.getZ(), speed = bot.movement().fullSpeed(), near = Budgets.Fight.REACH + mob.getBbWidth() / 2;
-		if (Math.abs(mob.getX() - x) > Ground.AROUND || Math.abs(mob.getZ() - z) > Ground.AROUND) {
+		double speed = bot.movement().fullSpeed(), near = Budgets.Fight.REACH + mob.getBbWidth() / 2;
+		if (Math.abs(mob.getX() - bot.getX()) > Ground.AROUND || Math.abs(mob.getZ() - bot.getZ()) > Ground.AROUND) {
 			return null;
 		}
+		Ground.At at = new Ground.At();
+		threats.ground().from(at, bot.getX(), bot.getY(), bot.getZ(), bot.movement().rising());
 		for (int t = 0; ; t++) {
-			double dx = mob.getX() - x, dz = mob.getZ() - z, far = Math.hypot(dx, dz), s = Math.min(speed, far - near);
-			if (s > Body.EPS) {
-				x += dx / far * s;
-				z += dz / far * s;
-				y = threats.ground().at(x, z, y);
-				if (Double.isNaN(y)) {
-					return null;
-				}
+			double dx = mob.getX() - at.x, dz = mob.getZ() - at.z, far = Math.hypot(dx, dz), s = Math.min(speed, far - near);
+			boolean there = s <= Body.EPS;
+			if (!threats.ground().go(there ? 0 : dx / far * s, there ? 0 : dz / far * s, at)) {
+				return null;
+			}
+			if (t == 0) {
+				first.set(at);
 			}
 			if (t < way.x.length) {
-				way.x[t] = x;
-				way.y[t] = y;
-				way.z[t] = z;
-			} else if (s <= Body.EPS) {
+				way.set(t, at);
+			} else if (there) {
 				break;
 			}
 		}
-		double eye = y + GameFacts.EYE_HEIGHT;
+		double eye = at.y + GameFacts.EYE_HEIGHT;
 		return Math.max(mob.getY() - eye, eye - mob.getY() - mob.getBbHeight()) < Budgets.Fight.REACH / 2 ? way : null;
 	}
 

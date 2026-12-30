@@ -12,6 +12,7 @@ import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.knowledge.CraftPlanner;
 import com.vale.helperbot.knowledge.Habitat;
 import com.vale.helperbot.game.MobDrops;
+import com.vale.helperbot.path.MineCost;
 import com.vale.helperbot.path.Mode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -176,7 +177,7 @@ final class HuntTask {
 	/** What that prey costs now, on the drops' scale (see DropFetch#cost): infinite if there's none. */
 	private double preyCost(BotPlayer bot, Mob prey) {
 		return prey == null ? Double.POSITIVE_INFINITY
-				: (Mode.DEFAULT.ticks(bot.distanceTo(prey)) + Estimates.Hunt.KILL_TICKS) / Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0));
+				: (MineCost.way(bot.level(), bot, prey.blockPosition(), java.util.Set.of()) + Estimates.Hunt.KILL_TICKS) / Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0));
 	}
 
 	private BotTask.Status find(BotPlayer bot) {

@@ -6,7 +6,6 @@ import com.vale.helperbot.game.Vitals;
 import com.vale.helperbot.game.StructureOdds;
 import com.vale.helperbot.game.StructureIndex;
 import com.vale.helperbot.game.BiomeHints;
-import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.game.Interactions;
 import com.vale.helperbot.game.DropAnalysis;
 import com.vale.helperbot.game.MobDrops;
@@ -16,19 +15,15 @@ import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.GameFacts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import com.vale.helperbot.path.BlockTable;
-import com.vale.helperbot.path.Foothold;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.BreakTimes;
 import com.vale.helperbot.path.Escape;
-import com.vale.helperbot.path.MineSpot;
+import com.vale.helperbot.path.MineCost;
 import com.vale.helperbot.path.Mode;
 import net.minecraft.network.chat.Component;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Player;
@@ -39,6 +34,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -142,7 +138,7 @@ public final class CraftPlanner {
 	/** Per block across open ground, the quickest way any move goes (see Moves#acrossOpenGround). */
 	private final double perBlock;
 	private final ServerLevel level;
-	private final Entity breaker;
+	private final Player breaker;
 	private final Inventory realInventory;
 	/** Items whose gathering already failed this task: don't plan to gather them again. */
 	private final Set<Item> noGather;
@@ -156,15 +152,15 @@ public final class CraftPlanner {
 	/** Expected items per broken block. */
 	private final Map<Item, Double> gatherRate = new HashMap<>();
 
-	public CraftPlanner(ServerLevel level, Entity breaker, Inventory realInventory, Set<Item> noGather) {
+	public CraftPlanner(ServerLevel level, Player breaker, Inventory realInventory, Set<Item> noGather) {
 		this(level, breaker, realInventory, noGather, Set.of(), Mode.DEFAULT);
 	}
 
-	public CraftPlanner(ServerLevel level, Entity breaker, Inventory realInventory, Set<Item> noGather, Mode mode) {
+	public CraftPlanner(ServerLevel level, Player breaker, Inventory realInventory, Set<Item> noGather, Mode mode) {
 		this(level, breaker, realInventory, noGather, Set.of(), mode);
 	}
 
-	public CraftPlanner(ServerLevel level, Entity breaker, Inventory realInventory, Set<Item> noGather, Set<Item> noHunt, Mode mode) {
+	public CraftPlanner(ServerLevel level, Player breaker, Inventory realInventory, Set<Item> noGather, Set<Item> noHunt, Mode mode) {
 		this.mode = mode;
 		this.perBlock = com.vale.helperbot.path.moves.Moves.acrossOpenGround(mode);
 		this.level = level;
@@ -681,8 +677,7 @@ public final class CraftPlanner {
 
 	/**
 	 * Ticks to gather {@code n}, from where its sources really are: walking from one to the next,
-	 * digging down to the ones that are buried (every solid block above in the column), mining
-	 * each. A tree next to the bot is cheap; chests at the bottom of a mineshaft are not, even
+	 * digging to the ones that are buried, mining each (see MineCost). A tree next to the bot is cheap; chests at the bottom of a mineshaft are not, even
 	 * though both are "nearby". (It used to be a flat cost for anything in the loaded chunks, and
 	 * dug up four buried chests for ten minutes rather than chop a tree.) With no source nearby:
 	 * a trip to a biome that makes it, or NaN if none does (structures only, player-placed).
@@ -779,30 +774,28 @@ public final class CraftPlanner {
 	private Route route(Item item, List<BlockPos> found) {
 		return routes.computeIfAbsent(item, i -> {
 			long started = System.nanoTime();
-			// What each costs once there. Under water that's much more than the walk: it goes last
-			// even if it's nearest, and if it can't be done on a breath it isn't a source at all.
-			Air.Profile air = Air.profile((LivingEntity) breaker, true, 0, breaker instanceof Player p && mode.runs(p) ? Air.sprintBlocks(p) : 0);
-			Escape escape = new Escape(level, realInventory, air).fromAbove();
+			Air.Profile air = Air.profile(breaker, true, 0, mode.runs(breaker) ? Air.sprintBlocks(breaker) : 0);
+			MineCost mining = new MineCost(level, breaker, air, new Escape(level, realInventory, air).fromAbove());
+			// What mining each takes, once there: under water its share of the dives for all of them. What it won't mine isn't a source.
 			Map<BlockPos, Double> work = new HashMap<>();
-			Map<BlockPos, Double> digDown = new HashMap<>();
 			for (BlockPos p : found) {
-				double w = mineCost(item, p, found.size(), air, escape);
-				if (!Double.isInfinite(w)) {
+				double dig = breakTicks(item, p, level.getBlockState(p)), w = Double.isInfinite(dig) ? Double.NaN : mining.work(p, dig, found.size()) / found.size();
+				if (!Double.isNaN(w)) {
 					work.put(p, w);
-					digDown.put(p, Math.min(w, buried(item, p)));
 				}
 			}
 			BlockPos start = breaker.blockPosition();
+			Map<BlockPos, Double> first = new HashMap<>();
+			work.forEach((p, w) -> first.put(p, wayTo(item, breaker.getEyePosition(), start, p) + w));
 			List<BlockPos> order = new ArrayList<>(work.keySet());
-			order.sort(Comparator.comparingDouble(p -> ticks(Math.sqrt(start.distSqr(p))) + work.get(p)));
+			order.sort(Comparator.comparingDouble(first::get));
 			double[] cost = new double[order.size() + 1];
 			double[] yield = new double[order.size() + 1];
 			BlockPos prev = start;
 			for (int k = 0; k < order.size(); k++) {
 				BlockPos p = order.get(k);
-				// A vein is dug down to once: from the block next to it, there's no way down to dig again.
-				double vein = k > 0 && prev.distSqr(p) <= Estimates.Planner.VEIN_BLOCKS * Estimates.Planner.VEIN_BLOCKS ? digDown.getOrDefault(p, 0.0) : 0;
-				cost[k + 1] = cost[k] + ticks(Math.sqrt(prev.distSqr(p))) + work.get(p) - vein + GameFacts.PICKUP_DELAY;
+				// (From the one before: a vein is dug down to once.)
+				cost[k + 1] = cost[k] + (k == 0 ? first.get(p) : wayTo(item, Vec3.atCenterOf(prev), prev, p) + work.get(p)) + GameFacts.PICKUP_DELAY;
 				yield[k + 1] = yield[k] + DropAnalysis.rate(item, level.getBlockState(p).getBlock());
 				prev = p;
 			}
@@ -811,25 +804,15 @@ public final class CraftPlanner {
 		});
 	}
 
-	/**
-	 * Ticks to mine one source, once there; under water its share of all {@code blocks} (see Air#divesToMine).
-	 * Digging down to it is done with the head out: counted as work on that breath, nothing under water
-	 * with much rock over it was a source at all, a cave lake with the bot on its shore neither (W73).
-	 */
-	private double mineCost(Item item, BlockPos p, int blocks, Air.Profile air, Escape escape) {
-		if (!com.vale.helperbot.guard.Guard.ofTheSea(level.getBlockState(p)) && breaker instanceof Player player
-				&& !MineSpot.headOut(level, p, MineSpot.reach(player), MineSpot.standing(player).eyeHeight())) {
-			return Double.POSITIVE_INFINITY; // it won't do that (see Guard#ofTheSea)
-		}
-		double down = buried(item, p), work = breakTicks(item, p, level.getBlockState(p));
-		if (Double.isInfinite(work)) {
-			return Double.POSITIVE_INFINITY;
-		}
-		BlockPos feet = Double.isNaN(Foothold.footing(level, p)) ? p.above() : p; // where it is (kelp, a sea pickle), or on top of it
-		if (!BlockTable.water(level, feet) || Air.breathable(level, feet)) {
-			return down + work;
-		}
-		return down + Air.divesToMine(air, blocks, work, Air.digPenalty(level, feet), escape.ticks(feet)) / blocks;
+	/** Ticks from one place to a source of the item, digging its way in (see MineCost#wayIn) with the tool it will have for that; the sources in between it mines anyway. */
+	private double wayTo(Item item, Vec3 eye, BlockPos from, BlockPos to) {
+		return ticks(Math.sqrt(from.distSqr(to))) + MineCost.wayIn(level, eye, to, sourceBlocks.get(item), (q, state) -> breakTicks(item, q, state));
+	}
+
+	/** Ticks from where the bot is to something that isn't to be mined itself, with what's in the bag. */
+	private double wayTo(BlockPos to) {
+		return ticks(Math.sqrt(breaker.blockPosition().distSqr(to)))
+				+ MineCost.wayIn(level, breaker.getEyePosition(), to, Set.of(), (q, state) -> BreakTimes.ticks(realInventory, level, q, state));
 	}
 
 	private final Map<Item, Route> routes = new HashMap<>();
@@ -857,40 +840,6 @@ public final class CraftPlanner {
 			scanTimes.put(i, took);
 			return found;
 		});
-	}
-
-	/**
-	 * Ticks to dig down to it from the surface: every solid block above it in its column, what each
-	 * really takes, and the step down (other source blocks, like the rest of a trunk, don't count).
-	 */
-	private double buried(Item item, BlockPos p) {
-		return digDown(p, sourceBlocks.get(item), (q, state) -> breakTicks(item, q, state));
-	}
-
-	/** Ticks to dig down to {@code p} from the surface, with what's in the bag (0 if it's out in the open). */
-	private double digDown(BlockPos p) {
-		return digDown(p, Set.of(), (q, state) -> BreakTimes.ticks(realInventory, level, q, state));
-	}
-
-	/** The same, each block at {@code dig} ticks (one that can't be dug counts as the step down alone), and none of {@code free} in the way. */
-	private double digDown(BlockPos p, Set<Block> free, java.util.function.ToDoubleBiFunction<BlockPos, BlockState> dig) {
-		if (com.vale.helperbot.path.Worlds.hasCeiling(level)) {
-			return 0; // no surface to dig down from (see Worlds#hasCeiling): the way there is all it takes
-		}
-		int surface = Terrain.surfaceY(level, p.getX(), p.getZ());
-		int solid = 0;
-		double ticks = 0;
-		BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
-		for (int y = p.getY() + 1; y < surface && solid < Budgets.Planner.DIG_DOWN_BLOCKS; y++) {
-			q.set(p.getX(), y, p.getZ());
-			BlockState state = level.getBlockState(q);
-			if (!com.vale.helperbot.path.BlockTable.empty(state, level, q) && !free.contains(state.getBlock())) {
-				solid++;
-				double takes = dig.applyAsDouble(q, state);
-				ticks += (takes >= Integer.MAX_VALUE ? 0 : takes) + ticks(1);
-			}
-		}
-		return ticks;
 	}
 
 	// ---- estimates ----------------------------------------------------------------------
@@ -1544,7 +1493,7 @@ public final class CraftPlanner {
 			case STRIP -> n * (2 * Estimates.Planner.PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + GameFacts.PICKUP_DELAY);
 			// Powder down, water on, water back up, then the concrete.
 			case SOLIDIFY -> n * (3 * Estimates.Planner.PLACE_TICKS + breakTicks(way.result(), here, way.becomes().defaultBlockState()) + GameFacts.PICKUP_DELAY);
-			case SCOOP -> scoopTrip(way) + Estimates.Planner.FILL_PER_ITEM * n + (n - 1) * ticks(Estimates.Planner.VEIN_BLOCKS);
+			case SCOOP -> scoopTrip(way) + Estimates.Planner.FILL_PER_ITEM * n + (n - 1) * ticks(Estimates.Planner.NEXT_FILL_BLOCKS);
 			case MOB -> {
 				Map<EntityType<?>, Double> mobs = mobsFor(way);
 				yield mobs.isEmpty() ? Double.NaN : huntCost(mobs, n, Estimates.Planner.PLACE_TICKS + ticks(Estimates.Planner.CHASE_BLOCKS));
@@ -1562,8 +1511,8 @@ public final class CraftPlanner {
 	private final Map<Interactions.Way, Double> scoopTrips = new HashMap<>();
 
 	/**
-	 * Ticks to the nearest of what it's used on, around (digging down to it if it's under the
-	 * ground, see #digDown); a trip if only the biomes have it; NaN if nowhere does.
+	 * Ticks to the nearest of what it's used on, around (digging to it if it's under the
+	 * ground, see MineCost#wayIn); a trip if only the biomes have it; NaN if nowhere does.
 	 */
 	private double scoopTrip(Interactions.Way way) {
 		Double known = scoopTrips.get(way);
@@ -1575,8 +1524,7 @@ public final class CraftPlanner {
 				p -> !com.vale.helperbot.guard.ProtectionZones.isProtected(level, p), 1);
 		double trip;
 		if (!found.isEmpty()) {
-			BlockPos p = found.get(0);
-			trip = ticks(Math.sqrt(breaker.blockPosition().distSqr(p))) + digDown(p);
+			trip = wayTo(found.get(0));
 		} else {
 			trip = BiomeHints.biomesFor(level, way.at()).isEmpty() ? Double.NaN : ticks(Estimates.Planner.TRIP_BLOCKS);
 		}
@@ -1617,7 +1565,7 @@ public final class CraftPlanner {
 	 */
 	private double killTicks(Map<EntityType<?>, Double> prey) {
 		if (weapon == null) {
-			weapon = Attacks.best((LivingEntity) breaker, realInventory);
+			weapon = Attacks.best(breaker, realInventory);
 		}
 		double best = Double.POSITIVE_INFINITY;
 		for (EntityType<?> type : prey.keySet()) {
@@ -1655,18 +1603,17 @@ public final class CraftPlanner {
 	private Map<EntityType<?>, List<BlockPos>> nearbyAt;
 
 	/**
-	 * Ticks to the nearest of these around: the walk, and the digging down to it if it's under
-	 * the ground (every solid block above it, as for a block to mine: see #buried). A spider in a
+	 * Ticks to the nearest of these around: the walk, and the digging to get to it if it's under
+	 * the ground (as for a block to mine: see MineCost#wayIn). A spider in a
 	 * mineshaft forty blocks down was a walk of 32 blocks, while the cobwebs next to it were costed
 	 * with all the digging: it went for spiders it couldn't get to.
 	 */
 	private double toNearestPrey(Map<EntityType<?>, Double> prey) {
 		nearbyPrey(prey);
-		BlockPos from = breaker.blockPosition();
 		double best = Double.POSITIVE_INFINITY;
 		for (EntityType<?> type : prey.keySet()) {
 			for (BlockPos p : nearbyAt.getOrDefault(type, List.of())) {
-				best = Math.min(best, ticks(Math.sqrt(from.distSqr(p))) + digDown(p));
+				best = Math.min(best, wayTo(p));
 			}
 		}
 		return Double.isInfinite(best) ? ticks(32) : best;

@@ -39,8 +39,8 @@ public final class Estimates {
 		/** Running after what it hit, per kill. */
 		public static final int CHASE_BLOCKS = 12;
 
-		/** Sources this close are one vein. */
-		public static final int VEIN_BLOCKS = 4;
+		/** From one place it fills a container at to the next. */
+		public static final int NEXT_FILL_BLOCKS = 4;
 
 		/** To the next herd, once the animals around are used up. */
 		public static final int NEXT_HERD_BLOCKS = 100;

@@ -476,14 +476,20 @@ public final class MovementController {
 
 	// ---- steered a tick at a time, for a fight (see Fight, Footwork) ---------------------
 
-	/** On its feet on dry ground. */
-	boolean onFoot() {
-		return body.isGrounded() && !body.isInWater() && !body.inLava() && bot.getPose() == net.minecraft.world.entity.Pose.STANDING;
+	/** On its feet on dry ground, or in a jump of the fight's own over it (one of the way's is left to finish). */
+	boolean onFoot(Threats threats) {
+		return (body.isGrounded() || holder() == BotPlayer.Layer.COMBAT && !underWay) && !body.isInWater() && !body.inLava() && bot.getPose() == net.minecraft.world.entity.Pose.STANDING
+				&& threats.ground().known();
 	}
 
 	/** How it can be steered here and now (see {@link #step}); null: not at all, falling, or in lava. */
 	Footwork.Legs legs(Threats threats) {
-		return body.isInWater() && !body.inLava() ? Footwork.swimming(bot.level(), go.mode.runs(bot)) : onFoot() ? Footwork.walking(threats.ground(), fullSpeed()) : null;
+		return body.isInWater() && !body.inLava() ? Footwork.swimming(bot, go.mode.runs(bot)) : onFoot(threats) ? Footwork.walking(bot, threats.ground(), fullSpeed(), rising()) : null;
+	}
+
+	/** Its speed up, in the air. */
+	double rising() {
+		return body.verticalVelocity;
 	}
 
 	boolean falling() {
@@ -600,7 +606,7 @@ public final class MovementController {
 			bot.stopUsingItem();
 		}
 		boolean went = body.isInWater() ? body.swim(step.dx(), step.dy(), step.dz(), go.mode.runs(bot) && Air.submerged(bot.level(), feet()))
-				: body.walk(step.dx(), step.dy(), step.dz(), go.mode.runs(bot));
+				: body.walk(step, go.mode.runs(bot));
 		body.trackFallDamage();
 		bot.setOnGround(body.isGrounded());
 		return went;

@@ -45,7 +45,7 @@ public final class MoveRules {
 		return !headUnderWater || ofTheSea || digsOut;
 	}
 
-	/** Up onto that by its half steps, no jump: {@code dy} up, going ({@code dx}, {@code dz}) (see LocalPathfinder.Doings#headroom). */
+	/** Up onto that by its half steps, no jump: {@code dy} up, going ({@code dx}, {@code dz}) (see OnFoot#headroom). */
 	public static boolean climbsStair(BlockGetter level, BlockPos onto, int dx, int dz, double dy) {
 		return dy <= 1 + 1e-3 && stairStep(level, onto, dx, dz);
 	}

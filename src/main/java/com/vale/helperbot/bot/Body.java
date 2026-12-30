@@ -118,15 +118,32 @@ final class Body {
 		return !bot.level().getEntityCollisions(bot, box).isEmpty();
 	}
 
-	/** A tick on foot that way and no other, up onto what's no higher than a step, or down off it. False: something's in the way. */
-	boolean walk(double dx, double up, double dz, boolean sprints) {
-		bot.setSprinting(sprints);
-		face(dx, dz);
-		boolean went = up > EPS ? tryMove(0, up, 0) && slide(dx, dz) : slide(dx, dz);
+	/**
+	 * A tick on foot by that step and no other: across, and up onto what's no higher than one, or some of the way of a jump or a fall
+	 * (see Ground#go, which has it so). False: something's in the way.
+	 */
+	boolean walk(Footwork.Step step, boolean sprints) {
+		double dx = step.dx(), dy = step.dy(), dz = step.dz();
+		boolean across = dx != 0 || dz != 0;
+		bot.setSprinting(sprints && across);
+		if (across) {
+			face(dx, dz);
+		}
+		if (step.up() > 0 && isGrounded()) {
+			bot.causeFoodExhaustion(bot.isSprinting() ? GameFacts.SPRINT_JUMP_EXHAUSTION : GameFacts.JUMP_EXHAUSTION);
+		}
+		boolean went = dy > EPS ? tryMove(0, dy, 0) && slide(dx, dz) : slide(dx, dz);
 		if (went) {
 			bot.causeFoodExhaustion((float) (sprints ? Math.hypot(dx, dz) * GameFacts.SPRINT_EXHAUSTION_PER_BLOCK : 0));
 		}
-		fall(false);
+		if (step.up() == 0 && dy > -EPS) {
+			fall(false);
+			return went;
+		}
+		verticalVelocity = went || dy < 0 ? step.up() : 0;
+		if (dy < -EPS && !moveDown(dy)) {
+			verticalVelocity = 0;
+		}
 		return went;
 	}
 
