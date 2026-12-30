@@ -4,7 +4,6 @@ import com.vale.helperbot.game.Furnace;
 import com.vale.helperbot.game.Interactions;
 import com.vale.helperbot.game.DropAnalysis;
 import com.vale.helperbot.game.RecipeIndex;
-import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.Mode;
@@ -35,7 +34,8 @@ import java.util.Set;
  * and plans again from the real inventory, which absorbs any surprises.
  *
  * <p>Whether something can be had one way from here, and what that takes, is for that way to say:
- * ByMining, ByHunting, ByUsing, ByMaking, each from what's Given. This is the search over them.
+ * ByMining, ByHunting, ByUsing, ByMaking, each from what's Given. This is the search over them: what it
+ * tries first goes by PlanEstimate, what it leaves alone by PlanFloor.
  */
 public final class CraftPlanner {
 	public sealed interface Action permits Gather, Hunt, Craft, Smelt, Use {
@@ -101,18 +101,14 @@ public final class CraftPlanner {
 				+ " ms，掉落判断 " + mining.tDrops / 1_000_000 + " ms，猎物 " + hunting.tHunt / 1_000_000 + " ms，群系 " + mining.tBiome / 1_000_000 + " ms";
 	}
 	private boolean timedOut;
-	/**
-	 * What the plan is for. Never taken from the bag as an ingredient, fuel or anything else inside
-	 * its own plan: a white carpet already made is something to hand over, not material (it used to
-	 * dye finished white carpets blue and then back to white, because both recipes accept them).
-	 */
-	private Item reserved;
 
 	private final Given given;
 	private final ByHunting hunting;
 	private final ByMining mining;
 	private final ByUsing using;
 	private final ByMaking making;
+	private final PlanEstimate roughly;
+	private final PlanFloor atLeast;
 
 	public CraftPlanner(ServerLevel level, Player breaker, Inventory realInventory, Set<Item> noGather) {
 		this(level, breaker, realInventory, noGather, Set.of(), Mode.DEFAULT);
@@ -128,6 +124,8 @@ public final class CraftPlanner {
 		mining = new ByMining(given, hunting);
 		using = new ByUsing(given, mining, hunting);
 		making = new ByMaking(given);
+		roughly = new PlanEstimate(given, hunting, mining, using, making);
+		atLeast = new PlanFloor(given, hunting, mining, using, making);
 	}
 
 	/** Snapshot of an inventory as item counts. Used-up tools don't count: they won't be used. */
@@ -149,7 +147,6 @@ public final class CraftPlanner {
 	public Plan plan(Item item, int count, Map<Item, Integer> inventory) {
 		Map<Item, Integer> inv = new HashMap<>(inventory);
 		inv.remove(item);
-		reserved = item;
 		long limit = timeLimit;
 		if (nextPlanLimitNanos >= 0) {
 			limit = nextPlanLimitNanos;
@@ -157,7 +154,7 @@ public final class CraftPlanner {
 		}
 		deadline = System.nanoTime() + limit;
 		traceOptions = com.vale.helperbot.trace.Trace.on() ? new ArrayList<>() : null;
-		State state = new State(inv);
+		PlanState state = new PlanState(item, inv);
 		if (!acquire(state, item, count, 0, new HashSet<>())) {
 			if (timedOut) {
 				given.problems.add(Component.literal("规划超时（物品链太复杂）"));
@@ -186,71 +183,15 @@ public final class CraftPlanner {
 	}
 
 	/** A way's cost over what was spent before it, or why it came to nothing. */
-	private static Object came(State before, State after, boolean ok) {
+	private static Object came(PlanState before, PlanState after, boolean ok) {
 		return ok ? (Object) (after.cost - before.cost) : "failed";
-	}
-
-	/** Take from the virtual bag, except the item being planned for (see {@link #reserved}). */
-	private int take(State s, Item item, int n) {
-		return item == reserved ? 0 : s.take(item, n);
 	}
 
 	// ---- search -------------------------------------------------------------------------
 
-	private static final class State {
-		final Map<Item, Integer> inv;
-		final List<Action> actions;
-		double cost;
-
-		State(Map<Item, Integer> inv) {
-			this(inv, new ArrayList<>(), 0);
-		}
-
-		State(Map<Item, Integer> inv, List<Action> actions, double cost) {
-			this.inv = inv;
-			this.actions = actions;
-			this.cost = cost;
-		}
-
-		State copy() {
-			return new State(new HashMap<>(inv), new ArrayList<>(actions), cost);
-		}
-
-		/** Better than {@code other} (which may be null). */
-		boolean beats(State other) {
-			return other == null || cost < other.cost;
-		}
-
-		void become(State other) {
-			inv.clear();
-			inv.putAll(other.inv);
-			actions.clear();
-			actions.addAll(other.actions);
-			cost = other.cost;
-		}
-
-		int have(Item item) {
-			return inv.getOrDefault(item, 0);
-		}
-
-		int take(Item item, int n) {
-			int used = Math.min(have(item), n);
-			if (used > 0) {
-				inv.merge(item, -used, Integer::sum);
-			}
-			return used;
-		}
-
-		void add(Item item, int n) {
-			if (n > 0) {
-				inv.merge(item, n, Integer::sum);
-			}
-		}
-	}
-
 	/** Make {@code n} of {@code item} available (and consumed) in {@code s}. False if impossible. */
-	private boolean acquire(State s, Item item, int n, int depth, Set<Item> resolving) {
-		n -= take(s, item, n);
+	private boolean acquire(PlanState s, Item item, int n, int depth, Set<Item> resolving) {
+		n -= s.take(item, n);
 		if (n <= 0) {
 			return true;
 		}
@@ -268,10 +209,10 @@ public final class CraftPlanner {
 		}
 		int cutsBefore = cutShort;
 		resolving.add(item);
-		State best = null;
+		PlanState best = null;
 
 		if (mining.gatherable(item)) {
-			State t = s.copy();
+			PlanState t = s.copy();
 			// The right tool first, if it takes one the bot doesn't have (make it, like any ingredient).
 			if (ensureGatherTool(t, item, depth, resolving)) {
 				double trip = mining.gatherCost(item, n, !RecipeIndex.craftsFor(given.level, item).isEmpty());
@@ -288,11 +229,11 @@ public final class CraftPlanner {
 			option(item, n, depth, "gather", "ruled out: it failed before in this order");
 		}
 		for (Interactions.Way way : using.usable(item)) {
-			if (best != null && useFloor(way, n) >= best.cost - s.cost) {
-				option(item, n, depth, "use " + way.kind() + " " + way.input(), "skipped: at least " + useFloor(way, n));
+			if (best != null && atLeast.useFloor(way, n) >= best.cost - s.cost) {
+				option(item, n, depth, "use " + way.kind() + " " + way.input(), "skipped: at least " + atLeast.useFloor(way, n));
 				continue;
 			}
-			State t = s.copy();
+			PlanState t = s.copy();
 			boolean ok = useInto(t, way, n, depth, resolving, limit(s, best));
 			option(item, n, depth, "use " + way.kind() + " " + way.input(), came(s, t, ok));
 			if (ok && t.beats(best)) {
@@ -307,7 +248,7 @@ public final class CraftPlanner {
 			option(item, n, depth, "hunt", "ruled out: it failed before in this order");
 		}
 		if (!prey.isEmpty()) {
-			State t = s.copy();
+			PlanState t = s.copy();
 			t.cost += hunting.huntCost(prey, n);
 			t.actions.add(new Hunt(item, n, prey));
 			option(item, n, depth, "hunt " + prey.keySet(), t.cost - s.cost);
@@ -315,8 +256,8 @@ public final class CraftPlanner {
 				best = t;
 			}
 		}
-		// Recipes, cheapest-looking first (see estimate). The ones that can't compete aren't
-		// searched: what a way takes at the very least (see #floor) already more than what's in hand.
+		// Recipes, cheapest-looking first (see PlanEstimate). The ones that can't compete aren't
+		// searched: what a way takes at the very least (see PlanFloor#floor) already more than what's in hand.
 		List<Object> ways = new ArrayList<>();
 		Map<Object, Double> wayCost = new HashMap<>();
 		int tried = 0;
@@ -328,21 +269,21 @@ public final class CraftPlanner {
 				continue;
 			}
 			ways.add(craft);
-			wayCost.put(craft, craftWay(s, craft, n));
+			wayCost.put(craft, roughly.craftWay(s, craft, n));
 		}
 		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(given.level, item)) {
 			ways.add(smelt);
-			wayCost.put(smelt, smeltWay(s, smelt, n));
+			wayCost.put(smelt, roughly.smeltWay(s, smelt, n));
 		}
 		ways.sort(Comparator.comparingDouble(wayCost::get));
 		for (Object way : ways) {
 			// Never ruled out by what it only looks like: the estimate is an average, and an average
 			// above twice the best once skipped smelting gold, the way that worked.
-			if (best != null && wayFloor(s, way, n) >= best.cost - s.cost) {
-				option(item, n, depth, traceWay(way), "skipped: at least " + wayFloor(s, way, n));
+			if (best != null && atLeast.wayFloor(s, way, n) >= best.cost - s.cost) {
+				option(item, n, depth, traceWay(way), "skipped: at least " + atLeast.wayFloor(s, way, n));
 				continue;
 			}
-			State t = s.copy();
+			PlanState t = s.copy();
 			boolean ok = way instanceof RecipeIndex.Craft craft
 					? craftInto(t, craft, n, depth, resolving, limit(s, best))
 					: smeltInto(t, (RecipeIndex.Smelt) way, n, depth, resolving, limit(s, best));
@@ -409,11 +350,11 @@ public final class CraftPlanner {
 	 * Costs only ever add up, so this never loses the cheapest plan, it just skips exploring the
 	 * rest of ways that can't win.
 	 */
-	private static double limit(State from, State best) {
+	private static double limit(PlanState from, PlanState best) {
 		return best == null ? Double.MAX_VALUE : best.cost;
 	}
 
-	private boolean craftInto(State t, RecipeIndex.Craft craft, int n, int depth, Set<Item> resolving, double limit) {
+	private boolean craftInto(PlanState t, RecipeIndex.Craft craft, int n, int depth, Set<Item> resolving, double limit) {
 		int times = craft.times(n);
 		if (craft.needsTable() && !keepStation(t, Items.CRAFTING_TABLE, depth, resolving)) {
 			return false;
@@ -432,7 +373,7 @@ public final class CraftPlanner {
 		return true;
 	}
 
-	private boolean smeltInto(State t, RecipeIndex.Smelt smelt, int n, int depth, Set<Item> resolving, double limit) {
+	private boolean smeltInto(PlanState t, RecipeIndex.Smelt smelt, int n, int depth, Set<Item> resolving, double limit) {
 		int inputs = smelt.times(n);
 		if (!keepStation(t, Items.FURNACE, depth, resolving) || t.cost >= limit
 				|| !acquireIngredient(t, smelt.input(), inputs, depth, resolving) || t.cost >= limit
@@ -446,7 +387,7 @@ public final class CraftPlanner {
 	}
 
 	/** A crafting table or furnace: needed, but not used up. */
-	private boolean keepStation(State t, Item station, int depth, Set<Item> resolving) {
+	private boolean keepStation(PlanState t, Item station, int depth, Set<Item> resolving) {
 		if (t.have(station) > 0) {
 			return true;
 		}
@@ -459,10 +400,10 @@ public final class CraftPlanner {
 	}
 
 	/** Any mix of the accepted items; if more are needed, the cheapest way to get one kind. */
-	private boolean acquireIngredient(State t, List<Item> ingredient, int n, int depth, Set<Item> resolving) {
+	private boolean acquireIngredient(PlanState t, List<Item> ingredient, int n, int depth, Set<Item> resolving) {
 		List<Item> options = ingredient;
 		for (Item option : options) {
-			n -= take(t, option, n);
+			n -= t.take(option, n);
 			if (n <= 0) {
 				return true;
 			}
@@ -470,19 +411,19 @@ public final class CraftPlanner {
 		// Only a few alternatives get a full search, so try the likely-cheap ones: for "any wool but
 		// pink", white wool from a sheep, not black wool that first needs dyeing (the recipe lists
 		// white last). The rest are for when those turn out not to work.
-		State best = null;
+		PlanState best = null;
 		int tried = 0;
 		Set<Item> family = options.size() > 1 ? Set.copyOf(options) : null;
 		if (family != null) {
 			choosing.push(family);
 		}
 		try {
-			for (Item option : byEstimate(options)) {
+			for (Item option : roughly.byEstimate(options)) {
 				if (enough(t, best, tried, option, n)) {
 					break;
 				}
 				tried++;
-				State u = t.copy();
+				PlanState u = t.copy();
 				if (acquire(u, option, n, depth + 1, resolving) && u.beats(best)) {
 					best = u;
 				}
@@ -527,7 +468,7 @@ public final class CraftPlanner {
 	}
 
 	/** Enough fuel for {@code burnTicks} of smelting: from the bag first, else the cheapest fuel to get. */
-	private boolean acquireFuel(State t, int burnTicks, int depth, Set<Item> resolving) {
+	private boolean acquireFuel(PlanState t, int burnTicks, int depth, Set<Item> resolving) {
 		List<Item> owned = new ArrayList<>(t.inv.keySet());
 		owned.sort(Comparator.comparingInt((Item i) -> Furnace.burnTicks(given.level, new ItemStack(i))).reversed());
 		for (Item item : owned) {
@@ -535,20 +476,20 @@ public final class CraftPlanner {
 			if (per <= 0 || item == Items.LAVA_BUCKET) {
 				continue; // a lava bucket would come back as an empty bucket: keep it simple
 			}
-			while (burnTicks > 0 && take(t, item, 1) == 1) {
+			while (burnTicks > 0 && t.take(item, 1) == 1) {
 				burnTicks -= per;
 			}
 			if (burnTicks <= 0) {
 				return true;
 			}
 		}
-		State best = null;
+		PlanState best = null;
 		for (Item candidate : GameFacts.FUEL_CANDIDATES) {
 			int per = Furnace.burnTicks(given.level, new ItemStack(candidate));
 			if (per <= 0 || resolving.contains(candidate)) {
 				continue;
 			}
-			State u = t.copy();
+			PlanState u = t.copy();
 			if (acquire(u, candidate, Math.ceilDiv(burnTicks, per), depth + 1, resolving)
 					&& u.beats(best)) {
 				best = u;
@@ -568,7 +509,7 @@ public final class CraftPlanner {
 	 * any other ingredient (an iron pickaxe before diamonds: it used to just say "can't" unless the
 	 * bot happened to own one already). The tool is kept, not used up. False if none can be had.
 	 */
-	private boolean ensureGatherTool(State t, Item item, int depth, Set<Item> resolving) {
+	private boolean ensureGatherTool(PlanState t, Item item, int depth, Set<Item> resolving) {
 		List<Item> tools = mining.gatherTools(item);
 		if (tools == ByMining.NO_PLAIN_TOOL) {
 			// Only with something that can't be made (silk touch...): the player has to give it.
@@ -579,14 +520,14 @@ public final class CraftPlanner {
 		if (tools.isEmpty() || tools.stream().anyMatch(tool -> t.have(tool) > 0)) {
 			return true;
 		}
-		State best = null;
+		PlanState best = null;
 		int tried = 0;
-		for (Item tool : byEstimate(tools)) {
+		for (Item tool : roughly.byEstimate(tools)) {
 			if (enough(t, best, tried, tool, 1)) {
 				break;
 			}
 			tried++;
-			State u = t.copy();
+			PlanState u = t.copy();
 			boolean ok = acquire(u, tool, 1, depth + 1, resolving);
 			option(item, 1, depth, "tool " + tool, came(t, u, ok));
 			if (ok) {
@@ -604,338 +545,19 @@ public final class CraftPlanner {
 		return true;
 	}
 
-	// ---- estimates ----------------------------------------------------------------------
-
-	/**
-	 * Estimated cost of {@code item} from nothing, in two parts: what each one takes, and what's
-	 * needed once however many it is (a tool, a station, the trip there). Spread over what comes out
-	 * of a recipe, only the first part divides: nine raw iron from one block still take a whole
-	 * pickaxe, not a ninth of one. (As one number, iron looked cheaper than the stone pickaxe it
-	 * takes, and the planner went for an iron pickaxe to mine iron, and then for zombies.)
-	 */
-	private record Est(double unit, double once) {
-		static final Est NONE = new Est(Double.POSITIVE_INFINITY, 0);
-
-		double of(double n) {
-			return unit * n + once;
-		}
-
-		double total() {
-			return of(1);
-		}
-	}
-
-	/**
-	 * The cheapest of gathering it (with the tool it needs), hunting it, or making it from the
-	 * estimates of its ingredients, worked out through the whole recipe graph once per plan. The
-	 * full search uses it to try the likely-cheap ways first and skip hopeless ones. (It used to rank
-	 * everything that has to be made as one flat "expensive" number, so it couldn't tell
-	 * sticks-from-planks from sticks-from-leaves, and searched every recipe of every ingredient until
-	 * the search budget ran out.)
-	 */
-	private Est estimate(Item item) {
-		if (!estimates.containsKey(item)) {
-			estimateFrom(item);
-		}
-		return estimates.get(item);
-	}
-
-	private final Map<Item, Est> estimates = new HashMap<>();
-	/**
-	 * Fills in {@link #estimates} for {@code root} and everything it could be made from: collect
-	 * that part of the recipe graph, then lower the estimates until nothing changes (recipes go in
-	 * circles, e.g. wool dyed from wool of another colour, so a single recursive pass would get
-	 * some of them wrong).
-	 */
-	private void estimateFrom(Item root) {
-		List<Item> items = new ArrayList<>();
-		java.util.ArrayDeque<Item> queue = new java.util.ArrayDeque<>();
-		queue.add(root);
-		queue.add(Items.CRAFTING_TABLE);
-		queue.add(Items.FURNACE);
-		queue.addAll(GameFacts.FUEL_CANDIDATES);
-		while (!queue.isEmpty()) {
-			Item item = queue.poll();
-			if (estimates.containsKey(item)) {
-				continue;
-			}
-			estimates.put(item, Est.NONE);
-			items.add(item);
-			for (Interactions.Way way : using.usable(item)) {
-				queue.add(way.input());
-				queue.addAll(using.useTools(way));
-			}
-			for (RecipeIndex.Craft craft : making.recipes(item)) {
-				for (List<Item> ingredient : craft.ingredients()) {
-					queue.addAll(ingredient);
-				}
-			}
-			for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(given.level, item)) {
-				queue.addAll(smelt.input());
-			}
-			if (mining.gatherable(item)) {
-				queue.addAll(mining.gatherTools(item));
-			}
-		}
-		for (int round = 0; round < 64; round++) {
-			boolean changed = false;
-			for (Item item : items) {
-				Est v = localEstimate(item);
-				if (v.total() < estimates.get(item).total() - 1e-6) {
-					estimates.put(item, v);
-					changed = true;
-				}
-			}
-			if (!changed) {
-				break;
-			}
-		}
-	}
-
-	private static Est cheaper(Est a, Est b) {
-		return b.total() < a.total() ? b : a;
-	}
-
-	/** One item's estimate from the current estimates of what it's made from. */
-	private Est localEstimate(Item item) {
-		Est best = Est.NONE;
-		if (mining.gatherable(item)) {
-			Est gather = gatherBase.computeIfAbsent(item, i -> split(mining.gatherCost(i, 1, true), mining.gatherCost(i, SPLIT_AT, true)));
-			List<Item> tools = mining.gatherTools(item);
-			double tool = tools.isEmpty() && tools != ByMining.NO_PLAIN_TOOL ? 0 : Double.POSITIVE_INFINITY;
-			for (Item t : tools) {
-				tool = Math.min(tool, estimates.getOrDefault(t, Est.NONE).total());
-			}
-			best = new Est(gather.unit(), gather.once() + tool);
-		}
-		for (Interactions.Way way : using.usable(item)) {
-			Est input = estimates.getOrDefault(way.input(), Est.NONE);
-			Est use = split(using.useCost(way, 1), using.useCost(way, SPLIT_AT));
-			double tools = 0;
-			for (Item tool : using.useTools(way)) {
-				tools += estimates.getOrDefault(tool, Est.NONE).total();
-			}
-			if (way.kind() == Interactions.Kind.STRIP) {
-				tools = Double.POSITIVE_INFINITY; // any one axe
-				for (Item axe : using.useTools(way)) {
-					tools = Math.min(tools, estimates.getOrDefault(axe, Est.NONE).total());
-				}
-			}
-			best = cheaper(best, new Est(input.unit() + use.unit(), input.once() + use.once() + tools));
-		}
-		Map<EntityType<?>, Double> prey = hunting.huntSources(item);
-		if (!prey.isEmpty()) {
-			best = cheaper(best, split(hunting.huntCost(prey, 1), hunting.huntCost(prey, SPLIT_AT)));
-		}
-		for (RecipeIndex.Craft craft : making.recipes(item)) {
-			best = cheaper(best, craftEstimate(craft));
-		}
-		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(given.level, item)) {
-			best = cheaper(best, smeltEstimate(smelt));
-		}
-		return best;
-	}
-
-	/** How many are costed to tell what one more takes from what it takes to start. */
-	private static final int SPLIT_AT = 17;
-
-	/** {@link Est} from the cost of one and of {@link #SPLIT_AT}. */
-	private static Est split(double one, double many) {
-		if (Double.isNaN(one) || Double.isNaN(many)) {
-			return Est.NONE;
-		}
-		// Never more than the first one took: many can cost far more each (what's near runs out),
-		// and an estimate that starts below nothing would rule out everything else.
-		double unit = Math.clamp((many - one) / (SPLIT_AT - 1), 0, one);
-		return new Est(unit, one - unit);
-	}
-
-	private final Map<Item, Est> gatherBase = new HashMap<>();
-
-	/** A station to have: nothing extra if it's the bag's already. */
-	private double stationEstimate(Item station) {
-		return estimates.getOrDefault(station, Est.NONE).total() + making.stationUse(station);
-	}
-
-	/** Per item made, from the current estimates of the ingredients. */
-	private Est craftEstimate(RecipeIndex.Craft craft) {
-		double unit = Estimates.Planner.CRAFT_PER_OP, once = craft.needsTable() ? stationEstimate(Items.CRAFTING_TABLE) : 0;
-		for (Map.Entry<List<Item>, Integer> e : ByMaking.group(craft.ingredients()).entrySet()) {
-			Est option = cheapestOption(e.getKey());
-			unit += e.getValue() * option.unit();
-			once += option.once();
-		}
-		return new Est(unit / craft.resultCount(), once);
-	}
-
-	/** Per item made. */
-	private Est smeltEstimate(RecipeIndex.Smelt smelt) {
-		Est input = cheapestOption(smelt.input());
-		double unit = input.unit() + smelt.cookingTime() * (1 + fuelPerTick());
-		return new Est(unit / smelt.resultCount(), input.once() + stationEstimate(Items.FURNACE));
-	}
-
-	/** What a tick of burning takes to get, by the cheapest fuel. */
-	private double fuelPerTick() {
-		double best = Double.POSITIVE_INFINITY;
-		for (Item candidate : GameFacts.FUEL_CANDIDATES) {
-			int burn = Furnace.burnTicks(given.level, new ItemStack(candidate));
-			if (burn > 0) {
-				best = Math.min(best, estimates.getOrDefault(candidate, Est.NONE).unit() / burn);
-			}
-		}
-		return Double.isInfinite(best) ? 0 : best;
-	}
-
-	private Est cheapestOption(List<Item> ingredient) {
-		Est best = Est.NONE;
-		for (Item option : ingredient) {
-			best = cheaper(best, estimate(option));
-		}
-		return best;
-	}
-
-	/**
-	 * What this recipe would take for {@code n} from this bag: the estimates leave out what's in
-	 * it, so four strings looked like four spiders, and it went for a sheep instead of making wool.
-	 */
-	private double craftWay(State s, RecipeIndex.Craft craft, int n) {
-		int times = craft.times(n);
-		double cost = making.craftTicks(craft, times);
-		if (craft.needsTable() && s.have(Items.CRAFTING_TABLE) == 0) {
-			cost += estimate(Items.CRAFTING_TABLE).total();
-		}
-		for (Map.Entry<List<Item>, Integer> e : ByMaking.group(craft.ingredients()).entrySet()) {
-			cost += stillToGet(s, e.getKey(), e.getValue() * times);
-		}
-		return cost;
-	}
-
-	private double smeltWay(State s, RecipeIndex.Smelt smelt, int n) {
-		int inputs = smelt.times(n);
-		return making.smeltTicks(smelt, inputs) + (s.have(Items.FURNACE) > 0 ? 0 : estimate(Items.FURNACE).total())
-				+ stillToGet(s, smelt.input(), inputs);
-	}
-
-	private double stillToGet(State s, List<Item> ingredient, int n) {
-		int still = missing(s, ingredient, n);
-		return still == 0 ? 0 : cheapestOption(ingredient).of(still);
-	}
-
-	/** Cheapest-looking first (in the given order if none can be estimated). */
-	private List<Item> byEstimate(List<Item> options) {
-		List<Item> ranked = new ArrayList<>(options);
-		ranked.sort(Comparator.comparingDouble(o -> estimate(o).total()));
-		return ranked;
-	}
-
 	/**
 	 * Enough alternatives tried, with {@code next} up: when what it takes at the very least is
 	 * already more than the one in hand, or the search has given each kind its share. As long as
 	 * none has worked, the next is tried, however it looks.
 	 */
-	private boolean enough(State from, State best, int tried, Item next, int n) {
+	private boolean enough(PlanState from, PlanState best, int tried, Item next, int n) {
 		if (best == null) {
 			return false;
 		}
-		return tried >= Budgets.Planner.MAX_ALTERNATIVES || floor(next, n) >= best.cost - from.cost;
+		return tried >= Budgets.Planner.MAX_ALTERNATIVES || atLeast.floor(next, n) >= best.cost - from.cost;
 	}
 
-	// ---- floors -----------------------------------------------------------------------------
-
-	/**
-	 * Ticks that getting {@code n} of {@code item} takes at the very least, by the plan's own costs:
-	 * what can't be had for less in any way, with nothing in the bag. Gathering and hunting are
-	 * what they cost from here; making it is the crafts, the cooking time and the stations it puts
-	 * down, plus the floors of the ingredients. Tools, stations made and fuel count for nothing:
-	 * the bag may have them. A loop, or a recipe tree too deep, counts for nothing too. So a floor
-	 * is never more than what the plan would come to, and a way whose floor is more than what's in
-	 * hand can be left alone without losing the cheapest plan.
-	 */
-	private double floor(Item item, double n) {
-		if (n <= 0) {
-			return 0;
-		}
-		Map<Integer, Double> known = floors.computeIfAbsent(item, i -> new HashMap<>());
-		int count = (int) Math.ceil(n);
-		Double cached = known.get(count);
-		if (cached != null) {
-			return cached;
-		}
-		if (flooring.size() > Budgets.Planner.MAX_DEPTH || !flooring.add(item)) {
-			return 0;
-		}
-		double best = Double.POSITIVE_INFINITY;
-		if (mining.gatherable(item)) {
-			double g = mining.gatherCost(item, count, true);
-			if (!Double.isNaN(g)) {
-				best = g;
-			}
-		}
-		for (Interactions.Way way : using.usable(item)) {
-			best = Math.min(best, useFloor(way, count));
-		}
-		Map<EntityType<?>, Double> prey = hunting.huntSources(item);
-		if (!prey.isEmpty()) {
-			best = Math.min(best, hunting.huntCost(prey, count));
-		}
-		for (RecipeIndex.Craft craft : making.recipes(item)) {
-			int times = craft.times(count);
-			double c = making.craftTicks(craft, times);
-			for (Map.Entry<List<Item>, Integer> e : ByMaking.group(craft.ingredients()).entrySet()) {
-				c += optionFloor(e.getKey(), e.getValue() * times);
-			}
-			best = Math.min(best, c);
-		}
-		for (RecipeIndex.Smelt smelt : RecipeIndex.smeltsFor(given.level, item)) {
-			int inputs = smelt.times(count);
-			best = Math.min(best, making.smeltTicks(smelt, inputs) + optionFloor(smelt.input(), inputs));
-		}
-		flooring.remove(item);
-		known.put(count, best);
-		return best;
-	}
-
-	private final Map<Item, Map<Integer, Double>> floors = new HashMap<>();
-	/** Items whose floor is being worked out: one met again is a loop (see #floor). */
-	private final Set<Item> flooring = new HashSet<>();
-
-	private double optionFloor(List<Item> ingredient, double n) {
-		double best = Double.POSITIVE_INFINITY;
-		for (Item option : ingredient) {
-			best = Math.min(best, floor(option, n));
-		}
-		return best;
-	}
-
-	/** The floor of a way, for what this bag doesn't hold already. */
-	private double wayFloor(State s, Object way, int n) {
-		if (way instanceof RecipeIndex.Craft craft) {
-			int times = craft.times(n);
-			double c = making.craftTicks(craft, times);
-			for (Map.Entry<List<Item>, Integer> e : ByMaking.group(craft.ingredients()).entrySet()) {
-				c += optionFloor(e.getKey(), missing(s, e.getKey(), e.getValue() * times));
-			}
-			return c;
-		}
-		RecipeIndex.Smelt smelt = (RecipeIndex.Smelt) way;
-		int inputs = smelt.times(n);
-		return making.smeltTicks(smelt, inputs) + optionFloor(smelt.input(), missing(s, smelt.input(), inputs));
-	}
-
-	/** How many of these still to get, after what the bag holds. */
-	private int missing(State s, List<Item> ingredient, int n) {
-		for (Item option : ingredient) {
-			if (option != reserved) {
-				n -= s.have(option);
-			}
-		}
-		return Math.max(0, n);
-	}
-
-	// ---- using things on blocks and mobs (see Interactions) --------------------------------
-
-	private boolean useInto(State t, Interactions.Way way, int n, int depth, Set<Item> resolving, double limit) {
+	private boolean useInto(PlanState t, Interactions.Way way, int n, int depth, Set<Item> resolving, double limit) {
 		switch (way.kind()) {
 			case STRIP -> {
 				if (!keepAny(t, using.axes(), depth, resolving)) {
@@ -963,18 +585,18 @@ public final class CraftPlanner {
 	}
 
 	/** One of these in the bag, kept: the one there, or the cheapest-looking one that can be made. */
-	private boolean keepAny(State t, List<Item> tools, int depth, Set<Item> resolving) {
+	private boolean keepAny(PlanState t, List<Item> tools, int depth, Set<Item> resolving) {
 		for (Item tool : tools) {
 			if (t.have(tool) > 0) {
 				return true;
 			}
 		}
 		int tried = 0;
-		for (Item tool : byEstimate(tools)) {
+		for (Item tool : roughly.byEstimate(tools)) {
 			if (tried++ >= Budgets.Planner.MAX_ALTERNATIVES) {
 				break;
 			}
-			State u = t.copy();
+			PlanState u = t.copy();
 			if (acquire(u, tool, 1, depth + 1, resolving)) {
 				u.add(tool, 1);
 				t.become(u);
@@ -985,11 +607,5 @@ public final class CraftPlanner {
 			given.problems.add(Component.literal("需要").append(tools.get(0).getName()).append("，但做不出来"));
 		}
 		return false;
-	}
-
-	/** What it takes at the very least (see #floor): the use itself, and the floor of what's used up. */
-	private double useFloor(Interactions.Way way, int n) {
-		double use = using.useCost(way, n);
-		return Double.isNaN(use) ? Double.POSITIVE_INFINITY : use + floor(way.input(), n);
 	}
 }
