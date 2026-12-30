@@ -4,7 +4,7 @@
 
 *A server-side Fabric mod for Minecraft 1.21.11: a bot that is a real player on the server. Ask it for an item and it plans, gathers, crafts and brings it back, using only the tools you give it.*
 
-> **贝塔阶段。** 为了测试能力上限，它放得很开：除了基岩、TNT、挖开会让岩浆流进来的方块，**什么都能挖**，包括玩家的建筑，只有划进保护区块的它不碰。不要直接放到有别人建筑的正式服上，先看 [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md)。
+> **贝塔阶段。** 为了测试能力上限，它放得很开：除了基岩、TNT、挖开会让岩浆流进来的方块，**什么都能挖**，包括玩家的建筑，只有划进保护区块的它不碰。不要直接放到有别人建筑的正式服上，先看 [docs/archive/LAUNCH_CHECKLIST.md](docs/archive/LAUNCH_CHECKLIST.md)。
 
 ## 它会做什么
 
@@ -60,17 +60,17 @@ scripts\run-scenarios.ps1 W -Repeat 5   # 有随机性的场景多跑几遍，�
 | 文档 | 内容 |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层和每个包做什么 |
-| [DESIGN.md](docs/DESIGN.md) | 设计决定和理由 |
+| [archive/DESIGN.md](docs/archive/DESIGN.md) | 最早的设计稿，留作记录 |
 | [HelperBot 行为图.html](docs/HelperBot%20行为图.html) | 每条任务链实际怎么走 |
 | [BUGS.md](docs/BUGS.md) | 找到过的 bug：原因、修法、对应的场景和提交 |
-| [UNDERWATER_PLAN.md](docs/UNDERWATER_PLAN.md) | 水下（换气、潜水）的设计 |
+| [archive/UNDERWATER_PLAN.md](docs/archive/UNDERWATER_PLAN.md) | 水下（换气、潜水）的老方案，留作记录 |
 | [archive/TRAVEL_ESTIMATE_PLAN.md](docs/archive/TRAVEL_ESTIMATE_PLAN.md) | 寻路的估计（代价图、赶路估计、动作规矩只有一份）：为什么重做、怎么做的、尺子量出来的结果 |
 | [SOAK.md](docs/SOAK.md) | 真实世界的批量实测：怎么跑、怎么看结果、怎么清理 |
 | [PERF_BACKLOG.md](docs/PERF_BACKLOG.md) | 性能优化和计划中的新动作 |
 | [SWIM_LIMIT_2026-12-09.md](docs/SWIM_LIMIT_2026-12-09.md) | 水下全量搜索撞上限：分类、修了哪些、还剩哪些、试过的办法 |
 | [archive/BARITONE_LESSONS_2026-12-15.md](docs/archive/BARITONE_LESSONS_2026-12-15.md) | 从 Baritone 提交历史里找坑：哪些咱们也有、哪些没有 |
 | [ARCHIVE.md](docs/ARCHIVE.md) | 归档：试过没留的原型、调试工具、旧分支、实测文件夹 |
-| [LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md) | 上正式服之前必须收紧的地方 |
+| [archive/LAUNCH_CHECKLIST.md](docs/archive/LAUNCH_CHECKLIST.md) | 上正式服之前要收紧的地方（2026-12-25 的情况，不再更新） |
 | [VISION.md](docs/VISION.md) | 长期方向 |
 
 ## 设计原则
