@@ -3179,7 +3179,7 @@ public final class Scenarios {
 					return null;
 				}, c -> ruler(c, c.arena().at(16, 34, 0), false, 0.8, new LocalPathfinder.Limits(24, 24, 16, Budgets.Movement.LOCK_NODES))),
 
-				// The cost map went on the diagonal past corners no move gets by (docs/SWIM_LIMIT_2026-12-09.md, ①):
+				// The cost map went on the diagonal past corners no move gets by (docs/archive/SWIM_LIMIT_2026-12-09.md, ①):
 				// at a corner where the way round is long, its estimate at the start was a step's.
 				new Scenario("TE12", "尺子：基岩里两格斜对着，中间两个墙角是基岩（谁也过不去），只有一条 36 格的走廊绕过去：起点估计不能只算斜着一步（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-12, 19, -12, 12, 23, 12, Blocks.BEDROCK);

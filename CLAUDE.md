@@ -14,13 +14,12 @@
 
 | 想知道 | 看 |
 |---|---|
-| 哪个类管什么、每件事只问谁 | `docs/ARCHITECTURE.md` |
-| 为什么这样设计 | `docs/DESIGN.md` |
-| 出过的 bug、还没修的 | `docs/BUGS.md` |
-| 每个测试场景的来历 | `docs/REGRESSION_TESTS.md` |
+| **现在按什么顺序做、做到哪了** | `docs/ROADMAP.md` |
+| 每件事只问谁、整体怎么分层 | `docs/ARCHITECTURE.md` |
+| 哪一层有哪些类、各管什么 | `docs/arch/` 里那一层的一份 |
+| 还没修的 bug；修好的（只搜，不整份读） | `docs/BUGS.md`；`docs/BUGS_FIXED.md` |
+| 场景怎么跑、怎么分组；每个的来历 | `docs/REGRESSION_TESTS.md`；`docs/tests/` |
 | 待做的优化和新动作 | `docs/PERF_BACKLOG.md` |
-| 水下搜索撞上限，查到哪了 | `docs/SWIM_LIMIT_2026-12-09.md` |
-| 试过没留的原型、调试工具 | `docs/ARCHIVE.md` |
-| 正在做的从底往上整理，做到哪一步（临时，做完归档，这行也删） | `docs/REWORK_2026-12.md` |
-| 几个太胖的脚本打算怎么拆（临时，做完归档，这行也删） | `docs/SPLIT_PLAN_2026-12.md` |
+| 为什么这样设计（初版） | `docs/DESIGN.md` |
+| 试过没留的原型、调试工具、做完了的文档 | `docs/ARCHIVE.md`、`docs/archive/` |
 | 真实世界实测怎么跑 | `docs/SOAK_FOR_AI.md` |
