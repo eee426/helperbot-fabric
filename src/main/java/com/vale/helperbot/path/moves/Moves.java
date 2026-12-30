@@ -50,7 +50,7 @@ public final class Moves {
 	 * height they set off from) with these feet and head cells: a bit each, as {@link #diagonalInto} has them.
 	 * The estimate prices a step by the block it goes into and doesn't see the corners otherwise. (It didn't
 	 * ask, and went past corners of rock no move gets by: from the foot of a column of water on the diagonal
-	 * into a dry cave, a sea all but next to its target, docs/archive/SWIM_LIMIT_2026-12-09.md.) Less than it is for
+	 * into a dry cave, a sea all but next to its target, docs/SWIM_LIMIT_2026-12-09.md.) Less than it is for
 	 * the blocks the search keeps away from for now (see Avoided), which the estimate doesn't know.
 	 */
 	public static int pastCorner(Least.Cell feet, Least.Cell head) {

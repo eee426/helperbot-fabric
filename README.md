@@ -59,16 +59,15 @@ scripts\run-scenarios.ps1 W -Repeat 5   # 有随机性的场景多跑几遍，�
 
 | 文档 | 内容 |
 |---|---|
-| [ROADMAP.md](docs/ROADMAP.md) | 现在按什么顺序做、做到哪了 |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层，每件事问哪个类；每一层有哪些类在 [arch/](docs/arch) |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层和每个包做什么 |
 | [DESIGN.md](docs/DESIGN.md) | 设计决定和理由 |
 | [HelperBot 行为图.html](docs/HelperBot%20行为图.html) | 每条任务链实际怎么走 |
-| [BUGS.md](docs/BUGS.md)、[BUGS_FIXED.md](docs/BUGS_FIXED.md) | 还没修的 bug；修好的：原因、修法、对应的场景和提交 |
-| [archive/UNDERWATER_PLAN.md](docs/archive/UNDERWATER_PLAN.md) | 水下（换气、潜水）的设计 |
+| [BUGS.md](docs/BUGS.md) | 找到过的 bug：原因、修法、对应的场景和提交 |
+| [UNDERWATER_PLAN.md](docs/UNDERWATER_PLAN.md) | 水下（换气、潜水）的设计 |
 | [archive/TRAVEL_ESTIMATE_PLAN.md](docs/archive/TRAVEL_ESTIMATE_PLAN.md) | 寻路的估计（代价图、赶路估计、动作规矩只有一份）：为什么重做、怎么做的、尺子量出来的结果 |
 | [SOAK.md](docs/SOAK.md) | 真实世界的批量实测：怎么跑、怎么看结果、怎么清理 |
 | [PERF_BACKLOG.md](docs/PERF_BACKLOG.md) | 性能优化和计划中的新动作 |
-| [archive/SWIM_LIMIT_2026-12-09.md](docs/archive/SWIM_LIMIT_2026-12-09.md) | 水下全量搜索撞上限：分类、修了哪些、还剩哪些、试过的办法 |
+| [SWIM_LIMIT_2026-12-09.md](docs/SWIM_LIMIT_2026-12-09.md) | 水下全量搜索撞上限：分类、修了哪些、还剩哪些、试过的办法 |
 | [archive/BARITONE_LESSONS_2026-12-15.md](docs/archive/BARITONE_LESSONS_2026-12-15.md) | 从 Baritone 提交历史里找坑：哪些咱们也有、哪些没有 |
 | [ARCHIVE.md](docs/ARCHIVE.md) | 归档：试过没留的原型、调试工具、旧分支、实测文件夹 |
 | [LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md) | 上正式服之前必须收紧的地方 |
