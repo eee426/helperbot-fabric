@@ -61,7 +61,7 @@ new Scenario("S1", "跨过沟走到你身边", 2 * MINUTE, (a, bot, me) -> {
 | 放好机器人；给东西；附魔工具；受伤挨饿 | `teleport`；`give`；`efficient`；`hungry` | `SceneKit` |
 | 只走路，不干活 | 走到附近 `farTrip`，走到那一格 `toCell`；先等场景稳了再开始 `first` | `SceneKit` |
 | 直接问寻路一次 | `searched`、`searchFor` | `SceneKit` |
-| 每一步和计划对时间 | `timeSteps`、`timeDoings`。背后只有一个钩子（`MovementController.stepTap`），后开的会顶掉先开的；`DigScenes` 的 `timeWay` 用的也是它 | `SceneKit` |
+| 每一步和计划对时间 | `timeSteps`、`timeDoings`。背后只有一个钩子（`StepInHand.stepTap`），后开的会顶掉先开的；`DigScenes` 的 `timeWay` 用的也是它 | `SceneKit` |
 | 把一个区块设成保护区；瀑布悬崖 | `protect`；`cliffWithWaterfall` | `SceneKit` |
 | 机器人路上挖一格就往它头上倒水（让它挖不了） | `waterOnItsHead` | `SceneKit` |
 | 地窖；1×1 的深坑（要放工作台） | `cellar`；`pit` | `WalkScenes` |

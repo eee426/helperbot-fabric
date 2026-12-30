@@ -16,7 +16,7 @@ import net.minecraft.core.BlockPos;
  * step-up, half steps on stairs, or a jump arc), move across at walking/sprinting/swimming speed,
  * then come down onto the target floor under gravity.
  *
- * <p>What a step ends short of a tick goes into the next (see MovementController#tickLeft), as far as it's only
+ * <p>What a step ends short of a tick goes into the next (see StepInHand#tickLeft), as far as it's only
  * going across: up by a jump and down by gravity are by whole ticks.
  */
 final class WalkStep implements Doer {
@@ -33,19 +33,19 @@ final class WalkStep implements Doer {
 	@Override
 	public boolean tick(MovementController m, PathStep step, Doing d) {
 		BotPlayer bot = m.bot;
-		if (!m.setOff(step)) {
+		if (!m.inHand.setOff(step)) {
 			return false;
 		}
-		double ty = m.stepFloor;
+		double ty = m.inHand.stepFloor;
 		double EPS = Body.EPS;
 		BlockPos to = step.to();
 		double tx = to.getX() + 0.5;
 		double tz = to.getZ() + 0.5;
 		if (m.body.isInWater() && BlockTable.water(bot.level(), to)) {
-			return m.swimTowards(tx, ty, tz, d.kind() == Doing.Kind.SWIM);
+			return m.inHand.swimTowards(tx, ty, tz, d.kind() == Doing.Kind.SWIM);
 		}
-		boolean whole = m.tickLeft >= 1;
-		if (!whole && m.fromMiddle) {
+		boolean whole = m.inHand.tickLeft >= 1;
+		if (!whole && m.inHand.fromMiddle) {
 			return false; // (to jump, the next tick)
 		}
 		double yAtStart = bot.getY();
@@ -92,20 +92,20 @@ final class WalkStep implements Doer {
 			if (eating) {
 				speed *= GameFacts.USING_SLOWS;
 			}
-			double s = Math.min(speed * m.tickLeft, horizontal);
+			double s = Math.min(speed * m.inHand.tickLeft, horizontal);
 			m.body.face(hx, hz);
 			double mx = hx / horizontal * s, mz = hz / horizontal * s;
 			// Like vanilla collision: if the full move is blocked, slide along whichever axis is free
 			// (e.g. a block at head height brushing the side of the body when off-centre).
 			if (m.body.slide(mx, mz)) {
 				bot.causeFoodExhaustion((float) (s * (swimming ? GameFacts.SWIM_EXHAUSTION_PER_BLOCK : sprint ? GameFacts.SPRINT_EXHAUSTION_PER_BLOCK : 0)));
-				m.blockedTicks = 0;
-				m.tickLeft = s < horizontal ? 0 : m.tickLeft - s / speed;
+				m.inHand.blockedTicks = 0;
+				m.inHand.tickLeft = s < horizontal ? 0 : m.inHand.tickLeft - s / speed;
 			} else if (m.body.offCentre(step.from()) && m.body.recentre(step.from())) {
 				// Still stuck while off the middle of the cell: the body pokes into the next column.
 				// Step back to the middle, where the plan assumed it would be.
-				m.blockedTicks = 0;
-			} else if (Math.abs(bot.getY() - yAtStart) < EPS && ++m.blockedTicks >= Budgets.Movement.BLOCKED_LEARN_TICKS) {
+				m.inHand.blockedTicks = 0;
+			} else if (Math.abs(bot.getY() - yAtStart) < EPS && ++m.inHand.blockedTicks >= Budgets.Movement.BLOCKED_LEARN_TICKS) {
 				// Can't go sideways and not going up either: something the plan thought was open
 				// is in the way. Remember what, and route around it.
 				m.headway.learnObstacle(bot.getBoundingBox().move(mx, 0, mz));
@@ -128,7 +128,7 @@ final class WalkStep implements Doer {
 		}
 
 		if (flies) {
-			m.tickLeft = 0;
+			m.inHand.tickLeft = 0;
 		}
 		return Math.abs(bot.getX() - tx) < 1e-3 && Math.abs(bot.getZ() - tz) < 1e-3 && Math.abs(bot.getY() - ty) < 1e-3;
 	}

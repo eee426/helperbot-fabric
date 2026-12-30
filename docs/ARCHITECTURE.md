@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-29（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
-服务端约 3.82 万行（162 个文件，其中测试 `test/` 约 8,400 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
+服务端约 3.82 万行（163 个文件，其中测试 `test/` 约 8,400 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
 每条任务链实际怎么走、每个函数被测试跑过多少，看 `HelperBot 行为图.html`。
 
@@ -276,7 +276,8 @@
 
 | 文件 | 只负责 |
 |---|---|
-| `MovementController` | 跟着路线走：对外的 `goTo`、`status`、`follow`；照清单一件件做一步（`executeStep`），这一刻剩下的时间接着走下一步（`tickLeft`，只有走和游能接）；借出和还回（`borrow`、`giveBack`）；离开了路线怎么接回去（`offRoute`）。每走完一步，拿规划以为的世界跟真实的对一次账（`checkStep`），对不上只记一条，不管 |
+| `MovementController` | 跟着路线走：对外的 `goTo`、`status`、`follow`；每刻往下走，走完一步接下一步（`goOn`）；借出和还回（`borrow`、`giveBack`）；离开了路线怎么接回去（`offRoute`） |
+| `StepInHand` | 手上这一步怎么做完：照清单一件件做（`executeStep`），正做着哪件（`doing`）、用了几刻；这一刻剩下的时间留给下一步（`tickLeft`，只有走和游能接）。每做完一步，拿规划以为的世界跟真实的对一次账（`checkStep`），对不上只记一条，不管 |
 | `Steering` | 打架时一刻一刻地指挥身体，只有 `Fight` 用：现在能怎么动（`legs`），走一步（`step`），接着干的话接下来 14 刻在哪（`ahead`、`back`），还差多远（`toGo`），回到原来的路上没有（`isBack`）。自己不存东西 |
 | `Headway` | 走得对不对劲，每刻看一遍：多久没靠近目标（`checkProgress`；还差多远按赶路估计算，不按直线，`remaining`，`RouteSearch` 也问它）、站着不动（`watchdog`）、这一步太慢（`stepTimedOut`）、同一步老出错（`wentWrong`）、前面几步变了没有（`aheadChanged`）；撞上规划没想到的东西就记下来绕开（`learnObstacle`）。不对劲就重新规划、放大范围，或者这一趟算没走成 |
 | `Going` | 移动正在做的一切，只存不做：去哪、怎么去、手上的路、正在找的路。借走时整份放一边 |
@@ -286,13 +287,13 @@
 | `Footwork` | 下一刻往哪挪：试各种走法，挑挨打最少的。岸上和水里各一种走法（`Legs`） |
 | `Ground` | 四周 8 格内走得到的地面多高，哪里挡路、伤人；身体在上面走一刻、跳一刻、落一刻到哪（`go`） |
 | `RouteSearch` | 选哪种搜索、怎么看结果：全量搜索、窗口、洪水、保护区、边走边算下一段、接回原来的路（`startRejoin`）。这几件事都只在这里定：没找到路要不要放大再看（`lookWider`、`endsWhereItHasBeen`），算不算真没路（`nothingLeft`），一段路值不值得走（`worthIt`），换气时看多远（`window`） |
-| `Doer` 和 `WalkStep` / `FallStep` / `PillarStep` / `BreatheStep` | 一步里的每件事（`path/Doing`）怎么一刻一刻做，每种一个，登记在 `MovementController.DOERS`。走和游都是 `WalkStep`；挖、放、等水下来写在 `MovementController` 里 |
+| `Doer` 和 `WalkStep` / `FallStep` / `PillarStep` / `BreatheStep` | 一步里的每件事（`path/Doing`）怎么一刻一刻做，每种一个，登记在 `StepInHand.DOERS`。走和游都是 `WalkStep`；挖、放、等水下来写在 `StepInHand` 里 |
 | `Hands` | 挖和放，全局总闸的执行层，工具选择。头在水下不许挖，只有封在水里时例外（`digOut`，只有换气层开关） |
 | `Body` | 碰撞、重力、摔伤、浮沉；被挡住时沿没挡的方向滑只有 `slide` 一处；打架时一刻一刻地走和游（`walk`、`swim`） |
 | `Sight` | 能不能打到一个实体：够得着且看得见；当作寻路目标用，也答现在打不打得到 |
 | `Perf` | 只测量：每刻时间花在哪（`/bot perf`） |
 
-加一种新的移动方式：`path/moves` 里加一个动作，用 `Recipe` 的词把它的步子按先后说一遍（`Move#tell`），在 `Moves.ALL` 登记一行，寻路和估计就都会用它。缺一个词，就在 `Recipe` 加，三处各说它是什么：`LocalPathfinder.Doings`（真做要多久、之后世界什么样）、`moves/AtLeast`（最少多少）、`MovementController.DOERS`（谁来做，漏了一启动就报错）。
+加一种新的移动方式：`path/moves` 里加一个动作，用 `Recipe` 的词把它的步子按先后说一遍（`Move#tell`），在 `Moves.ALL` 登记一行，寻路和估计就都会用它。缺一个词，就在 `Recipe` 加，三处各说它是什么：`LocalPathfinder.Doings`（真做要多久、之后世界什么样）、`moves/AtLeast`（最少多少）、`StepInHand.DOERS`（谁来做，漏了一启动就报错）。
 
 写步子时记住：条件用 `Recipe` 的词说，不用 `if` 另问；新词在 `AtLeast` 里的说法不能比实际贵；每一步要能拆成“走进相邻的 26 格之一”，一步跨两格的用 `through` 说路过哪格，不跨的用 `by`，不拆。
 
@@ -437,7 +438,8 @@
 | `BotPlayer` | `log`、`body`（每秒）、`bag`（每 5 秒）、`layer`、`breath.*`、`pickup` | 说明日志的每一句；位置、血、气、谁在控制、任务和移动在干什么 |
 | `PathJob` / `LocalPathfinder#traceStart`、`#traceEnd` | `search.start`、`search.end` | 每次搜路：从哪、到哪、窗口、气、方块；搜了多少格、到上限还是搜完、离目标最近到过哪、还差多少、路线 |
 | `Fight` | `fight.*` | 去清谁、多远、剩多少血（`start`、`end`）；让开了一步（`aside`，不写进日志） |
-| `MovementController` | `move.*` | 去哪、找到的路线、借走和还回（`borrow`、`giveBack`）、离开路线和接回去（`off`、`rejoin`）、每一步用了多少刻（和计划的比）、气剩多少（和计划的比）、对账对不上的（`off`）、到了、失败（连同这一趟的计数）、重新规划 |
+| `MovementController` | `move.*` | 去哪、找到的路线、借走和还回（`borrow`、`giveBack`）、离开路线和接回去（`off`、`rejoin`）、到了、失败（连同这一趟的计数）、重新规划 |
+| `StepInHand` | `move.step` | 做完的每一步：用了多少刻、气剩多少，都和计划的比；对账对不上的（`off`） |
 | `AcquireTask` / `CraftPlanner#traceOptions` | `plan` | 计划；每个物品考虑过的每种做法和估价，没选的为什么（`skipped` 是下限已经比最好的贵） |
 | `BotPlayer#leaveLava` | `lava.look`、`lava.end` | 泡在岩浆里：看到的岸在哪、要游多久；出来时过了多久、剩多少血 |
 | `HuntTask`、`GatherTask` | `hunt.*`、`gather.*` | 挑目标时看到的每个候选、估价或被排除的原因、选了谁；一次找所有目标的路，结果 |

@@ -125,7 +125,7 @@ final class RouteSearch {
 	private void endWay() {
 		PathJob job = c.go.search;
 		c.go.search = null;
-		c.resetStep();
+		c.inHand.resetStep();
 		if (!job.result().reachesGoal() && !c.go.wayDug && !c.headUnderwater()) {
 			// The flood digs nothing: a wall of rock is the end of it, and from a dry mine that's most
 			// ways in. Once, for the nearest: going through them all takes minutes, for what's mostly no.
@@ -218,7 +218,7 @@ final class RouteSearch {
 		PathJob job = c.go.search;
 		c.go.search = null;
 		c.go.lockedSearch = false;
-		c.resetStep();
+		c.inHand.resetStep();
 		c.go.searchedNodes += job.nodes();
 		LocalPathfinder.Result result = job.result();
 		if (result.reachesGoal()) {
@@ -305,7 +305,7 @@ final class RouteSearch {
 		int radius = c.go.search.limits().radiusXZ();
 		c.go.search = null;
 		c.go.joins = null;
-		c.resetStep();
+		c.inHand.resetStep();
 		if (back.reachesGoal() && joins.containsKey(end)) {
 			c.rejoin(back, joins.get(end));
 		} else {
@@ -528,7 +528,7 @@ final class RouteSearch {
 		PathJob check = asked.job();
 		LocalPathfinder.Result result = check.result();
 		int airCheckBreath = asked.breath();
-		c.resetStep();
+		c.inHand.resetStep();
 		// Worth a breath by the rule the search back here would go by (see continuePlanning): to the
 		// goal, or real progress on a way not proven to lead nowhere. Any step at all used to do: a
 		// pocket with a few more strokes in it on a full breath, and up it went, came back, and the
@@ -570,7 +570,7 @@ final class RouteSearch {
 		if (worthIt(job)) {
 			return;
 		}
-		c.resetStep();
+		c.inHand.resetStep();
 		c.bot.log("在 ±" + asked.limits().radiusXZ() + " 格内找不到路（换气前从 " + asked.from().toShortString() + " 搜的"
 				+ (result.steps().isEmpty() ? "" : "，" + result.steps().size() + " 步只近了 " + String.format("%.1f", job.progressBlocks()) + " 格") + "）：" + job.diagnose());
 		double up = new com.vale.helperbot.path.Escape(c.bot.level(), c.bot.getInventory(), c.airProfile(), c.bot.movement().keptEscape()).ticks(asked.from());
@@ -708,7 +708,7 @@ final class RouteSearch {
 				return;
 			}
 			c.go.locked = true;
-			c.resetStep();
+			c.inHand.resetStep();
 			// Two reasons, said apart: it went through all it could and there was none, or it stopped
 			// at its limit of nodes before it had (under water, with the air as well, that comes soon).
 			String why = c.go.search.hitNodeLimit() ? "节点到上限，没搜完" : "搜完了";
@@ -744,7 +744,7 @@ final class RouteSearch {
 			com.vale.helperbot.trace.Trace.remember(c.bot, "trip.nothingLeft", c.go.target, c.feet(), "everything it can get to has been seen past");
 			c.go.trip.nothing = c.go.search.asked();
 			c.go.search = null;
-			c.resetStep();
+			c.inHand.resetStep();
 			c.go.noPathForAir = false;
 			c.onNoPath();
 			return;
@@ -766,7 +766,7 @@ final class RouteSearch {
 		PathJob finished = c.go.search;
 		c.go.trip.nothing = finished.asked(); // (none, once a way is taken: see MovementController#adopt)
 		c.go.search = null;
-		c.resetStep();
+		c.inHand.resetStep();
 		if (result.reachesGoal() && result.steps().isEmpty()) {
 			there(result.work());
 			return;
@@ -885,7 +885,7 @@ final class RouteSearch {
 		}
 		c.adopt(result, false);
 		c.go.trip.emptyPlans = 0;
-		c.resetStep();
+		c.inHand.resetStep();
 		return true;
 	}
 }

@@ -22,7 +22,7 @@ final class FallStep implements Doer {
 	public boolean tick(MovementController m, PathStep step, Doing d) {
 		BotPlayer bot = m.bot;
 		bot.setSprinting(false);
-		if (m.body.isGrounded() && m.recentre(step)) {
+		if (m.body.isGrounded() && m.inHand.recentre(step)) {
 			return false; // (off the middle, it's on the next column's edge yet)
 		}
 		if (m.body.isInWater()) {

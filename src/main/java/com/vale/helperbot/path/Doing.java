@@ -16,7 +16,7 @@ import net.minecraft.core.BlockPos;
  * @param before what's done before it in the step; null: nothing
  */
 public record Doing(Kind kind, BlockPos at, double ticks, Doing before) {
-	/** Each has a word in the recipe, and someone in the movement controller to do it (checked as the server starts). */
+	/** Each has a word in the recipe, and someone in bot/StepInHand to do it (checked as the server starts). */
 	public enum Kind {
 		/** Mine this block. */
 		DIG,

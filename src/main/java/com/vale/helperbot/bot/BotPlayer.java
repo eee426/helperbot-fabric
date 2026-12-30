@@ -459,7 +459,7 @@ public class BotPlayer extends ServerPlayer {
 			}
 			breathTicks = 0;
 			breathing = true;
-			String plan = movement.planAirNote();
+			String plan = movement.inHand.planAirNote();
 			log("该换气了（还能撑 " + budget / 20 + " 秒，上去要 "
 					+ (Double.isInfinite(escape) ? "?" : String.valueOf((int) Math.ceil(escape / 20))) + " 秒；实际 " + budget + " 刻"
 					+ (plan != null ? "；路线" + plan : "") + "）");

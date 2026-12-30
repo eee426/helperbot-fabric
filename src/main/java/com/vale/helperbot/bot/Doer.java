@@ -5,7 +5,7 @@ import com.vale.helperbot.path.PathStep;
 
 /**
  * Does one kind of thing a step has in it (see path/Doing), a tick at a time: one for each kind, registered
- * in the movement controller (checked as the server starts: a kind with none stops it), which goes through a
+ * in StepInHand (checked as the server starts: a kind with none stops it), which goes through a
  * step's doings in order. It does what it's told and no more: what comes before or after it isn't its to know,
  * nor to guess from the look of the step.
  */
@@ -24,7 +24,7 @@ interface Doer {
 	}
 
 	/**
-	 * It can begin with what the thing before it left of the tick (see MovementController#tickLeft): going on
+	 * It can begin with what the thing before it left of the tick (see StepInHand#tickLeft): going on
 	 * across, on foot or swimming. The rest take whole ticks: a jump, a fall, whatever the hands do.
 	 */
 	default boolean sharesTick() {

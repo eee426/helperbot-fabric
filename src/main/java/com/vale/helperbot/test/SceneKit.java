@@ -35,8 +35,8 @@ final class SceneKit {
 	/** MT, RC: from now on takes down each step done, and those of {@code which} that took a tick or more off their plan, whole or any of what's in them. */
 	static void timeSteps(Arena a, java.util.function.Predicate<com.vale.helperbot.path.PathStep> which) {
 		timeDoings(a, which, d -> true);
-		var each = com.vale.helperbot.bot.MovementController.stepTap;
-		com.vale.helperbot.bot.MovementController.stepTap = (step, planned, took, parts) -> {
+		var each = com.vale.helperbot.bot.StepInHand.stepTap;
+		com.vale.helperbot.bot.StepInHand.stepTap = (step, planned, took, parts) -> {
 			each.done(step, planned, took, parts);
 			if (which.test(step) && Math.abs(took - planned) >= 1) {
 				MT1_OFF.append(String.format(java.util.Locale.ROOT, "；%s 到 %d, %d 计划 %.1f 实际 %d", MT1_KINDS.get(MT1_KINDS.size() - 1),
@@ -50,7 +50,7 @@ final class SceneKit {
 								   java.util.function.Predicate<com.vale.helperbot.path.Doing> what) {
 		MT1_KINDS.clear();
 		MT1_OFF.setLength(0);
-		com.vale.helperbot.bot.MovementController.stepTap = (step, planned, took, parts) -> {
+		com.vale.helperbot.bot.StepInHand.stepTap = (step, planned, took, parts) -> {
 			MT1_KINDS.add(step.name() + (step.digs() ? " 挖" + step.toBreak().size() : "") + (step.lays() ? " 放" : ""));
 			var doings = step.doings();
 			for (int i = 0; which.test(step) && i < parts.length; i++) {

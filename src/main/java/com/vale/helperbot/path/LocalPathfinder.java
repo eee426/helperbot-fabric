@@ -106,7 +106,7 @@ public final class LocalPathfinder {
 	/**
 	 * What the plan takes the world to be once a step is done, as the route has changed it (see AfterRoute): the
 	 * head out of the water there or not (Air#breathable), and the blocks it dug that it takes to be dry. For
-	 * the movement to hold against what it finds (see MovementController#checkStep): where the two differ, the
+	 * the movement to hold against what it finds (see StepInHand#checkStep): where the two differ, the
 	 * plan didn't know the world, as when it dug into gravel with the sea over it.
 	 */
 	public record Expect(boolean headOut, List<BlockPos> dry) {

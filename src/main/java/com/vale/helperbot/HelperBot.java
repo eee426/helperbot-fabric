@@ -31,7 +31,7 @@ public class HelperBot implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		// Every kind of thing a step can have in it has someone to do it (stops here if one hasn't: see path/Doing).
-		com.vale.helperbot.bot.MovementController.checkDoers();
+		com.vale.helperbot.bot.StepInHand.checkDoers();
 		// The restock reflex lives in the body; the fetching is the task layer's (see bot/Restock).
 		com.vale.helperbot.bot.BotPlayer.restockFinder = com.vale.helperbot.task.RestockStep::find;
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> BotCommands.register(dispatcher, registryAccess));

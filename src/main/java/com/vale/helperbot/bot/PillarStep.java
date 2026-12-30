@@ -19,19 +19,19 @@ final class PillarStep implements Doer {
 
 	@Override
 	public boolean needsHands(MovementController m) {
-		return !m.placed;
+		return !m.inHand.placed;
 	}
 
 	@Override
 	public boolean tick(MovementController m, PathStep step, Doing d) {
-		if (!m.placed && m.body.isGrounded() && m.recentre(step)) {
+		if (!m.inHand.placed && m.body.isGrounded() && m.inHand.recentre(step)) {
 			return false;
 		}
 		double ty = d.at().getY() + 1;
 		BotPlayer bot = m.bot;
-		if (!m.placed) {
+		if (!m.inHand.placed) {
 			if (m.body.verticalVelocity <= 0 && m.body.isSupported()) {
-				if (++m.pillarJumps > Budgets.Movement.MAX_PILLAR_JUMPS) {
+				if (++m.inHand.pillarJumps > Budgets.Movement.MAX_PILLAR_JUMPS) {
 					m.replan("垫柱子连跳 3 次都没放上");
 					return false;
 				}
@@ -50,13 +50,13 @@ final class PillarStep implements Doer {
 			} else {
 				m.fall();
 			}
-			if (bot.getY() >= d.at().getY() + 1 + MovementController.PILLAR_CLEARANCE) {
+			if (bot.getY() >= d.at().getY() + 1 + StepInHand.PILLAR_CLEARANCE) {
 				com.vale.helperbot.guard.Placement.Refusal refused = m.hands.placeBlock(d.at());
 				if (refused != null) {
 					m.replan("垫柱子放方块失败：" + refused.why);
 					return false;
 				}
-				m.placed = true;
+				m.inHand.placed = true;
 			}
 			return false;
 		}
@@ -71,7 +71,7 @@ final class PillarStep implements Doer {
 			}
 		}
 		if (Math.abs(bot.getY() - ty) < 1e-3 && m.body.isGrounded()) {
-			m.pillarJumps = 0;
+			m.inHand.pillarJumps = 0;
 			return true;
 		}
 		return false;

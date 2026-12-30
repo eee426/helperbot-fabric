@@ -464,7 +464,7 @@ final class DigScenes {
 	 * DW: a dry cell in bedrock, the player in a dry room a step up beside it. Up to the room by a stair dug
 	 * through three blocks of stone ({@code over}: what's over or beside them), or 80 blocks round by a tunnel
 	 * that's open all the way. Passes when it got there and nothing came out other than planned: no dig refused
-	 * half way through a step, no step ending in another world than the plan's (see MovementController#checkStep),
+	 * half way through a step, no step ending in another world than the plan's (see StepInHand#checkStep),
 	 * never with the head in what came down.
 	 *
 	 * @param dug it must have gone by the stair (else either way will do)
@@ -511,7 +511,7 @@ final class DigScenes {
 	private static void timeWay() {
 		WAY[0] = WAY[1] = WAY[2] = 0;
 		WAY_OFF[0] = 0;
-		com.vale.helperbot.bot.MovementController.stepTap = (step, planned, took, parts) -> {
+		com.vale.helperbot.bot.StepInHand.stepTap = (step, planned, took, parts) -> {
 			WAY[0] += planned;
 			WAY[1] += took;
 			WAY[2]++;

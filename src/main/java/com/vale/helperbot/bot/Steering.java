@@ -25,7 +25,7 @@ final class Steering {
 
 	/** On its feet on dry ground, or in a jump of the fight's own over it (one of the way's is left to finish). */
 	boolean onFoot(Threats threats) {
-		return (body.isGrounded() || m.holder() == BotPlayer.Layer.COMBAT && !m.underWay) && !body.isInWater() && !body.inLava() && bot.getPose() == net.minecraft.world.entity.Pose.STANDING
+		return (body.isGrounded() || m.holder() == BotPlayer.Layer.COMBAT && !m.inHand.underWay()) && !body.isInWater() && !body.inLava() && bot.getPose() == net.minecraft.world.entity.Pose.STANDING
 				&& threats.ground().known();
 	}
 
@@ -50,7 +50,7 @@ final class Steering {
 
 	/** Nothing in its hands that would be spoilt by a blow in between: no digging, no meal, no jump with a block to lay. */
 	boolean handsFree() {
-		return m.hands.breaking() == null && !bot.isUsingItem() && !(m.underWay && m.doing() != null && m.doing().kind() == Doing.Kind.PILLAR);
+		return m.hands.breaking() == null && !bot.isUsingItem() && !(m.inHand.underWay() && m.inHand.doing() != null && m.inHand.doing().kind() == Doing.Kind.PILLAR);
 	}
 
 	/** Where it will be after each of the next ticks, as things are: along its way as far as that's only going, up to the next thing to dig, lay or wait for; or right here. */

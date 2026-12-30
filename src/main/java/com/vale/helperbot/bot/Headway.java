@@ -107,7 +107,7 @@ final class Headway {
 		// Same for a breath the plan stops for (Doing.Kind.BREATHE): still on purpose, till the air is
 		// full, up to 75 ticks from empty; a wait that never ends is still caught by its own time
 		// (stepTimedOut). Taken for stuck, it planned again half way through the breath.
-		boolean breathing = m.doing() != null && m.doing().kind() == Doing.Kind.BREATHE;
+		boolean breathing = m.inHand.doing() != null && m.inHand.doing().kind() == Doing.Kind.BREATHE;
 		if (m.hands.breaking() != null || now.distanceToSqr(lastPosition) > 1e-6 || m.routes.waitingForLookahead() || breathing) {
 			lastPosition = now;
 			frozenTicks = 0;
@@ -132,9 +132,7 @@ final class Headway {
 			PathStep st = m.go.route.step();
 			s.append("第 ").append(m.go.route.index + 1).append('/').append(m.go.route.steps.size()).append(" 步 ").append(st.name())
 					.append(' ').append(st.from().toShortString()).append(" → ").append(st.to().toShortString());
-			if (m.doing() != null && m.doings.size() > 1) {
-				s.append("，做到第 ").append(m.now + 1).append('/').append(m.doings.size()).append(" 件：").append(m.doing().kind()).append(' ').append(m.doing().at().toShortString());
-			}
+			s.append(m.inHand.atWhich());
 		} else {
 			s.append("没有路线");
 		}
@@ -154,7 +152,7 @@ final class Headway {
 	 */
 	boolean stepTimedOut(PathStep step) {
 		if (bot.isUsingItem()) {
-			return false; // waiting for the hands (see MovementController#executeStep), not stuck
+			return false; // waiting for the hands (see StepInHand#executeStep), not stuck
 		}
 		double expected = m.go.route.ticks.get(m.go.route.index);
 		if (++stepTicks <= expected + Budgets.Watchdog.STEP_TIMEOUT_EXTRA) {
