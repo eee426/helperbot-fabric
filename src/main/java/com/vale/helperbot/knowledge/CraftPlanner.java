@@ -401,7 +401,7 @@ public final class CraftPlanner {
 		if (best == null) {
 			if (ways.isEmpty() && prey.isEmpty() && !huntProblem.containsKey(item) && !gatherable(item) && usable(item).isEmpty()
 					&& Obtainability.refusal(level, item) == null) {
-				problems.add(Component.literal("不知道怎么弄到").append(name(item)).append("：挖、打、做都得不到"));
+				problems.add(Component.literal("不知道怎么弄到").append(item.getName()).append("：挖、打、做都得不到"));
 			}
 			if (cutShort == cutsBefore) {
 				// Only a real dead end: one that was cut short (too deep, out of budget) may work elsewhere.
@@ -507,7 +507,7 @@ public final class CraftPlanner {
 			return true;
 		}
 		if (!acquire(t, station, 1, depth + 1, resolving)) {
-			problems.add(Component.literal("需要").append(name(station)).append("，但做不出来"));
+			problems.add(Component.literal("需要").append(station.getName()).append("，但做不出来"));
 			return false;
 		}
 		t.add(station, 1);
@@ -643,7 +643,7 @@ public final class CraftPlanner {
 		List<Item> tools = gatherTools(item);
 		if (tools == NO_PLAIN_TOOL) {
 			// Only with something that can't be made (silk touch...): the player has to give it.
-			problems.add(Component.literal("采").append(name(item)).append("需要："
+			problems.add(Component.literal("采").append(item.getName()).append("需要："
 					+ DropAnalysis.describeOptions(DropAnalysis.candidates(level, breaker, item))));
 			return false;
 		}
@@ -668,7 +668,7 @@ public final class CraftPlanner {
 			}
 		}
 		if (best == null) {
-			problems.add(Component.literal("采").append(name(item)).append("要先有").append(name(tools.get(0))).append("，但做不出来"));
+			problems.add(Component.literal("采").append(item.getName()).append("要先有").append(tools.get(0).getName()).append("，但做不出来"));
 			return false;
 		}
 		t.become(best);
@@ -693,8 +693,8 @@ public final class CraftPlanner {
 			// ingots, not taken off ruined portals two at a time.
 			Set<Holder<Structure>> built = nowhere && onlyInStructures(item) ? StructureIndex.holding(level, sourceBlocks.get(item)) : Set.of();
 			if (nowhere && built.isEmpty()) {
-				if (!quiet) problems.add(found.isEmpty() ? Component.literal("附近没有").append(name(item)).append("，也不知道该去哪找")
-						: Component.literal("附近的").append(name(item)).append("拿不到（挖的时候头得在水下，或者一口气不够），也不知道别处该去哪找"));
+				if (!quiet) problems.add(found.isEmpty() ? Component.literal("附近没有").append(item.getName()).append("，也不知道该去哪找")
+						: Component.literal("附近的").append(item.getName()).append("拿不到（挖的时候头得在水下，或者一口气不够），也不知道别处该去哪找"));
 				return Double.NaN;
 			}
 			// To a structure: as far as one that has it, by the chance one does (see StructureOdds).
@@ -1273,7 +1273,7 @@ public final class CraftPlanner {
 					break;
 				}
 			}
-			huntProblem.put(item, Component.literal("掉").append(name(item)).append("的").append(who)
+			huntProblem.put(item, Component.literal("掉").append(item.getName()).append("的").append(who)
 					.append("不会在这里的群系里自然刷新（只在特殊条件或特定结构里出现），附近也没有"));
 		}
 		return usable;
@@ -1477,7 +1477,7 @@ public final class CraftPlanner {
 			}
 		}
 		if (!tools.isEmpty()) {
-			problems.add(Component.literal("需要").append(name(tools.get(0))).append("，但做不出来"));
+			problems.add(Component.literal("需要").append(tools.get(0).getName()).append("，但做不出来"));
 		}
 		return false;
 	}
@@ -1625,9 +1625,5 @@ public final class CraftPlanner {
 			grouped.merge(ingredient, 1, Integer::sum);
 		}
 		return grouped;
-	}
-
-	public static Component name(Item item) {
-		return new ItemStack(item).getHoverName();
 	}
 }

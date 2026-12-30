@@ -10,7 +10,6 @@ import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.game.BiomeHints;
 import com.vale.helperbot.knowledge.BlockScanner;
-import com.vale.helperbot.knowledge.CraftPlanner;
 import com.vale.helperbot.game.Interactions;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
@@ -73,7 +72,7 @@ final class ScoopStep {
 	}
 
 	Component describe() {
-		return Component.literal("装 ").append(CraftPlanner.name(way.result())).append(stage == Stage.AWAY ? "（" + away.describe() + "）" : target != null ? "（去 " + target.toShortString() + "）" : "");
+		return Component.literal("装 ").append(way.result().getName()).append(stage == Stage.AWAY ? "（" + away.describe() + "）" : target != null ? "（去 " + target.toShortString() + "）" : "");
 	}
 
 	BotTask.Status tick(BotPlayer bot) {
@@ -86,10 +85,10 @@ final class ScoopStep {
 			return BotTask.Status.DONE;
 		}
 		if (bot.getInventory().findSlotMatchingItem(new ItemStack(way.input())) < 0) {
-			return fail("背包里没有" + CraftPlanner.name(way.input()).getString());
+			return fail("背包里没有" + way.input().getName().getString());
 		}
 		if (memory.inVain >= Budgets.Scoop.MAX_TRIES) {
-			return fail("试了 " + Budgets.Scoop.MAX_TRIES + " 处都装不到" + CraftPlanner.name(way.result()).getString());
+			return fail("试了 " + Budgets.Scoop.MAX_TRIES + " 处都装不到" + way.result().getName().getString());
 		}
 		return switch (stage) {
 			case FIND -> find(bot);
@@ -119,7 +118,7 @@ final class ScoopStep {
 		}
 		if (away == null) {
 			ServerLevel level = bot.level();
-			away = new Expedition(requester, level, mode, new Expedition.Quarry(way.result(), "能装" + CraftPlanner.name(way.result()).getString() + "的地方",
+			away = new Expedition(requester, level, mode, new Expedition.Quarry(way.result(), "能装" + way.result().getName().getString() + "的地方",
 					new HashMap<>(BiomeHints.perChunk(level, way.at())), BiomeHints.layerFor(level, way.at()), !water(), Budgets.Scoop.SCAN_CHUNKS * 16), explorers);
 		}
 		stage = Stage.AWAY;

@@ -80,7 +80,7 @@ final class CraftStep {
 		bot.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
 		if (inv.countItem(recipe.result()) <= before) {
 			finish(bot);
-			failure = "合成" + CraftPlanner.name(recipe.result()).getString() + "失败（材料不够或摆不进去）";
+			failure = "合成" + recipe.result().getName().getString() + "失败（材料不够或摆不进去）";
 			return BotTask.Status.FAILED;
 		}
 		if (++done >= times) {
@@ -102,7 +102,7 @@ final class CraftStep {
 	}
 
 	Component describe() {
-		return Component.literal("合成 ").append(CraftPlanner.name(recipe.result()))
+		return Component.literal("合成 ").append(recipe.result().getName())
 				.append("（" + done * recipe.resultCount() + "/" + times * recipe.resultCount() + "）");
 	}
 }

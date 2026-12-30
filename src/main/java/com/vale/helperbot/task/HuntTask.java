@@ -9,7 +9,6 @@ import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.ProtectionZones;
-import com.vale.helperbot.knowledge.CraftPlanner;
 import com.vale.helperbot.knowledge.Habitat;
 import com.vale.helperbot.game.MobDrops;
 import com.vale.helperbot.path.MineCost;
@@ -116,7 +115,7 @@ final class HuntTask {
 	BotTask.Status tick(BotPlayer bot) {
 		if (startCount < 0) {
 			startCount = bot.getInventory().countItem(item);
-			bot.say(requester, Component.literal(use != null ? "去找：" : "去打猎：").append(names()).append("，要 ").append(CraftPlanner.name(item))
+			bot.say(requester, Component.literal(use != null ? "去找：" : "去打猎：").append(names()).append("，要 ").append(item.getName())
 					.append(" ×" + wanted + "。"));
 		}
 		if (bot.getInventory().countItem(item) - startCount >= wanted) {
@@ -124,7 +123,7 @@ final class HuntTask {
 			return BotTask.Status.DONE;
 		}
 		if (use != null && bot.getInventory().findSlotMatchingItem(new ItemStack(use)) < 0) {
-			return fail(bot, "背包里没有" + CraftPlanner.name(use).getString());
+			return fail(bot, "背包里没有" + use.getName().getString());
 		}
 		phaseTicks++;
 		// No stopping to heal when hurt: health comes back walking as well (it's the food bar, 18 and
@@ -596,7 +595,7 @@ final class HuntTask {
 	}
 
 	String describe() {
-		String what = new ItemStack(item).getHoverName().getString();
+		String what = item.getName().getString();
 		return switch (phase) {
 			case FIND -> "打猎（" + what + "）：找猎物";
 			case AWAY -> "打猎（" + what + "）：" + away.describe();

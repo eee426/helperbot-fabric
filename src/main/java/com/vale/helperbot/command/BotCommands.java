@@ -21,7 +21,6 @@ import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.item.ItemArgument;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -261,7 +260,7 @@ public final class BotCommands {
 		String modeName = mode.name().toLowerCase(Locale.ROOT);
 		// Water buckets too go through the planner now: it makes the bucket if it has none.
 		bot.startTask(new AcquireTask(player, item, count, mode));
-		ctx.getSource().sendSuccess(() -> Component.literal("任务已下达：获取 ").append(new ItemStack(item).getHoverName())
+		ctx.getSource().sendSuccess(() -> Component.literal("任务已下达：获取 ").append(item.getName())
 				.append(" ×" + count + "（" + modeName + "）"), false);
 		return 1;
 	}

@@ -127,10 +127,6 @@ public class GatherTask implements BotTask {
 		return stack.is(item);
 	}
 
-	private MutableComponent itemName() {
-		return new ItemStack(item).getHoverName().copy();
-	}
-
 	@Override
 	public Status tick(BotPlayer bot) {
 		if (phase != lastPhase) {
@@ -190,12 +186,12 @@ public class GatherTask implements BotTask {
 			candidates.keySet().retainAll(onlyFrom);
 		}
 		if (candidates.isEmpty()) {
-			bot.say(requester, Component.literal("没有哪种方块挖了会掉").append(itemName())
+			bot.say(requester, Component.literal("没有哪种方块挖了会掉").append(item.getName())
 					.append("。它可能要靠合成、熔炼、打怪、交易或钓鱼获得（这些还不支持），也可能生存模式里本来就拿不到。"));
 			return Status.FAILED;
 		}
 		if (!refreshTools(bot, candidates.keySet())) {
-			bot.say(requester, Component.literal("要采").append(itemName()).append("，需要："
+			bot.say(requester, Component.literal("要采").append(item.getName()).append("，需要："
 					+ DropAnalysis.describeOptions(candidates) + "。请右键我，放进我的背包。"));
 			return Status.FAILED;
 		}
@@ -211,7 +207,7 @@ public class GatherTask implements BotTask {
 			}
 			sources.append(block.getName());
 		}
-		bot.say(requester, Component.literal("目标：").append(itemName()).append(" ×" + wanted + "。来源：")
+		bot.say(requester, Component.literal("目标：").append(item.getName()).append(" ×" + wanted + "。来源：")
 				.append(sources).append("。开始找。"));
 		phase = Phase.FIND;
 		return Status.RUNNING;
@@ -244,7 +240,7 @@ public class GatherTask implements BotTask {
 		}
 		scanned = true;
 		targets = scan(bot, Budgets.Gather.SCAN_CHUNKS);
-		bot.log("附近扫描到 " + targets.size() + " 处" + itemName().getString() + "（不算记下到不了的 " + unreachable.size() + " 处）");
+		bot.log("附近扫描到 " + targets.size() + " 处" + item.getName().getString() + "（不算记下到不了的 " + unreachable.size() + " 处）");
 		// What lies on the ground is a source too, blocks or none: with no block of it around it went
 		// off looking far away, past the logs of the tree it had just felled. (Not for a restock: that's
 		// the ground around, dug, see RestockStep.)
@@ -441,7 +437,7 @@ public class GatherTask implements BotTask {
 		BlockPos reached = bot.movement().wayReaches(wayTo.keySet(), wayTo::get, p -> p);
 		com.vale.helperbot.trace.Trace.event(bot, "gather.way.end", "end", bot.movement().wayEnd(), "chosen", reached);
 		if (reached == null) {
-			bot.log("这 " + wayTo.size() + " 处" + itemName().getString() + "都到不了，记下，去别处找");
+			bot.log("这 " + wayTo.size() + " 处" + item.getName().getString() + "都到不了，记下，去别处找");
 			wayTo.keySet().forEach(p -> unreachable.noWay(bot, p));
 			targets.removeAll(wayTo.keySet());
 			bot.movement().stop();
@@ -481,7 +477,7 @@ public class GatherTask implements BotTask {
 		ServerLevel level = bot.level();
 		if (away == null) {
 			// How much a chunk of each biome has, on average, by how the game makes it (see BiomeHints).
-			away = new Expedition(requester, level, mode, new Expedition.Quarry(item, itemName().getString(), new HashMap<>(BiomeHints.perChunk(level, toolFor.keySet())),
+			away = new Expedition(requester, level, mode, new Expedition.Quarry(item, item.getName().getString(), new HashMap<>(BiomeHints.perChunk(level, toolFor.keySet())),
 					BiomeHints.layerFor(level, toolFor.keySet()), !seaOnly(), Budgets.Gather.SCAN_CHUNKS * 16), explorers);
 		}
 		budget = Budgets.Movement.LOCK_NODES;
@@ -525,7 +521,7 @@ public class GatherTask implements BotTask {
 	private BlockPos structureTrip;
 
 	private void doneWith(BotPlayer bot, String why) {
-		bot.log("这一单不再去 " + structureTrip.getX() + ", " + structureTrip.getZ() + " 的结构找" + itemName().getString() + "（" + why + "）");
+		bot.log("这一单不再去 " + structureTrip.getX() + ", " + structureTrip.getZ() + " 的结构找" + item.getName().getString() + "（" + why + "）");
 		structuresDone.add(structureTrip);
 		structureTrip = null;
 	}
@@ -672,7 +668,7 @@ public class GatherTask implements BotTask {
 			behindBlock = currentBlock;
 		}
 		bot.log(blocker.toShortString() + " 的" + blockerState.getBlock().getName().getString() + "挡着"
-				+ itemName().getString() + "，先挖它");
+				+ item.getName().getString() + "，先挖它");
 		current = blocker;
 		currentBlock = blockerState.getBlock();
 		return Status.RUNNING;
@@ -720,7 +716,7 @@ public class GatherTask implements BotTask {
 							boolean obstacle, BlockState targetState) {
 		if (result == Hands.MineResult.WRONG_HAND) {
 			ItemStack held = bot.getMainHandItem();
-			bot.log("手里的东西挖不出" + itemName().getString() + "：计划用 " + toolName(bot, tool) + "，手里是 "
+			bot.log("手里的东西挖不出" + item.getName().getString() + "：计划用 " + toolName(bot, tool) + "，手里是 "
 					+ (held.isEmpty() ? "空手" : held.getHoverName().getString()) + "，方块 " + targetState + "；重新选工具");
 			refreshTools(bot, new HashSet<>(toolFor.keySet()));
 			if (!toolFor.containsKey(currentBlock) || ++memory.handFixes > 2) {
@@ -819,10 +815,10 @@ public class GatherTask implements BotTask {
 		}
 		anomalies++;
 		bot.log("异常：挖掉 " + pos.toShortString() + " 的" + lastBreakBlock.getName().getString() + "，按掉落表应该掉"
-				+ itemName().getString() + "，实际没掉（手里：" + (bot.getMainHandItem().isEmpty() ? "空手"
+				+ item.getName().getString() + "，实际没掉（手里：" + (bot.getMainHandItem().isEmpty() ? "空手"
 				: bot.getMainHandItem().getHoverName().getString()) + "）");
 		if (anomalies >= Budgets.Gather.MAX_ANOMALIES) {
-			return giveUp(bot, "连续 " + anomalies + " 块该掉" + itemName().getString() + "却没掉，可能是 bug 或者别的模组改了掉落（详情见 /bot log）");
+			return giveUp(bot, "连续 " + anomalies + " 块该掉" + item.getName().getString() + "却没掉，可能是 bug 或者别的模组改了掉落（详情见 /bot log）");
 		}
 		return null;
 	}
@@ -896,13 +892,13 @@ public class GatherTask implements BotTask {
 	 */
 	private Status toolsGone(BotPlayer bot) {
 		toolsGone = true;
-		return giveUp(bot, "能挖" + itemName().getString() + "的工具用坏了（或者被拿走了）");
+		return giveUp(bot, "能挖" + item.getName().getString() + "的工具用坏了（或者被拿走了）");
 	}
 
 	/** Stops, with what it has: done if that's anything. */
 	private Status giveUp(BotPlayer bot, String reason) {
 		int got = collected(bot);
-		bot.say(requester, Component.literal(reason + "（").append(itemName()).append(" 采到 " + got + "/" + wanted + "）。"));
+		bot.say(requester, Component.literal(reason + "（").append(item.getName()).append(" 采到 " + got + "/" + wanted + "）。"));
 		bot.movement().stop();
 		return got > 0 ? Status.DONE : Status.FAILED;
 	}
@@ -925,7 +921,7 @@ public class GatherTask implements BotTask {
 
 	@Override
 	public String describe() {
-		String what = new ItemStack(item).getHoverName().getString() + " ×" + wanted;
+		String what = item.getName().getString() + " ×" + wanted;
 		return describePhase(what) + "（这一步已 " + String.format("%.1f", phaseTicks / 20.0) + " 秒，已挖 " + blocksMined + " 块）";
 	}
 

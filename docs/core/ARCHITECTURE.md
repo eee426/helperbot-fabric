@@ -1,6 +1,6 @@
 # HelperBot 架构
 
-> 最后更新：2026-12-29（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
+> 最后更新：2026-12-30（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
 服务端约 3.82 万行（163 个文件，其中测试 `test/` 约 8,400 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
@@ -136,6 +136,7 @@
 | 要做出几个，得合成几次、烧几个 | `RecipeIndex.Craft#times`、`RecipeIndex.Smelt#times` |
 | 挖得最快的工具；是不是快坏了、不能再用 | `BreakTimes.bestToolSlot`；`BreakTimes.usedUp` |
 | 包里有几个 | 原版的 `Inventory#countItem`，别自己数 |
+| 这种物品叫什么 | 原版的 `Item#getName`，别现造一个来问；手里、地上的那一件（玩家可能改过名）才用 `ItemStack#getHoverName` |
 | 这东西生存能不能拿到、服务器让不让 | `Obtainability.refusal` |
 | 有了这些东西，还能做出什么（合成、熔炼、对方块或生物用） | `WhereFrom.made`；一轮轮推到底，`WhereFrom.spread` |
 | 这一只能不能打（宠物、有名字的、幼崽……不打）；哪件武器最疼、打一下多疼多久；拿上它；动手打一下，什么时候打才算数 | `MobDrops.mayHunt`；`Attacks.best`，规划和动手都用它；`Fight#holdWeapon`；`Fight#strike`，自卫和打猎都用它（还要几刻才蓄满问 `Attacks.chargedIn`） |

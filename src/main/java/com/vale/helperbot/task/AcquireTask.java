@@ -147,10 +147,10 @@ public class AcquireTask implements BotTask {
 		int n = memory.attempt.failures.merge(what, 1, Integer::sum);
 		if (n >= Budgets.Acquire.MAX_STEP_FAILURES) {
 			(how.equals("打猎") ? memory.attempt.noHunt : memory.attempt.noGather).add(what);
-			lastFailure = how + CraftPlanner.name(what).getString() + "连续失败 " + n + " 次，这次不再" + how + "它";
+			lastFailure = how + what.getName().getString() + "连续失败 " + n + " 次，这次不再" + how + "它";
 			bot.log(lastFailure);
 		} else {
-			bot.log(how + CraftPlanner.name(what).getString() + "失败（第 " + n + " 次），重新规划再试");
+			bot.log(how + what.getName().getString() + "失败（第 " + n + " 次），重新规划再试");
 		}
 	}
 
@@ -246,7 +246,7 @@ public class AcquireTask implements BotTask {
 		stepProduct = null;
 		int got = bot.getInventory().countItem(item) - startCount;
 		if (got >= wanted) {
-			bot.say(requester, Component.literal("准备好了 " + got + " 个").append(name(item)).append("，正在回来。"));
+			bot.say(requester, Component.literal("准备好了 " + got + " 个").append(item.getName()).append("，正在回来。"));
 			if (startedAt >= 0) {
 				bot.log("用时：预计 " + (int) (plannedTicks / 20) + " 秒，实际 " + (bot.tickCount - startedAt) / 20 + " 秒");
 			}
@@ -294,7 +294,7 @@ public class AcquireTask implements BotTask {
 			memory.timeoutRetries = 0;
 		}
 		if (!plan.possible()) {
-			MutableComponent why = Component.literal("想不出怎么弄到").append(name(item));
+			MutableComponent why = Component.literal("想不出怎么弄到").append(item.getName());
 			if (lastFailure != null) {
 				why.append("（" + lastFailure + "）");
 			}
@@ -422,12 +422,12 @@ public class AcquireTask implements BotTask {
 				text.append(" → ");
 			}
 			switch (actions.get(i)) {
-				case CraftPlanner.Gather g -> text.append("采集 ").append(name(g.item())).append(" ×" + g.count());
-				case CraftPlanner.Hunt h -> text.append("打猎 ").append(name(h.item())).append(" ×" + h.count());
-				case CraftPlanner.Use u -> text.append(UseStep.verb(u.way())).append(name(u.way().result())).append(" ×" + u.count());
-				case CraftPlanner.Craft c -> text.append("合成 ").append(name(c.recipe().result()))
+				case CraftPlanner.Gather g -> text.append("采集 ").append(g.item().getName()).append(" ×" + g.count());
+				case CraftPlanner.Hunt h -> text.append("打猎 ").append(h.item().getName()).append(" ×" + h.count());
+				case CraftPlanner.Use u -> text.append(UseStep.verb(u.way())).append(u.way().result().getName()).append(" ×" + u.count());
+				case CraftPlanner.Craft c -> text.append("合成 ").append(c.recipe().result().getName())
 						.append(" ×" + c.times() * c.recipe().resultCount());
-				case CraftPlanner.Smelt s -> text.append("熔炼 ").append(name(s.recipe().result()))
+				case CraftPlanner.Smelt s -> text.append("熔炼 ").append(s.recipe().result().getName())
 						.append(" ×" + s.count() * s.recipe().resultCount());
 			}
 		}
@@ -444,17 +444,13 @@ public class AcquireTask implements BotTask {
 		bot.log("放弃：" + reason);
 		if (got > 0) {
 			// One message, reason included, so it isn't lost among earlier ones.
-			bot.say(requester, Component.literal("没能凑够 " + wanted + " 个").append(name(item)).append("：" + reason
+			bot.say(requester, Component.literal("没能凑够 " + wanted + " 个").append(item.getName()).append("：" + reason
 					+ "。先把做好的 " + got + " 个带回来。"));
 			phase = Phase.RETURN;
 			return Status.RUNNING;
 		}
 		bot.say(requester, reason + "。");
 		return Status.FAILED;
-	}
-
-	private static Component name(Item item) {
-		return CraftPlanner.name(item);
 	}
 
 	@Override
@@ -467,8 +463,8 @@ public class AcquireTask implements BotTask {
 		}
 		switch (status) {
 			case DONE -> bot.say(requester, Component.literal("带回来了 " + Math.max(0, bot.getInventory().countItem(item) - startCount)
-					+ " 个").append(name(item)).append("，右键我拿走吧。"));
-			case CANCELLED -> bot.say(requester, Component.literal("获取").append(name(item)).append("的任务已取消。"));
+					+ " 个").append(item.getName()).append("，右键我拿走吧。"));
+			case CANCELLED -> bot.say(requester, Component.literal("获取").append(item.getName()).append("的任务已取消。"));
 			default -> {
 			}
 		}
@@ -476,7 +472,7 @@ public class AcquireTask implements BotTask {
 
 	@Override
 	public String describe() {
-		String what = new ItemStack(item).getHoverName().getString() + " ×" + wanted;
+		String what = item.getName().getString() + " ×" + wanted;
 		return switch (phase) {
 			case PLAN -> "获取 " + what + "：规划中";
 			case GATHER -> "获取 " + what + " → " + gather.describe();

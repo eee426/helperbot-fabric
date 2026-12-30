@@ -219,7 +219,7 @@ final class SmeltStep {
 	}
 
 	Component describe() {
-		return Component.literal("熔炼 ").append(CraftPlanner.name(recipe.result()))
+		return Component.literal("熔炼 ").append(recipe.result().getName())
 				.append("（" + collected + "/" + total * recipe.resultCount() + "）");
 	}
 }

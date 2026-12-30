@@ -4,7 +4,6 @@ import com.vale.helperbot.game.Hand;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.guard.Placement;
-import com.vale.helperbot.knowledge.CraftPlanner;
 import com.vale.helperbot.game.Interactions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -53,7 +52,7 @@ final class UseStep {
 	}
 
 	Component describe() {
-		return Component.literal(verb(way)).append(CraftPlanner.name(way.result())).append(" " + made + "/" + count);
+		return Component.literal(verb(way)).append(way.result().getName()).append(" " + made + "/" + count);
 	}
 
 	/** How a way reads in a plan. */
@@ -89,13 +88,13 @@ final class UseStep {
 	private BotTask.Status useInHand(BotPlayer bot) {
 		int slot = bot.getInventory().findSlotMatchingItem(new ItemStack(way.input()));
 		if (slot < 0) {
-			return fail("背包里没有" + CraftPlanner.name(way.input()).getString());
+			return fail("背包里没有" + way.input().getName().getString());
 		}
 		int had = bot.getInventory().countItem(way.result());
 		bot.movement().hands().selectSlot(slot);
 		Hand.use(bot);
 		return bot.getInventory().countItem(way.result()) > had ? BotTask.Status.RUNNING
-				: fail("用了" + CraftPlanner.name(way.input()).getString() + "也没得到" + CraftPlanner.name(way.result()).getString());
+				: fail("用了" + way.input().getName().getString() + "也没得到" + way.result().getName().getString());
 	}
 
 	/** How many it had when putting this one down: one more once it's back. */
@@ -184,7 +183,7 @@ final class UseStep {
 				bot.log("倒在 " + above.toShortString() + " 的水没收回来");
 			}
 		}
-		return turned ? null : "倒了水也没变成" + CraftPlanner.name(way.result()).getString();
+		return turned ? null : "倒了水也没变成" + way.result().getName().getString();
 	}
 
 	private BotTask.Status retrieve(BotPlayer bot) {
@@ -204,7 +203,7 @@ final class UseStep {
 		if (bot.getInventory().countItem(way.result()) <= cycleStart) {
 			// The station went after it as after any item on the ground (see Station#fetch), and it's not here.
 			stage = Stage.PLACE;
-			return fail("没能收回" + CraftPlanner.name(way.result()).getString());
+			return fail("没能收回" + way.result().getName().getString());
 		}
 		stage = Stage.PLACE;
 		return BotTask.Status.RUNNING;

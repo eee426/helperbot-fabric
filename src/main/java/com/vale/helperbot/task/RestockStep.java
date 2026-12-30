@@ -88,7 +88,7 @@ public final class RestockStep implements Restock {
 		gathering = item;
 		roundStart = BuildingBlocks.count(bot.getInventory());
 		int need = wanted - BuildingBlocks.count(bot.getInventory());
-		bot.log("补方块：去附近挖" + new ItemStack(item).getHoverName().getString() + "（要 " + need + " 个）");
+		bot.log("补方块：去附近挖" + item.getName().getString() + "（要 " + need + " 个）");
 		gather = new GatherTask(null, item, need, bot.movement().mode(), unreachable, new HashMap<>(), new java.util.ArrayList<>(), sources.get(item));
 		return true;
 	}

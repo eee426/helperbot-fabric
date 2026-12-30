@@ -87,7 +87,7 @@ final class Station {
 	 */
 	BotTask.Status placeTick(BotPlayer bot) {
 		if (bot.getInventory().findSlotMatchingItem(new ItemStack(item)) < 0) {
-			failure = "背包里没有" + new ItemStack(item).getHoverName().getString();
+			failure = "背包里没有" + item.getName().getString();
 			return BotTask.Status.FAILED;
 		}
 		if (land != null) {
@@ -128,7 +128,7 @@ final class Station {
 		if (shore == null || (bot.movement().isInWater() && walks >= Budgets.Steps.MAX_WALKS)) {
 			return lookForLand(bot);
 		}
-		String name = new ItemStack(item).getHoverName().getString();
+		String name = item.getName().getString();
 		if (++walks > Budgets.Steps.MAX_WALKS) {
 			failure = "附近找不到能放" + name + "的干地方";
 			return BotTask.Status.FAILED;
@@ -166,10 +166,10 @@ final class Station {
 		}
 		BlockPos next = land.timeUp() ? null : land.next(level, bot.blockPosition(), null, 1);
 		if (next == null) {
-			failure = "方圆 " + Budgets.Explore.RADIUS + " 格内找不到能放" + new ItemStack(item).getHoverName().getString() + "的陆地";
+			failure = "方圆 " + Budgets.Explore.RADIUS + " 格内找不到能放" + item.getName().getString() + "的陆地";
 			return BotTask.Status.FAILED;
 		}
-		bot.log("这里全是水，放不下" + new ItemStack(item).getHoverName().getString() + "，先往 " + next.toShortString() + " 找陆地");
+		bot.log("这里全是水，放不下" + item.getName().getString() + "，先往 " + next.toShortString() + " 找陆地");
 		heading = next;
 		seeking = true;
 		walks = 0; // somewhere new: what's in sight from there gets its tries
@@ -249,7 +249,7 @@ final class Station {
 		Inventory inv = bot.getInventory();
 		int slot = inv.findSlotMatchingItem(new ItemStack(item));
 		if (slot < 0) {
-			failure = "背包里没有" + new ItemStack(item).getHoverName().getString();
+			failure = "背包里没有" + item.getName().getString();
 			return false;
 		}
 		ServerLevel level = bot.level();
@@ -272,7 +272,7 @@ final class Station {
 		if (!falls && Placement.allowed(level, overhead, Placement.Kind.STATION) && tryPlace(bot, overhead, slot)) {
 			return true;
 		}
-		failure = "身边找不到能放" + new ItemStack(item).getHoverName().getString() + "的地方";
+		failure = "身边找不到能放" + item.getName().getString() + "的地方";
 		return false;
 	}
 
@@ -282,7 +282,7 @@ final class Station {
 			pos = spot;
 			return true;
 		}
-		bot.log(spot.toShortString() + " 放不下" + new ItemStack(item).getHoverName().getString() + "："
+		bot.log(spot.toShortString() + " 放不下" + item.getName().getString() + "："
 				+ (refused != null ? refused.why : Placement.Refusal.NOT_PLACED.why));
 		return false;
 	}
