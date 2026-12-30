@@ -16,7 +16,9 @@
 |---|---|
 | 哪个类管什么、每件事只问谁 | `docs/ARCHITECTURE.md` |
 | 为什么这样设计 | `docs/DESIGN.md` |
-| 出过的 bug、还没修的 | `docs/BUGS.md` |
+| 还没修的 bug | `docs/BUGS.md` |
+| 已知、不用修的 bug（有意的，或者不影响的） | `docs/BUGS_KNOWN.md` |
+| 修好的 bug（按日期、编号搜，不用整份读） | `docs/BUGS_FIXED.md` |
 | 每个测试场景的来历 | `docs/REGRESSION_TESTS.md` |
 | 待做的优化和新动作 | `docs/PERF_BACKLOG.md` |
 | 水下搜索撞上限，查到哪了 | `docs/SWIM_LIMIT_2026-12-09.md` |
