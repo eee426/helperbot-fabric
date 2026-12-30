@@ -36,19 +36,18 @@
 6091 行拆成十份，每份 260～850 行，加一份公用的帮手 `SceneKit`；`Scenarios` 只剩把十份拼起来。哪份考什么见 `SCENES.md` 第 6 节。内容一字没改（用脚本剪，340 个场景和 129 个帮手逐个对过）。
 场景在总表里的次序变了：次序决定它摆在世界的哪里，靠运气的几个（`SCENE_ISSUES.md`）开局会跟以前不同。
 
-### 第 3 步：`bot/MovementController`（难度中，收益最大）
+### 第 3 步：`bot/MovementController`（正在做，2026-12-29 开始）
 
-它的状态 2026-12-28 已经搬进 `bot/Going`、`bot/Route`，剩下的是做事的函数。先分这几块，名字到时再定：
+它的状态 2026-12-28 已经搬进 `bot/Going`、`bot/Route`，剩下的是做事的函数。1730 行，玩家定的：搬三块，从牵连最少的开始，一块一个提交。
 
-| 搬出去 | 里面有 | 约几行 |
-|---|---|---|
-| 一步怎么做完 | `doing`、`executeStep`、`comingDown`、`open`、`setOff`、`swimTowards`、`resetStep`、`resetDoing`，连同它们用的那些字段 | 300 |
-| 卡没卡住 | `checkProgress`、`watchdog`、`frozenAt`、`stepTimedOut`、`wentWrong`、`giveUpOn`、`learnObstacle` | 200 |
-| 打架时听指挥 | `legs`、`ahead`、`back`、`toGo`、`onto`、`isBack`、`step` | 130 |
-| 换气的事 | `escapeTicks`、`newEscape`、`keptEscape`、`takeAirRequest`、`headForAir`、`airProfile` | 100 |
+| 次序 | 搬到 | 里面有 | 约几行 | 状态 |
+|---|---|---|---|---|
+| 1 | `Steering`：打架时听指挥 | `legs`、`ahead`、`back`、`toGo`、`onto`、`isBack`、`step` 等，只有 `Fight` 问 | 140 | ✅ 2026-12-29 |
+| 2 | `Headway`：走得对不对劲 | `checkProgress`、`watchdog`、`frozenAt`、`stepTimedOut`、`aheadChanged`、`wentWrong`、`giveUpOn`、`learnObstacle`、`remaining` | 240 | |
+| 3 | `StepInHand`：手上这一步怎么做完 | `doing`、`executeStep`、`nextStep`、`checkStep`、`setOff`、`swimTowards`、`resetStep`、挖放等水的三个 `Doer`，连同它们用的那些字段 | 410 | |
 
-留下的：别人叫它去哪（`goTo`、`follow`、`status`……）、借走和还回、每刻走到哪了、换路。约 900 行。
-一块一个提交，从“打架时听指挥”开始：只有 `Fight` 用，牵连最少。
+换气那块（`escapeTicks`、`newEscape`、`headForAir`、`airProfile`）不搬：量下来只有 69 行，却有 10 个文件在问它。
+留下约 940 行：别人叫它去哪、借走和还回、每刻走到哪了、换路，全围着 `go` 那一份状态转，再拆只是互相转手。
 
 ### 第 4 步：`knowledge/CraftPlanner`（难度中）
 

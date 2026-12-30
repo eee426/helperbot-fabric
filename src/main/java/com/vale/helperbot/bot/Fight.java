@@ -30,7 +30,7 @@ public final class Fight {
 	/** How it has been getting on with what it's at, tick by tick over the last {@link Budgets.Fight#STILL_TICKS}, while anybody is after it. */
 	private final java.util.ArrayDeque<Got> trail = new java.util.ArrayDeque<>();
 
-	/** Where the body was at its own thing (see MovementController#home), and the blocks it still had to go, from where it really was (see MovementController#toGo). */
+	/** Where the body was at its own thing (see MovementController#home), and the blocks it still had to go, from where it really was (see Steering#toGo). */
 	private record Got(Vec3 at, double toGo) {
 	}
 
@@ -95,7 +95,7 @@ public final class Fight {
 
 	/** Has it been getting anywhere with what it's at, these last two seconds: is that further on, or it nearer to it? Driven back it's neither, however far it went. Asked once a tick: it notes this one. */
 	private boolean gettingOn() {
-		Got now = new Got(bot.movement().home(BotPlayer.Layer.COMBAT), bot.movement().toGo());
+		Got now = new Got(bot.movement().home(BotPlayer.Layer.COMBAT), bot.movement().steering.toGo());
 		trail.addLast(now);
 		if (trail.size() > Budgets.Fight.STILL_TICKS) {
 			trail.removeFirst();
@@ -140,7 +140,7 @@ public final class Fight {
 
 	/** One of them in reach, and its hands free: a blow, its feet going on. */
 	private void strikeInPassing(Threats threats) {
-		if (threats.after.isEmpty() || !bot.movement().handsFree()) {
+		if (threats.after.isEmpty() || !bot.movement().steering.handsFree()) {
 			return;
 		}
 		for (Mob m : threats.after) {
@@ -154,7 +154,7 @@ public final class Fight {
 
 	/** The step aside of what would hit it going on that way; null: none's called for, or none helps, or it can't be steered now. */
 	private Footwork.Step aside(Threats threats, Footwork.Way on) {
-		Footwork.Legs legs = threats.none() ? null : bot.movement().legs(threats);
+		Footwork.Legs legs = threats.none() ? null : bot.movement().steering.legs(threats);
 		Footwork.Step step = legs == null ? null : footwork.step(threats, legs, on, null, 0, 0);
 		inDanger = legs != null && footwork.hurtGoingOn() > 0;
 		return step;
@@ -166,8 +166,8 @@ public final class Fight {
 		if (threats.none() || bot.isGhost() || !may.getAsBoolean()) {
 			return false;
 		}
-		Footwork.Step step = aside(threats, bot.movement().ahead());
-		return step != null && bot.movement().step(step);
+		Footwork.Step step = aside(threats, bot.movement().steering.ahead());
+		return step != null && bot.movement().steering.step(step);
 	}
 
 	/** Nobody to go after: on with what it was at, only stepping aside of what would hit it. True: not back at that yet. */
@@ -176,7 +176,7 @@ public final class Fight {
 		boolean away = movement.holder() == BotPlayer.Layer.COMBAT;
 		Footwork.Way way = null;
 		if (threats != null && !threats.none()) {
-			way = away ? movement.back() : movement.ahead();
+			way = away ? movement.steering.back() : movement.steering.ahead();
 			Footwork.Step step = aside(threats, way);
 			if (step != null) {
 				backTicks = 0;
@@ -186,7 +186,7 @@ public final class Fight {
 				} else if (movement.status() == MovementController.Status.MOVING) {
 					movement.stop();
 				}
-				movement.step(step);
+				movement.steering.step(step);
 				return true;
 			}
 		}
@@ -194,7 +194,7 @@ public final class Fight {
 			on = false; // (or was, and there's a new task: see MovementController#reset)
 			return false;
 		}
-		if (!movement.isBack() && !comeBack(threats, way)) {
+		if (!movement.steering.isBack() && !comeBack(threats, way)) {
 			return true;
 		}
 		com.vale.helperbot.trace.Trace.event(bot, "fight.end", "fought", on, "at", bot.position(), "health", bot.getHealth());
@@ -209,22 +209,22 @@ public final class Fight {
 		MovementController movement = bot.movement();
 		if (movement.status() == MovementController.Status.IDLE && threats != null && backTicks < Budgets.Fight.BACK_TICKS) {
 			// Straight there, as it mostly can. (Where it can't, up on a shore, say, that takes a way.)
-			Footwork.Way to = way != null ? way : movement.back();
+			Footwork.Way to = way != null ? way : movement.steering.back();
 			Vec3 from = bot.position(), off = new Vec3(to.x[0], to.y[0], to.z[0]).subtract(from);
 			Ground.At at = new Ground.At();
-			boolean afoot = movement.onFoot(threats);
+			boolean afoot = movement.steering.onFoot(threats);
 			if (afoot) {
-				threats.ground().from(at, from.x, from.y, from.z, movement.rising());
+				threats.ground().from(at, from.x, from.y, from.z, movement.steering.rising());
 			}
 			Footwork.Step step = movement.isInWater() ? new Footwork.Step(off.x, off.y, off.z, 0)
 					: afoot && threats.ground().go(off.x, off.z, at) ? Footwork.Step.to(bot, at) : null; // (none: no going there on foot, or nowhere near)
 			double far = step == null ? 0 : Math.sqrt(step.dx() * step.dx() + step.dy() * step.dy() + step.dz() * step.dz());
-			if (far > Body.EPS && movement.step(step)) {
+			if (far > Body.EPS && movement.steering.step(step)) {
 				backTicks = bot.position().distanceTo(from) < far / 2 ? backTicks + 1 : 0;
 				return false;
 			}
 		}
-		if (movement.falling()) {
+		if (movement.steering.falling()) {
 			movement.tick();
 			return false;
 		}
@@ -264,11 +264,11 @@ public final class Fight {
 			return;
 		}
 		Ground.At first = new Ground.At();
-		Footwork.Way straight = movement.onFoot(threats) ? straightAt(mob, threats, first) : null;
+		Footwork.Way straight = movement.steering.onFoot(threats) ? straightAt(mob, threats, first) : null;
 		if (straight != null) {
 			movement.stop();
-			Footwork.Step step = footwork.step(threats, movement.legs(threats), straight, mob, Attacks.blow(bot), charged(mob));
-			movement.step(step != null ? step : Footwork.Step.to(bot, first));
+			Footwork.Step step = footwork.step(threats, movement.steering.legs(threats), straight, mob, Attacks.blow(bot), charged(mob));
+			movement.steering.step(step != null ? step : Footwork.Step.to(bot, first));
 		} else {
 			if (reaches) {
 				movement.stop();
@@ -281,9 +281,9 @@ public final class Fight {
 					chaseAim = at;
 				}
 			}
-			Footwork.Step step = aside(threats, movement.ahead());
+			Footwork.Step step = aside(threats, movement.steering.ahead());
 			if (step != null) {
-				movement.step(step);
+				movement.steering.step(step);
 			} else {
 				movement.tick();
 			}
@@ -303,12 +303,12 @@ public final class Fight {
 	/** Straight up to it on foot, till it's in reach, {@code first} being where that takes it this tick; null: there's no walking there. */
 	private Footwork.Way straightAt(Mob mob, Threats threats, Ground.At first) {
 		Footwork.Way way = new Footwork.Way();
-		double speed = bot.movement().fullSpeed(), near = Budgets.Fight.REACH + mob.getBbWidth() / 2;
+		double speed = bot.movement().steering.fullSpeed(), near = Budgets.Fight.REACH + mob.getBbWidth() / 2;
 		if (Math.abs(mob.getX() - bot.getX()) > Ground.AROUND || Math.abs(mob.getZ() - bot.getZ()) > Ground.AROUND) {
 			return null;
 		}
 		Ground.At at = new Ground.At();
-		threats.ground().from(at, bot.getX(), bot.getY(), bot.getZ(), bot.movement().rising());
+		threats.ground().from(at, bot.getX(), bot.getY(), bot.getZ(), bot.movement().steering.rising());
 		for (int t = 0; ; t++) {
 			double dx = mob.getX() - at.x, dz = mob.getZ() - at.z, far = Math.hypot(dx, dz), s = Math.min(speed, far - near);
 			boolean there = s <= Body.EPS;
