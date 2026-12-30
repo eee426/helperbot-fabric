@@ -43,7 +43,7 @@
 | 次序 | 搬到 | 里面有 | 约几行 | 状态 |
 |---|---|---|---|---|
 | 1 | `Steering`：打架时听指挥 | `legs`、`ahead`、`back`、`toGo`、`onto`、`isBack`、`step` 等，只有 `Fight` 问 | 140 | ✅ 2026-12-29 |
-| 2 | `Headway`：走得对不对劲 | `checkProgress`、`watchdog`、`frozenAt`、`stepTimedOut`、`aheadChanged`、`wentWrong`、`giveUpOn`、`learnObstacle`、`remaining` | 240 | |
+| 2 | `Headway`：走得对不对劲 | `checkProgress`、`watchdog`、`frozenAt`、`stepTimedOut`、`aheadChanged`、`wentWrong`、`giveUpOn`、`learnObstacle`、`remaining` | 240 | ✅ 2026-12-29 |
 | 3 | `StepInHand`：手上这一步怎么做完 | `doing`、`executeStep`、`nextStep`、`checkStep`、`setOff`、`swimTowards`、`resetStep`、挖放等水的三个 `Doer`，连同它们用的那些字段 | 410 | |
 
 换气那块（`escapeTicks`、`newEscape`、`headForAir`、`airProfile`）不搬：量下来只有 69 行，却有 10 个文件在问它。

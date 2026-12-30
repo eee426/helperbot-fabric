@@ -76,8 +76,8 @@ public final class Memory {
 	public static final class Timed {
 		/**
 		 * Cells the next plans steer round: pos -> the tick it ends. Those that turned out to block
-		 * movement although the plan thought them open (MovementController#learnObstacle), and those
-		 * a step was going to that took far too long or kept failing (#giveUpOn); Budgets.Movement
+		 * movement although the plan thought them open (Headway#learnObstacle), and those
+		 * a step was going to that took far too long or kept failing (Headway#giveUpOn); Budgets.Movement
 		 * AVOID_TICKS each. See path/Avoided for what each means to a search.
 		 */
 		public final Long2IntOpenHashMap avoidUntil = new Long2IntOpenHashMap();
@@ -223,7 +223,7 @@ public final class Memory {
 	 * one. Borrowed for a breath or a fight, it's put by with the rest of the movement and given back after (see bot/Going).
 	 */
 	public static final class Trip {
-		/** Nearest it has been to the target so far (MovementController#checkProgress). */
+		/** Nearest it has been to the target so far (Headway#checkProgress). */
 		public double bestDistance = Double.MAX_VALUE;
 		/** Ticks since it last got nearer, or somewhere new: past Budgets.Watchdog NO_PROGRESS_TICKS the search goes up a level. */
 		public int ticksWithoutProgress;

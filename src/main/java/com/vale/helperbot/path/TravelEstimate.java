@@ -14,7 +14,7 @@ import java.util.IdentityHashMap;
 /**
  * Rough ticks left to a far target, for what no search has seen: beyond its window (the cost map
  * starts from it at the window's edge, see {@link BlockMap}), and for the walker's "is it getting
- * closer" (see MovementController#remaining). Two ways on: tunnel the whole way, or up to the open air,
+ * closer" (see Headway#remaining). Two ways on: tunnel the whole way, or up to the open air,
  * across, and down to the target at the far end. The cheaper one counts, so going up pays off by
  * itself on long trips and doesn't on short ones; there's no "go up past N blocks" rule.
  *

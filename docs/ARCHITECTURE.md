@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-29（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
-服务端约 3.82 万行（161 个文件，其中测试 `test/` 约 8,400 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
+服务端约 3.82 万行（162 个文件，其中测试 `test/` 约 8,400 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
 每条任务链实际怎么走、每个函数被测试跑过多少，看 `HelperBot 行为图.html`。
 
@@ -98,7 +98,7 @@
 | 这里是不是保护区；走出去往哪走 | `ProtectionZones.isProtected`；`ZoneExit` |
 | 附近没有，去远处找：去哪，半路走不动怎么办 | `Expedition`，三种步骤都用它；工作台找陆地是自己的（`Station`，只有探索点这一种） |
 | 去远处，走到哪、怎样算到 | `Habitat`：走到哪 `target`，怎样算到了 `arrived`，高度准不准 `heightKnown`；到没到地面上 `onSurface` |
-| 要暂时绕开一格 | `MovementController#learnObstacle`（撞上了规划没想到的东西）、`giveUpOn`（同一步反复失败），名单只有这两处写 |
+| 要暂时绕开一格 | `Headway#learnObstacle`（撞上了规划没想到的东西）、`giveUpOn`（同一步反复失败），名单只有这两处写 |
 | **水和岩浆** | |
 | 这格头在不在水里；脚和头都在水里（能冲刺游泳）；机器人自己的眼睛在不在水里 | `Air.headUnder`；`Air.submerged`；`Air.eyesUnder` |
 | 这格能不能呼吸；头上的空气马上要被水灌满吗 | `Air.breathable`；`Air.waterComing`（`AirField` 为了快照着另有一份，改了要一起改） |
@@ -276,8 +276,9 @@
 
 | 文件 | 只负责 |
 |---|---|
-| `MovementController` | 跟着路线走：对外的 `goTo`、`status`、`follow`；照清单一件件做一步（`executeStep`），这一刻剩下的时间接着走下一步（`tickLeft`，只有走和游能接）；看门狗；借出和还回（`borrow`、`giveBack`）；离开了路线怎么接回去（`offRoute`）。每走完一步，拿规划以为的世界跟真实的对一次账（`checkStep`），对不上只记一条，不管 |
+| `MovementController` | 跟着路线走：对外的 `goTo`、`status`、`follow`；照清单一件件做一步（`executeStep`），这一刻剩下的时间接着走下一步（`tickLeft`，只有走和游能接）；借出和还回（`borrow`、`giveBack`）；离开了路线怎么接回去（`offRoute`）。每走完一步，拿规划以为的世界跟真实的对一次账（`checkStep`），对不上只记一条，不管 |
 | `Steering` | 打架时一刻一刻地指挥身体，只有 `Fight` 用：现在能怎么动（`legs`），走一步（`step`），接着干的话接下来 14 刻在哪（`ahead`、`back`），还差多远（`toGo`），回到原来的路上没有（`isBack`）。自己不存东西 |
+| `Headway` | 走得对不对劲，每刻看一遍：多久没靠近目标（`checkProgress`；还差多远按赶路估计算，不按直线，`remaining`，`RouteSearch` 也问它）、站着不动（`watchdog`）、这一步太慢（`stepTimedOut`）、同一步老出错（`wentWrong`）、前面几步变了没有（`aheadChanged`）；撞上规划没想到的东西就记下来绕开（`learnObstacle`）。不对劲就重新规划、放大范围，或者这一趟算没走成 |
 | `Going` | 移动正在做的一切，只存不做：去哪、怎么去、手上的路、正在找的路。借走时整份放一边 |
 | `Route` | 手上的一条路：规划给的步子、时间、气、摔多少血，走到第几步，哪几格能接着走（`joins`） |
 | `Fight` | 打架的规矩：什么时候躲、什么时候去清、打谁、什么时候出手；打猎动手也问它 |
@@ -449,7 +450,7 @@
 
 | 现象 | 多半在 |
 |---|---|
-| 卡住、走歪、悬空、掉坑 | `MovementController`（走路线、看门狗）、`WalkStep`/`Body`（执行和碰撞）、`LocalPathfinder`（规划）或 `Foothold`（那格能不能站） |
+| 卡住、走歪、悬空、掉坑 | `MovementController`（走路线）、`Headway`（看门狗）、`WalkStep`/`Body`（执行和碰撞）、`LocalPathfinder`（规划）或 `Foothold`（那格能不能站） |
 | 水下：憋气、换气 | `BotPlayer.breathe`（什么时候换气，封在水里时开 `digOut`），`LocalPathfinder.forAir`（怎么上去），`Air`/`Escape`（够不够） |
 | 泡在岩浆里不出来，或者往外游得不对 | `BotPlayer.leaveLava`（什么时候），`LavaExit`（往哪游），`Body.leaveLava`（身体怎么动） |
 | 水下：路线、目标选择 | `LocalPathfinder.airAfter`，`RouteSearch`，`GatherTask.spent` |

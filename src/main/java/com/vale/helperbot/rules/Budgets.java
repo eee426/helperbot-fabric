@@ -242,14 +242,14 @@ public final class Budgets {
 		public static final int VERIFY_INTERVAL = 5;
 	}
 
-	/** From bot/MovementController.java. */
+	/** From bot/Headway.java. */
 	public static final class Watchdog {
 		private Watchdog() {
 		}
 
 		/**
 		 * Search bigger (then give up) when for this long, and what the stretch in hand is planned to take, it has neither got
-		 * nearer the target nor come anywhere it hadn't been on this trip (see MovementController#checkProgress).
+		 * nearer the target nor come anywhere it hadn't been on this trip (see Headway#checkProgress).
 		 */
 		public static final int NO_PROGRESS_TICKS = 400;
 

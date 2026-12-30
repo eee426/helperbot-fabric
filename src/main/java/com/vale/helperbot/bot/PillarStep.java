@@ -41,7 +41,7 @@ final class PillarStep implements Doer {
 			if (m.body.verticalVelocity > 0) {
 				if (!m.body.tryMove(0, m.body.verticalVelocity, 0)) {
 					// Bumped our head on something the plan thought was open: remember it.
-					m.learnObstacle(bot.getBoundingBox().move(0, m.body.verticalVelocity, 0));
+					m.headway.learnObstacle(bot.getBoundingBox().move(0, m.body.verticalVelocity, 0));
 					m.replan("垫柱子时头顶被挡住");
 					return false;
 				} else {

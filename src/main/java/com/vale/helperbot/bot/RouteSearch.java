@@ -810,7 +810,7 @@ final class RouteSearch {
 			// can't see the goal and heads off the way the target lies. Under water, where it plans
 			// every second, the two took turns: a step along the route, a step back.
 			c.go.trip.minLevel = c.go.searchLevel;
-			c.go.trip.escalatedAtDistance = c.remaining(c.bot.blockPosition());
+			c.go.trip.escalatedAtDistance = c.headway.remaining(c.bot.blockPosition());
 		}
 	}
 
@@ -848,7 +848,7 @@ final class RouteSearch {
 
 	/**
 	 * At the end of the path, standing there for the next stretch, still being worked out: thinking,
-	 * not stuck (see MovementController#watchdog).
+	 * not stuck (see Headway#watchdog).
 	 */
 	boolean waitingForLookahead() {
 		return c.go.lookahead != null && c.go.route != null && c.go.route.over();

@@ -8,7 +8,7 @@ import it.unimi.dsi.fastutil.longs.LongSet;
  * walking, standing and swimming. For digging there are two kinds, and they mean opposite things:
  *
  * <ul>
- * <li>a wall: the plan thought it open and it wasn't (MovementController#learnObstacle). With a
+ * <li>a wall: the plan thought it open and it wasn't (Headway#learnObstacle). With a
  * block in it, that block is dug out and gone through like any other.</li>
  * <li>given up: where a step was going that took far too long, or failed again and again, for
  * whatever reason. Nothing leads into it, a way dug into it included: the same step was what got

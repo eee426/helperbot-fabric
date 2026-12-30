@@ -108,7 +108,7 @@ final class WalkStep implements Doer {
 			} else if (Math.abs(bot.getY() - yAtStart) < EPS && ++m.blockedTicks >= Budgets.Movement.BLOCKED_LEARN_TICKS) {
 				// Can't go sideways and not going up either: something the plan thought was open
 				// is in the way. Remember what, and route around it.
-				m.learnObstacle(bot.getBoundingBox().move(mx, 0, mz));
+				m.headway.learnObstacle(bot.getBoundingBox().move(mx, 0, mz));
 				m.replan("前进方向被挡住");
 				return false;
 			}

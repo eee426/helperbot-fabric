@@ -1,8 +1,6 @@
 package com.vale.helperbot.bot;
 
-import com.vale.helperbot.memory.Memory;
 import com.vale.helperbot.rules.Budgets;
-import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.guard.Guard;
 import com.vale.helperbot.guard.Placement;
@@ -17,7 +15,6 @@ import com.vale.helperbot.path.PathGoal;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.Doing;
 import com.vale.helperbot.path.PathStep;
-import com.vale.helperbot.path.TravelEstimate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -26,10 +23,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.List;
-import java.util.Set;
 
 /**
  * Follows paths from {@link LocalPathfinder} by setting the bot's exact position every tick.
@@ -65,13 +60,15 @@ public final class MovementController {
 	final Hands hands;
 	/** The body a tick at a time, for a fight (see Steering). */
 	final Steering steering;
+	/** Is it getting there (see Headway). */
+	final Headway headway;
 	/** What it's at, all of it (see Going): the task's, or that of whoever has borrowed it (see {@link #borrow}). */
 	Going go = new Going(Mode.DEFAULT);
 
 	/** What the step in hand has in it, in order (see path/Doing); null: not looked at yet. */
-	private List<Doing> doings;
+	List<Doing> doings;
 	/** Which of them it's at. */
-	private int now;
+	int now;
 	/** How long each took so far, and when the one it's at began. */
 	private int[] took;
 	private int nowBegan;
@@ -91,8 +88,6 @@ public final class MovementController {
 	/** Someone waits for it to stand between two steps (see {@link #mayLend}): it stops at the end of this one. */
 	private boolean stopAfterStep;
 
-	private Vec3 lastPosition = Vec3.ZERO;
-	private int frozenTicks;
 
 	MovementController(BotPlayer bot) {
 		this.bot = bot;
@@ -100,6 +95,7 @@ public final class MovementController {
 		this.body = new Body(bot);
 		this.hands = new Hands(bot);
 		this.steering = new Steering(this);
+		this.headway = new Headway(this);
 	}
 
 	public void goTo(PathGoal goal, BlockPos target, Mode mode) {
@@ -126,7 +122,7 @@ public final class MovementController {
 		go.status = Status.MOVING;
 		go.trip.from = bot.blockPosition();
 		go.trip.setOff(go.trip.from, target, mode.speed());
-		frozenTicks = 0;
+		headway.newTrip();
 		com.vale.helperbot.trace.Trace.event(bot, "move.goto", "target", target, "mode", mode, "locked", go.locked, "horizontalOnly", go.horizontalOnly, "from", feet());
 	}
 
@@ -627,8 +623,8 @@ public final class MovementController {
 		if (!goOn(falls)) {
 			return;
 		}
-		watchdog();
-		checkProgress();
+		headway.watchdog();
+		headway.checkProgress();
 		if (bot.isDebugPath() && bot.tickCount % 10 == 0) {
 			showPath();
 		}
@@ -661,7 +657,7 @@ public final class MovementController {
 			if (go.route != null && !go.replanRequested && !at.cell().equals(go.route.at())) {
 				if (onErrand()) {
 					go.replanRequested = true; // (stepped aside of something, most likely: it's a short way, and what it's after may have moved too)
-				} else if (wentWrong(go.route.step())) {
+				} else if (headway.wentWrong(go.route.step())) {
 					replan("不在这一步的起点（被推开或掉下去了）：在 " + at.cell().toShortString() + "，应该在 " + go.route.at().toShortString());
 				} else {
 					offRoute();
@@ -683,7 +679,7 @@ public final class MovementController {
 			// where it really is (see BotPlayer#breathe). Planning again for it stood still once more,
 			// on top of the standing still that had cost the breath (the plan starts from the breath
 			// when it began thinking): a step, think, a step, think, chasing a fish far off. (What's
-			// ahead is still checked by aheadChanged.) The way up is different: the world there
+			// ahead is still checked by Headway#aheadChanged.) The way up is different: the world there
 			// changes fast (sand, flowing water, kelp) and nothing matters more, so again and again
 			// from what's there now, quietly, it's routine.
 			if (go.route != null && headUnderwater() && go.forAir && bot.tickCount - go.searchedAt > Budgets.Movement.WATER_REPLAN_TICKS) {
@@ -709,7 +705,7 @@ public final class MovementController {
 		}
 		if (go.route != null && !go.route.over()) {
 			PathStep step = go.route.step();
-			if (stepTimedOut(step) || aheadChanged()) {
+			if (headway.stepTimedOut(step) || headway.aheadChanged()) {
 				return false;
 			}
 			Route route = go.route;
@@ -784,108 +780,6 @@ public final class MovementController {
 		return true;
 	}
 
-	private void checkProgress() {
-		// (A way that's known may lead off from the target for a while: to the shore, say.)
-		if (go.target == null || go.status != Status.MOVING || hands.breaking() != null || go.route != null && go.route.zone || go.locked) {
-			return;
-		}
-		BlockPos here = bot.blockPosition();
-		double distance = remaining(here);
-		boolean nearest = distance < go.trip.bestDistance - 0.5;
-		// Somewhere it hasn't been, it isn't going round and round: the way may lead off from the target for long
-		// (LP10, ended half way along the only one there was). Of six trips this ended in the soaks, four were on their way.
-		if (!onErrand() && go.trip.comeSomewhereNew(here, nearest)) {
-			go.trip.ticksWithoutProgress = 0;
-		}
-		if (nearest) {
-			go.trip.bestDistance = distance;
-			go.trip.ticksWithoutProgress = 0;
-			go.trip.recoveries = 0;
-			if (go.trip.minLevel > 0 && distance < go.trip.escalatedAtDistance - 16) {
-				go.trip.minLevel = 0; // well past the obstacle: back to cheap small searches
-			}
-		} else if (++go.trip.ticksWithoutProgress > Budgets.Watchdog.NO_PROGRESS_TICKS + (go.route == null ? 0 : go.route.planned)) {
-			if (go.trip.minLevel < go.levels.length - 1) {
-				// Probably circling in a dead end the small window can't see out of: think bigger.
-				go.trip.minLevel++;
-				go.trip.escalatedAtDistance = distance;
-				go.trip.ticksWithoutProgress = 0;
-				replan("太久没靠近目标，扩大搜索范围");
-			} else {
-				fail(Why.MISHAP, "用最大搜索范围也没能靠近目标，可能在原地绕圈");
-			}
-		}
-	}
-
-	private TravelEstimate travel;
-	private BlockPos travelTarget;
-	private boolean travelHorizontal;
-
-	/**
-	 * How far it still is, in blocks of running, by the estimate the searches start from at their
-	 * window's edge (see {@link TravelEstimate}): climbing out of a mine on a long trip counts as
-	 * getting closer. By straight-line distance it didn't, and a long climb looked like being stuck.
-	 * One per target; it reads the blocks over the bot (loaded, cheap), and world generation only
-	 * for columns far off that aren't loaded, kept for everyone (see Worlds#generated).
-	 */
-	double remaining(BlockPos here) {
-		if (travel == null || !go.target.equals(travelTarget) || go.horizontalOnly != travelHorizontal) {
-			travel = new TravelEstimate(bot.level(), bot.getInventory(), go.mode, go.target, go.horizontalOnly);
-			travelTarget = go.target;
-			travelHorizontal = go.horizontalOnly;
-		}
-		return travel.ticks(here) * go.mode.speed();
-	}
-
-	/** If the bot hasn't moved at all (and isn't mining), drop to the ground and plan again. */
-	private void watchdog() {
-		Vec3 now = bot.position();
-		// Waiting at the end of a stretch for the next, planned while it walked: that's thinking, as
-		// for any other search (which never gets here). Taken for stuck, the half-done next stretch
-		// was thrown away after 2 seconds and planned again from nothing, and it stood there longer:
-		// in a real world, at the end of every stretch of a long trip (each search costs seconds there).
-		// Same for a breath the plan stops for (Doing.Kind.BREATHE): still on purpose, till the air is
-		// full, up to 75 ticks from empty; a wait that never ends is still caught by its own time
-		// (stepTimedOut). Taken for stuck, it planned again half way through the breath.
-		boolean breathing = doing() != null && doing().kind() == Doing.Kind.BREATHE;
-		if (hands.breaking() != null || now.distanceToSqr(lastPosition) > 1e-6 || routes.waitingForLookahead() || breathing) {
-			lastPosition = now;
-			frozenTicks = 0;
-			return;
-		}
-		if (++frozenTicks < Budgets.Watchdog.FROZEN_TICKS) {
-			return;
-		}
-		frozenTicks = 0;
-		if (++go.trip.recoveries > Budgets.Watchdog.MAX_RECOVERIES) {
-			fail(Why.MISHAP, "在 " + feet().toShortString() + " 卡住，动不了");
-			return;
-		}
-		replan("原地 2 秒没动，自我恢复（" + frozenAt(now) + "）");
-		body.settleToGround();
-	}
-
-	/** What it was at when it stood still (for the log: which step, where, on what). */
-	private String frozenAt(Vec3 now) {
-		StringBuilder s = new StringBuilder();
-		if (go.route != null && !go.route.over()) {
-			PathStep st = go.route.step();
-			s.append("第 ").append(go.route.index + 1).append('/').append(go.route.steps.size()).append(" 步 ").append(st.name())
-					.append(' ').append(st.from().toShortString()).append(" → ").append(st.to().toShortString());
-			if (doing() != null && doings.size() > 1) {
-				s.append("，做到第 ").append(this.now + 1).append('/').append(doings.size()).append(" 件：").append(doing().kind()).append(' ').append(doing().at().toShortString());
-			}
-		} else {
-			s.append("没有路线");
-		}
-		BlockPos feet = BlockPos.containing(now);
-		s.append(String.format(java.util.Locale.ROOT, "；在 %.2f, %.2f, %.2f", now.x, now.y, now.z))
-				.append("，脚 ").append(bot.level().getBlockState(feet).getBlock().getName().getString())
-				.append("，脚下 ").append(bot.level().getBlockState(feet.below()).getBlock().getName().getString())
-				.append(body.isGrounded() ? "，着地" : "，没着地").append(body.isInWater() ? "，在水里" : "")
-				.append(bot.isUsingItem() ? "，在用手里的东西" : "").append(go.status == Status.MOVING ? "" : "，状态 " + go.status);
-		return s.toString();
-	}
 
 	void fail(Why why, String reason) {
 		go.trip.why = why;
@@ -902,7 +796,7 @@ public final class MovementController {
 	}
 
 	void resetStep() {
-		stepTicks = 0;
+		headway.newStep();
 		doings = null;
 		now = 0;
 		pillarJumps = 0;
@@ -922,45 +816,7 @@ public final class MovementController {
 		blockedTicks = 0;
 	}
 
-	// ---- learning from collisions -------------------------------------------------------
-
 	int blockedTicks;
-
-	/** Where this step was going is kept out of for a while, by every kind of move. */
-	private void giveUpOn(PathStep step) {
-		int until = bot.tickCount + Budgets.Movement.AVOID_TICKS;
-		com.vale.helperbot.trace.Trace.remember(bot, "timed.givenUpUntil", step.name(), step.to(), "the same step failed again and again, until tick " + until);
-		bot.memory().timed.avoidUntil.put(step.to().asLong(), until);
-		bot.memory().timed.givenUpUntil.put(step.to().asLong(), until);
-	}
-
-	/**
-	 * Whatever blocked {@code attempted} (a fence sticking up from below, an odd-shaped block, a
-	 * minecart...): mark the cells it occupies inside the attempted box as walls for a while. This
-	 * covers any mismatch between the planner's model and real collisions, without special cases.
-	 */
-	void learnObstacle(AABB attempted) {
-		int until = bot.tickCount + Budgets.Movement.AVOID_TICKS;
-		java.util.Set<BlockPos> cells = new java.util.HashSet<>();
-		for (net.minecraft.world.phys.shapes.VoxelShape shape : bot.level().getCollisions(bot, attempted)) {
-			for (AABB part : shape.toAabbs()) {
-				if (!part.intersects(attempted)) {
-					continue;
-				}
-				AABB overlap = part.intersect(attempted);
-				for (BlockPos p : BlockPos.betweenClosed(
-						(int) Math.floor(overlap.minX), (int) Math.floor(overlap.minY), (int) Math.floor(overlap.minZ),
-						(int) Math.floor(overlap.maxX - 1e-7), (int) Math.floor(overlap.maxY - 1e-7), (int) Math.floor(overlap.maxZ - 1e-7))) {
-					cells.add(p.immutable());
-				}
-			}
-		}
-		for (BlockPos p : cells) {
-			com.vale.helperbot.trace.Trace.remember(bot, "timed.avoidUntil", "obstacle", p, "blocked the body, until tick " + until);
-			bot.memory().timed.avoidUntil.put(p.asLong(), until);
-		}
-		bot.log("被挡住，记下 " + cells.size() + " 格暂时绕开：" + cells.stream().map(BlockPos::toShortString).limit(4).toList());
-	}
 
 	void nextStep() {
 		String off = checkStep();
@@ -987,7 +843,7 @@ public final class MovementController {
 		resetStep();
 	}
 
-	// ---- borrowed from Baritone: step timeout, checking ahead, sticking to the route ------
+	// ---- a step done, and the route taken up, left and got back onto ---------------------
 
 	/**
 	 * For the log: where it is in the plan, as the plan saw it (the step, the breath it expected at
@@ -1043,8 +899,6 @@ public final class MovementController {
 		bot.log("和计划不一样（第 " + (go.route.index + 1) + "/" + go.route.steps.size() + " 步 " + st.name() + "）：" + off);
 		return off.toString();
 	}
-	/** Ticks spent on the current step. */
-	private int stepTicks;
 
 	/** That's the way from now on; {@code zone}: see {@link Route#zone}. */
 	void adopt(LocalPathfinder.Result result, boolean zone) {
@@ -1106,59 +960,6 @@ public final class MovementController {
 		com.vale.helperbot.trace.Trace.event(bot, "move.arrived", "at", feet(), "target", go.target);
 	}
 
-	/**
-	 * Whatever the reason a step is stuck (and there are endless ones), it shows as taking far
-	 * longer than planned: give up on it, keep away from where it was going for a while, plan
-	 * again. A catch-all next to the specific checks (blocked, frozen, fell off the path).
-	 */
-	private boolean stepTimedOut(PathStep step) {
-		if (bot.isUsingItem()) {
-			return false; // waiting for the hands (see executeStep), not stuck
-		}
-		double expected = go.route.ticks.get(go.route.index);
-		if (++stepTicks <= expected + Budgets.Watchdog.STEP_TIMEOUT_EXTRA) {
-			return false;
-		}
-		giveUpOn(step);
-		replan("这一步比预计慢太多（预计 " + (int) expected + " 刻，已用 " + stepTicks + " 刻），换条路");
-		return true;
-	}
-
-	/**
-	 * Check the next few steps against the world as it is now: sand fell in, water flowed in,
-	 * someone built or dug there. Plan again right away instead of walking up to it first. Only up
-	 * to the first step that changes the world itself: the ones after it count on that change.
-	 */
-	private boolean aheadChanged() {
-		Route route = go.route;
-		if (bot.tickCount % Budgets.Movement.VERIFY_INTERVAL != 0) {
-			return false;
-		}
-		ServerLevel level = bot.level();
-		if (route.step().changesWorld()) {
-			return false;
-		}
-		for (int i = route.index + 1; i < Math.min(route.steps.size(), route.index + 1 + Budgets.Movement.VERIFY_AHEAD); i++) {
-			PathStep s = route.steps.get(i);
-			if (s.changesWorld()) {
-				for (BlockPos b : s.toBreak()) {
-					BlockState state = level.getBlockState(b);
-					if (!Foothold.isPassable(level, b) && !Foothold.isOpenWater(level, b)
-							&& !Guard.canBreak(level, b, state)) {
-						replan("前方第 " + (i - route.index) + " 步要挖的方块现在不能挖了");
-						return true;
-					}
-				}
-				return false;
-			}
-			if (Double.isNaN(Foothold.footing(level, s.to()))) {
-				replan("前方第 " + (i - route.index) + " 步走不通了（那里变了）");
-				return true;
-			}
-		}
-		return false;
-	}
-
 
 	void replan(String why) {
 		bot.log("重新规划：" + why);
@@ -1166,39 +967,10 @@ public final class MovementController {
 		dropRoute();
 	}
 
-	/**
-	 * This step went wrong. Whatever the reason, the same step from the same place going wrong again and again
-	 * (e.g. in a waterfall: plan one step up, it fails, plan the same step...) means the plan's
-	 * picture of it is wrong: keep out of where it leads for a while, so the next plan
-	 * finds another way. True: that's now. (Null, past the last one: nothing to go wrong.)
-	 */
-	private boolean wentWrong(PathStep step) {
-		if (step == null) {
-			return false;
-		}
-		Memory.Timed timed = bot.memory().timed;
-		if (step.sameAs(timed.failedStep) && bot.tickCount - timed.failedStepTick <= Budgets.Watchdog.SAME_STEP_WINDOW) {
-			timed.failedStepCount++;
-		} else {
-			timed.failedStep = step;
-			timed.failedStepCount = 1;
-		}
-		timed.failedStepTick = bot.tickCount;
-		if (timed.failedStepCount < Budgets.Watchdog.SAME_STEP_FAILURES) {
-			return false;
-		}
-		giveUpOn(step);
-		bot.log("同一步（" + step.from().toShortString() + " → " + step.to().toShortString() + "）连续失败 "
-				+ timed.failedStepCount + " 次，暂时当它走不通");
-		timed.failedStep = null;
-		timed.failedStepCount = 0;
-		return true;
-	}
-
 	/** The way in hand is no use any more, nor any search under way. */
 	private void dropRoute() {
 		if (go.route != null) {
-			wentWrong(go.route.step());
+			headway.wentWrong(go.route.step());
 		}
 		hands.abortBreaking();
 		go.route = null;
@@ -1547,7 +1319,7 @@ public final class MovementController {
 			if (body.swam(mx, my, mz)) {
 				blockedTicks = 0;
 			} else if (++blockedTicks >= Budgets.Movement.BLOCKED_LEARN_TICKS) {
-				learnObstacle(bot.getBoundingBox().move(mx, my, mz));
+				headway.learnObstacle(bot.getBoundingBox().move(mx, my, mz));
 				replan("游泳时被挡住");
 				return false;
 			}

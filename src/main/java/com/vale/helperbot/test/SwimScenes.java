@@ -556,7 +556,7 @@ final class SwimScenes {
 							: c.logCount("重新规划") > 0 ? Scenario.Outcome.fail(what) : Scenario.Outcome.pass(what);
 				}),
 
-				// The same question, asked of the steps ahead (MovementController#aheadChanged).
+				// The same question, asked of the steps ahead (Headway#aheadChanged).
 				new Scenario("RC8", "在灌满水的竖井里往上游，头上 3 格处的水被人舀走两格，上面的水几刻就流下来补上：接着游，不当成“前方走不通了”重新规划", MINUTE, (a, bot, me) -> {
 					a.fill(-3, 16, -3, 6, 44, 3, Blocks.BEDROCK);
 					a.fill(0, 20, 0, 0, 33, 0, Blocks.WATER);
