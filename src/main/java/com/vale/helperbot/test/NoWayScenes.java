@@ -35,6 +35,38 @@ final class NoWayScenes {
 				}, c -> c.logHas("我过不去") || c.ended() && c.bot().getX() < c.arena().at(12, 41, 0).getX() ? Scenario.Outcome.fail("说到不了")
 						: c.ended() ? Scenario.Outcome.pass("绕过去了") : null),
 
+				// Many targets at once (see PathGoal#anyOf): the box holds them all (see RouteSearch#box), 2026-12-31.
+				new Scenario("LP17", "三块煤一起问：近的两块封在基岩里，100 格外的一块露天：框要围住远的那块，去得了，不能说到不了", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(3, 38, -5, 9, 46, 5, Blocks.BEDROCK);
+					a.set(6, 42, -2, Blocks.COAL_ORE);
+					a.set(6, 42, 2, Blocks.COAL_ORE);
+					a.set(0, Arena.SURFACE, 100, Blocks.COAL_ORE);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BREAD, 16);
+					return tripToMine(a.at(6, 42, -2), a.at(6, 42, 2), a.at(0, Arena.SURFACE, 100));
+				}, c -> !c.ended() ? null : c.bot().getBlockZ() - c.arena().origin.getZ() > 90 ? Scenario.Outcome.pass("去了远的那块")
+						: Scenario.Outcome.fail("没去成：" + c.bot().movement().failReason())),
+
+				new Scenario("LP18", "四块煤一起问，都在 20 多格外，中间一堵基岩墙，左右各 60 格：第一次框外 32 格看不到墙头，放大了再看，绕过去", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(10, 0, -60, 10, 80, 60, Blocks.BEDROCK);
+					a.set(20, Arena.SURFACE, -2, Blocks.COAL_ORE);
+					a.set(20, Arena.SURFACE, 2, Blocks.COAL_ORE);
+					a.set(22, Arena.SURFACE, 0, Blocks.COAL_ORE);
+					a.set(24, Arena.SURFACE, 1, Blocks.COAL_ORE);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BREAD, 16);
+					return tripToMine(a.at(20, Arena.SURFACE, -2), a.at(20, Arena.SURFACE, 2), a.at(22, Arena.SURFACE, 0), a.at(24, Arena.SURFACE, 1));
+				}, c -> !c.ended() ? null : c.bot().getBlockX() - c.arena().origin.getX() > 12 ? Scenario.Outcome.pass("绕过去了")
+						: Scenario.Outcome.fail("没绕过去：" + c.bot().movement().failReason())),
+
+				new Scenario("LP19", "几处一起问，远的几处高低差了三百多格，全围住就超过代价图装得下的：最远的不看，近的那块煤照样去", MINUTE, (a, bot, me) -> {
+					a.set(12, Arena.SURFACE, 0, Blocks.COAL_ORE);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BREAD, 16);
+					return tripToMine(a.at(12, Arena.SURFACE, 0), a.at(110, 290, 0), a.at(-110, -50, 0), a.at(0, 290, 110));
+				}, c -> !c.ended() ? null : c.bot().getBlockX() - c.arena().origin.getX() > 5 ? Scenario.Outcome.pass("去了近的那块")
+						: Scenario.Outcome.fail("没去成：" + c.bot().movement().failReason())),
+
 				// Trips that go part of the way at a time, and what they remember of it (see path/Seen; docs/data/back-and-forth-2026-12-23.txt).
 				new Scenario("LP1", "基岩里的走廊：直着往目标去 44 格是死胡同，真正的路在第 8 格的岔口，绕 30 格过去，目标 110 格外：要走到", 4 * MINUTE, (a, bot, me) -> {
 					a.fill(-3, 38, -4, 116, 46, 36, Blocks.BEDROCK);

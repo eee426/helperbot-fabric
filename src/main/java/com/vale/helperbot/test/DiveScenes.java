@@ -376,7 +376,7 @@ final class DiveScenes {
 					int spare = Mode.spareHealth(bot.getHealth());
 					var box = com.vale.helperbot.path.Snapshot.box(c.arena().level, from.getX() - 24, from.getY() - 40, from.getZ() - 24, from.getX() + 24, from.getY() + 10, from.getZ() + 24);
 					var boxLimits = new LocalPathfinder.Limits(24, 10, 40, Budgets.Route.WAY_NODES);
-					// As RouteSearch#startLocked: the bot and the target, and the margin round them.
+					// As RouteSearch#box has it for one target: the bot and the target, and the margin round them.
 					int across = Math.max(Math.abs(at.getX() - from.getX()), Math.abs(at.getZ() - from.getZ()));
 					var lockLimits = new LocalPathfinder.Limits(across + Budgets.Route.LOCK_MARGIN, Math.max(0, at.getY() - from.getY()) + Budgets.Route.LOCK_MARGIN,
 							Math.max(0, from.getY() - at.getY()) + Budgets.Route.LOCK_MARGIN, Budgets.Movement.LOCK_NODES);

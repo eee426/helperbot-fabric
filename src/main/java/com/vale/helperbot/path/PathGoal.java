@@ -51,14 +51,19 @@ public interface PathGoal {
 	}
 
 	/**
-	 * Blocks to mine from there, standing still, for the goal to hold: what's between the eye and a
-	 * buried block (see MineSpot#reachGoal). The search holds them to every rule a dig on the way is
-	 * held to, and a route that ends there hands them over with it (see LocalPathfinder.Result#work):
-	 * whoever the goal is for mines them, the route doesn't. Null or empty: no such work makes it the
-	 * goal from there.
+	 * What to mine from there, standing still, for the goal to hold: what's between the eye and a
+	 * buried block (see MineSpot#reachGoal). For a goal of many targets (see {@link #anyOf}) that's one for
+	 * each that could be had from there: which of them may be dug, and which takes least, is the search's to
+	 * say. It holds them to every rule a dig on the way is held to, and a route that ends there hands the
+	 * blocks over with it (see LocalPathfinder.Result#work): whoever the goal is for mines them, the route
+	 * doesn't. Empty: no such work makes it the goal from there.
 	 */
-	default List<BlockPos> toClear(BlockGetter world, BlockPos feet, double floor) {
-		return null;
+	default List<Clearing> toClear(BlockGetter world, BlockPos feet, double floor) {
+		return List.of();
+	}
+
+	/** Blocks to mine, in that order, for {@code goal} to hold (see {@link #toClear}). */
+	record Clearing(PathGoal goal, List<BlockPos> blocks) {
 	}
 
 	/**
@@ -184,14 +189,12 @@ public interface PathGoal {
 			}
 
 			@Override
-			public List<BlockPos> toClear(BlockGetter world, BlockPos feet, double floor) {
+			public List<Clearing> toClear(BlockGetter world, BlockPos feet, double floor) {
+				List<Clearing> each = new java.util.ArrayList<>();
 				for (PathGoal g : all) {
-					List<BlockPos> clear = g.toClear(world, feet, floor);
-					if (clear != null && !clear.isEmpty()) {
-						return clear;
-					}
+					each.addAll(g.toClear(world, feet, floor));
 				}
-				return null;
+				return each;
 			}
 
 			@Override

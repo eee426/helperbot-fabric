@@ -298,7 +298,7 @@ public final class Budgets {
 		/** Where it has been on a trip is kept by cubes this big (memory/Memory.Trip#been). */
 		public static final int BEEN_BLOCKS = 4;
 
-		/** Around the bot and the target: the way may lead a little off the straight line. */
+		/** Around the bot and where it's going (see RouteSearch#box): the way may lead a little off the straight line. */
 		public static final int LOCK_MARGIN = 32;
 
 		/** The same to the sides, the second time, when there was no way inside but one on past a side (see RouteSearch#lookWider). */

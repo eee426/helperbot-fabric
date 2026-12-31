@@ -73,7 +73,7 @@ final class Going {
 	/** Search windows in use (see LocalPathfinder#levels), and which of them it is. */
 	LocalPathfinder.Limits[] levels = LocalPathfinder.LEVELS;
 	int searchLevel;
-	/** It's a whole search (see RouteSearch#startLocked), this far past the bot and the target to the sides. */
+	/** It's a whole search (see RouteSearch#startLocked), this far past the bot and where it's going to the sides (see RouteSearch#box). */
 	boolean lockedSearch;
 	int lockedMargin;
 	/** It's through a protected area (see RouteSearch#startZoneSearch). */

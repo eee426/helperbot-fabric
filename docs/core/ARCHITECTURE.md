@@ -1,8 +1,8 @@
 # HelperBot 架构
 
-> 最后更新：2026-12-30（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
+> 最后更新：2026-12-31（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
-服务端约 3.88 万行（179 个文件，其中测试 `test/` 约 8,500 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
+服务端约 3.89 万行（179 个文件，其中测试 `test/` 约 8,500 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
 每条任务链实际怎么走、每个函数被测试跑过多少，看 `HelperBot 行为图.html`。
 
@@ -92,7 +92,7 @@
 | 规划落脚点时机器人多高多宽；站哪能打到它；从现在站的地方打不打得到 | `MineSpot#standing`；`Sight.attackSpot`；`Sight.canHit` |
 | 给目标加条件，或者“或”上别的地方，或者说它哪儿都可能成立 | `PathGoal.and`、`orAlso`、`withReach`、`anywhere`、`anywhereFrom`：没说的都照原来那个目标（背后是 `GoalLike`），范围、“别处多远”、“到这算不算完”会一起带过去；手写新的 lambda 就全丢了 |
 | 一堆目标里有没有到得了的、是哪个（不挖） | 任务里用 `WhichOne.WayTo`，一次搜完，别一个一个试；背后是 `MovementController#findWay` 配 `PathGoal.anyOf`、`wayReaches` |
-| 目标在哪成立（估计要靠它） | `PathGoal` 的 `reach`（目标周围多远都算）、`elsewhere`（别处至少多远，0 是哪儿都行）、`done`（到这里这一趟算不算完） |
+| 目标在哪成立（估计要靠它） | `PathGoal` 的 `reach`（目标周围多远都算）、`places`（一堆目标时每一处各在哪、各多远，框和代价图都看它）、`elsewhere`（别处至少多远，0 是哪儿都行）、`done`（到这里这一趟算不算完） |
 | 手上的路线是不是去现在这个目标的 | `MovementController#routeReachesGoal` |
 | 离开了手上的路（被推开、掉下去、打完架），能从哪几格接着走 | `Route#joins`；接回去是移动自己的事（`offRoute`），别处不用管 |
 | 这里是不是保护区；走出去往哪走 | `ProtectionZones.isProtected`；`ZoneExit` |
@@ -293,7 +293,7 @@
 | `Threats` | 有什么要伤它，照某条走法走会不会挨打、掉多少血。只答，不决定 |
 | `Footwork` | 下一刻往哪挪：试各种走法，挑挨打最少的。岸上和水里各一种走法（`Legs`） |
 | `Ground` | 四周 8 格内走得到的地面多高，哪里挡路、伤人；身体在上面走一刻、跳一刻、落一刻到哪（`go`） |
-| `RouteSearch` | 选哪种搜索、怎么看结果：全量搜索、窗口、洪水、保护区、边走边算下一段、接回原来的路（`startRejoin`）。这几件事都只在这里定：没找到路要不要放大再看（`lookWider`、`endsWhereItHasBeen`），算不算真没路（`nothingLeft`），一段路值不值得走（`worthIt`），换气时看多远（`window`） |
+| `RouteSearch` | 选哪种搜索、怎么看结果：全量搜索、窗口、洪水、保护区、边走边算下一段、接回原来的路（`startRejoin`）。这几件事都只在这里定：全量搜索的框多大（`box`：一堆目标就全围住，代价图装不下，`Limits#fitsMap`，才从最远的丢），没找到路要不要放大再看（`lookWider`、`endsWhereItHasBeen`），算不算真没路（`nothingLeft`），一段路值不值得走（`worthIt`），换气时看多远（`window`） |
 | `Doer` 和 `WalkStep` / `FallStep` / `PillarStep` / `BreatheStep` | 一步里的每件事（`path/Doing`）怎么一刻一刻做，每种一个，登记在 `StepInHand.DOERS`。走和游都是 `WalkStep`；挖、放、等水下来写在 `StepInHand` 里 |
 | `Hands` | 挖和放，全局总闸的执行层，工具选择。头在水下不许挖，只有封在水里时例外（`digOut`，只有换气层开关） |
 | `Body` | 碰撞、重力、摔伤、浮沉；被挡住时沿没挡的方向滑只有 `slide` 一处；打架时一刻一刻地走和游（`walk`、`swim`） |
@@ -330,7 +330,7 @@
 | `Asked` | 一次搜索问的是什么。没搜到路时比一比：再问还是同一个题目，就不搜第二遍（`RouteSearch#sameAgain`） |
 | `Changes`, `AfterRoute` | 路线走到这里，把世界改成了什么样。`Changes` 只记“哪一格现在是什么方块”；`AfterRoute` 是原世界叠上它，和真实世界同一种问法（`getBlockState`）。走法、终点判断、回空气的时间都问它 |
 | `Avoided` | 搜索暂时绕开的格子（同一步失败 3 次或超时，绕开 30 秒），分两种：“其实是实心的”，里面有方块的照样可以挖过去；“别再去的终点”，挖也不往那里挖 |
-| `PathStep`, `Doing`, `Candidate`, `PathGoal` | 一步和它的清单（`Doing`：每件事带计划几刻，规划记下，身体照着做）、一个候选（代价和真实刻数分开记）、路线可以在哪结束（`toClear`：到那里还要原地挖掉什么；`extraWork`：在那里干活比最好的地方多花多久） |
+| `PathStep`, `Doing`, `Candidate`, `PathGoal` | 一步和它的清单（`Doing`：每件事带计划几刻，规划记下，身体照着做）、一个候选（代价和真实刻数分开记）、路线可以在哪结束（`toClear`：到那里还要原地挖掉什么，一堆目标就每个都说，由搜索挑最省的；`extraWork`：在那里干活比最好的地方多花多久） |
 | `GoalLike` | 从别的目标改出来的目标的底子：自己没说的都照原来那个（`PathGoal.and` 那几个用它） |
 | `PathJob`, `Snapshot`, `Worlds` | 后台线程：主线程复制附近的区块（`Snapshot`），所有机器人共用 1 个后台线程在副本上算，换气的路、打架追怪的路不排队；等结果有两种：`await` 真游戏用，最多 1 毫秒，原地等；`paceForTests` 只在测试时用，睡着等；`Worlds` 让同一段代码在真实世界和副本上都能跑 |
 | `Air`, `Escape`, `EscapeAfter` | **水下的气量规则**：气的预算（剩余空气 + 允许扣的血）必须够它从当前位置出水。`Escape` 答“从这格游到能呼吸要多少刻”，不算挖；`EscapeAfter` 是路线改过的世界里的同一张表。寻路、换气、选目标都用它们 |
@@ -427,7 +427,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（335 个）的总表，把下面十份拼起来；编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（339 个）的总表，把下面十份拼起来；编号和 `REGRESSION_TESTS.md` 对应 |
 | `WalkScenes`, `NoWayScenes`, `KernelScenes`, `SwimScenes`, `DiveScenes`, `DigScenes`, `TaskScenes`, `HuntScenes`, `FightScenes`, `RuleScenes` | 场景本身，一类一份；哪份考什么见 `SCENES.md` 第 6 节 |
 | `RetiredScenes` | 退役的场景：平时不跑、不算进总数，写全编号才跑；为什么退役见 `RETIRED_SCENES.md` |
 | `SceneKit` | 不止一类场景要用的帮手；只有一类用的，在那一类自己的文件里 |

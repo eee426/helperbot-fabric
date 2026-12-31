@@ -190,6 +190,25 @@ final class SceneKit {
 
 	/** Off to {@code far} and nothing else; ends when the movement arrives or fails (and logs why). */
 	static com.vale.helperbot.bot.BotTask farTrip(BlockPos far, Mode mode) {
+		return trip("去远处", b -> b.movement().goTo(com.vale.helperbot.knowledge.Habitat.arrived(far, com.vale.helperbot.knowledge.Habitat.Layer.ANY),
+				far, mode, true));
+	}
+
+	/** The same, to where any one of {@code blocks} can be mined from, all of them asked for at once; the nearest goes first, as the target. */
+	static com.vale.helperbot.bot.BotTask tripToMine(BlockPos... blocks) {
+		return trip("去挖这几个里的一个", b -> b.movement().goTo(anyToMine(b, blocks), blocks[0], Mode.NORMAL));
+	}
+
+	/** Where any of {@code blocks} can be mined from, with the quickest tool it has: what gathering asks for one (see GatherTask#goNear). */
+	static com.vale.helperbot.path.PathGoal anyToMine(BotPlayer bot, BlockPos... blocks) {
+		var level = bot.level();
+		return com.vale.helperbot.path.PathGoal.anyOf(java.util.Arrays.stream(blocks).map(b -> com.vale.helperbot.path.MineSpot.reachGoal(b, com.vale.helperbot.path.MineSpot.reach(bot),
+				com.vale.helperbot.path.MineSpot.standing(bot).eyeHeight(), com.vale.helperbot.path.MineSpot.exposed(level, b),
+				!com.vale.helperbot.guard.Guard.ofTheSea(level.getBlockState(b)),
+				com.vale.helperbot.path.BreakTimes.ticks(bot.getInventory(), level, b, level.getBlockState(b)))).toList());
+	}
+
+	private static com.vale.helperbot.bot.BotTask trip(String what, java.util.function.Consumer<BotPlayer> setOff) {
 		return new com.vale.helperbot.bot.BotTask() {
 			private boolean sent;
 
@@ -197,8 +216,7 @@ final class SceneKit {
 			public Status tick(BotPlayer b) {
 				if (!sent) {
 					sent = true;
-					b.movement().goTo(com.vale.helperbot.knowledge.Habitat.arrived(far, com.vale.helperbot.knowledge.Habitat.Layer.ANY),
-							far, mode, true);
+					setOff.accept(b);
 				}
 				var status = b.movement().status();
 				if (status == com.vale.helperbot.bot.MovementController.Status.FAILED) {
@@ -214,7 +232,7 @@ final class SceneKit {
 
 			@Override
 			public String describe() {
-				return "去远处";
+				return what;
 			}
 		};
 	}

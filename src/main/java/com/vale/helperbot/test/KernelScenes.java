@@ -507,6 +507,21 @@ final class KernelScenes {
 							: Scenario.Outcome.fail("没找到，看了 " + search.nodes() + " 格");
 				}),
 
+				new Scenario("RG13", "问寻路内核：困在基岩里，左右各埋着一块煤，都要先挖开挡着的一格：排在前面的那块隔着石头（空手 150 刻），后面的隔着泥土（15 刻），一起问，要挖泥土", 20, (a, bot, me) -> {
+					a.fill(-4, 38, -4, 4, 46, 4, Blocks.BEDROCK);
+					a.fill(0, 41, 0, 0, 42, 0, Blocks.AIR);
+					a.set(1, 42, 0, Blocks.STONE);
+					a.set(2, 42, 0, Blocks.COAL_ORE);
+					a.set(-1, 42, 0, Blocks.DIRT);
+					a.set(-2, 42, 0, Blocks.COAL_ORE);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					return null;
+				}, c -> {
+					var r = mineRoute(c, c.arena().at(2, 42, 0), c.arena().at(-2, 42, 0));
+					return !r.reachesGoal() ? Scenario.Outcome.fail("内核说到不了")
+							: List.of(c.arena().at(-1, 42, 0)).equals(r.work()) ? Scenario.Outcome.pass("挖开泥土") : Scenario.Outcome.fail("挖的是 " + r.work());
+				}),
+
 				new Scenario("RG10", "问寻路内核：真的海底（从实测存档复制，scenes/slow.bin，种子 18049787748125），路线自己挖过口子、又堵掉原来出路的水里，4 万格以内往远处去：20 秒以内想完（实测：从这种水里出去要多久，每问一次都从头找一遍，4.6 万次，想了 58 秒）", 120, (a, bot, me) -> {
 					int x = wholeTiles(a.origin.getX(), 109), z = wholeTiles(a.origin.getZ(), 10);
 					if (!a.paste("slow.bin", x, z, -10)) {
@@ -679,18 +694,15 @@ final class KernelScenes {
 		return origin - Math.floorDiv(origin - there, 16) * 16;
 	}
 
-	/** The kernel's own search from the bot for a place to mine {@code block} from, as gathering asks (see GatherTask#goNear). */
-	private static LocalPathfinder.Result mineRoute(Scenario.Context c, BlockPos block) {
+	/** The kernel's own search from the bot for a place to mine any of {@code blocks} from (see SceneKit#anyToMine). */
+	private static LocalPathfinder.Result mineRoute(Scenario.Context c, BlockPos... blocks) {
 		BotPlayer bot = c.bot();
 		var level = c.arena().level;
 		var limits = new LocalPathfinder.Limits(16, 16, 16, Budgets.Movement.LOCK_NODES);
 		var world = com.vale.helperbot.path.Snapshot.around(level, bot.blockPosition(), limits, bot.movement().headUnderwater());
-		var goal = com.vale.helperbot.path.MineSpot.reachGoal(block, com.vale.helperbot.path.MineSpot.reach(bot), com.vale.helperbot.path.MineSpot.standing(bot).eyeHeight(),
-				com.vale.helperbot.path.MineSpot.exposed(level, block), !com.vale.helperbot.guard.Guard.ofTheSea(level.getBlockState(block)),
-				com.vale.helperbot.path.BreakTimes.ticks(bot.getInventory(), level, block, level.getBlockState(block)));
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
 		var search = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.spareHealth(bot.getHealth()), bot.blockPosition(), bot.getY(),
-				goal, block, false, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null, false);
+				anyToMine(bot, blocks), blocks[0], false, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null, false);
 		while (!search.step(1_000_000_000L)) {
 			// on this thread, to the end
 		}

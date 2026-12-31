@@ -66,6 +66,8 @@ final class BlockMap {
 	private static final byte NEW = 0, OPEN = 1, SETTLED = 2;
 	/** The low bits of a queue entry: the block's index. */
 	private static final long INDEX = (1L << 24) - 1;
+	/** Most blocks a window may have for a map of it: as many as have an index (see {@link #INDEX}). */
+	static final long MOST = INDEX;
 	/** In a block's kind: what's said of going into it (see {@link #entries}), where; first what each step costs (see {@link #step}). */
 	private static final int INTO = STANCES * 3 * 3, PAST = INTO + STANCES * 3, HEAD_WATER = PAST + 1, KIND = HEAD_WATER + 1, FEET_SWIMS = KIND + 1,
 			THIRD = FEET_SWIMS + 1, ENTRIES = THIRD + STANCES * 2 * 2;
@@ -176,7 +178,7 @@ final class BlockMap {
 		ny = maxY - minY + 1;
 		nz = maxZ - minZ + 1;
 		long n = (long) nx * ny * nz;
-		if (n > INDEX) {
+		if (n > MOST) {
 			throw new IllegalArgumentException("window too big for the block map: " + n + " blocks");
 		}
 		dist = new double[(int) n];

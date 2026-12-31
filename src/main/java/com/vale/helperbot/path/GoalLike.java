@@ -29,7 +29,7 @@ abstract class GoalLike implements PathGoal {
 	}
 
 	@Override
-	public List<BlockPos> toClear(BlockGetter world, BlockPos feet, double floor) {
+	public List<Clearing> toClear(BlockGetter world, BlockPos feet, double floor) {
 		return goal.toClear(world, feet, floor);
 	}
 

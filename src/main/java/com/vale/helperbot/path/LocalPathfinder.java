@@ -44,6 +44,12 @@ public final class LocalPathfinder {
 					&& at.getY() - middle.getY() <= up && middle.getY() - at.getY() <= down;
 		}
 
+		/** The cost map can take in all of it (see BlockMap#MOST): a search of a bigger one would come to nothing. */
+		public boolean fitsMap() {
+			long side = 2L * radiusXZ + 1;
+			return side * side * (up + down + 1L) <= BlockMap.MOST;
+		}
+
 		/** The same window, but at least {@code blocks} each way. */
 		public Limits holding(int blocks) {
 			return new Limits(Math.max(radiusXZ, blocks), Math.max(up, blocks), Math.max(down, blocks), maxNodes);
@@ -359,9 +365,8 @@ public final class LocalPathfinder {
 				steps.add(breath);
 			}
 			if (!reachOnly) {
-				List<BlockPos> clear = goal.toClear(afterRoute(node), node.pos, node.floor);
-				if (clear != null && !clear.isEmpty()) {
-					workHere(node, clear); // (the last to ask of the world here: it mines in it)
+				for (PathGoal.Clearing clearing : goal.toClear(afterRoute(node), node.pos, node.floor)) {
+					workHere(node, clearing); // (the last to ask of the world here: it mines in it)
 				}
 			}
 			for (Candidate c : steps) {
@@ -1124,8 +1129,9 @@ public final class LocalPathfinder {
 			double favor = favored == NO_ROUTE ? 1 : Budgets.Search.FAVOR_PREVIOUS;
 			// The most it may be under water on a breath, as this search has it (see BlockMap#offer).
 			double breath = air.limited() && air.full() < Air.UNLIMITED ? air.full() : Double.POSITIVE_INFINITY;
+			List<PathGoal.Place> places = placesHere();
 			if (keptMaps != null && level instanceof Snapshot world) {
-				mapKey = new KeptMaps.Key(origin, x0, y0, z0, x1, y1, z1, target, horizontalOnly, goal.places(), mode,
+				mapKey = new KeptMaps.Key(origin, x0, y0, z0, x1, y1, z1, target, horizontalOnly, places, mode,
 						sprintSwim(), mode.maxDropFor(startNode.spare), canBuild, favor, breath, Math.max(0, air.workTicks()), seen == null ? 0 : seen.version());
 				map = keptMaps.take(mapKey, world, inventory, favoredSet);
 			}
@@ -1135,13 +1141,29 @@ public final class LocalPathfinder {
 				mapNanosBefore = map.nanos();
 				map.by(escape);
 			} else {
-				map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), goal.places(),
+				map = new BlockMap(level, inventory, mode, target, horizontalOnly, travel, origin, x0, y0, z0, x1, y1, z1, sprintSwim(), places,
 						favored, favor, mode.maxDropFor(startNode.spare), canBuild, breath, Math.max(0, air.workTicks()), seen, escape);
 			}
 		}
 		double h = map.ticks(pos, under, enough), other = elsewhere * map.perBlock();
 		atLeast = map.atLeast && h < other;
 		return Math.min(h, other);
+	}
+
+	/**
+	 * Where the goal may hold, for the map (see PathGoal#places). Gone through whole with the target in the window, the search ends in
+	 * the window or nowhere: the places past it are left out. With them in, the map would price the way out to them (see
+	 * BlockMap#beyondOthers), and the search would go to the window's edge after what it can't get to.
+	 */
+	private List<PathGoal.Place> placesHere() {
+		List<PathGoal.Place> all = goal.places();
+		if (!whole || !inWindow(target)) {
+			return all;
+		}
+		return all.stream().filter(p -> {
+			int r = (int) Math.ceil(p.reach());
+			return p.from() == null || new Limits(limits.radiusXZ() + r, limits.up() + r, limits.down() + r, 0).holds(origin, BlockPos.containing(p.from()));
+		}).toList();
 	}
 
 	/**
@@ -1250,7 +1272,7 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * The goal's work in place from {@code node} (see PathGoal#toClear), held to every rule a dig on the way is
+	 * Work in place from {@code node} for its goal to hold (see PathGoal#toClear), held to every rule a dig on the way is
 	 * (see {@link Doings#dig}): allowed, not by lava, with the head out of the water when each block is mined, and
 	 * in one breath. Not its own floor: digging that out is a way down (DigDownMove), and it would no longer stand
 	 * where it reckoned to mine from. If it holds, a node for "there, with that done" goes in the open set at what
@@ -1261,14 +1283,14 @@ public final class LocalPathfinder {
 	 * <p>Planned with the route, not left to the gathering to work out after it: block by block in the world as it
 	 * then is, that would dig out its own floor as "in the way" (IC2).
 	 */
-	private void workHere(Node node, List<BlockPos> clear) {
+	private void workHere(Node node, PathGoal.Clearing clearing) {
 		doings.stance(node);
 		if (!doings.mayDig()) {
 			return;
 		}
 		BlockPos p = node.pos;
 		Doings work = doings.start();
-		for (BlockPos b : clear) {
+		for (BlockPos b : clearing.blocks()) {
 			if (b.equals(p.below()) || b.equals(p) || b.equals(p.above()) || nearLava(b)) {
 				return;
 			}
@@ -1290,7 +1312,7 @@ public final class LocalPathfinder {
 		if (!work.dug || airAfter(node, done) < 0) {
 			return;
 		}
-		open.add(arrived(node, done.cost() + goal.extraWork(here, p, node.floor), done.step().toBreak()));
+		open.add(arrived(node, done.cost() + clearing.goal().extraWork(here, p, node.floor), done.step().toBreak()));
 	}
 
 	/** It may sprint-swim where fully under water (see GameFacts#SPRINT_SWIM_SPEED): food enough, a mode that sprints. */

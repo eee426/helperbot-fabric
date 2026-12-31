@@ -146,11 +146,12 @@ public final class MineSpot {
 			}
 
 			@Override
-			public java.util.List<BlockPos> toClear(BlockGetter w, BlockPos p, double floor) {
-				if (mustSee) {
-					return null;
+			public java.util.List<Clearing> toClear(BlockGetter w, BlockPos p, double floor) {
+				if (mustSee || !inReach(w, p, floor)) {
+					return java.util.List.of();
 				}
-				return inReach(w, p, floor) ? clearing(w, in.eye(w, p, floor), block) : null;
+				java.util.List<BlockPos> blocks = clearing(w, in.eye(w, p, floor), block);
+				return blocks.isEmpty() ? java.util.List.of() : java.util.List.of(new Clearing(this, blocks));
 			}
 
 			@Override

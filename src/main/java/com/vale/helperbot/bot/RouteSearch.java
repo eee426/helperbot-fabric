@@ -172,7 +172,7 @@ final class RouteSearch {
 		return job.hitNodeLimit() ? "（搜到上限，没搜完）" : "";
 	}
 
-	/** The box around the bot and the target, one search, to the end (and maybe a wider one: {@link #lookWider}): see MovementController#goTo. */
+	/** The box around the bot and where it's going (see {@link #box}), one search, to the end (and maybe a wider one: {@link #lookWider}): see MovementController#goTo. */
 	void startLocked() {
 		c.go.searchedNodes = 0;
 		startLocked(Budgets.Route.LOCK_MARGIN, c.go.trip.lockNodes);
@@ -181,11 +181,11 @@ final class RouteSearch {
 	/**
 	 * It found no way, but from somewhere it got to there was one on past a side of the box: whether that one leads round to
 	 * the target it hasn't seen, and "surely no way there" was said of a target behind a long wall (LP16). So once more, further to the
-	 * sides, as far as the box of the furthest target goes and no further. Where nothing led out of the box, shut in, that's
+	 * sides, as far as the box goes for a target at the very edge of what it searches whole (see Budgets.Movement#LOCK_RANGE) and no further. Where nothing led out of the box, shut in, that's
 	 * the answer: it's most of them. False if it's not to be looked at again.
 	 */
 	private boolean lookWider(PathJob job) {
-		int across = Math.max(Math.abs(c.go.target.getX() - c.feet().getX()), Math.abs(c.go.target.getZ() - c.feet().getZ()));
+		int across = job.limits().radiusXZ() - c.go.lockedMargin; // (what the box went out to, less what it went past that)
 		int wider = Math.min(Budgets.Route.LOCK_WIDER, Budgets.Movement.LOCK_RANGE + Budgets.Route.LOCK_MARGIN - across);
 		if (job.result().reachesGoal() || job.hitNodeLimit() || !job.moreToTheSides() || c.go.lockedMargin >= wider) {
 			return false;
@@ -200,9 +200,7 @@ final class RouteSearch {
 		c.go.lockedMargin = margin;
 		c.go.zoneSearch = false;
 		BlockPos from = c.feet();
-		int across = Math.max(Math.abs(c.go.target.getX() - from.getX()), Math.abs(c.go.target.getZ() - from.getZ()));
-		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(across + margin, Math.max(0, c.go.target.getY() - from.getY()) + Budgets.Route.LOCK_MARGIN,
-				Math.max(0, from.getY() - c.go.target.getY()) + Budgets.Route.LOCK_MARGIN, nodes);
+		LocalPathfinder.Limits limits = box(from, margin, nodes);
 		long started = System.nanoTime();
 		Snapshot world = Snapshot.around(c.bot.level(), from, limits, c.airProfile().limited());
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
@@ -211,6 +209,33 @@ final class RouteSearch {
 		started(startSearch(world, from, c.floor(), limits, c.go.goal, c.go.target, c.go.horizontalOnly, null, true, false).trace(c.bot, "locked"), from);
 		c.go.lockedSearch = true;
 		c.go.search.await(Budgets.Route.PLAN_WAIT_NANOS);
+	}
+
+	/**
+	 * Round {@code from} and the target, so far past them ({@code margin} to the sides). A goal that holds round many places (see
+	 * PathGoal#places) has them all in it, from the nearest on: what's past the box can't be got to, however short the way, and which of
+	 * them is the quickest to get to nobody knows yet. As many as the cost map can take in; the furthest are left out.
+	 */
+	private LocalPathfinder.Limits box(BlockPos from, int margin, int nodes) {
+		List<BlockPos> ends = new java.util.ArrayList<>();
+		if (c.go.wayTargets == null) { // (if there are any, this is the look after the flood, for the nearest alone: see #endWay)
+			c.go.goal.places().stream().filter(p -> p.from() != null).forEach(p -> ends.add(BlockPos.containing(p.from())));
+			ends.sort(java.util.Comparator.comparingDouble(from::distSqr));
+		}
+		ends.add(0, c.go.target);
+		int across = 0, up = 0, down = 0;
+		LocalPathfinder.Limits box = null;
+		for (BlockPos at : ends) {
+			across = Math.max(across, Math.max(Math.abs(at.getX() - from.getX()), Math.abs(at.getZ() - from.getZ())));
+			up = Math.max(up, at.getY() - from.getY());
+			down = Math.max(down, from.getY() - at.getY());
+			LocalPathfinder.Limits more = new LocalPathfinder.Limits(across + margin, up + Budgets.Route.LOCK_MARGIN, down + Budgets.Route.LOCK_MARGIN, nodes);
+			if (box != null && !more.fitsMap()) {
+				break;
+			}
+			box = more;
+		}
+		return box;
 	}
 
 	/** What {@link #startLocked} came to. No is only believed with the head out: see {@link MovementController.Why#NO_WAY}. */

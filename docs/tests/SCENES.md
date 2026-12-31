@@ -60,14 +60,14 @@ new Scenario("S1", "跨过沟走到你身边", 2 * MINUTE, (a, bot, me) -> {
 | 判过没过 | `Scenario.has`；`Context` 的 `ended`、`count`、`logHas`、`logCount` | `Scenario` |
 | 只看怎么样、不判输赢 | `measuredOnly` | `Scenario` |
 | 放好机器人；给东西；附魔工具；受伤挨饿 | `teleport`；`give`；`efficient`；`hungry` | `SceneKit` |
-| 只走路，不干活 | 走到附近 `farTrip`，走到那一格 `toCell`；先等场景稳了再开始 `first` | `SceneKit` |
+| 只走路，不干活 | 走到附近 `farTrip`，走到那一格 `toCell`，走到几块里随便哪块挖得到的地方 `tripToMine`（只要那个目标：`anyToMine`）；先等场景稳了再开始 `first` | `SceneKit` |
 | 直接问寻路一次 | `searched`、`searchFor` | `SceneKit` |
 | 每一步和计划对时间 | `timeSteps`、`timeDoings`。背后只有一个钩子（`StepInHand.stepTap`），后开的会顶掉先开的；`DigScenes` 的 `timeWay` 用的也是它 | `SceneKit` |
 | 把一个区块设成保护区；瀑布悬崖 | `protect`；`cliffWithWaterfall` | `SceneKit` |
 | 机器人路上挖一格就往它头上倒水（让它挖不了） | `waterOnItsHead` | `SceneKit` |
 | 地窖；1×1 的深坑里要放工作台（一次给出一整个场景） | `cellar`；`pit` | `WalkScenes` |
 | 一大片沟或岩浆挡着：绕过去了，没在边上来回走 | `roundTheEdge` | `NoWayScenes` |
-| 挖某一块站哪；量估计准不准 | `mineRoute`；`ruler` | `KernelScenes` |
+| 挖某一块（或者几块里的一块）站哪；量估计准不准 | `mineRoute`；`ruler` | `KernelScenes` |
 | 水洞；顶上封死、空气在旁边的水池；把气降到刚好要去换；挖着走的路对时间 | `airHole`；`inRoofedPool`；`needsAirNow`；`dugOnTime` | `SwimScenes` |
 | 头一直没进水，去别处找了 | `staysDry` | `DiveScenes` |
 | 岩浆池；抗火；整趟路合计对时间 | `lavaPool`；`fireproof`；`timeWay`、`onTime` | `DigScenes` |
