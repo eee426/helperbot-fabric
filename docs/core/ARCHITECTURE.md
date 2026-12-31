@@ -146,7 +146,7 @@
 | 群系里有多少某种方块；刷什么怪 | `BiomeHints.perChunk`、`biomesFor`；`Spawning.spawns` |
 | 哪些结构有它；去哪一个 | `StructureIndex.holding`（方块）、`spawning`（生物）；找方块 `StructureOdds.nearestWorthIt`，找生物只比距离 `StructureIndex.nearest` |
 | **任务** | |
-| 附近这些里，先去哪一个（挖的、打的、接奶装鱼的、地上捡的、装水的、补方块的） | `task/WhichOne`。各步骤只说要什么样的、到了还要多久、能拿几个。还有哪些能去，也问它（`blocks`、`around`、`lying`） |
+| 附近这些里，先去哪一个（挖的、打的、接奶装鱼的、地上捡的、装水的、补方块的） | `task/WhichOne`。各步骤只说要什么样的、到了还要多久、能拿几个。还有哪些能去，也问它（`blocks`、`around`、`lying`）。以后新加的对方块、对生物的交互，只要是从几个里挑一个走过去，都走它，别在任务里另写。规划器还没接进来（`MODULES_2026-12.md` 第三节第 3 步） |
 | 下单的玩家现在在哪 | `BotPlayer#current`：死过、重进过以后，原来那个玩家对象就停在老地方了；跟玩家说话 `BotPlayer#say` 已经用它 |
 | 这件东西是不是任务要的；路过捡不捡 | `BotPlayer#taskWants`；`BotPlayer#wantsPickup`（多一样：存一些搭路的方块） |
 | 一趟路为什么没走成 | `MovementController#whyFailed`，只有三种（`Why`）：没有路（全搜过了，搜到上限也算）、缺方块、这次没走成（没找到、绕圈、卡住、半路挖不了）。别看失败的那句话猜 |
