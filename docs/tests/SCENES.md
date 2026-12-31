@@ -29,7 +29,7 @@
 | 什么时候开始干活 | 搭完等 120 刻再开始，让水流完、方块落定。机器人这时已经在场上了，放在水里会先憋掉 120 刻的气，放在岩浆里会先烧着 |
 | 时限 | 按游戏时间算，从开始干活算起。另外真实时间最多 3 分钟 |
 
-服务器是全速跑的，大约比真实时间快十倍；机器人在后台想路，却按真实时间算。想一次路要 5 秒，场景里就过去了将近一分钟。**要搜一大片的场景，时限给宽一点。**
+服务器是全速跑的，机器人不想路的时候，比真实时间快二十来倍。它在后台想路时，服务器每刻停下来等，最多 40 毫秒：想 5 秒，场景里过去 6 秒左右。四份一起跑、开着 `-Hcheck` 时想得更慢。**要搜一大片的场景，时限给宽一点。**
 
 ## 3. 样板
 
@@ -56,7 +56,7 @@ new Scenario("S1", "跨过沟走到你身边", 2 * MINUTE, (a, bot, me) -> {
 
 | 要做什么 | 用什么 | 在哪 |
 |---|---|---|
-| 摆地形 | `set`、`fill`、`tree`、`spawn`、`paste`（贴真实存档的一块） | `Arena` |
+| 摆地形；相对坐标换成世界坐标 | `set`、`fill`、`tree`、`spawn`、`paste`（贴真实存档的一块）；`at` | `Arena` |
 | 判过没过 | `Scenario.has`；`Context` 的 `ended`、`count`、`logHas`、`logCount` | `Scenario` |
 | 只看怎么样、不判输赢 | `measuredOnly` | `Scenario` |
 | 放好机器人；给东西；附魔工具；受伤挨饿 | `teleport`；`give`；`efficient`；`hungry` | `SceneKit` |
@@ -65,7 +65,7 @@ new Scenario("S1", "跨过沟走到你身边", 2 * MINUTE, (a, bot, me) -> {
 | 每一步和计划对时间 | `timeSteps`、`timeDoings`。背后只有一个钩子（`StepInHand.stepTap`），后开的会顶掉先开的；`DigScenes` 的 `timeWay` 用的也是它 | `SceneKit` |
 | 把一个区块设成保护区；瀑布悬崖 | `protect`；`cliffWithWaterfall` | `SceneKit` |
 | 机器人路上挖一格就往它头上倒水（让它挖不了） | `waterOnItsHead` | `SceneKit` |
-| 地窖；1×1 的深坑（要放工作台） | `cellar`；`pit` | `WalkScenes` |
+| 地窖；1×1 的深坑里要放工作台（一次给出一整个场景） | `cellar`；`pit` | `WalkScenes` |
 | 一大片沟或岩浆挡着：绕过去了，没在边上来回走 | `roundTheEdge` | `NoWayScenes` |
 | 挖某一块站哪；量估计准不准 | `mineRoute`；`ruler` | `KernelScenes` |
 | 水洞；顶上封死、空气在旁边的水池；把气降到刚好要去换；挖着走的路对时间 | `airHole`；`inRoofedPool`；`needsAirNow`；`dugOnTime` | `SwimScenes` |
@@ -103,10 +103,10 @@ new Scenario("S1", "跨过沟走到你身边", 2 * MINUTE, (a, bot, me) -> {
    | `FightScenes` | 挨打的时候：活没活下来、手上的活干没干完 |
    | `RuleScenes` | 不许做的和听指挥的：保护区、限制、指令、名字、召唤 |
 
-   没用了的不删，搬进 `RetiredScenes`，平时不跑。什么样的才算没用、怎么搬，见 `RETIRED_SCENES.md`。
+   没用了的不删，搬进 `RetiredScenes`，平时不跑，写全编号才跑。什么样的才算没用、怎么搬，见 `RETIRED_SCENES.md`。
 
-3. **分四份跑的名单**：`work/parts4.txt` 按编号开头分。新起的字母要自己加进去，不然跑全部时会漏掉它，还没有任何提示。
-4. **文档**：`REGRESSION_TESTS.md` 加一行（编号、搭法、期望、来历）；场景总数写在 `ARCHITECTURE.md`、`DEV_GUIDELINES.md` 第 6 节和 `REGRESSION_TESTS.md` 开头，跟着改。
+3. **分四份跑的名单**：`work/parts4.txt`，按编号开头分（`work/all.ps1` 照它开四份）。新起的字母要自己加进去，不然四份都跑不到它，还没有任何提示。RC 开头的要放在同一份（为什么见 `SCENE_ISSUES.md`）。
+4. **文档**：`REGRESSION_TESTS.md` 加一行（编号、搭法、期望、来历）；场景总数写在 `README.md`、`ARCHITECTURE.md`、`DEV_GUIDELINES.md` 第 6 节和 `REGRESSION_TESTS.md` 开头，跟着改。
 
 结果在 `run\scenario-report.md`。挂了看哪里：`run\fail-logs\` 里有那一场的全部日志和机器人旁边都有谁；它为什么那样决定，看 `run\scenario-trace.jsonl`（用 `scripts\trace.ps1` 筛）。
 
