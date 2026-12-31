@@ -30,6 +30,9 @@ level-type=minecraft\:flat
 generator-settings=$($flat.Replace(':', '\:'))
 spawn-protection=0
 max-tick-time=-1
+# The world is deleted after: no waiting for the disk at each chunk written.
+sync-chunk-writes=false
+region-file-compression=lz4
 view-distance=6
 simulation-distance=6
 "@ | ForEach-Object { [System.IO.File]::WriteAllText((Join-Path $run "server.properties"), $_, [System.Text.UTF8Encoding]::new($false)) }

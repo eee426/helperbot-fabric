@@ -57,10 +57,18 @@ public final class ScenarioRunner {
 		this.viewDistance = server.getPlayerList().getViewDistance();
 		this.difficulty = server.overworld().getDifficulty();
 		this.scenarios = scenarios;
+		if (!scenarios.isEmpty()) {
+			keepLoaded(0, true);
+		}
+	}
+
+	/** Which scenes this server was started for; null if it wasn't. */
+	static String requested() {
+		return System.getenv("HELPERBOT_SCENARIOS");
 	}
 
 	public static void startIfRequested(MinecraftServer server) {
-		String wanted = System.getenv("HELPERBOT_SCENARIOS");
+		String wanted = requested();
 		if (wanted == null || wanted.isBlank()) {
 			return;
 		}
@@ -137,23 +145,15 @@ public final class ScenarioRunner {
 
 	private void setup(Scenario s) {
 		ServerLevel level = server.overworld();
-		BlockPos origin = new BlockPos((index + 1) * SPACING, Arena.SURFACE, 0);
-		// Kept loaded for the whole scene, like the chunks around a player who has been there a while
-		// (the bot's own view only loads over the next few ticks, and the first scan comes sooner).
-		if (!forced) {
-			forced = true;
-			for (int cx = -LOADED; cx <= LOADED; cx++) {
-				for (int cz = -LOADED; cz <= LOADED; cz++) {
-					level.setChunkForced((origin.getX() >> 4) + cx, (origin.getZ() >> 4) + cz, true);
-				}
-			}
-		}
+		BlockPos origin = originOf(index);
 		// Blocks and water only tick once a chunk's entities have loaded, off the server thread: at
 		// this speed that can be a good part of a scene, with water standing still over a hole.
 		if (ticks < LOAD_MAX && !(level.isPositionEntityTicking(origin) && level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(origin)))) {
 			return;
 		}
-		forced = false;
+		if (index + 1 < scenarios.size()) {
+			keepLoaded(index + 1, true); // (its ground is made while this one runs)
+		}
 		arena = new Arena(level, origin);
 		arena.clearMobs(64);
 		FakePlayer requester = FakePlayer.get(level);
@@ -199,15 +199,20 @@ public final class ScenarioRunner {
 	private static final int SETTLE = 120;
 	/** Most ticks to wait for a scene's chunks to be ticking (see setup). */
 	private static final int LOAD_MAX = 6000;
-	private boolean forced;
 
-	private void unload() {
-		if (arena == null) {
-			return;
-		}
+	private static BlockPos originOf(int which) {
+		return new BlockPos((which + 1) * SPACING, Arena.SURFACE, 0);
+	}
+
+	/**
+	 * The chunks round a scene, till it ends: like those round a player who has been there a while (the bot's
+	 * own view only loads over the next few ticks, and the first scan comes sooner).
+	 */
+	private void keepLoaded(int which, boolean on) {
+		BlockPos origin = originOf(which);
 		for (int cx = -LOADED; cx <= LOADED; cx++) {
 			for (int cz = -LOADED; cz <= LOADED; cz++) {
-				arena.level.setChunkForced((arena.origin.getX() >> 4) + cx, (arena.origin.getZ() >> 4) + cz, false);
+				server.overworld().setChunkForced((origin.getX() >> 4) + cx, (origin.getZ() >> 4) + cz, on);
 			}
 		}
 	}
@@ -279,7 +284,7 @@ public final class ScenarioRunner {
 		server.getPlayerList().setViewDistance(viewDistance);
 		server.setDifficulty(difficulty, true);
 		server.overworld().setDayTime(DAY);
-		unload();
+		keepLoaded(index, false);
 		step = Step.WAIT;
 		ticks = 0;
 	}

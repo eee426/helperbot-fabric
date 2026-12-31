@@ -4,8 +4,10 @@ import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.HelperBot;
 
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -29,7 +31,8 @@ public final class PathJob {
 
 	private final LocalPathfinder search;
 	private final AtomicBoolean cancelled = new AtomicBoolean();
-	private volatile boolean done;
+	/** Counted down once the search has ended, however it did. */
+	private final CountDownLatch ended = new CountDownLatch(1);
 	private volatile boolean failed;
 	/** What went wrong, if it failed (for the bot's log). */
 	private volatile String error;
@@ -96,7 +99,7 @@ public final class PathJob {
 		com.vale.helperbot.trace.Trace.event(who, "search.start", m);
 		traceKind = kind;
 		traceWho = who;
-		if (done) {
+		if (done()) {
 			traceEnd(); // (done before it was asked: a short search)
 		}
 		return this;
@@ -130,7 +133,7 @@ public final class PathJob {
 			failed = true;
 		} finally {
 			nanos = System.nanoTime() - started - others;
-			done = true;
+			ended.countDown();
 			traceEnd();
 		}
 	}
@@ -141,25 +144,30 @@ public final class PathJob {
 	 */
 	public boolean await(long maxNanos) {
 		long until = System.nanoTime() + maxNanos;
-		while (!done && System.nanoTime() < until) {
+		while (!done() && System.nanoTime() < until) {
 			Thread.onSpinWait();
 		}
-		return done;
+		return done();
 	}
 
 	/**
 	 * Test runs only: the scene runner ticks the server as fast as it can, many times faster than
 	 * the 20 ticks a second of a real server, while the background search runs at its own real
 	 * speed. Without this, a search a real server has back within a tick or two would span dozens
-	 * of test ticks, and the scenes would test a much slower bot than players get. Returns the time
-	 * waited (not the bot's own time: see Perf#testWait).
+	 * of test ticks, and the scenes would test a much slower bot than players get. Asleep, not spinning as in
+	 * {@link #await}: with four servers side by side, the spinning would keep the searches off the processor (W65).
+	 * Returns the time waited (not the bot's own time: see Perf#testWait).
 	 */
 	public long paceForTests() {
-		if (TEST_TICK_NANOS == 0 || done) {
+		if (TEST_TICK_NANOS == 0 || done()) {
 			return 0;
 		}
 		long started = System.nanoTime();
-		await(TEST_TICK_NANOS);
+		try {
+			ended.await(TEST_TICK_NANOS, TimeUnit.NANOSECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
 		return System.nanoTime() - started;
 	}
 
@@ -171,7 +179,7 @@ public final class PathJob {
 			|| (System.getenv("HELPERBOT_SOAK") != null && System.getenv("HELPERBOT_SOAK_REALTIME") == null) ? 40_000_000 : 0;
 
 	public boolean done() {
-		return done;
+		return ended.getCount() == 0;
 	}
 
 	public void cancel() {
