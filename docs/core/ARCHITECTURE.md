@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-30（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
-服务端约 3.87 万行（178 个文件，其中测试 `test/` 约 8,500 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
+服务端约 3.88 万行（179 个文件，其中测试 `test/` 约 8,500 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
 每条任务链实际怎么走、每个函数被测试跑过多少，看 `HelperBot 行为图.html`。
 
@@ -91,7 +91,7 @@
 | 不挖不放，从这格走得到旁边那一列吗、落在哪一格（走、上半格、跳、落） | `path/moves/OnFoot#into`，连脚多高一起给：寻路、打架的脚下（`bot/Ground`）都问它。能不能站、多高它去问 `Foothold`；另外不肯进哪些格、肯往下多深，由来问的说 |
 | 规划落脚点时机器人多高多宽；站哪能打到它；从现在站的地方打不打得到 | `MineSpot#standing`；`Sight.attackSpot`；`Sight.canHit` |
 | 给目标加条件，或者“或”上别的地方，或者说它哪儿都可能成立 | `PathGoal.and`、`orAlso`、`withReach`、`anywhere`、`anywhereFrom`：没说的都照原来那个目标（背后是 `GoalLike`），范围、“别处多远”、“到这算不算完”会一起带过去；手写新的 lambda 就全丢了 |
-| 一堆目标里有没有到得了的、是哪个（不挖） | `MovementController#findWay` 配 `PathGoal.anyOf`，一次搜完，别一个一个试；搜到的路到了哪一个，`wayReaches` |
+| 一堆目标里有没有到得了的、是哪个（不挖） | 任务里用 `WhichOne.WayTo`，一次搜完，别一个一个试；背后是 `MovementController#findWay` 配 `PathGoal.anyOf`、`wayReaches` |
 | 目标在哪成立（估计要靠它） | `PathGoal` 的 `reach`（目标周围多远都算）、`elsewhere`（别处至少多远，0 是哪儿都行）、`done`（到这里这一趟算不算完） |
 | 手上的路线是不是去现在这个目标的 | `MovementController#routeReachesGoal` |
 | 离开了手上的路（被推开、掉下去、打完架），能从哪几格接着走 | `Route#joins`；接回去是移动自己的事（`offRoute`），别处不用管 |
@@ -113,7 +113,7 @@
 | 能不能挖 | `Guard.canBreak` |
 | 能不能放 | 这个地方行不行 `Placement`；这种方块让不让用 `Restrictions.isBlocked`；真动手放走 `Hands`：`placeBlock` 两样都问，`place` 不问地方行不行，得自己先问 |
 | 什么方块能搭路；包里有几个能用的；够不够一份 | `BuildingBlocks#layable`；`BuildingBlocks.count`；`BuildingBlocks.stocked` |
-| 附近哪里有某种方块 | `BlockScanner.find`，由近到远，不加载区块 |
+| 附近哪里有某种方块 | `BlockScanner.find`，由近到远，不加载区块。任务要去的，问 `WhichOne#blocks`（去不了的已经去掉） |
 | 这一格加载了没有；有没有顶（地狱）；地面多高 | `Worlds.loaded`；`Worlds.hasCeiling`；`Worlds.surfaceY`（没加载的也能问） |
 | 这格进不进得去（空的或者能游的水）；是不是能游的水 | `Foothold.canBeIn`；`Foothold.isOpenWater` |
 | 有没有东西托着脚（能不能搭方块、往下挖、挖多快、落没落到底，都由它推出来） | `BodyBox.stands`：脚在这个高度；`Foothold.groundIn`：这格里能踩到的地面有多高；`Foothold.isSupport`：这块方块能不能当上面那格的地 |
@@ -127,7 +127,7 @@
 | 跳、落、垫、放各几刻；起落每刻多快 | `MoveTimes`；`GameFacts.inAir`，身体和规划都按它 |
 | 游一格；游好几格最少要多久 | `Stroke.ticks`；`Stroke.between` |
 | 横着走一格最少要多久（粗估远近） | 只算地面 `Moves.acrossOpenGround`；连水里也算 `LocalPathfinder.leastAcross` |
-| 任务挑来源时，去方块、掉落物、生物那里大概要多久 | `MineCost.way`，三样都用它，才比得准（直线多远 `Mode#ticks`，加上挖开挡着的；规划内核的直线按走法算，见上面“横着走一格”） |
+| 任务挑来源时，拿到它大概要多久（走过去、到了干活，按能拿几个平摊） | `WhichOne.cost`，方块、掉落物、生物都用它，才比得准；走过去那段是 `MineCost.way`（直线多远 `Mode#ticks`，加上挖开挡着的；规划内核的直线按走法算，见上面“横着走一格”） |
 | 一步按先后做下来，能不能做、要多久、多少气、掉多少血 | `Doings`（步子用 `Recipe` 说） |
 | 现在能不能跑；上这一格是不是走楼梯、不用跳 | `Mode#runs`；`MoveRules.stairStep`、`climbsStair` |
 | **物品和生物** | |
@@ -146,6 +146,7 @@
 | 群系里有多少某种方块；刷什么怪 | `BiomeHints.perChunk`、`biomesFor`；`Spawning.spawns` |
 | 哪些结构有它；去哪一个 | `StructureIndex.holding`（方块）、`spawning`（生物）；找方块 `StructureOdds.nearestWorthIt`，找生物只比距离 `StructureIndex.nearest` |
 | **任务** | |
+| 附近这些里，先去哪一个（挖的、打的、接奶装鱼的、地上捡的、装水的、补方块的） | `task/WhichOne`。各步骤只说要什么样的、到了还要多久、能拿几个。还有哪些能去，也问它（`blocks`、`around`、`lying`） |
 | 下单的玩家现在在哪 | `BotPlayer#current`：死过、重进过以后，原来那个玩家对象就停在老地方了；跟玩家说话 `BotPlayer#say` 已经用它 |
 | 这件东西是不是任务要的；路过捡不捡 | `BotPlayer#taskWants`；`BotPlayer#wantsPickup`（多一样：存一些搭路的方块） |
 | 一趟路为什么没走成 | `MovementController#whyFailed`，只有三种（`Why`）：没有路（全搜过了，搜到上限也算）、缺方块、这次没走成（没找到、绕圈、卡住、半路挖不了）。别看失败的那句话猜 |
@@ -193,11 +194,12 @@
 | `AcquireTask` | **总指挥**。`/bot get` 用它：问规划内核要一份计划，只执行第一步，做完一步重新规划。一单最多 80 步；同一物品失败 3 次就从计划里去掉这个来源 |
 | `GatherTask` | 找到某种方块，内核确认能到才出发，挖之前核对手里的东西，挖。挡在前面的方块也由内核和路线一起检查好、列成清单，交给它原地挖；不在清单里的就重新问内核。附近没有时交给 `Expedition`；没有群系长它，就挑一个用它建的结构让 `Expedition` 去，最多 3 处，去过没找到的这一单里不再去 |
 | `HuntTask` | 找到会掉这种东西的生物，内核确认能到，追上去打死，或者对它用桶、碗。附近没有时交给 `Expedition`；怪物会比“原地等刷新”和“去别处”哪个快（白天在露天要先等天黑）；只在结构里刷的去结构里找，最多 3 处 |
-| `DropFetch` | 地上的掉落物当作一个来源，和方块、生物放在一起比；走过去，物品动了就重新规划。每次有了新路线，按真实用时再跟别处比，贵了就先去别处 |
+| `WhichOne` | **附近这些里，先去哪一个，只有这一份**：列出附近能去的（`OutOfReach` 说去不了的、保护区里的先去掉），算拿到一个要多久，挑一个。方块和地上的东西按算出来的时间挑最省的，生物挑最近的（去过没成的排后面），装水、补方块挑最近的，水下的一次搜索看先到得了哪个。往哪个方向找、去哪个结构、先打谁，不归它 |
+| `DropFetch` | 去捡地上的一件：走过去，物品动了就重新规划。每次有了新路线，按真实用时再跟别处比，贵了就先去别处。捡哪一件、跟方块和生物怎么比，`WhichOne` 说 |
 | `Expedition` | 附近没有时出远门：去哪、怎么走、半路走不动怎么办，采集、打猎、装东西共用这一份；路上看什么、到了干什么是各步骤自己的。半路走不动：① 先问 `Stuck`，被困住了这一步就失败，要方块；② 去的是探索点，直接换下一处；③ 去的是远处群系或结构，从走到的地方再走，最多 3 次；④ 还不行就放弃那里，群系就从走到的地方重新找一圈，结构让步骤换下一个 |
 | `Explorer` | 2000 格内去哪找：用种子算 2000 格内的群系地图（每 48 格一个点，不加载区块），选最快拿够数的地方。去过、看过的不再去；看过多远由来看的人说（`look`） |
 | `FarBiome` | 2000 格内一处都没有时，让游戏在 1 万格内找最近的那种群系（后台算）。出错和“没有”分开说 |
-| `OutOfReach` | **这一单里没走成的目标，还去不去，只有这一份**：方块、地方、怪、掉落物都记在这。怎么办看为什么没走成：没有路，不再去，条件变了才再看（方块：走出 100 格外、或气更多了，连周围 2 格一起记；怪和掉落物：离它近一半、又近了 8 格）；缺方块，补够一份（`BuildingBlocks.stocked`）再去；这次没走成，同一个最多 3 趟，打猎先挑没失败过的。走出保护区重来时全忘 |
+| `OutOfReach` | **这一单里没走成的目标，还去不去，只有这一份**：方块、地方、怪、掉落物都记在这。怎么办看为什么没走成：没有路，不再去，条件变了才再看（方块：走出 100 格外、或气更多了，连周围 2 格一起记；怪和掉落物：离它近一半、又近了 8 格）；缺方块，补够一份（`BuildingBlocks.stocked`）再去；这次没走成，同一个最多 3 趟（先去没失败过的，是 `WhichOne` 挑的时候看的）。走出保护区重来时全忘 |
 | `CraftStep` / `SmeltStep` / `Station` | 合成、熔炼；需要时自己放工作台/熔炉（身边放不下就找干地），用完收回 |
 | `UseStep` | 用东西做出来：斧子去皮、混凝土粉末浇水、空地图 |
 | `ScoopStep` | 用容器装：桶装水、岩浆和细雪，玻璃瓶装水。附近没有时交给 `Expedition` |
@@ -246,7 +248,7 @@
 | 6 | 任务 `task.tick` | 以上都没事。背包快满时先整理 `tidyInventory` |
 | — | 移动 `movement.tick` | 每刻最后执行，真正挪动身体（出岩浆、换气、打架这三层自己挪，那一刻就不再执行） |
 
-捡掉落物不在这张表里：地上的东西是任务的一个来源（`task/DropFetch`）。`bot/Loot` 只在方块挖掉的那一刻记下掉了什么，给 `GatherTask.checkDrop` 核对掉落表。
+捡掉落物不在这张表里：地上的东西是任务的一个来源（去不去捡、捡哪一件 `task/WhichOne`，去捡 `task/DropFetch`）。`bot/Loot` 只在方块挖掉的那一刻记下掉了什么，给 `GatherTask.checkDrop` 核对掉落表。
 
 上面几层要用身体时，都用 `MovementController#borrow` 把移动借走，用完 `giveBack`，任务不知道被打断过。借走时原来的整份放在一边（`bot/Going`），更急的可以从正借着的手里再借，后借的先还。还回来以后，人在原来那条路上就接着走；不在，就在四周 16 格里找一条路接回去，接不上才从头找。只有换气例外：气变了，路要重新想。打架借走时人要是站着干活（挖、烧、等），打完先走回原地再还。
 
@@ -379,7 +381,7 @@
 | 　定时 | 每条到点就丢 | `Memory.Timed`：暂时绕开的格子、同一步连续失败、暂时不理的怪、刚掉的东西 | `Memory.Bot` 里 |
 | 一单 | `/bot get` 下单到结束 | `Memory.Order`：探索地图、计划要的物品、规划超时、走出保护区几次、在同一个地方连着几趟没走出去（`task/Stuck`） | `AcquireTask` |
 | 　这一回 | 一单里从上次重新开始算起（走出保护区就全忘） | `Memory.Attempt`：每样失败几次、不采集/不打猎、没走成的目标（`OutOfReach`）、去过的结构、同一步重复几次 | `Memory.Order` 里 |
-| 一步 | 一个采集/打猎/装水/补方块/捡东西的步骤 | `Memory.Gathering`、`Hunting`、`Scooping`、`Restocking`、`Fetching`、`Expedition`（出远门：查过远处群系没有、这一趟受阻几次） | 各步骤 |
+| 一步 | 一个采集/打猎/装水/补方块/捡东西的步骤 | `Memory.Gathering`、`Hunting`、`Scooping`、`Restocking`、`Choosing`（挑哪一个：地上的东西，真去的路要多久）、`Fetching`、`Expedition`（出远门：查过远处群系没有、这一趟受阻几次） | 各步骤 |
 | 　一个目标 | 采集正要挖的那一块 | `Memory.Target`：到了却够不着几次 | `GatherTask` |
 | 一趟路 | 定目标到走到 | `Memory.Trip`：从哪出发、找不到路几次、最后一次没搜到时问的是什么（`path/Asked`）、路上挖不了几次、救急几次、多久没靠近、搜索从哪级起、节点上限、为什么失败、去过哪、看过哪（`path/Seen`，换气、打架、补方块都不清） | `bot/Going`；移动被借走时跟着整份放一边 |
 | 一次搜索 | 一次 A* | （不在这里：`path/Node`、`path/Cells`，和挂在每个 `Node` 上的 `path/Changes`） | |
@@ -467,7 +469,8 @@
 | 水下：路线、目标选择 | `LocalPathfinder.airAfter`，`RouteSearch`，`GatherTask.spent` |
 | 说到不了，其实到得了（或反过来） | `RouteSearch.endLocked` / `endWay`，`OutOfReach` |
 | 打怪不对 | `Fight`（自卫，和动手那一下），`HuntTask.chase`（打猎） |
-| 东西没捡 | `DropFetch`（地上的东西当来源）、`ItemEntityMixin`（要不要） |
+| 先去的那个挑得不对 | `WhichOne`；依据在 `trace` 的 `gather.pick`、`hunt.find`、`hunt.weigh` |
+| 东西没捡 | `WhichOne`（当来源来比）、`DropFetch`（去捡）、`ItemEntityMixin`（要不要） |
 | 挖了没掉东西 | `GatherTask.mine`（挖之前核对手里的东西）、`GatherTask.checkDrop`（日志里的"异常"） |
 | 计划很蠢（舍近求远） | 先看 `trace` 的 `plan`：估错了，看那种办法（`ByMining`、`ByHunting`、`ByUsing`、`ByMaking`）；该试的没试，看 `PlanFloor` |
 | 去远处找，方向或高度不对，半路放弃 | `Expedition`、`Explorer`、`FarBiome`、`Habitat` |

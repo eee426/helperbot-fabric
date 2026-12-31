@@ -119,7 +119,7 @@ public final class Budgets {
 		public static final int TRIALS = 400;
 	}
 
-	/** From task/ComeTask.java, task/CraftStep.java, task/DropFetch.java, task/SmeltStep.java, task/Station.java. */
+	/** From task/ComeTask.java, task/CraftStep.java, task/DropFetch.java, task/WhichOne.java, task/SmeltStep.java, task/Station.java. */
 	public static final class Steps {
 		private Steps() {
 		}
@@ -169,7 +169,7 @@ public final class Budgets {
 		public static final int MAX_STRUCTURES = 3;
 	}
 
-	/** From task/GatherTask.java. */
+	/** From task/GatherTask.java, task/WhichOne.java. */
 	public static final class Gather {
 		private Gather() {
 		}

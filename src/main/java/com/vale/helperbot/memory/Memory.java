@@ -35,7 +35,7 @@ import java.util.UUID;
  *   Timed    each entry until its own time is up          Memory.Timed, in Memory.Bot
  * Order      one /bot get, from the order to done         Memory.Order, in AcquireTask
  *   Attempt  the order since it last started afresh       Memory.Attempt, in Memory.Order
- * Step       one step of the order (gather, hunt...)      Memory.Gathering, Hunting, Scooping, Restocking, Fetching, Expedition
+ * Step       one step of the order (gather, hunt...)      Memory.Gathering, Hunting, Scooping, Restocking, Choosing, Fetching, Expedition
  *   Target   one block it is going for                    Memory.Target, in GatherTask
  * Trip       one way somewhere, from goTo to arriving     Memory.Trip, in MovementController
  * Search     one search for a way, one route              (not here: see below)
@@ -196,18 +196,22 @@ public final class Memory {
 		public final Set<Item> tried = new HashSet<>();
 	}
 
-	/** Going for items on the ground, inside a gathering or hunting step (task/DropFetch). */
-	public static final class Fetching {
+	/** Which one to go for, inside any step that goes for something (task/WhichOne). */
+	public static final class Choosing {
 		/**
-		 * Items it has had a route to: the ticks the planner last gave for the way there, with where the
-		 * item was. They're weighed by that while the item stays put (DropFetch#cost), not given up for good.
+		 * Items on the ground it has had a route to: the ticks the planner last gave for the way there, with where the
+		 * item was. They're weighed by that while the item stays put (WhichOne#priced), not given up for good.
 		 */
 		public final Map<UUID, Known> known = new HashMap<>();
-		/** Times in a row the plan said "there, in reach of it" and it wasn't, the item not having moved; starts over with each item, and once it has. */
-		public int falseArrivals;
 
 		public record Known(double ticks, Vec3 itemAt) {
 		}
+	}
+
+	/** Going for items on the ground, inside a gathering or hunting step (task/DropFetch). */
+	public static final class Fetching {
+		/** Times in a row the plan said "there, in reach of it" and it wasn't, the item not having moved; starts over with each item, and once it has. */
+		public int falseArrivals;
 	}
 
 	/** One block a gathering step is going for (task/GatherTask): a new block, a new one. */

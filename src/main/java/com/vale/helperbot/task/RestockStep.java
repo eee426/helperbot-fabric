@@ -6,7 +6,6 @@ import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.Restock;
 import com.vale.helperbot.guard.Guard;
-import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.knowledge.BuildingSources;
 import com.vale.helperbot.game.DropAnalysis;
 import com.vale.helperbot.path.BuildingBlocks;
@@ -17,7 +16,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -76,15 +74,13 @@ public final class RestockStep implements Restock {
 		if (gives.isEmpty()) {
 			return false;
 		}
-		List<BlockPos> nearest = BlockScanner.find(level, bot.blockPosition(), Budgets.Restock.SCAN_CHUNKS,
+		BlockPos nearest = new WhichOne(unreachable).nearestBlock(bot, Budgets.Restock.SCAN_CHUNKS,
 				state -> gives.containsKey(state.getBlock()) && DropAnalysis.dropsFrom(gives.get(state.getBlock()), state),
-				pos -> !unreachable.covers(bot, pos) && Guard.canBreak(level, pos, level.getBlockState(pos))
-						&& !bot.movement().hands().laid(pos), // the ground, not its own bridge
-				1);
-		if (nearest.isEmpty()) {
+				pos -> Guard.canBreak(level, pos, level.getBlockState(pos)) && !bot.movement().hands().laid(pos)); // the ground, not its own bridge
+		if (nearest == null) {
 			return false;
 		}
-		Item item = gives.get(level.getBlockState(nearest.get(0)).getBlock());
+		Item item = gives.get(level.getBlockState(nearest).getBlock());
 		gathering = item;
 		roundStart = BuildingBlocks.count(bot.getInventory());
 		int need = wanted - BuildingBlocks.count(bot.getInventory());

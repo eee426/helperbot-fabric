@@ -9,7 +9,6 @@ import com.vale.helperbot.bot.BotTask;
 import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.game.BiomeHints;
-import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.game.Interactions;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
@@ -25,7 +24,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -48,6 +46,7 @@ final class ScoopStep {
 	private final Map<Item, Explorer> explorers;
 	/** The order's: what it can't get to. */
 	private final OutOfReach unreachable;
+	private final WhichOne which;
 	/** What this step remembers (see Memory.Scooping). */
 	private final Memory.Scooping memory = new Memory.Scooping();
 	private Stage stage = Stage.FIND;
@@ -65,6 +64,7 @@ final class ScoopStep {
 		this.mode = mode;
 		this.explorers = explorers;
 		this.unreachable = unreachable;
+		this.which = new WhichOne(unreachable);
 	}
 
 	String failure() {
@@ -97,17 +97,14 @@ final class ScoopStep {
 		};
 	}
 
-	private boolean usable(BotPlayer bot, BlockPos p, BlockState state) {
-		ServerLevel level = bot.level();
+	private boolean usable(ServerLevel level, BlockPos p, BlockState state) {
 		return way.at().contains(state.getBlock()) && (state.getFluidState().isEmpty() || state.getFluidState().isSource())
-				&& !memory.rejected.contains(p) && !unreachable.covers(bot, p) && !ProtectionZones.isProtected(level, p) && MineSpot.exposed(level, p);
+				&& !memory.rejected.contains(p) && !ProtectionZones.isProtected(level, p) && MineSpot.exposed(level, p);
 	}
 
 	private BlockPos scan(BotPlayer bot, int chunks) {
 		ServerLevel level = bot.level();
-		List<BlockPos> found = BlockScanner.find(level, bot.blockPosition(), chunks,
-				state -> way.at().contains(state.getBlock()), p -> usable(bot, p, level.getBlockState(p)), 1);
-		return found.isEmpty() ? null : found.get(0);
+		return which.nearestBlock(bot, chunks, state -> way.at().contains(state.getBlock()), p -> usable(level, p, level.getBlockState(p)));
 	}
 
 	private BotTask.Status find(BotPlayer bot) {
@@ -201,7 +198,7 @@ final class ScoopStep {
 		Vec3 end = eye.add(aim.subtract(eye).normalize().scale(bot.blockInteractionRange()));
 		BlockPos hit = Rays.firstBlockOrSource(level, eye, end, bot);
 		// Any one of them the container would hit will do (the one next to it, say).
-		if (hit == null || !usable(bot, hit, level.getBlockState(hit))) {
+		if (hit == null || unreachable.covers(bot, hit) || !usable(level, hit, level.getBlockState(hit))) {
 			bot.log("对不准 " + target.toShortString() + "（被挡住了），换一处");
 			reject(bot, "can't aim at it, hit " + hit);
 			return BotTask.Status.RUNNING;

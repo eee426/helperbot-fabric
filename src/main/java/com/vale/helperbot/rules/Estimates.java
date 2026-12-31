@@ -106,7 +106,7 @@ public final class Estimates {
 
 		/**
 		 * Ticks a kill takes besides getting there (a few hits, the mob running), for weighing a mob
-		 * against an item on the ground on one scale (see DropFetch#cost).
+		 * against an item on the ground on one scale (see WhichOne#cost).
 		 */
 		public static final double KILL_TICKS = 100;
 

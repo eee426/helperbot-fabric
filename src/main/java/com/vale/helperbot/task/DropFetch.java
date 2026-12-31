@@ -5,22 +5,18 @@ import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.ProtectionZones;
-import com.vale.helperbot.path.MineCost;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathGoal;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.List;
-
 /**
- * Items lying on the ground, as a source like any other: whatever the task wants within its search
+ * Fetching an item off the ground. That's a source like any other: whatever the task wants within its search
  * range is one, whoever dropped it (what the bot just mined, a kill's loot, something a player left
- * behind), weighed against blocks and mobs on the same scale, by what it takes to get each.
+ * behind), weighed against blocks and mobs on the same scale (see WhichOne).
  * <p>
- * Fetching one goes through the path planner and follows the item as it moves (sinking, floating,
+ * Going for it goes through the path planner and follows the item as it moves (sinking, floating,
  * rolling): when it has moved, the plan is made again for where it is now. Nothing moves the bot but
  * the plan. It ends when the item is gone (picked up, or taken or despawned), when it can't
  * get there (then that item is set aside), or when the way the planner finds costs more
@@ -49,6 +45,7 @@ final class DropFetch {
 	private final Memory.Fetching memory = new Memory.Fetching();
 	/** The order's: what it can't get to, items among it. */
 	private final OutOfReach unreachable;
+	private final WhichOne which;
 	private ItemEntity target;
 	private Vec3 aimedAt;
 	private int aimedTick;
@@ -59,56 +56,9 @@ final class DropFetch {
 	/** The last route it weighed (see {@link #tooDear}). */
 	private Object weighed;
 
-	DropFetch(OutOfReach unreachable) {
+	DropFetch(OutOfReach unreachable, WhichOne which) {
 		this.unreachable = unreachable;
-	}
-
-	/** Wanted items lying within {@code radius}: not in protected chunks, not ones it can't get to. */
-	List<ItemEntity> nearby(BotPlayer bot, Item item, double radius) {
-		return bot.level().getEntitiesOfClass(ItemEntity.class, bot.getBoundingBox().inflate(radius),
-				e -> e.isAlive() && e.getItem().is(item) && !unreachable.covers(bot, e)
-						&& !ProtectionZones.isProtected(bot.level(), e.blockPosition()));
-	}
-
-	/** How many lie within {@code radius} (see {@link #nearby}). */
-	int lying(BotPlayer bot, Item item, double radius) {
-		int n = 0;
-		for (ItemEntity e : nearby(bot, item, radius)) {
-			n += e.getItem().getCount();
-		}
-		return n;
-	}
-
-	/** Of what lies around, the cheapest to get (null: none), its cost, and how many lie there in all. */
-	record Best(ItemEntity item, double cost, int lying) {
-	}
-
-	/** The cheapest of {@link #nearby} by {@link #cost}, for a task weighing it against its other sources. */
-	Best best(BotPlayer bot, Item item, double radius, int needed) {
-		ItemEntity best = null;
-		double bestCost = Double.MAX_VALUE;
-		int lying = 0;
-		for (ItemEntity e : nearby(bot, item, radius)) {
-			lying += e.getItem().getCount();
-			double c = cost(bot, e, needed, memory.known.get(e.getUUID()));
-			if (c < bestCost) {
-				bestCost = c;
-				best = e;
-			}
-		}
-		return new Best(best, bestCost, lying);
-	}
-
-	/**
-	 * What getting it takes, per item, on the scale of a block's cost (GatherTask#cost): the way there.
-	 * Whether the breath lasts under water is for the planner to say.
-	 */
-	static double cost(BotPlayer bot, ItemEntity e, int needed, Memory.Fetching.Known known) {
-		double way = MineCost.way(bot.level(), bot, e.blockPosition(), java.util.Set.of());
-		if (known != null && e.position().distanceTo(known.itemAt()) <= Budgets.Steps.REAIM_DISTANCE) {
-			way = Math.max(way, known.ticks()); // the planner's word on the way, the last it gave
-		}
-		return way / Math.max(1, Math.min(e.getItem().getCount(), needed));
+		this.which = which;
 	}
 
 	void start(BotPlayer bot, ItemEntity e, Mode mode) {
@@ -117,7 +67,7 @@ final class DropFetch {
 
 	/**
 	 * Goes for {@code e}. {@code instead} says what the task's next best source costs now, on the scale of
-	 * {@link #cost} (per item it gives): each route the planner makes to the item is weighed against it.
+	 * WhichOne#cost (per item it gives): each route the planner makes to the item is weighed against it.
 	 */
 	void start(BotPlayer bot, ItemEntity e, Mode mode, int needed, java.util.function.DoubleSupplier instead) {
 		this.needed = Math.max(1, needed);
@@ -191,8 +141,8 @@ final class DropFetch {
 
 	/**
 	 * Each new route to the item, weighed again by what the planner says it takes (not the straight line
-	 * the choice went by: see {@link #cost}) against the task's next best source; if it's dearer, the
-	 * task goes there first, and the item is weighed by its route from now on (see {@link Known}). A block mined by a
+	 * the choice went by: see WhichOne#cost) against the task's next best source; if it's dearer, the
+	 * task goes there first, and the item is weighed by its route from now on (see WhichOne#priced). A block mined by a
 	 * ravine rolled in and was gone after, the bot digging stairs down 20 blocks bare-handed, with
 	 * dirt all round it on top a second a block (S1s, DF1): the item was chosen next to the bot and
 	 * fell, and nothing asked again.
@@ -207,8 +157,8 @@ final class DropFetch {
 		if (Double.isNaN(left)) {
 			return false; // (not yet a way to the goal: the next stretch is weighed when there is)
 		}
-		memory.known.put(e.getUUID(), new Memory.Fetching.Known(left, e.position()));
-		double each = left / Math.max(1, Math.min(e.getItem().getCount(), needed));
+		which.priced(e, left);
+		double each = left / WhichOne.gives(e, needed);
 		double other = instead.getAsDouble();
 		if (each <= other) {
 			return false;

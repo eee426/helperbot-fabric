@@ -11,7 +11,6 @@ import com.vale.helperbot.bot.MovementController;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.knowledge.Habitat;
 import com.vale.helperbot.game.MobDrops;
-import com.vale.helperbot.path.MineCost;
 import com.vale.helperbot.path.Mode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -67,6 +66,7 @@ final class HuntTask {
 	 * on to the one spider in a cave under the sea, hunt after hunt: HU2.)
 	 */
 	private final OutOfReach unreachable;
+	private final WhichOne which;
 	private Phase phase = Phase.FIND;
 	/** Items on the ground are sources too (a kill's drops, say): the one it's fetching, in FETCH (see DropFetch). */
 	private final DropFetch drops;
@@ -95,7 +95,8 @@ final class HuntTask {
 		this.use = use;
 		this.structuresSeen = structuresSeen;
 		this.unreachable = unreachable;
-		this.drops = new DropFetch(unreachable);
+		this.which = new WhichOne(unreachable);
+		this.drops = new DropFetch(unreachable, which);
 		this.explorers = explorers;
 		this.requester = requester;
 		this.item = item;
@@ -151,13 +152,13 @@ final class HuntTask {
 
 	// ---- finding ------------------------------------------------------------------------
 
-	/** The nearest it may go for; one it has been for in vain after the others (see OutOfReach). */
+	/** All round here it may go for. */
+	private List<Mob> prey(BotPlayer bot, int radius) {
+		return which.around(bot, Mob.class, radius, m -> sources.containsKey(m.getType()) && !memory.rejected.contains(m.getUUID()) && MobDrops.mayHunt(m));
+	}
+
 	private Mob nearestPrey(BotPlayer bot, int radius) {
-		ServerLevel level = bot.level();
-		return level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(radius),
-						m -> sources.containsKey(m.getType()) && m.isAlive() && !memory.rejected.contains(m.getUUID()) && !unreachable.covers(bot, m)
-								&& MobDrops.mayHunt(m) && !ProtectionZones.isProtected(level, m.blockPosition()))
-				.stream().min(java.util.Comparator.<Mob>comparingInt(unreachable::tries).thenComparingDouble(bot::distanceToSqr)).orElse(null);
+		return which.nearest(bot, prey(bot, radius));
 	}
 
 	/** Spawns naturally somewhere in this dimension (it's in some biome's spawn list). */
@@ -173,10 +174,10 @@ final class HuntTask {
 		return sources.keySet().stream().anyMatch(t -> t.getCategory() == MobCategory.MONSTER && natural(level, t));
 	}
 
-	/** What that prey costs now, on the drops' scale (see DropFetch#cost): infinite if there's none. */
+	/** What that prey costs now, to weigh what's on the ground against: infinite if there's none. */
 	private double preyCost(BotPlayer bot, Mob prey) {
 		return prey == null ? Double.POSITIVE_INFINITY
-				: (MineCost.way(bot.level(), bot, prey.blockPosition(), java.util.Set.of()) + Estimates.Hunt.KILL_TICKS) / Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0));
+				: WhichOne.cost(bot, prey.blockPosition(), Set.of(), Estimates.Hunt.KILL_TICKS, Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0)));
 	}
 
 	private BotTask.Status find(BotPlayer bot) {
@@ -186,14 +187,14 @@ final class HuntTask {
 		}
 		// What lies on the ground (its kills' drops, or anyone's) against the nearest mob, on one scale.
 		int needed = wanted - (bot.getInventory().countItem(item) - startCount);
-		DropFetch.Best lyingBest = drops.best(bot, item, Budgets.Hunt.SCAN_RADIUS, needed);
-		com.vale.helperbot.trace.Trace.event(bot, "hunt.weigh", "drop", lyingBest.item(), "dropCost", lyingBest.cost(), "lying", lyingBest.lying(),
+		WhichOne.OnTheGround ground = which.onTheGround(bot, item, Budgets.Hunt.SCAN_RADIUS, needed);
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.weigh", "drop", ground.item(), "dropCost", ground.cost(), "lying", ground.lying(),
 				"needed", needed, "prey", target);
 		// The cheaper, by the very sum it's held to on the way there (DropFetch#tooDear). Enough lying there used to
 		// go first whatever it took, and was turned down on the way: 695 times over, standing still (HU7).
-		if (lyingBest.item() != null && lyingBest.cost() <= preyCost(bot, target)) {
+		if (ground.item() != null && ground.beats(preyCost(bot, target))) {
 			target = null;
-			drops.start(bot, lyingBest.item(), mode, needed, () -> preyCost(bot, nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS)));
+			drops.start(bot, ground.item(), mode, needed, () -> preyCost(bot, nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS)));
 			setPhase(Phase.FETCH);
 			return BotTask.Status.RUNNING;
 		}
@@ -256,54 +257,36 @@ final class HuntTask {
 		return BotTask.Status.RUNNING;
 	}
 
-	/** Where one of the prey can be hit from, as it was at {@code at} (it may have moved since). */
-	private record Spot(com.vale.helperbot.path.PathGoal goal, BlockPos at) {
-	}
-
-	/** The prey under water around here, each with where it can be hit from (see findWay). */
-	private final Map<Mob, Spot> wayTo = new HashMap<>();
+	/** The prey under water round here, once it has looked for a way to any of it (see findWay). */
+	private WhichOne.WayTo<Mob> wayTo;
 
 	/**
 	 * In a closed-off cave under water it can look near and be out of reach: before going in, one
-	 * search says if any of it can be got at, from where it is now (see MovementController#findWay).
+	 * search says if any of it can be got at, from where it is now (see WhichOne.WayTo).
 	 * It doesn't say it will catch what swims off; it only leaves out what's plainly not to be had.
 	 * Only for what's under water: on land, chasing it is how it finds out, at no risk.
 	 */
 	private BotTask.Status findWay(BotPlayer bot) {
-		ServerLevel level = bot.level();
-		wayTo.clear();
-		for (Mob m : level.getEntitiesOfClass(Mob.class, bot.getBoundingBox().inflate(Budgets.Hunt.SCAN_RADIUS),
-				m -> sources.containsKey(m.getType()) && m.isAlive() && !memory.rejected.contains(m.getUUID()) && !unreachable.covers(bot, m)
-						&& MobDrops.mayHunt(m) && !ProtectionZones.isProtected(level, m.blockPosition()) && m.isUnderWater())) {
-			wayTo.put(m, new Spot(com.vale.helperbot.bot.Sight.attackSpot(bot, m), m.blockPosition()));
-		}
-		com.vale.helperbot.trace.Trace.event(bot, "hunt.way", "mobs", new java.util.ArrayList<>(wayTo.keySet()));
-		bot.movement().findWay(wayTo.values().stream().map(Spot::at).toList(),
-				com.vale.helperbot.path.PathGoal.anyOf(wayTo.values().stream().map(Spot::goal).toList()), mode);
+		List<Mob> underWater = prey(bot, Budgets.Hunt.SCAN_RADIUS).stream().filter(Mob::isUnderWater).toList();
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.way", "mobs", underWater);
+		wayTo = new WhichOne.WayTo<>(bot, underWater, m -> com.vale.helperbot.bot.Sight.attackSpot(bot, m), Mob::blockPosition, mode);
 		bot.movement().workAtGoal(Estimates.Hunt.FIGHT_UNDERWATER_TICKS);
 		setPhase(Phase.WAY);
 		return BotTask.Status.RUNNING;
-	}
-
-	/** Of the living, or of those gone since, the one the way gets to, by where each was when it was looked for; null if none. */
-	private Mob wayReaches(BotPlayer bot, boolean living) {
-		return bot.movement().wayReaches(wayTo.keySet().stream().filter(m -> m.isAlive() == living).toList(),
-				m -> wayTo.get(m).goal(), m -> wayTo.get(m).at());
 	}
 
 	private BotTask.Status way(BotPlayer bot) {
 		if (bot.movement().findingWay()) {
 			return BotTask.Status.RUNNING;
 		}
-		target = wayReaches(bot, true);
+		target = wayTo.reached(Mob::isAlive);
 		com.vale.helperbot.trace.Trace.event(bot, "hunt.way.end", "end", bot.movement().wayEnd(), "chosen", target);
 		if (target != null && bot.movement().wayQuickest()) {
 			// On along it: thrown away, the chase began with the same search over again, from the same place.
 			// Moved off meanwhile, it's re-aimed at like any prey that has (see chase).
 			lockOn(bot);
-			Spot spot = wayTo.get(target);
-			bot.movement().settle(spot.goal(), spot.at());
-			aimedAt = spot.at();
+			wayTo.settle(target);
+			aimedAt = wayTo.wasAt(target);
 			return BotTask.Status.RUNNING;
 		}
 		bot.movement().stop(); // (the flood's way is the first it came to, not the quickest: the chase looks for its own)
@@ -315,7 +298,7 @@ final class HuntTask {
 		// again. Taken for out of reach, the water it was in was given up for the order, and with
 		// nothing else near it went off to look somewhere else ("129 steps get there", then "out of
 		// reach").
-		if (wayReaches(bot, false) != null) {
+		if (wayTo.reached(m -> !m.isAlive()) != null) {
 			bot.log("找到了去" + names().getString() + "那里的路，可它在这段时间里没了（游走或者消失）：不算到不了，重新找");
 			setPhase(Phase.FIND);
 			return BotTask.Status.RUNNING;
@@ -324,13 +307,13 @@ final class HuntTask {
 		// likely, is the rest of its pocket. The others, off in other directions, get their turn
 		// (they all used to be given up on with it, five squid on five sides of it).
 		Mob nearest = null;
-		for (Mob m : wayTo.keySet()) {
+		for (Mob m : wayTo.all()) {
 			if (nearest == null || m.distanceToSqr(bot) < nearest.distanceToSqr(bot)) {
 				nearest = m;
 			}
 		}
 		int left = 0, out = 0;
-		for (Mob m : wayTo.keySet()) {
+		for (Mob m : wayTo.all()) {
 			if (nearest != null && m.getType() == nearest.getType()
 					&& Math.abs(m.getBlockX() - nearest.getBlockX()) <= Budgets.OutOfReach.POCKET && Math.abs(m.getBlockY() - nearest.getBlockY()) <= Budgets.OutOfReach.POCKET
 					&& Math.abs(m.getBlockZ() - nearest.getBlockZ()) <= Budgets.OutOfReach.POCKET) {
