@@ -41,7 +41,7 @@ final class Node {
 	int blocks;
 	/** Health landings may still cost it from here on (see Mode#spareHealth): a route can't lose more than it has. */
 	int spare;
-	/** What this route has changed of the world (see {@link LocalPathfinder.Doings}). */
+	/** What this route has changed of the world (see {@link Doings}). */
 	Changes changes;
 	/** There, with what it went there for done (see {@link LocalPathfinder#arrived}): reaching it is the end. */
 	boolean done;

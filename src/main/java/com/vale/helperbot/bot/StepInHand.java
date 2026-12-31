@@ -133,7 +133,7 @@ public final class StepInHand {
 		}
 		Doing d = doing();
 		if (!underWay) {
-			// Sand came down into one it had dug: that too (the plan has the time for it, see LocalPathfinder.Doings).
+			// Sand came down into one it had dug: that too (the plan has the time for it, see path/Doings).
 			for (int i = now - 1; i >= 0 && doings.get(i).kind() != Doing.Kind.LAY; i--) {
 				if (!doer(doings.get(i)).already(m, doings.get(i))) {
 					now = i;

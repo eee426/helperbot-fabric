@@ -1,20 +1,13 @@
 package com.vale.helperbot.path;
 
-import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.Conduct;
 import com.vale.helperbot.rules.GameFacts;
 import com.vale.helperbot.path.moves.MoveRules;
-import com.vale.helperbot.path.moves.MoveTimes;
 import net.minecraft.world.level.BlockGetter;
 import com.vale.helperbot.guard.Guard;
-import com.vale.helperbot.guard.Placement;
-import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.path.moves.Move;
 import com.vale.helperbot.path.moves.Moves;
-import com.vale.helperbot.path.moves.OnFoot;
-import com.vale.helperbot.path.moves.Recipe;
-import com.vale.helperbot.path.moves.Stroke;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
@@ -25,7 +18,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.LongPredicate;
-import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 
 /**
@@ -123,19 +115,19 @@ public final class LocalPathfinder {
 	 */
 	static final boolean CHECK_ESTIMATE = System.getenv("HELPERBOT_HCHECK") != null;
 
-	private final BlockGetter level;
+	final BlockGetter level;
 	private final Inventory inventory;
-	private final Mode mode;
-	private final BlockPos origin;
+	final Mode mode;
+	final BlockPos origin;
 	private final BlockPos target;
 	/** The target's height is unknown (e.g. a far-away biome): steer by horizontal distance only. */
 	private final boolean horizontalOnly;
 	private final Limits limits;
 	private final PathGoal goal;
 	/** Cells it steers round for now, as the bot found them in practice: closed, and some not to be dug into either (see {@link Avoided}). */
-	private final Avoided avoid;
-	private final double walkCost;
-	private final boolean canBuild;
+	final Avoided avoid;
+	final double walkCost;
+	final boolean canBuild;
 	/** What this search has worked out about each cell, and its best nodes there (see {@link Cells}). */
 	private final Cells cells = new Cells();
 
@@ -155,12 +147,12 @@ public final class LocalPathfinder {
 	 */
 	private final boolean whole;
 	/** What's left to go from a cell, if the caller knows better than the distance to the target. */
-	private final ToDoubleFunction<BlockPos> ahead;
+	final ToDoubleFunction<BlockPos> ahead;
 	/**
 	 * Can it get there at all, with the way as it is: it digs and builds nothing, and of the routes to a cell only the one with the
 	 * most air goes on, whatever it cost. With nothing to dig the cells are few and it can finish.
 	 */
-	private final boolean reachOnly;
+	final boolean reachOnly;
 	/**
 	 * What's left beyond the window, from its edge (where the cost map starts, see {@link BlockMap}),
 	 * and plain running distance for the flood (see {@link #reachOnly}), which goes by air, not by it.
@@ -170,10 +162,10 @@ public final class LocalPathfinder {
 	 * What's left from a cell, from the blocks of the window: the estimate every search steers by
 	 * that's given none of its own. Made on the first {@link #step}, so on the searches' own thread.
 	 */
-	private BlockMap map;
+	BlockMap map;
 
 	private final NodeHeap open = new NodeHeap();
-	private final Air.Profile air;
+	final Air.Profile air;
 	private Escape escape;
 	private final Node startNode;
 	private Node closest;
@@ -185,8 +177,6 @@ public final class LocalPathfinder {
 	private double progress;
 	private int expanded;
 	private int blocksShort;
-	/** Turned down a drop it would take with more health. */
-	private boolean shortOfHealth;
 	private Result result;
 
 	/**
@@ -204,7 +194,8 @@ public final class LocalPathfinder {
 	}
 
 	/** See {@link #forAir}. */
-	private boolean forAir, digOut;
+	private boolean forAir;
+	boolean digOut;
 
 	/**
 	 * After a breath, wherever it is: what's left from a cell is its way up, by the same table that let it come
@@ -232,7 +223,6 @@ public final class LocalPathfinder {
 		this.favored = favored;
 		this.air = air;
 		this.escape = new Escape(level, inventory, air);
-		this.slowerUnder = 1 / com.vale.helperbot.game.Digging.of(inventory).under();
 		this.level = level;
 		this.inventory = inventory;
 		this.mode = mode;
@@ -244,7 +234,7 @@ public final class LocalPathfinder {
 		this.walkCost = 1.0 / mode.speed(air.sprintBlocks());
 		this.before = new AfterRoute(level, null);
 		this.here = before;
-		this.laid = BuildingBlocks.next(inventory);
+		this.doings = new Doings(this, inventory);
 		this.canBuild = !reachOnly && BuildingBlocks.count(inventory) > 0;
 		this.partial = !whole && (horizontalOnly
 				? Math.max(Math.abs(target.getX() - start.getX()), Math.abs(target.getZ() - start.getZ())) > limits.radiusXZ()
@@ -685,13 +675,13 @@ public final class LocalPathfinder {
 	 * {@link #neighbours}). What the search keeps of each cell ({@link Cells}) is of the world before,
 	 * and holds wherever the route hasn't changed what it was worked out from.
 	 */
-	private AfterRoute here;
-	/** What it lays (see BuildingBlocks#next). */
-	private final BlockState laid;
+	AfterRoute here;
+	/** What a step takes and what comes of it. */
+	private final Doings doings;
 	private AfterRoute lastWorld;
 
 	/** The world as the route to {@code node} leaves it. */
-	private AfterRoute worldAt(Node node) {
+	AfterRoute worldAt(Node node) {
 		if (node.changes == null) {
 			return before;
 		}
@@ -760,7 +750,7 @@ public final class LocalPathfinder {
 			if (!byAir) {
 				ends.addAll(shortOfAir);
 			}
-			seen.add(gotTo, ends, open.isEmpty() && blocksShort == 0 && avoid.closed().isEmpty() && !shortOfHealth);
+			seen.add(gotTo, ends, open.isEmpty() && blocksShort == 0 && avoid.closed().isEmpty() && !doings.shortOfHealth);
 		}
 	}
 
@@ -1188,40 +1178,6 @@ public final class LocalPathfinder {
 	}
 
 	/**
-	 * With the estimate check on: a step against what the cost map says of it, block by block ({@code via}, if it
-	 * goes through one). More is the two readings of its recipe not saying the same (see moves/AtLeast), or
-	 * something of the step the estimate doesn't see, and takes for better than it is. Only in the world as it
-	 * was, which is all the map knows.
-	 */
-	private void checkStep(Candidate c, BlockPos via) {
-		if (map == null || there.changes != null || ahead != null || reachOnly || overs >= 3) {
-			return;
-		}
-		BlockPos a = c.step().from(), to = c.step().to();
-		List<BlockPos> cells = new ArrayList<>();
-		cells.add(a);
-		if (via != null) {
-			cells.add(via);
-		} else if (to.getX() != a.getX() || to.getZ() != a.getZ()) {
-			for (int y = a.getY() - 1; y > to.getY(); y--) {
-				cells.add(new BlockPos(to.getX(), y, to.getZ())); // (falling)
-			}
-		}
-		cells.add(to);
-		double said = 0;
-		for (int i = 1; i < cells.size(); i++) {
-			said += map.step(cells.get(i - 1), cells.get(i));
-		}
-		if (said > c.cost() * (1 + 1e-6) + 1e-6) {
-			overs++;
-			com.vale.helperbot.HelperBot.LOGGER.warn("HCHECK step over: {} from {} by {}: said {}, it takes {}, digs {}", c.step().name(), a.toShortString(),
-					cells.subList(1, cells.size()), String.format(java.util.Locale.ROOT, "%.2f", said), String.format(java.util.Locale.ROOT, "%.2f", c.cost()), c.step().toBreak());
-		}
-	}
-
-	private int overs;
-
-	/**
 	 * Cells gone through again: one already gone through came up cheaper later (for the TE scenes). An
 	 * estimate that drops by more than a step costs from one cell to the next makes many of them.
 	 */
@@ -1283,418 +1239,14 @@ public final class LocalPathfinder {
 
 	// ---- neighbours ---------------------------------------------------------------------
 
-	/** The node whose steps are being worked out, and the world there. */
-	private Node at;
-	private AfterRoute there;
-	/** There: the feet in water, the head out of it, and how much slower it digs (see Air#digPenalty). */
-	private boolean wetThere, dryThere;
-	private double slower;
-	/** There: not in a protected chunk (in one it's a ghost, it may go through but not dig or build), and firm on its feet. */
-	private boolean mayActThere, firmThere;
-
 	/** Every step out of {@code node}: each move the bot knows tells its own (see {@link Moves}). */
 	private List<Candidate> neighbours(Node node) {
-		stance(node);
+		doings.stance(node);
 		doings.out = new ArrayList<>(16);
 		for (Move move : Moves.ALL) {
 			move.tell(doings, node.pos);
 		}
 		return doings.out;
-	}
-
-	/**
-	 * A step's doings gone through in order, each in the world the one before left ({@link #here}): the one place
-	 * that says whether they can be done, what they take and what comes of them (see Recipe). By the world as it
-	 * was before the route, a floor it has dug out would still be there to stand on, and its own tunnel rock to dig
-	 * again. One, used again for each step.
-	 */
-	private final class Doings implements Recipe {
-		/** The steps told that can be done. */
-		private List<Candidate> out;
-		/** What's done so far, the last of it (see Doing). */
-		private Doing last;
-		/** It dug something. */
-		private boolean dug;
-		/** Where it has got to, and its feet's height there. */
-		private BlockPos pos;
-		private double floor;
-		private double cost, ticks, inPlace, breath;
-		/** Health it has cost, landing. */
-		private int hurt;
-		/** The head is out of the water where it sets off, by now. */
-		private boolean dry;
-		/** Something in it can't be done: the rest needn't be looked at. */
-		private boolean refused;
-		/** The cell it goes through on the way, if it does; for the check against the estimate. */
-		private BlockPos via;
-
-		@Override
-		public boolean mayDig() {
-			return mayActThere && (firmThere || wetThere);
-		}
-
-		@Override
-		public boolean mayDigDown() {
-			return mayActThere && firmThere;
-		}
-
-		@Override
-		public boolean digsOut() {
-			return digOut;
-		}
-
-		@Override
-		public boolean mayBuild() {
-			return mayActThere && firmThere && canBuild;
-		}
-
-		@Override
-		public boolean inWater() {
-			return wetThere || BlockTable.water(there, at.pos.above());
-		}
-
-		@Override
-		public Recipe step() {
-			return start();
-		}
-
-		@Override
-		public Recipe open(BlockPos c) {
-			refused = refused || !passable(c);
-			return this;
-		}
-
-		@Override
-		public Recipe water(BlockPos c) {
-			refused = refused || !BlockTable.water(here, c);
-			return this;
-		}
-
-		@Override
-		public Recipe noWater(BlockPos c) {
-			refused = refused || BlockTable.water(here, c);
-			return this;
-		}
-
-		@Override
-		public Recipe floor(BlockPos c) {
-			refused = refused || Double.isNaN(LocalPathfinder.this.floor(c));
-			return this;
-		}
-
-		@Override
-		public Recipe noFloor(BlockPos c) {
-			refused = refused || !Double.isNaN(LocalPathfinder.this.floor(c));
-			return this;
-		}
-
-		@Override
-		public Recipe safe(BlockPos c) {
-			refused = refused || nearLava(c);
-			return this;
-		}
-
-		@Override
-		public Recipe onto(BlockPos c) {
-			refused = refused || !Foothold.isSupport(here, c.below()) || nearLava(c);
-			return this;
-		}
-
-		private Doings start() {
-			here = there;
-			last = null;
-			dug = false;
-			pos = at.pos;
-			floor = at.floor;
-			cost = ticks = inPlace = 0;
-			hurt = 0;
-			breath = Math.max(0, at.air);
-			dry = dryThere;
-			refused = false;
-			via = null;
-			return this;
-		}
-
-		/** So long where it sets off, its head out of the water or not. */
-		private void stay(double t, boolean breathes) {
-			ticks += t;
-			breath = breathes ? Math.min(air.full(), breath + air.refill() * t) : breath - t;
-			inPlace = ticks;
-		}
-
-		@Override
-		public Recipe through(BlockPos c) {
-			via = c;
-			return by(c);
-		}
-
-		/** (Not by, through or into a cell a step into it just kept failing: whatever moves there, see Avoided.) */
-		@Override
-		public Recipe by(BlockPos c) {
-			refused = refused || avoid.givenUp(c.asLong());
-			return this;
-		}
-
-		private void did(Doing.Kind kind, BlockPos b, double t) {
-			last = new Doing(kind, b, t, last);
-		}
-
-		/** Goes there, by {@code how}. */
-		private Recipe go(Doing.Kind how, BlockPos to, double toFloor, double t) {
-			did(how, how == Doing.Kind.PILLAR ? pos : to, t);
-			pos = to;
-			floor = toFloor;
-			cost += t;
-			ticks += t;
-			return this;
-		}
-
-		/**
-		 * If it may be dug, it's dug, and the next is judged by the world that leaves. Were all of a step's blocks
-		 * judged by the world before the first, the rest would be planned and then refused half way, once the first
-		 * lets water in (DW2). The gate (see Guard#ofTheSea): not with the head under water, but to get out of
-		 * where it's shut in.
-		 */
-		@Override
-		public Recipe dig(BlockPos b) {
-			if (refused || passable(b) || here != there && BlockTable.water(here, b) && !BlockTable.water(there, b)) {
-				return this; // (open, or was before this step let the water in)
-			}
-			BlockState state = here.getBlockState(b);
-			int mine = reachOnly || !MoveRules.mayDig(!dry, Guard.ofTheSea(state), digOut) ? -1 : breakTicks(b);
-			BlockPos top = mine < 0 ? b : AfterRoute.topFalling(here, b);
-			if (mine < 0 || !digOut && !top.equals(b) && here.floodedBefore(b, at.pos)) {
-				refused = true; // (or the rest of what comes down would be dug with the head under)
-				return this;
-			}
-			// Sand or gravel overhead falls into the gap, one block after another: each must be dug too.
-			double slow = dry ? slower : slower * slowerUnder;
-			double t = slow == 1 ? mine : mining(here, b, state, slow), wear = wear(b);
-			for (BlockPos c = b.above(); c.getY() <= top.getY(); c = c.above()) {
-				int more = mining(here, c, here.getBlockState(c), slow);
-				t += more == Integer.MAX_VALUE ? 0 : more;
-				wear += wear(c);
-			}
-			cost += t * mode.digCostFactor + wear + Guard.breakRiskCost(here, b);
-			stay(t, at.back == 0 && dry);
-			gone(b, top, t);
-			return this;
-		}
-
-		/** {@code b} is out, and what stood on it up to {@code top}. */
-		private void gone(BlockPos b, BlockPos top, double t) {
-			did(Doing.Kind.DIG, b, t);
-			dug = true;
-			here = here.dug(b, top, at.pos);
-			dry = !Air.headUnder(here, at.pos);
-		}
-
-		@Override
-		public Recipe lay(BlockPos b) {
-			if (refused || !Placement.allowed(here, b, Placement.Kind.BUILD)) {
-				refused = true;
-				return this;
-			}
-			stay(MoveTimes.LAY, at.back == 0 && dry);
-			cost += MoveTimes.LAY;
-			did(Doing.Kind.LAY, b, MoveTimes.LAY);
-			return laid(b);
-		}
-
-		private Recipe laid(BlockPos b) {
-			cost += Estimates.Moves.BLOCK_USED;
-			here = here.with(b, laid);
-			return this;
-		}
-
-		@Override
-		public Recipe awaitWater() {
-			if (refused) {
-				return this;
-			}
-			double t = 0;
-			if (!wetThere) {
-				// Into the cell dug over the head, the head's, the feet's; it moves the tick it's there.
-				double toHead = 2 * GameFacts.WATER_FLOWS - 1;
-				stay(toHead, true);
-				stay(GameFacts.WATER_FLOWS, false);
-				t = toHead + GameFacts.WATER_FLOWS;
-				cost += t;
-			}
-			did(Doing.Kind.AWAIT_WATER, pos, t);
-			return this;
-		}
-
-		/** (Of the whole window down: onto something hard no further than it may drop, into water as far as it likes.) */
-		@Override
-		public Recipe onFoot(int dx, int dz) {
-			refused = refused || !beside.into(around, at.pos, floor, dx, dz);
-			return refused ? this : walk(beside.to, beside.feet);
-		}
-
-		private final OnFoot beside = new OnFoot();
-
-		/** The world there, as far as this search knows. */
-		private final OnFoot.Around around = new OnFoot.Around() {
-			@Override
-			public BlockGetter level() {
-				return here;
-			}
-
-			@Override
-			public double floor(BlockPos c) {
-				return LocalPathfinder.this.floor(c);
-			}
-
-			@Override
-			public boolean passable(BlockPos c) {
-				return LocalPathfinder.this.passable(c);
-			}
-
-			/** (On the health it has left by now.) */
-			@Override
-			public boolean mayDrop(double blocks, BlockPos to) {
-				boolean water = BlockTable.water(here, to), may = MoveRules.mayDrop(blocks, water, mode.maxDropFor(at.spare));
-				shortOfHealth |= !may && MoveRules.mayDrop(blocks, false, mode.maxDrop);
-				return may;
-			}
-
-			@Override
-			public int lowest() {
-				return origin.getY() - limits.down();
-			}
-		};
-
-		@Override
-		public Recipe walk(BlockPos to) {
-			return refused ? this : walk(to, to.getY());
-		}
-
-		private Recipe walk(BlockPos to, double toFloor) {
-			int dx = to.getX() - pos.getX(), dz = to.getZ() - pos.getZ();
-			double across = across(to), dy = toFloor - floor, t = dx != 0 && dz != 0 ? across * ROOT2 : across;
-			if (dy < -GameFacts.STEP_HEIGHT && wetThere) {
-				// Starting in water it goes down at swimming speed, not like a fall: as a fall, each block would be
-				// planned 7 ticks short, and deep down the breath would run out before the plan's.
-				t += Air.swimTicks(0, -dy, 0);
-			} else if (dy <= GameFacts.STEP_HEIGHT || !MoveRules.climbsStair(here, to, dx, dz, dy)) {
-				t += MoveTimes.rise(dy, across);
-			}
-			if (!BlockTable.water(here, to)) { // (water breaks the fall)
-				int lost = MoveRules.hurt(-dy);
-				hurt += lost;
-				cost += lost * Estimates.Moves.HEALTH_POINT; // what it's loath to, not time
-			}
-			return go(Doing.Kind.WALK, to, toFloor, t);
-		}
-
-		/** A block across on foot, the first half in this cell and the second in the next. Into water that was there before it's all charged as a swim, as the estimate has it. */
-		private double across(BlockPos to) {
-			if (wetThere || BlockTable.water(there, to)) {
-				return MoveRules.acrossOnFoot(true, walkCost);
-			}
-			return here != there && BlockTable.water(here, to) ? (walkCost + MoveRules.acrossOnFoot(true, walkCost)) / 2 : walkCost;
-		}
-
-		@Override
-		public Recipe swim(Stroke s) {
-			BlockPos c = s.from(at.pos);
-			double f;
-			if (!BlockTable.water(here, c) || !s.pastCorners(at.pos, swimmable) || Double.isNaN(f = LocalPathfinder.this.floor(c))) {
-				refused = true;
-				return this;
-			}
-			return swim(c, f);
-		}
-
-		@Override
-		public Recipe swimUp(BlockPos to) {
-			return refused ? this : swim(to, Foothold.swimHeight(here, to));
-		}
-
-		private Recipe swim(BlockPos to, double toFloor) {
-			boolean under = here == there ? wetThere && !dryThere : Air.submerged(here, pos);
-			boolean sprint = under && MoveRules.sprintSwims(sprintSwim(), true, Air.submerged(here, to));
-			return go(Doing.Kind.SWIM, to, toFloor, Stroke.ticks(to.getX() - pos.getX(), to.getY() - pos.getY(), to.getZ() - pos.getZ(), sprint));
-		}
-
-		@Override
-		public Recipe fall(BlockPos to) {
-			if (refused) {
-				return this;
-			}
-			double toFloor = BlockTable.water(here, to) ? Foothold.swimHeight(here, to) : to.getY(), block = Air.swimTicks(0, 1, 0), t;
-			// In water it goes down at swimming speed, not like a fall; and so through what was ice. Into water
-			// it's there once it's in, but for a block of it to stand in, down on its bottom.
-			boolean ice = Air.melts(there, via != null ? via : to), wet = BlockTable.water(there, to);
-			if (wetThere) {
-				t = Air.swimTicks(0, floor - toFloor, 0);
-			} else {
-				t = ice ? 1 + (via != null ? block : 0) : MoveTimes.down(wet ? floor - to.getY() - 1 : floor - toFloor);
-				t += (wet || ice && via == null) && Air.standsIn(here, to) ? block : 0;
-			}
-			return go(Doing.Kind.FALL, to, toFloor, t);
-		}
-
-		@Override
-		public Recipe pillar() {
-			// (Not in water, what a dig has let in by now neither.)
-			if (refused || BlockTable.water(here, pos) || !Placement.allowed(here, pos, Placement.Kind.BUILD)) {
-				refused = true;
-				return this;
-			}
-			laid(pos);
-			return go(Doing.Kind.PILLAR, pos.above(), pos.getY() + 1, MoveTimes.PILLAR);
-		}
-
-		@Override
-		public void add() {
-			if (!refused && !avoid.givenUp(pos.asLong())) {
-				Candidate c = sum();
-				out.add(c);
-				if (CHECK_ESTIMATE) {
-					checkStep(c, via);
-				}
-			}
-			here = there;
-		}
-
-		@Override
-		public void addDug() {
-			refused |= !dug;
-			add();
-		}
-
-		private Candidate sum() {
-			return new Candidate(new PathStep(at.pos, pos, last), floor, cost, ticks, inPlace, breath, hurt, here);
-		}
-	}
-
-	private static final double ROOT2 = Math.sqrt(2);
-	private final Doings doings = new Doings();
-	private final Predicate<BlockPos> swimmable = c -> passable(c) || Foothold.isOpenWater(here, c); // (Foothold#canBeIn, less what it's steering round)
-
-	/**
-	 * What it can do from {@code node}, standing or afloat there: dig, build. What's asked from now on is of
-	 * the world there ({@link #here}).
-	 */
-	private void stance(Node node) {
-		at = node;
-		here = there = worldAt(node);
-		dryThere = !Air.headUnder(there, node.pos);
-		BlockPos p = node.pos;
-		double cur = node.floor;
-		boolean feetWet = BlockTable.water(here, p);
-		// Digging down and building take something under the feet, at the height they're at: sinking through water it
-		// passes over a floor's height with none there, and would bridge from there against nothing till it drowned (W69).
-		boolean standing = BodyBox.stands(here, p, cur);
-		// Still in the water where it is, it may dig sideways as it always could from there (what
-		// it may mine is the hand's gate's to say: see Guard); only building and digging down need the floor.
-		wetThere = feetWet;
-		slower = Air.digPenalty(feetWet, standing);
-		// (In a protected chunk it's a ghost: it can pass through, but not dig or build from there.)
-		mayActThere = !ProtectionZones.isProtected(level, p);
-		firmThere = standing;
 	}
 
 	/**
@@ -1710,7 +1262,7 @@ public final class LocalPathfinder {
 	 * then is, that would dig out its own floor as "in the way" (IC2).
 	 */
 	private void workHere(Node node, List<BlockPos> clear) {
-		stance(node);
+		doings.stance(node);
 		if (!doings.mayDig()) {
 			return;
 		}
@@ -1742,7 +1294,7 @@ public final class LocalPathfinder {
 	}
 
 	/** It may sprint-swim where fully under water (see GameFacts#SPRINT_SWIM_SPEED): food enough, a mode that sprints. */
-	private boolean sprintSwim() {
+	boolean sprintSwim() {
 		return air.sprintBlocks() > 0;
 	}
 
@@ -1753,7 +1305,7 @@ public final class LocalPathfinder {
 	// ---- a cell, as far as this search knows (its own changes, what it steers round; see Foothold) ----
 
 	/** Feet height when standing in this cell, or NaN if it can't stand there, as far as this search knows. */
-	private double floor(BlockPos c) {
+	double floor(BlockPos c) {
 		if (here.changedNear(c, 1, 2)) {
 			return floorIn(here, c); // (all the blocks Foothold#floorHeight reads: what's under it to the head's, on a low block)
 		}
@@ -1777,7 +1329,7 @@ public final class LocalPathfinder {
 	}
 
 	/** Feet may be in this cell (no collision, no liquid, nothing harmful), as far as this search knows. */
-	private boolean passable(BlockPos pos) {
+	boolean passable(BlockPos pos) {
 		if (here.changedNear(pos, 1, 0)) {
 			return Foothold.isPassable(here, pos) && !avoid.closed(pos.asLong());
 		}
@@ -1795,7 +1347,7 @@ public final class LocalPathfinder {
 	}
 
 	/** Ticks to mine this cell's block with the best tool, or -1 if it may not be. */
-	private int breakTicks(BlockPos pos) {
+	int breakTicks(BlockPos pos) {
 		if (here.changedNear(pos, 0, 0)) {
 			return breakTicksIn(here, pos);
 		}
@@ -1825,25 +1377,14 @@ public final class LocalPathfinder {
 	}
 
 	/** Ticks to mine a block like this, where digging goes {@code slower} times slower (see BreakTimes#ticks): worked out once a kind. */
-	private int mining(BlockGetter world, BlockPos pos, BlockState state, double slower) {
+	int mining(BlockGetter world, BlockPos pos, BlockState state, double slower) {
 		return mineTimes.computeIfAbsent(slower, k -> new java.util.IdentityHashMap<>()).computeIfAbsent(state, s -> BreakTimes.ticks(inventory, world, pos, s, slower));
 	}
 
-	/** By how much slower: standing, afloat (see {@link #stance}), and either with the head under (see {@link #slowerUnder}). */
+	/** By how much slower: standing, afloat (see {@link Doings#stance}), and either with the head under (see {@link Doings#slowerUnder}). */
 	private final java.util.Map<Double, java.util.Map<BlockState, Integer>> mineTimes = new java.util.HashMap<>();
-	/** How many times slower it digs with its eyes in water (see Digging#under). */
-	private final double slowerUnder;
-
-	/** Tool wear of digging this cell (a preference, not time: see {@link BreakTimes#wearCost}). */
-	private double wear(BlockPos pos) {
-		BlockState state = here.getBlockState(pos);
-		return wearCache.computeIfAbsent(state, s -> BreakTimes.wearCost(inventory, s));
-	}
-
-	private final java.util.Map<BlockState, Double> wearCache = new java.util.HashMap<>();
-
 	/** Lava within the mode's margin of these feet. */
-	private boolean nearLava(BlockPos feet) {
+	boolean nearLava(BlockPos feet) {
 		Cells.Section s = cells.at(feet);
 		int i = Cells.index(feet);
 		if (s.lava == null) {

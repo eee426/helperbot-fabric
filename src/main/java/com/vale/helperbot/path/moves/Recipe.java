@@ -6,7 +6,7 @@ import net.minecraft.core.BlockPos;
  * A step told as what must be so and what's done in it, one thing after another, from where the bot stands.
  * The move says only that, once (see Move#tell), and it's read two ways:
  * <ul>
- * <li>by the search ({@code LocalPathfinder.Doings}), in the world as it is there: each thing in the world the
+ * <li>by the search ({@code path/Doings}), in the world as it is there: each thing in the world the
  * one before left; may it be done, how long it takes, what it's worth, the breath left, the world after;</li>
  * <li>by the search's estimate ({@link AtLeast}), which sees no more than the block a step goes into and the
  * one over it (and on a step across and up or down one, the one more it goes by: see Least.Way): what it sees as it

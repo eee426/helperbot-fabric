@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-30（对着当天的代码核过；各类的职责表随改动更新）。开发时怎么做、为什么，见 `DEV_GUIDELINES.md`；这份只讲**东西在哪、问谁**。
 
-服务端约 3.85 万行（174 个文件，其中测试 `test/` 约 8,400 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
+服务端约 3.85 万行（175 个文件，其中测试 `test/` 约 8,400 行），客户端遥控器约 1,300 行。服务端分 5 层。**上层只调用下层，下层不知道上层的存在。**
 
 每条任务链实际怎么走、每个函数被测试跑过多少，看 `HelperBot 行为图.html`。
 
@@ -48,7 +48,7 @@
 - `memory` 只存东西，所以放得下任务层的 `Explorer`、`OutOfReach` 和身体层的 `Loot`；用它的是 `bot` 和 `task`。
 - `trace` 只记录，谁都可以往里记，它不用别的层。
 
-下层要用上层的东西时，把它放到下层：`bot/BotTask` 是身体层定的接口，任务层来实现；`guard/InDimension` 是规则层定的接口，`path/Snapshot` 来实现；`path/moves/Recipe` 是动作用的词（要什么、做什么），`LocalPathfinder.Doings`（规划）和 `moves/AtLeast`（估计）各实现一份。各层都可以用 `HelperBot.LOGGER`，它只是日志，不算依赖。
+下层要用上层的东西时，把它放到下层：`bot/BotTask` 是身体层定的接口，任务层来实现；`guard/InDimension` 是规则层定的接口，`path/Snapshot` 来实现；`path/moves/Recipe` 是动作用的词（要什么、做什么），`path/Doings`（规划）和 `moves/AtLeast`（估计）各实现一份。各层都可以用 `HelperBot.LOGGER`，它只是日志，不算依赖。
 
 ### 三个内核
 
@@ -128,7 +128,7 @@
 | 游一格；游好几格最少要多久 | `Stroke.ticks`；`Stroke.between` |
 | 横着走一格最少要多久（粗估远近） | 只算地面 `Moves.acrossOpenGround`；连水里也算 `LocalPathfinder.leastAcross` |
 | 任务挑来源时，去方块、掉落物、生物那里大概要多久 | `MineCost.way`，三样都用它，才比得准（直线多远 `Mode#ticks`，加上挖开挡着的；规划内核的直线按走法算，见上面“横着走一格”） |
-| 一步按先后做下来要多久、多少气 | `LocalPathfinder.Doings`（步子用 `Recipe` 说） |
+| 一步按先后做下来，能不能做、要多久、多少气、掉多少血 | `Doings`（步子用 `Recipe` 说） |
 | 现在能不能跑；上这一格是不是走楼梯、不用跳 | `Mode#runs`；`MoveRules.stairStep`、`climbsStair` |
 | **物品和生物** | |
 | 挖它掉不掉要的东西、掉几成；用包里哪件工具 | `DropAnalysis.dropsFrom`、`rate`；`DropAnalysis.toolSlotFor` |
@@ -298,7 +298,7 @@
 | `Sight` | 能不能打到一个实体：够得着且看得见；当作寻路目标用，也答现在打不打得到 |
 | `Perf` | 只测量：每刻时间花在哪（`/bot perf`） |
 
-加一种新的移动方式：`path/moves` 里加一个动作，用 `Recipe` 的词把它的步子按先后说一遍（`Move#tell`），在 `Moves.ALL` 登记一行，寻路和估计就都会用它。缺一个词，就在 `Recipe` 加，三处各说它是什么：`LocalPathfinder.Doings`（真做要多久、之后世界什么样）、`moves/AtLeast`（最少多少）、`StepInHand.DOERS`（谁来做，漏了一启动就报错）。
+加一种新的移动方式：`path/moves` 里加一个动作，用 `Recipe` 的词把它的步子按先后说一遍（`Move#tell`），在 `Moves.ALL` 登记一行，寻路和估计就都会用它。缺一个词，就在 `Recipe` 加，三处各说它是什么：`path/Doings`（真做要多久、之后世界什么样）、`moves/AtLeast`（最少多少）、`StepInHand.DOERS`（谁来做，漏了一启动就报错）。
 
 写步子时记住：条件用 `Recipe` 的词说，不用 `if` 另问；新词在 `AtLeast` 里的说法不能比实际贵；每一步要能拆成“走进相邻的 26 格之一”，一步跨两格的用 `through` 说路过哪格，不跨的用 `by`，不拆。
 
@@ -312,8 +312,9 @@
 |---|---|
 | `LocalPathfinder` | A* 寻路：在一块范围内找一串步骤，代价按真实刻数，再加一点偏好（`Estimates.Moves`）。差不多就行：找到的路最多比最省的贵三成（`Budgets.Search#HEURISTIC_WEIGHT`）。水下每个节点还带着剩余的气，同一格留哪几种走法只由 `arrive` 说。到了目标旁边要原地挖开什么，也按路上挖掘的规矩一起检查（`workHere`），随路线交给任务去挖（`Result.work`）。洪水搜索（不挖，气最多的先走）也在这里 |
 | `Node`, `NodeHeap`, `Cells` | 搜索自己记的东西，只有 `LocalPathfinder` 用：走到过的一格（怎么来的、花了多少、还剩多少气和方块）；等着看的那些，估计最近的先拿；每一格记着的（问过的结果：能不能进、地面多高、挖多久、近不近岩浆，问过就不再问；还有走到这一格的几种走法，留哪几种由 `arrive` 说） |
+| `Doings` | **一步按先后做下来，能不能做、几刻、多少价钱、多少气、掉多少血、之后世界什么样，只有这一份**：听动作用 `Recipe` 的词说，一件件算，每件都看前一件做完以后的世界。先由 `stance` 说清机器人在那一格能干什么（站着还是漂着、头在不在水里、是不是在保护区里）。开着 `-Hcheck` 时，每一步还拿去跟代价图说的对（`checkStep`）。只有 `LocalPathfinder` 用；某一格能不能进、地面多高、挖多久，它反过来问 `LocalPathfinder` |
 | `moves/*` | 搜索会的动作：走、游、挖、往下挖、搭桥和往上垫，`Moves.ALL` 是全部。每个动作只说一件事（`tell`）：从这一格出发的每种步子，用 `Recipe` 的词按先后说一遍 |
-| `moves/Recipe` | **一步按先后说**：要什么条件、先干什么、再干什么，例如挖隧道是 `r.step().onto(t).dig(t).dig(up).walk(t)`。有两个读法：`LocalPathfinder.Doings` 照真实世界一件件算（能不能做、时间、气、走完的世界，每件都看前一件做完以后的世界）；`moves/AtLeast` 只算最少要多少 |
+| `moves/Recipe` | **一步按先后说**：要什么条件、先干什么、再干什么，例如挖隧道是 `r.step().onto(t).dig(t).dig(up).walk(t)`。有两个读法：`Doings` 照真实世界一件件算（能不能做、时间、气、走完的世界，每件都看前一件做完以后的世界）；`moves/AtLeast` 只算最少要多少 |
 | `moves/AtLeast` | 同一份配方，估计那边怎么读：只看得见进的那格和它上面一格（横着又上下的步子多看一格），看得见的照实算，看不见的按最好的算，所以只会说少。跟规划对不上时 `-Hcheck` 报 `HCHECK step over` |
 | `moves/Least` | 估计给一步定价时知道的那点东西：从哪边进那一格，那格和它上面一格里是什么 |
 | `moves/Stroke` | **怎么游一格，只有这一份**。`SwimMove` 用它生成步骤，换气表和“原路游回去”（`LocalPathfinder#wayBack`）用它算时间；加一种游法只改这里 |

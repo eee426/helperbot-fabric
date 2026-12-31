@@ -163,7 +163,7 @@ public final class Hands {
 			return MineResult.FAILED; // in a protected chunk it touches nothing (plans shouldn't ask)
 		}
 		// Checked every tick: water may come in halfway through. No other plan gets here (see
-		// LocalPathfinder.Doings): it's for what they couldn't know.
+		// path/Doings): it's for what they couldn't know.
 		if (!MoveRules.mayDig(headUnderwater(), Guard.ofTheSea(state), digOut)) {
 			abortBreaking();
 			return MineResult.FAILED;
