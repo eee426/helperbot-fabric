@@ -27,7 +27,6 @@
 | 水下搜索撞上限，查到哪了 | `docs/bugs/SWIM_LIMIT_2026-12-09.md` |
 | 试过没留的原型、调试工具 | `docs/archive/ARCHIVE.md` |
 | 正在做的从底往上整理，做到哪一步（临时，做完归档，这行也删） | `docs/plans/REWORK_2026-12.md` |
-| 几个太胖的脚本打算怎么拆（临时，做完归档，这行也删） | `docs/plans/SPLIT_PLAN_2026-12.md` |
 | 真实世界实测怎么跑 | `docs/tests/SOAK_FOR_AI.md` |
 | 万物互联（文档里叫“统一比价”）打算怎么做，还有哪些模块没理（临时，做完归档，这行也删） | `docs/plans/MODULES_2026-12.md` |
 | 跟 Baritone 逐个机制对过一遍，值得学的（临时，做完归档，这行也删） | `docs/plans/BARITONE_2026-12-30.md` |
