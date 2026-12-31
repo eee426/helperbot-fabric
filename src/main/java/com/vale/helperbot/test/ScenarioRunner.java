@@ -77,6 +77,12 @@ public final class ScenarioRunner {
 				}
 			}
 		}
+		// The retired only by their whole id: a beginning is asked for what still counts (see RetiredScenes).
+		for (Scenario s : RetiredScenes.all()) {
+			if (java.util.Arrays.stream(wanted.split(",")).anyMatch(w -> w.trim().equalsIgnoreCase(s.id()))) {
+				chosen.add(s);
+			}
+		}
 		HelperBot.LOGGER.info("SCENARIOS: running {} of {}", chosen.size(), Scenarios.all().size());
 		ServerLevel level = server.overworld();
 		level.getGameRules().set(GameRules.ADVANCE_TIME, false, server);

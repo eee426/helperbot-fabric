@@ -235,14 +235,6 @@ final class HuntScenes {
 							: c.logCount("吃 ") == 1 ? Scenario.Outcome.pass("吃了 1 次") : Scenario.Outcome.fail("一路都没吃");
 				}),
 
-				new Scenario("FD6", "打猎时血很低，手里的吃的用不上：不站着等回血，接着打", 2 * MINUTE, (a, bot, me) -> {
-					hungry(bot, 6, 16);
-					give(bot, Items.COOKED_BEEF, 1);
-					give(bot, Items.IRON_SWORD, 1);
-					a.spawn(EntityType.SHEEP, 6, Arena.SURFACE, 3);
-					return new AcquireTask(me, Items.MUTTON, 1, Mode.NORMAL);
-				}, Scenario.has(Items.MUTTON, 1, c -> !c.logHas("回血"), "站着等回血了")),
-
 				new Scenario("FD7", "打猎时血很低、饥饿值 20（能回血）：不站着等回血，边走边回，接着打（站着会被射程外的远程怪一直射）", MINUTE, (a, bot, me) -> {
 					hungry(bot, 6, 20);
 					give(bot, Items.IRON_SWORD, 1);

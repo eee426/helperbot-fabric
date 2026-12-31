@@ -83,26 +83,6 @@ final class KernelScenes {
 				}, c -> ruler(c, c.arena().at(76, Arena.SURFACE, 0), false, new LocalPathfinder.Limits(80, 8, 16, Budgets.Route.WAY_NODES),
 						LocalPathfinder.LEVELS[0])),
 
-				new Scenario("TE6", "尺子：WB5 那块水洞的原样地形，从气孔去北边 70 多格外（到那一列 16 格内）：整片看得见的一次搜索，和水下第一档的小范围（只量估计）", 20, (a, bot, me) -> {
-					if (!a.paste("glow-squid-pocket.bin", 399, -246, WB5_DY)) {
-						throw new IllegalStateException("没有地形文件 scenes/glow-squid-pocket.bin");
-					}
-					teleport(bot, a, 403 - 399, 1 + WB5_DY, -253 + 246);
-					give(bot, Items.IRON_PICKAXE, 1);
-					give(bot, Items.COBBLESTONE, 64);
-					hungry(bot, 20, 6);
-					return null;
-				}, c -> {
-					BlockPos far = c.arena().at(380 - 399, WB5_DY, -177 + 246);
-					com.vale.helperbot.path.PathGoal near = (w, p, floor) -> {
-						double dx = p.getX() - far.getX(), dz = p.getZ() - far.getZ();
-						return dx * dx + dz * dz <= 16 * 16;
-					};
-					// Only reported: from the pocket no one search gets there (it's out only after a breath).
-					return ruler(c, far, true, near, false, 0, new LocalPathfinder.Limits(80, 70, 30, Budgets.Route.WAY_NODES),
-							LocalPathfinder.WATER_LEVELS[0]);
-				}),
-
 				new Scenario("TE7", "尺子：基岩盒子里的干坑，上面隔着 3 格石头是一池水（水面上有空气），目标在水里：只有从干洞往上挖穿顶进水这一条路（只量估计）", 20, (a, bot, me) -> {
 					a.fill(-3, 16, -3, 3, 36, 3, Blocks.BEDROCK);
 					a.fill(-1, 20, -1, 1, 24, 1, Blocks.STONE); // rock to dig a stair up through
@@ -636,7 +616,7 @@ final class KernelScenes {
 	 * asked; a scene asks it where the estimate is known to have gone by a way no move has, far under).
 	 * Later windows (the target beyond them) are only reported: how far on the stretch it found gets.
 	 */
-	private static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, com.vale.helperbot.path.PathGoal goal, boolean judge,
+	static Scenario.Outcome ruler(Scenario.Context c, BlockPos target, boolean horizontalOnly, com.vale.helperbot.path.PathGoal goal, boolean judge,
 										  double atLeast, LocalPathfinder.Limits... windows) {
 		BotPlayer bot = c.bot();
 		BlockPos from = bot.blockPosition();

@@ -47,7 +47,7 @@
 
 ## 测试
 
-没有单元测试，测的是**场景**：在新建的超平坦世界里搭好地形、放好机器人，跑真实的游戏刻，看它做没做对。现在有 340 个场景（`src/main/java/com/vale/helperbot/test/` 里的 `*Scenes.java`，怎么搭见 [docs/tests/SCENES.md](docs/tests/SCENES.md)，每个的来历见 [docs/tests/REGRESSION_TESTS.md](docs/tests/REGRESSION_TESTS.md)）。
+没有单元测试，测的是**场景**：在新建的超平坦世界里搭好地形、放好机器人，跑真实的游戏刻，看它做没做对。现在有 335 个场景（`src/main/java/com/vale/helperbot/test/` 里的 `*Scenes.java`，怎么搭见 [docs/tests/SCENES.md](docs/tests/SCENES.md)，每个的来历见 [docs/tests/REGRESSION_TESTS.md](docs/tests/REGRESSION_TESTS.md)）。
 
 ```powershell
 scripts\run-scenarios.ps1               # 全部场景，报告写到 run\scenario-report.md

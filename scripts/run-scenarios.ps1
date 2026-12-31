@@ -4,7 +4,7 @@
 #   scripts\run-scenarios.ps1 W -Repeat 5     the W scenes 5 times over, each on a fresh world,
 #                                             then a pass count per scene (scenes with chance in
 #                                             them, fish and drifting drops, need more than one run)
-#   scripts\run-scenarios.ps1 NE5 -Seed 1   a fixed world seed: the Nether (made from the seed alone)
+#   scripts\run-scenarios.ps1 NE1 -Seed 1   a fixed world seed: the Nether (made from the seed alone)
 #                                             is then the one of a player's world with that seed
 #   scripts/run-scenarios.ps1 -Coverage       then gradlew coverageReport: build/reports/jacoco/coverageReport/html/index.html
 #   scripts\run-scenarios.ps1 TE -Hcheck     every route found checks the estimate along it; any over is printed (HCHECK)

@@ -189,10 +189,6 @@ final class WalkScenes {
 
 				pit("ST8", "坑底是灵魂沙，要做铁镐（要放工作台）", Blocks.SOUL_SAND, 8),
 
-				pit("ST9", "坑底是缠根泥土，要做铁镐（要放工作台）", Blocks.ROOTED_DIRT, 8),
-
-				pit("ST10", "坑底是灰化土，要做铁镐（要放工作台）", Blocks.PODZOL, 8),
-
 				new Scenario("V1", "矿洞里 5 格外的钻石：直接挖过去，不先上地面", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(-1, 0, -1, 1, 2, 1, Blocks.AIR);
 					teleport(bot, a, 0, 0, 0);
@@ -352,43 +348,6 @@ final class WalkScenes {
 					return c.ended() ? Scenario.Outcome.fail("没换下一个就结束了（" + b.lastTaskStatus() + "）") : null;
 				}),
 
-				// The player's world itself: run with -Seed -8287987321081270424 (新的世界 (2)), whose Nether this
-				// is, block for block as generated. From where the player found it (a fortress, by the log)
-				// towards the next one, with no blocks to build with.
-				new Scenario("NE5", "玩家的地狱（种子 -8287987321081270424）：从第一个要塞 -512, 51, 304 去 80, 16，身上没方块：不在悬崖边来回走", 5 * MINUTE, (a, bot, me) -> {
-					if (a.level.getSeed() != PLAYER_SEED) {
-						return null; // another Nether: nothing to rebuild (see the check)
-					}
-					net.minecraft.server.level.ServerLevel nether = a.level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
-					bot.teleportTo(nether, -511.5, 51.5, 304.5, Set.of(), 0, 0, true);
-					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, 20 * 600));
-					bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.RESISTANCE, 20 * 600, 4));
-					give(bot, Items.IRON_PICKAXE, 1);
-					give(bot, Items.IRON_SWORD, 1);
-					give(bot, Items.BREAD, 16);
-					return farTrip(new BlockPos(80, 38, 16), Mode.AGGRESSIVE);
-				}, c -> {
-					if (c.arena().level.getSeed() != PLAYER_SEED) {
-						return Scenario.Outcome.pass("跳过：要用 -Seed " + PLAYER_SEED + " 跑才是玩家那个地狱");
-					}
-					int widest = c.logCount("±64 格，先走一段");
-					BlockPos p = c.bot().blockPosition();
-					double gone = Math.sqrt(Math.pow(-512 - 80, 2) + Math.pow(304 - 16, 2))
-							- Math.sqrt(Math.pow(p.getX() - 80, 2) + Math.pow(p.getZ() - 16, 2));
-					String seen = String.format(java.util.Locale.ROOT, "最大窗口的半截路线 %d 次，在 %s %s，朝目标走近了 %.0f 格，用了 %d 秒",
-							widest, c.bot().level().dimension().identifier().getPath(), p.toShortString(), gone, c.ticks() / 20);
-					if (!c.bot().isAlive()) {
-						return Scenario.Outcome.fail("死了；" + seen);
-					}
-					if (gone > 250) {
-						return Scenario.Outcome.pass("走出去了；" + seen);
-					}
-					if (widest >= 8 && gone < 30) {
-						return Scenario.Outcome.fail("在原地来回走；" + seen);
-					}
-					return c.ended() ? Scenario.Outcome.pass("停下来说明了原因（" + c.bot().lastTaskStatus() + "）；" + seen) : null;
-				}),
-
 				new Scenario("W38", "去对岸，水塘绕一下就过去了：走陆地，不游泳", 2 * MINUTE, (a, bot, me) -> {
 					// Swimming takes about twice as long a block as walking: real time alone keeps it on land.
 					a.fill(8, 38, -3, 13, 40, 3, Blocks.WATER);
@@ -436,11 +395,8 @@ final class WalkScenes {
 		a.fill(7, 34, -1, 7, 36, 1, Blocks.AIR);
 	}
 
-	/** The seed of the player's world 新的世界 (2), whose Nether NE5 walks (2026-11-09 log). */
-	private static final long PLAYER_SEED = -8287987321081270424L;
-
 	/** At the bottom of a pit one wide and two deep, over {@code floor}: an iron pickaxe to make, so a crafting table to lay. */
-	private static Scenario pit(String id, String title, net.minecraft.world.level.block.Block floor, int cobblestone) {
+	static Scenario pit(String id, String title, net.minecraft.world.level.block.Block floor, int cobblestone) {
 		return new Scenario(id, title, MINUTE, (a, bot, me) -> {
 			a.fill(-3, Arena.SURFACE - 3, -3, 3, Arena.SURFACE - 1, 3, Blocks.DIRT);
 			a.fill(0, Arena.SURFACE - 2, 0, 0, Arena.SURFACE - 1, 0, Blocks.AIR);

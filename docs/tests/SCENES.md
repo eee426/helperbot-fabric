@@ -7,6 +7,7 @@
 | 怎么跑 | `DEV_GUIDELINES.md` 第 6 节 |
 | 每个编号考什么、怎么来的 | `REGRESSION_TESTS.md` |
 | 哪个会偶尔挂、场景自己的毛病 | `SCENE_ISSUES.md` |
+| 退役的：平时不跑，代码和来历都留着 | `RETIRED_SCENES.md` |
 
 ## 1. 先问要不要新加
 
@@ -101,6 +102,8 @@ new Scenario("S1", "跨过沟走到你身边", 2 * MINUTE, (a, bot, me) -> {
    | `HuntScenes` | 打猎，还有一边干活一边吃 |
    | `FightScenes` | 挨打的时候：活没活下来、手上的活干没干完 |
    | `RuleScenes` | 不许做的和听指挥的：保护区、限制、指令、名字、召唤 |
+
+   没用了的不删，搬进 `RetiredScenes`，平时不跑。什么样的才算没用、怎么搬，见 `RETIRED_SCENES.md`。
 
 3. **分四份跑的名单**：`work/parts4.txt` 按编号开头分。新起的字母要自己加进去，不然跑全部时会漏掉它，还没有任何提示。
 4. **文档**：`REGRESSION_TESTS.md` 加一行（编号、搭法、期望、来历）；场景总数写在 `ARCHITECTURE.md`、`DEV_GUIDELINES.md` 第 6 节和 `REGRESSION_TESTS.md` 开头，跟着改。
