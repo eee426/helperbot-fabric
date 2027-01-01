@@ -264,4 +264,10 @@ final class SceneKit {
 	static void teleport(BotPlayer bot, Arena a, int x, int y, int z) {
 		bot.teleportTo(a.level, a.origin.getX() + x + 0.5, y, a.origin.getZ() + z + 0.5, Set.of(), 0, 0, true);
 	}
+
+	/** A pile of it lying in that cell, still. */
+	static void drop(Arena a, net.minecraft.world.item.Item item, int count, int x, int y, int z) {
+		a.level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(a.level, a.origin.getX() + x + 0.5, y + 0.05, a.origin.getZ() + z + 0.5,
+				new net.minecraft.world.item.ItemStack(item, count), 0, 0, 0));
+	}
 }

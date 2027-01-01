@@ -60,6 +60,7 @@ new Scenario("S1", "跨过沟走到你身边", 2 * MINUTE, (a, bot, me) -> {
 | 判过没过 | `Scenario.has`；`Context` 的 `ended`、`count`、`logHas`、`logCount` | `Scenario` |
 | 只看怎么样、不判输赢 | `measuredOnly` | `Scenario` |
 | 放好机器人；给东西；附魔工具；受伤挨饿 | `teleport`；`give`；`efficient`；`hungry` | `SceneKit` |
+| 地上放一堆东西，不动的 | `drop` | `SceneKit` |
 | 只走路，不干活 | 走到附近 `farTrip`，走到那一格 `toCell`，走到几块里随便哪块挖得到的地方 `tripToMine`（只要那个目标：`anyToMine`）；先等场景稳了再开始 `first` | `SceneKit` |
 | 直接问寻路一次 | `searched`、`searchFor` | `SceneKit` |
 | 每一步和计划对时间 | `timeSteps`、`timeDoings`。背后只有一个钩子（`StepInHand.stepTap`），后开的会顶掉先开的；`DigScenes` 的 `timeWay` 用的也是它 | `SceneKit` |

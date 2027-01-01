@@ -3,7 +3,6 @@ package com.vale.helperbot.task;
 import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.knowledge.BlockScanner;
-import com.vale.helperbot.memory.Memory;
 import com.vale.helperbot.path.Air;
 import com.vale.helperbot.path.MineCost;
 import com.vale.helperbot.path.MineSpot;
@@ -17,6 +16,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
+import java.util.stream.Stream;
 
 /**
  * Of what there is round here, which one to go for first: asked by every step that walks to something to get something, a block to
@@ -40,15 +41,13 @@ import java.util.function.ToDoubleFunction;
  * which tool, weapon or food. Going there is the step's own, by the movement, and so is saying that the trip failed (OutOfReach#tripFailed);
  * {@link WayTo} sets the movement looking only because the way it finds is the choice.
  *
- * <p>There are four ways of picking: the soonest had by the way there really is ({@link WayTo}: blocks to mine and items, for a gathering
- * step), the first a search comes to (the same: what's under water), the cheapest by estimate (an item against a mob, or against what only
- * the sea has), and the nearest (mobs, what fills a bucket, ground to dig for building blocks).
+ * <p>There are four ways of picking: the soonest had by the way there really is ({@link #soonest}: blocks to mine or mobs, and items), the
+ * first a search comes to ({@link WayTo}: what's under water), the cheapest by estimate (an item against what's under water: a mob there, or what
+ * only the sea has), and the nearest (mobs under water, or, with none of them near, in all it can see; what fills a bucket, ground to dig for building blocks).
  */
 final class WhichOne {
 	/** The order's: what it can't get to. */
 	private final OutOfReach unreachable;
-	/** What it remembers, a step long (see Memory.Choosing). */
-	private final Memory.Choosing memory = new Memory.Choosing();
 
 	WhichOne(OutOfReach unreachable) {
 		this.unreachable = unreachable;
@@ -81,28 +80,16 @@ final class WhichOne {
 
 	/**
 	 * Ticks it takes to get the one {@code at} there, per item it gives: the way, not counting the digging of {@code free} blocks (see
-	 * MineCost#way), and the {@code work} once it's there. The one sum for blocks, mobs and items, or they couldn't be weighed against each other. NaN if {@code work} is: it can't be done.
+	 * MineCost#way), and the {@code work} once it's there. What goes by this sum and not by the way there really is (see above) all goes by it, block,
+	 * mob or item, or they couldn't be weighed against each other. NaN if {@code work} is: it can't be done.
 	 */
 	static double cost(BotPlayer bot, BlockPos at, Set<Block> free, double work, double gives) {
 		return Double.isNaN(work) ? work : (MineCost.way(bot.level(), bot, at, free) + work) / gives;
 	}
 
 	/** How many of those {@code needed} an item on the ground is good for. */
-	static int gives(ItemEntity e, int needed) {
+	private static int gives(ItemEntity e, int needed) {
 		return Math.max(1, Math.min(e.getItem().getCount(), needed));
-	}
-
-	/** Whether the breath lasts to an item under water is for the planner to say. */
-	private double cost(BotPlayer bot, ItemEntity e, int needed) {
-		double reckoned = cost(bot, e.blockPosition(), Set.of(), 0, gives(e, needed));
-		Memory.Choosing.Known known = memory.known.get(e.getUUID());
-		return known == null || e.position().distanceTo(known.itemAt()) > Budgets.Steps.REAIM_DISTANCE ? reckoned
-				: Math.max(reckoned, known.ticks() / gives(e, needed));
-	}
-
-	/** The planner found the way to it takes {@code ticks}: no less than that from now on, for as long as it stays where it is. */
-	void priced(ItemEntity e, double ticks) {
-		memory.known.put(e.getUUID(), new Memory.Choosing.Known(ticks, e.position()));
 	}
 
 	// ---- which --------------------------------------------------------------------------------
@@ -132,7 +119,7 @@ final class WhichOne {
 		int lying = 0;
 		for (ItemEntity e : items(bot, item, radius)) {
 			lying += e.getItem().getCount();
-			double cost = cost(bot, e, needed);
+			double cost = cost(bot, e.blockPosition(), Set.of(), 0, gives(e, needed)); // (if the breath lasts to one under water is for the planner to say)
 			if (cost < bestCost) {
 				bestCost = cost;
 				best = e;
@@ -199,6 +186,32 @@ final class WhichOne {
 	}
 
 	// ---- which the way gets to ------------------------------------------------------------------
+
+	/** One to go for: one of what the step is after (a block to mine, a mob), or an item on the ground, and where that lay when the way was looked for. */
+	record Source<T>(T one, ItemEntity item, Vec3 lay) {
+		static <T> Source<T> of(T one) {
+			return new Source<>(one, null, null);
+		}
+
+		static <T> Source<T> lying(ItemEntity item) {
+			return new Source<>(null, item, item.position());
+		}
+	}
+
+	/**
+	 * Off to the one it has one more from soonest: one of {@code ones}, {@code oneMore} the ticks it takes for one more of what's wanted once it's there, or
+	 * of what's {@code lying} on the ground. Not what all that's still wanted takes: each one more is a way of its own.
+	 *
+	 * <p>A pile on the ground counts for its stack, as far as that's {@code needed}: what it has over one is as many the less to get otherwise, so it
+	 * may lie further off by what the quickest of {@code ones} take.
+	 */
+	static <T> WayTo<Source<T>> soonest(BotPlayer bot, Collection<T> ones, Function<T, PathGoal> from, Function<T, BlockPos> at, ToDoubleFunction<T> oneMore,
+			Collection<ItemEntity> lying, int needed, Mode mode) {
+		double one = ones.stream().mapToDouble(oneMore).min().orElse(0);
+		List<Source<T>> any = Stream.concat(lying.stream().map(Source::<T>lying), ones.stream().map(Source::of)).toList();
+		return new WayTo<>(bot, any, s -> s.item != null ? DropFetch.pickupSpot(bot, s.item) : from.apply(s.one), s -> s.item != null ? s.item.blockPosition() : at.apply(s.one),
+				s -> s.item != null ? -one * (gives(s.item, needed) - 1) : oneMore.applyAsDouble(s.one), mode);
+	}
 
 	/**
 	 * One search for a way to any of several at once, and which of them it gets to: the soonest had, or, under water, the first there's any way

@@ -130,6 +130,9 @@ public final class Budgets {
 		/** Re-plan once the item has moved this far from where the plan was made for. */
 		public static final double REAIM_DISTANCE = 0.25;
 
+		/** Of blocks, or mobs, the nearest so many at most are given to one search to say which it has soonest (see WhichOne#soonest). */
+		public static final int SOONEST_OF = 64;
+
 		/** But not more often than this (a plan needs a tick or two to come back from the background). */
 		public static final int REAIM_TICKS = 5;
 

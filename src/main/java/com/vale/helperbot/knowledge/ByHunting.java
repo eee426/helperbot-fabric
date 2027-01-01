@@ -7,7 +7,6 @@ import com.vale.helperbot.game.MobDrops;
 import com.vale.helperbot.rules.Estimates;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.rules.GameFacts;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
@@ -157,18 +156,19 @@ final class ByHunting {
 	}
 
 	/**
-	 * Ticks of fighting per kill: the blows its health takes, with what it will take in hand for it (see
-	 * Attacks#best). Of the prey, the quickest one.
+	 * Ticks of fighting per kill, with what it will take in hand for it (see Attacks#best). Of the prey, the quickest one: by the
+	 * health those around have now, or, with none of a kind around, what the kind has by default.
 	 */
 	private double killTicks(Map<EntityType<?>, Double> prey) {
+		nearbyPrey(prey); // (the look round, if there hasn't been one: see #nearbyMobs)
 		if (weapon == null) {
 			weapon = Attacks.best(given.breaker, given.realInventory);
 		}
 		double best = Double.POSITIVE_INFINITY;
 		for (EntityType<?> type : prey.keySet()) {
-			double health = Vitals.defaultMaxHealth(type);
+			double health = nearbyMobs.getOrDefault(type, List.of()).stream().mapToDouble(Mob::getHealth).min().orElseGet(() -> Vitals.defaultMaxHealth(type));
 			if (health >= 0) {
-				best = Math.min(best, Math.ceil(health / weapon.damage()) * weapon.every());
+				best = Math.min(best, weapon.kills(health));
 			}
 		}
 		return Double.isInfinite(best) ? 0 : best;
@@ -178,26 +178,23 @@ final class ByHunting {
 
 	/** How many of this prey are around: as far as the hunt looks. */
 	private int nearbyPrey(Map<EntityType<?>, Double> prey) {
-		if (nearbyTypes == null) {
+		if (nearbyMobs == null) {
 			// One look around per plan (it used to search for mobs every time a hunt was costed).
-			nearbyTypes = new HashMap<>();
-			nearbyAt = new HashMap<>();
+			nearbyMobs = new HashMap<>();
 			for (Mob m : given.level.getEntitiesOfClass(Mob.class, given.breaker.getBoundingBox().inflate(Budgets.Hunt.SCAN_RADIUS),
 					m -> m.isAlive() && MobDrops.mayHunt(m))) {
-				nearbyTypes.merge(m.getType(), 1, Integer::sum);
-				nearbyAt.computeIfAbsent(m.getType(), k -> new ArrayList<>()).add(m.blockPosition());
+				nearbyMobs.computeIfAbsent(m.getType(), k -> new ArrayList<>()).add(m);
 			}
 		}
 		int n = 0;
 		for (EntityType<?> type : prey.keySet()) {
-			n += nearbyTypes.getOrDefault(type, 0);
+			n += nearbyMobs.getOrDefault(type, List.of()).size();
 		}
 		return n;
 	}
 
-	/** Huntable mobs around (see {@link #nearbyPrey}), by kind, looked up once per plan; and where they are. */
-	private Map<EntityType<?>, Integer> nearbyTypes;
-	private Map<EntityType<?>, List<BlockPos>> nearbyAt;
+	/** Huntable mobs around (see {@link #nearbyPrey}), by kind, looked up once per plan. */
+	private Map<EntityType<?>, List<Mob>> nearbyMobs;
 
 	/**
 	 * Ticks to the nearest of these around: the walk, and the digging to get to it if it's under
@@ -209,8 +206,8 @@ final class ByHunting {
 		nearbyPrey(prey);
 		double best = Double.POSITIVE_INFINITY;
 		for (EntityType<?> type : prey.keySet()) {
-			for (BlockPos p : nearbyAt.getOrDefault(type, List.of())) {
-				best = Math.min(best, given.wayTo(p));
+			for (Mob m : nearbyMobs.getOrDefault(type, List.of())) {
+				best = Math.min(best, given.wayTo(m.blockPosition()));
 			}
 		}
 		return Double.isInfinite(best) ? given.ticks(32) : best;

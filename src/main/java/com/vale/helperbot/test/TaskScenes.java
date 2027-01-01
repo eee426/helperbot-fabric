@@ -23,12 +23,8 @@ final class TaskScenes {
 
 	/** PL2: the most cells one whole search looked at. */
 	private static final int[] PL2_MOST = {0};
-
-	/** A pile of it lying in that cell, still. */
-	private static void drop(Arena a, net.minecraft.world.item.Item item, int count, int x, int y, int z) {
-		a.level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(a.level, a.origin.getX() + x + 0.5, y + 0.05, a.origin.getZ() + z + 0.5,
-				new ItemStack(item, count), 0, 0, 0));
-	}
+	/** Where the bot was a tick ago, and how many ticks it has stood there (DF2). */
+	private static final double[] DF2 = new double[2];
 
 	static List<Scenario> all() {
 		return List.of(
@@ -57,6 +53,23 @@ final class TaskScenes {
 					}
 					return c.count(Items.DIRT) >= 4 ? Scenario.Outcome.pass("拿到 4 块，没往台子里挖")
 							: c.ended() ? Scenario.Outcome.fail("任务结束了，只有 " + c.count(Items.DIRT) + " 块") : null;
+				}),
+
+				new Scenario("DF2", "要 1 个原木，附近没有树：6 格外地上一个，在冰上往外滑，滑十几格：边滑边追，不走到原来的地方站着等它停", MINUTE, (a, bot, me) -> {
+					a.fill(3, 40, -2, 45, 40, 2, Blocks.PACKED_ICE);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					DF2[0] = DF2[1] = 0;
+					return new com.vale.helperbot.task.GatherTask(me, Items.OAK_LOG, 1, Mode.NORMAL);
+				}, c -> {
+					if (c.ticks() == 1) {
+						c.arena().level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(c.arena().level, c.arena().origin.getX() + 6.5, Arena.SURFACE + 0.05,
+								c.arena().origin.getZ() + 0.5, new ItemStack(Items.OAK_LOG), 0.6, 0, 0));
+					}
+					double x = c.bot().getX() - c.arena().origin.getX();
+					DF2[1] = x > 3 && Math.abs(x - DF2[0]) < 0.01 ? DF2[1] + 1 : 0;
+					DF2[0] = x;
+					return c.count(Items.OAK_LOG) >= 1 ? Scenario.Outcome.pass("追上了，" + c.ticks() + " 刻") : DF2[1] > 20 ? Scenario.Outcome.fail("站着等了一秒多，在 " + (int) x + " 格处")
+							: c.ended() ? Scenario.Outcome.fail("没拿到就结束了") : null;
 				}),
 
 				new Scenario("C35s", "安全模式：空背包做石镐", 10 * MINUTE, (a, bot, me) -> {

@@ -14,6 +14,19 @@ import static com.vale.helperbot.test.SceneKit.*;
 
 /** Hunting for what mobs drop, and eating meanwhile. Being attacked is {@link FightScenes}, squid and fish {@link DiveScenes}. */
 final class HuntScenes {
+	/** The mobs of the scene that's on, for PR1 to PR4. */
+	private static final net.minecraft.world.entity.Mob[] PREY = new net.minecraft.world.entity.Mob[2];
+	/** The most nodes one search of PR2 went through. */
+	private static final int[] PR2_MOST = new int[1];
+
+	/** One that stays where it's put, grown up. */
+	private static <T extends net.minecraft.world.entity.Mob> T still(Arena a, EntityType<T> type, int x, int y, int z) {
+		T mob = a.spawn(type, x, y, z);
+		mob.setNoAi(true);
+		mob.setBaby(false);
+		return mob;
+	}
+
 	private HuntScenes() {
 	}
 
@@ -53,12 +66,12 @@ final class HuntScenes {
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.SPIDER_EYE, 1, Mode.NORMAL);
 				}, c -> {
-					long locks = c.log().lines().filter(l -> l.contains("盯上了 Spider")).count();
-					if (locks >= 2) {
-						return Scenario.Outcome.fail("又锁回了那只到不了的蜘蛛（盯上了 " + locks + " 次）");
+					long tries = c.log().lines().filter(l -> l.contains("盯上了 Spider") || l.contains("能拿到")).count();
+					if (tries >= 2) {
+						return Scenario.Outcome.fail("又去找那只到不了的蜘蛛（" + tries + " 次）");
 					}
 					boolean huntFailed = c.log().contains("失败（第 1 次）");
-					return huntFailed && c.ticks() >= 13 * MINUTE ? Scenario.Outcome.pass("打猎重来后没再锁它（盯上了 " + locks + " 次）") : null;
+					return huntFailed && c.ticks() >= 13 * MINUTE ? Scenario.Outcome.pass("打猎重来后没再管它（去过 " + tries + " 次）") : null;
 				}),
 
 				new Scenario("HU3", "附近没有发光鱿鱼（超平坦世界里没有水）：每次打猎找满 10 分钟，失败重来时重新计时，不在同一秒连报 3 次“找了 10 分钟”就放弃整单（实测发现，种子 1003）", 40 * MINUTE, (a, bot, me) -> {
@@ -120,8 +133,8 @@ final class HuntScenes {
 						: c.log().contains("被困在这里了") ? Scenario.Outcome.pass("说了被困住了（换了 " + c.logCount("换一处") + " 次地方）")
 						: c.ended() ? Scenario.Outcome.fail("任务结束了，没说被困") : null),
 
-				// Choosing, enough lying there was fetched whatever it took; on the way, dearer than a kill was turned down
-				// (DropFetch#tooDear): it stood there minutes on end, till the item was gone (soak smooth-1222 and times-1222, job 01).
+				// Picking which, enough lying there was fetched whatever it took; on the way, dearer than a kill was turned down:
+				// it stood there minutes on end, till the item was gone (soak smooth-1222 and times-1222, job 01).
 				new Scenario("HU7", "要 1 个皮革，空着手：石头盒子里正好躺着 1 个，直线很近，挖进去要十几秒；旁边有牛，打一只快得多：去打牛，不站在原地“去捡 → 太贵，先去别处 → 又去捡”（实测：为一个墨囊站了 4.8 分钟，来回 695 次）", MINUTE, (a, bot, me) -> {
 					a.fill(-6, Arena.SURFACE, -2, -2, Arena.SURFACE + 4, 2, Blocks.STONE);
 					a.fill(-4, Arena.SURFACE + 2, 0, -4, Arena.SURFACE + 2, 0, Blocks.AIR);
@@ -134,7 +147,7 @@ final class HuntScenes {
 					teleport(bot, a, 0, Arena.SURFACE, 0);
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.LEATHER, 1, Mode.NORMAL);
-				}, c -> c.logCount("先去别处") > 3 ? Scenario.Outcome.fail("在原地来回改主意（" + c.logCount("先去别处") + " 次，第 " + c.ticks() + " 刻）")
+				}, c -> c.logCount("去捡地上的") > 3 ? Scenario.Outcome.fail("在原地来回改主意（去捡了 " + c.logCount("去捡地上的") + " 次，第 " + c.ticks() + " 刻）")
 						: Scenario.has(Items.LEATHER, 1).check(c)),
 
 				new Scenario("HU8", "要 1 个生牛肉：东边 20 格一头不动的牛，西边 26 格地上躺着一块；两边的路按同一个速度算，打牛快一点：去打牛（以前打猎的路每格多算 1.4 刻，会去捡远的那块）", MINUTE, (a, bot, me) -> {
@@ -153,6 +166,50 @@ final class HuntScenes {
 							new net.minecraft.world.phys.AABB(c.arena().at(-26, Arena.SURFACE, 0)).inflate(2)).isEmpty()
 							? Scenario.Outcome.fail("去捡了远的那块") : Scenario.Outcome.pass("打了牛，地上那块还在");
 				}),
+
+				new Scenario("PR1", "两头不动的牛：近的 5 格外，隔着一堵左右各 30 格的基岩墙，要绕一大圈；远的 18 格外，一条直路：去打远的", MINUTE, (a, bot, me) -> {
+					a.fill(3, 0, -30, 3, 80, 30, Blocks.BEDROCK);
+					PREY[0] = still(a, EntityType.COW, 5, Arena.SURFACE, 0);
+					PREY[1] = still(a, EntityType.COW, -18, Arena.SURFACE, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					return new AcquireTask(me, Items.BEEF, 1, Mode.NORMAL);
+				}, c -> !PREY[0].isAlive() ? Scenario.Outcome.fail("绕过去打了近的") : c.count(Items.BEEF) >= 1 ? Scenario.Outcome.pass("打了远的，" + c.ticks() / 20 + " 秒")
+						: c.ended() ? Scenario.Outcome.fail("没拿到就结束了") : null),
+
+				new Scenario("PR2", "最近的那头牛在 12 格高的基岩柱子顶上，上不去（没有方块）；15 格外还有一头：不为近的那头找一大圈，直接去打另一头", MINUTE, (a, bot, me) -> {
+					a.fill(4, Arena.SURFACE, 0, 4, Arena.SURFACE + 11, 0, Blocks.BEDROCK);
+					PREY[0] = still(a, EntityType.COW, 4, Arena.SURFACE + 12, 0);
+					PREY[1] = still(a, EntityType.COW, -15, Arena.SURFACE, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					PR2_MOST[0] = 0;
+					return new AcquireTask(me, Items.BEEF, 1, Mode.NORMAL);
+				}, c -> {
+					PR2_MOST[0] = Math.max(PR2_MOST[0], c.bot().movement().searchedNodes());
+					// (To find that there's no way up the pillar takes the whole search, a hundred thousand and more.)
+					return PR2_MOST[0] > 5000 ? Scenario.Outcome.fail("一次看了 " + PR2_MOST[0] + " 格")
+							: c.count(Items.BEEF) >= 1 ? Scenario.Outcome.pass("打了另一头，一次最多看 " + PR2_MOST[0] + " 格")
+							: c.ended() ? Scenario.Outcome.fail("没拿到就结束了") : null;
+				}),
+
+				new Scenario("PR3", "要 5 个皮革，空手：4 格外一头牛，另一边 45 格外地上一堆 5 个：一堆按堆叠的数量算，直接去拿那一堆", MINUTE, (a, bot, me) -> {
+					drop(a, Items.LEATHER, 5, -45, Arena.SURFACE, 0);
+					PREY[0] = still(a, EntityType.COW, 4, Arena.SURFACE, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					return new AcquireTask(me, Items.LEATHER, 5, Mode.NORMAL);
+				}, c -> !PREY[0].isAlive() || PREY[0].getHealth() < PREY[0].getMaxHealth() ? Scenario.Outcome.fail("先去打牛了")
+						: c.count(Items.LEATHER) >= 5 ? Scenario.Outcome.pass("拿了那一堆") : c.ended() ? Scenario.Outcome.fail("没拿到就结束了") : null),
+
+				new Scenario("PR4", "要皮革，空手：6 格外一匹 30 血的马，另一边 14 格外一头 10 血的牛，都掉皮革：打一只要多久按血量算，去打牛", MINUTE, (a, bot, me) -> {
+					PREY[0] = still(a, EntityType.HORSE, 6, Arena.SURFACE, 0);
+					PREY[0].getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(30);
+					PREY[0].setHealth(30);
+					PREY[1] = still(a, EntityType.COW, -14, Arena.SURFACE, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					return new AcquireTask(me, Items.LEATHER, 1, Mode.NORMAL);
+					// (Which one it goes for is all that's asked: a cow may drop none.)
+				}, c -> PREY[0].getHealth() < 30 ? Scenario.Outcome.fail("先去打马了") : !PREY[1].isAlive() ? Scenario.Outcome.pass("打了牛") : null),
 
 				new Scenario("HU5", "一片 30 格深的海（63×63，一半在地面上围起来），海底下 20 格的竖井通到一个小水洞，鱿鱼在洞里：从海面潜下去再回来一口气不够（洪水搜索也说游不到），能从岸上挖下去、从海底下面横着挖过去；全量搜索不再把整片海、每一档气都试一遍，撞到 100 万上限什么也没找到（实测 now-glow24，种子 18049787748125：九成寻路时间在这种搜索上）；找到能挖过去的路就照着走，不在原地从头再搜一遍", 6 * MINUTE, (a, bot, me) -> {
 					// The sea: walled in over the ground, its bottom 15 into it; the surface at y=55.

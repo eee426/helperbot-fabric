@@ -104,12 +104,6 @@ public final class Estimates {
 		/** Animals in a group, worldgen: a share of continuously spawning kinds (fish, squid, bats...) are about. */
 		public static final double CONTINUOUS_SPAWN_GUESS = 0.3;
 
-		/**
-		 * Ticks a kill takes besides getting there (a few hits, the mob running), for weighing a mob
-		 * against an item on the ground on one scale (see WhichOne#cost).
-		 */
-		public static final double KILL_TICKS = 100;
-
 		/** Ticks of fighting under water, besides getting there: a few hits on a swimming mob. */
 		public static final double FIGHT_UNDERWATER_TICKS = 80;
 	}

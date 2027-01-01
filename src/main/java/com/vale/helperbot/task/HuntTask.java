@@ -1,6 +1,7 @@
 package com.vale.helperbot.task;
 
 import com.vale.helperbot.memory.Memory;
+import com.vale.helperbot.game.Attacks;
 import com.vale.helperbot.game.Spawning;
 import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.rules.Estimates;
@@ -20,6 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
@@ -49,7 +51,7 @@ import java.util.Set;
 final class HuntTask {
 
 	private enum Phase {
-		FIND, AWAY, WAIT, WAY, CHASE, FETCH
+		FIND, AWAY, WAIT, SOONEST, WAY, CHASE, FETCH
 	}
 
 	private final ServerPlayer requester;
@@ -96,7 +98,7 @@ final class HuntTask {
 		this.structuresSeen = structuresSeen;
 		this.unreachable = unreachable;
 		this.which = new WhichOne(unreachable);
-		this.drops = new DropFetch(unreachable, which);
+		this.drops = new DropFetch(unreachable);
 		this.explorers = explorers;
 		this.requester = requester;
 		this.item = item;
@@ -134,15 +136,20 @@ final class HuntTask {
 			case FIND -> find(bot);
 			case AWAY -> away(bot);
 			case WAIT -> waitForSpawns(bot);
+			case SOONEST -> soonest(bot);
 			case WAY -> way(bot);
 			case CHASE -> chase(bot);
-			case FETCH -> {
-				if (drops.tick(bot, mode) != DropFetch.Result.RUNNING) {
-					setPhase(Phase.FIND);
-				}
-				yield BotTask.Status.RUNNING;
-			}
+			case FETCH -> fetch(bot);
 		};
+	}
+
+	/** Fetching an item from the ground; once it's picked up (or out of reach, or has rolled off elsewhere), the next source. */
+	private BotTask.Status fetch(BotPlayer bot) {
+		if (drops.tick(bot, mode) == DropFetch.Result.RUNNING) {
+			return BotTask.Status.RUNNING;
+		}
+		setPhase(Phase.FIND);
+		return find(bot);
 	}
 
 	private void setPhase(Phase next) {
@@ -174,35 +181,37 @@ final class HuntTask {
 		return sources.keySet().stream().anyMatch(t -> t.getCategory() == MobCategory.MONSTER && natural(level, t));
 	}
 
-	/** What that prey costs now, to weigh what's on the ground against: infinite if there's none. */
-	private double preyCost(BotPlayer bot, Mob prey) {
-		return prey == null ? Double.POSITIVE_INFINITY
-				: WhichOne.cost(bot, prey.blockPosition(), Set.of(), Estimates.Hunt.KILL_TICKS, Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0)));
+	/** Ticks that one takes, once it's there: to kill it, by the health it has now and the best there is in the bag; none for what's used on it. */
+	private double work(BotPlayer bot, Mob prey) {
+		return use != null ? 0 : Attacks.best(bot, bot.getInventory()).kills(prey.getHealth());
+	}
+
+	/** How many it gives, on average. */
+	private double perMob(Mob prey) {
+		return Math.max(0.01, sources.getOrDefault(prey.getType(), 1.0));
 	}
 
 	private BotTask.Status find(BotPlayer bot) {
-		target = nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS);
+		List<Mob> prey = prey(bot, Budgets.Hunt.SCAN_RADIUS);
+		target = which.nearest(bot, prey);
 		if (com.vale.helperbot.trace.Trace.on()) {
 			traceFind(bot);
 		}
-		// What lies on the ground (its kills' drops, or anyone's) against the nearest mob, on one scale.
 		int needed = wanted - (bot.getInventory().countItem(item) - startCount);
-		WhichOne.OnTheGround ground = which.onTheGround(bot, item, Budgets.Hunt.SCAN_RADIUS, needed);
-		com.vale.helperbot.trace.Trace.event(bot, "hunt.weigh", "drop", ground.item(), "dropCost", ground.cost(), "lying", ground.lying(),
-				"needed", needed, "prey", target);
-		// The cheaper, by the very sum it's held to on the way there (DropFetch#tooDear). Enough lying there used to
-		// go first whatever it took, and was turned down on the way: 695 times over, standing still (HU7).
-		if (ground.item() != null && ground.beats(preyCost(bot, target))) {
-			target = null;
-			drops.start(bot, ground.item(), mode, needed, () -> preyCost(bot, nearestPrey(bot, Budgets.Hunt.SCAN_RADIUS)));
-			setPhase(Phase.FETCH);
-			return BotTask.Status.RUNNING;
-		}
-		if (target != null) {
-			if (target.isUnderWater() && !bot.movement().headUnderwater()) {
-				return findWay(bot);
+		if (target != null && target.isUnderWater()) {
+			// The nearest under water, or an item on the ground: by the sum (see WhichOne#cost), and only here.
+			WhichOne.OnTheGround ground = which.onTheGround(bot, item, Budgets.Hunt.SCAN_RADIUS, needed);
+			double cost = WhichOne.cost(bot, target.blockPosition(), Set.of(), work(bot, target), perMob(target));
+			com.vale.helperbot.trace.Trace.event(bot, "hunt.weigh", "drop", ground.item(), "dropCost", ground.cost(), "lying", ground.lying(),
+					"needed", needed, "prey", target, "preyCost", cost);
+			if (!ground.beats(cost)) {
+				return bot.movement().headUnderwater() ? lockOn(bot) : findWay(bot);
 			}
-			return lockOn(bot);
+		}
+		List<Mob> dry = prey.stream().filter(m -> !m.isUnderWater()).sorted(java.util.Comparator.comparingDouble(bot::distanceToSqr)).limit(Budgets.Steps.SOONEST_OF).toList();
+		List<ItemEntity> lying = which.items(bot, item, Budgets.Hunt.SCAN_RADIUS);
+		if (!dry.isEmpty() || !lying.isEmpty()) {
+			return goToSoonest(bot, dry, lying, needed);
 		}
 		ServerLevel level = bot.level();
 		if (away == null) {
@@ -235,7 +244,7 @@ final class HuntTask {
 
 	/**
 	 * For the record (see Trace): every mob of the kinds wanted in reach of the scan, and what it is
-	 * to the hunt (taken, or why not), with the one chosen.
+	 * to the hunt (one to weigh, or why not), with the nearest. Which one it goes for: hunt.soonest.end, hunt.way.end.
 	 */
 	private void traceFind(BotPlayer bot) {
 		ServerLevel level = bot.level();
@@ -245,7 +254,7 @@ final class HuntTask {
 					: !MobDrops.mayHunt(m) ? "may not hunt" : ProtectionZones.isProtected(level, m.blockPosition()) ? "protected" : "candidate";
 			seen.add(com.vale.helperbot.trace.Trace.fields("mob", m, "dist", bot.distanceTo(m), "underWater", m.isUnderWater(), "is", why));
 		}
-		com.vale.helperbot.trace.Trace.event(bot, "hunt.find", "chosen", target, "mobs", seen, "radius", Budgets.Hunt.SCAN_RADIUS);
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.find", "nearest", target, "mobs", seen, "radius", Budgets.Hunt.SCAN_RADIUS);
 	}
 
 	private BotTask.Status lockOn(BotPlayer bot) {
@@ -257,6 +266,48 @@ final class HuntTask {
 		return BotTask.Status.RUNNING;
 	}
 
+	/** The prey and the items on the ground it's looking for a way to, or has looked for one (see goToSoonest). */
+	private WhichOne.WayTo<WhichOne.Source<Mob>> soonest;
+
+	/** Off to the one of those it has one more from soonest (see WhichOne#soonest): the way there, and, at a mob, the kill, as many of them as one more takes on average. */
+	private BotTask.Status goToSoonest(BotPlayer bot, List<Mob> mobs, List<ItemEntity> lying, int needed) {
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.soonest", "mobs", mobs, "lying", lying, "needed", needed);
+		target = null;
+		soonest = WhichOne.soonest(bot, mobs, m -> com.vale.helperbot.bot.Sight.attackSpot(bot, m), Mob::blockPosition, m -> work(bot, m) / perMob(m), lying, needed, mode);
+		setPhase(Phase.SOONEST);
+		return BotTask.Status.RUNNING;
+	}
+
+	private BotTask.Status soonest(BotPlayer bot) {
+		if (bot.movement().findingWay()) {
+			return BotTask.Status.RUNNING;
+		}
+		WhichOne.Source<Mob> reached = soonest.reached(s -> s.item() != null ? s.item().isAlive() : s.one().isAlive());
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.soonest.end", "end", bot.movement().wayEnd(), "chosen", reached == null ? null : reached.one(),
+				"drop", reached == null ? null : reached.item());
+		if (reached != null && reached.item() != null) {
+			drops.startOnTheWay(bot, reached.item(), reached.lay());
+			soonest.settle(reached);
+			setPhase(Phase.FETCH);
+			return fetch(bot);
+		}
+		if (reached != null) {
+			target = reached.one();
+			lockOn(bot);
+			soonest.settle(reached);
+			aimedAt = soonest.wasAt(reached); // (moved off meanwhile, it's re-aimed at like any prey that has, see chase)
+			return chase(bot);
+		}
+		if (soonest.reached(s -> true) == null) { // (else the one it gets to is gone meanwhile)
+			List<WhichOne.Source<Mob>> none = soonest.lookedFor();
+			bot.log("能拿到" + item.getName().getString() + "的这 " + none.size() + " 处（" + names().getString() + "，地上的也算）都到不了（" + bot.movement().failReason() + "）");
+			none.forEach(s -> unreachable.tripFailed(bot, s.item() != null ? s.item() : s.one()));
+		}
+		bot.movement().stop();
+		setPhase(Phase.FIND);
+		return BotTask.Status.RUNNING;
+	}
+
 	/** The prey under water round here, once it has looked for a way to any of it (see findWay). */
 	private WhichOne.WayTo<Mob> wayTo;
 
@@ -264,7 +315,7 @@ final class HuntTask {
 	 * In a closed-off cave under water it can look near and be out of reach: before going in, one
 	 * search says if any of it can be got at, from where it is now (see WhichOne.WayTo).
 	 * It doesn't say it will catch what swims off; it only leaves out what's plainly not to be had.
-	 * Only for what's under water: on land, chasing it is how it finds out, at no risk.
+	 * Only for what's under water: what's on land is weighed, and found a way to, all at once (see goToSoonest).
 	 */
 	private BotTask.Status findWay(BotPlayer bot) {
 		List<Mob> underWater = prey(bot, Budgets.Hunt.SCAN_RADIUS).stream().filter(Mob::isUnderWater).toList();
@@ -482,7 +533,7 @@ final class HuntTask {
 			// What it dropped lies around now: a source like the next mob (see find).
 			bot.movement().stop();
 			setPhase(Phase.FIND);
-			return BotTask.Status.RUNNING;
+			return find(bot);
 		}
 		// Close by: on the way there, however long the way, it isn't chasing yet. Nor while it stands thinking if there's a way at
 		// all: that's half a minute and more, and "couldn't catch it" would come before the search could say no (HU2).
@@ -583,6 +634,7 @@ final class HuntTask {
 			case FIND -> "打猎（" + what + "）：找猎物";
 			case AWAY -> "打猎（" + what + "）：" + away.describe();
 			case WAIT -> "打猎（" + what + "）：等刷新（已等 " + waited / 20 + " 秒）";
+			case SOONEST -> "打猎（" + what + "）：挑先去哪一个";
 			case WAY -> "打猎（" + what + "）：算能不能到";
 			case CHASE -> "打猎（" + what + "）：追击 " + (target == null ? "?" : target.getType().getDescription().getString());
 			case FETCH -> "打猎（" + what + "）：捡地上的";

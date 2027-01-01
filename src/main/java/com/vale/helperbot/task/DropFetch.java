@@ -31,10 +31,8 @@ import java.util.function.ToDoubleFunction;
  * Going for it goes through the path planner and follows the item as it moves (sinking, floating,
  * rolling): when it has moved, the plan is made again for where it is now. Nothing moves the bot but
  * the plan. It ends when the item is gone (picked up, or taken or despawned), when it can't
- * get there (then that item is set aside), when it's been picked for the way there was to it and that no longer gets to it
- * (see {@link #startOnTheWay}), or when the way the planner finds costs more
- * than the task's next best source (see {@link #start}; then it's weighed by that way from then on):
- * either way the task picks its next source.
+ * get there (then that item is set aside), or when it's been picked for the way there was to it and has come to lie where that doesn't get to
+ * it (see {@link #startOnTheWay}): either way the task picks its next source.
  * <p>
  * It replaced a layer that collected only what the bot itself had dropped, followed each item
  * towards where it was when the chase began, nudged the bot off its planned spot at the end, and gave
@@ -51,64 +49,43 @@ final class DropFetch {
 		/** It couldn't get there: set aside (see OutOfReach#tripFailed for how long). */
 		UNREACHABLE,
 		/** It was picked for the way there was to it, and has come to lie where that doesn't get to it: to be picked anew. */
-		ELSEWHERE,
-		/** The way the planner finds costs more than the next best source: weighed by that from now on. */
-		DEAR
+		ELSEWHERE
 	}
 
 	/** What this fetching remembers (see Memory.Fetching). */
 	private final Memory.Fetching memory = new Memory.Fetching();
 	/** The order's: what it can't get to, items among it. */
 	private final OutOfReach unreachable;
-	private final WhichOne which;
 	private ItemEntity target;
 	private Vec3 aimedAt;
 	private int aimedTick;
 	private int inRangeTicks;
-	/** How many of it are still wanted, and what the task's next best source costs (see {@link #start}). */
-	private int needed = 1;
-	private java.util.function.DoubleSupplier instead = () -> Double.POSITIVE_INFINITY;
-	/** The last route it weighed (see {@link #tooDear}). */
-	private Object weighed;
-	/** It was picked for the way the movement has to it (see {@link #startOnTheWay}). */
-	private boolean onTheWay;
+	/** Where it lay when it was picked for the way there was to it (see {@link #startOnTheWay}); null: it was gone for without picking (see {@link #start}). */
+	private Vec3 pickedAt;
 
-	DropFetch(OutOfReach unreachable, WhichOne which) {
+	DropFetch(OutOfReach unreachable) {
 		this.unreachable = unreachable;
-		this.which = which;
 	}
 
+	/** Goes for {@code e}, whatever the way. */
 	void start(BotPlayer bot, ItemEntity e, Mode mode) {
-		start(bot, e, mode, 1, () -> Double.POSITIVE_INFINITY);
-	}
-
-	/**
-	 * Goes for {@code e}. {@code instead} says what the task's next best source costs now, on the scale of
-	 * WhichOne#cost (per item it gives): each route the planner makes to the item is weighed against it.
-	 */
-	void start(BotPlayer bot, ItemEntity e, Mode mode, int needed, java.util.function.DoubleSupplier instead) {
-		this.needed = Math.max(1, needed);
-		this.instead = instead;
-		onTheWay = false;
+		pickedAt = null;
 		goingFor(bot, e, e.position());
 		bot.movement().goTo(pickupSpot(bot, e), e.blockPosition(), mode);
 	}
 
 	/**
-	 * {@code e} was picked for the way there is to it, out of all there was (see WhichOne.WayTo), and the movement is on that way, or there:
-	 * {@code lay} is where the item was when the way was looked for. That's the only weighing of it: once it lies still somewhere that way doesn't get
-	 * to, it's picked anew ({@link Result#ELSEWHERE}), at what it takes there. Else one that rolls into a ravine would be dug down after, with
-	 * others like it all round up here (DF1).
+	 * {@code e} was picked for the way there is to it, out of all there was (see WhichOne#soonest), and the movement is on that way, or there:
+	 * {@code lay} is where the item was when the way was looked for. That's the only weighing of it: it's followed while it falls or rolls, but once it
+	 * lies still somewhere that way doesn't get to, it's picked anew ({@link Result#ELSEWHERE}), at what it takes there. Else one that rolls into a
+	 * ravine would be dug down after, with others like it all round up here (DF1).
 	 */
 	void startOnTheWay(BotPlayer bot, ItemEntity e, Vec3 lay) {
-		needed = 1;
-		instead = () -> Double.POSITIVE_INFINITY;
-		onTheWay = true;
+		pickedAt = lay;
 		goingFor(bot, e, lay);
 	}
 
 	private void goingFor(BotPlayer bot, ItemEntity e, Vec3 lay) {
-		weighed = null;
 		target = e;
 		inRangeTicks = 0;
 		memory.falseArrivals = 0;
@@ -137,9 +114,19 @@ final class DropFetch {
 		}
 		inRangeTicks = 0;
 		MovementController m = bot.movement();
-		if (tooDear(bot, e, m)) {
-			target = null;
-			return Result.DEAR;
+		boolean idle = m.status() != MovementController.Status.MOVING;
+		boolean near = bot.distanceTo(e) <= Budgets.Movement.FOLLOW_RANGE;
+		// Not out of reach from where the way ends that it was picked for.
+		boolean onTheWay = pickedAt != null && (e.position().distanceTo(pickedAt) <= Budgets.Steps.REAIM_DISTANCE
+				|| m.wayReaches(List.of(e), x -> pickupSpot(bot, x), ItemEntity::blockPosition) != null);
+		if (pickedAt != null && !onTheWay) {
+			if (lies(e) || afloat(e) && idle && !near) { // (afloat it may never lie still)
+				target = null;
+				return Result.ELSEWHERE;
+			}
+			if (m.status() == MovementController.Status.FAILED && !afloat(e)) {
+				return Result.RUNNING; // (no way to where it was in the air says nothing of where it will lie)
+			}
 		}
 		if (m.status() == MovementController.Status.FAILED) {
 			bot.log("去" + e.getItem().getHoverName().getString() + "那里的路找不到（" + m.failReason() + "），先不管它");
@@ -148,19 +135,7 @@ final class DropFetch {
 			return Result.UNREACHABLE;
 		}
 		// Moved since the plan was made, or the plan is over (its goal was where the item used to be).
-		boolean moved = aimedAt == null || e.position().distanceTo(aimedAt) > Budgets.Steps.REAIM_DISTANCE;
-		boolean idle = m.status() != MovementController.Status.MOVING;
-		boolean near = bot.distanceTo(e) <= Budgets.Movement.FOLLOW_RANGE;
-		if (moved && onTheWay) {
-			if (m.wayReaches(List.of(e), x -> pickupSpot(bot, x), ItemEntity::blockPosition) != null) {
-				moved = false; // (not out of reach from where the way ends)
-			} else if (lies(e) || afloat(e) && idle && !near) {
-				target = null;
-				return Result.ELSEWHERE;
-			} else if (!afloat(e)) {
-				return Result.RUNNING; // (falling or rolling: where to isn't known yet. Afloat it may never lie still: it's followed.)
-			}
-		}
+		boolean moved = !onTheWay && e.position().distanceTo(aimedAt) > Budgets.Steps.REAIM_DISTANCE;
 		if (moved) {
 			memory.falseArrivals = 0; // (where it was, it may well have been there)
 		}
@@ -192,32 +167,6 @@ final class DropFetch {
 	/** It has come to lie somewhere: on the ground, and as good as still (as vanilla has it, see ItemEntity#tick). */
 	private static boolean lies(ItemEntity e) {
 		return e.onGround() && e.getDeltaMovement().horizontalDistanceSqr() <= 1e-5;
-	}
-
-	/**
-	 * Each new route to the item, weighed again by what the planner says it takes (not the straight line
-	 * the choice went by: see WhichOne#cost) against the task's next best source; if it's dearer, the
-	 * task goes there first, and the item is weighed by its route from now on (see WhichOne#priced).
-	 */
-	private boolean tooDear(BotPlayer bot, ItemEntity e, MovementController m) {
-		Object route = m.route();
-		if (route == null || route == weighed) {
-			return false;
-		}
-		weighed = route;
-		double left = m.ticksLeftOnRoute();
-		if (Double.isNaN(left)) {
-			return false; // (not yet a way to the goal: the next stretch is weighed when there is)
-		}
-		which.priced(e, left);
-		double each = left / WhichOne.gives(e, needed);
-		double other = instead.getAsDouble();
-		if (each <= other) {
-			return false;
-		}
-		bot.log(String.format(java.util.Locale.ROOT, "去捡地上的%s（%s）要 %.1f 秒，别处的一个只要 %.1f 秒，先去别处",
-				e.getItem().getHoverName().getString(), e.blockPosition().toShortString(), each / 20, other / 20));
-		return true;
 	}
 
 	/** Plans (again) for where the item is now. */

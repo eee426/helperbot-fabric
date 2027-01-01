@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.ToDoubleFunction;
-import java.util.stream.Stream;
 
 /**
  * Collect N of any item that comes from breaking a block: works out which blocks drop it and
@@ -115,7 +114,7 @@ public class GatherTask implements BotTask {
 		this.onlyFrom = onlyFrom;
 		this.unreachable = unreachable;
 		this.which = new WhichOne(unreachable);
-		this.drops = new DropFetch(unreachable, which);
+		this.drops = new DropFetch(unreachable);
 		this.explorers = explorers;
 		this.requester = requester;
 		this.item = item;
@@ -247,7 +246,7 @@ public class GatherTask implements BotTask {
 		return which.blocks(bot, chunkRadius, this::gives,
 				pos -> Guard.canBreak(level, pos, level.getBlockState(pos)) && (onlyFrom == null || !bot.movement().hands().laid(pos)) // not its own bridge
 						&& DropFetch.landsAt(level, pos, item) != null,
-				64);
+				Budgets.Steps.SOONEST_OF);
 	}
 
 	/** It has looked round once (see #find). */
@@ -353,23 +352,8 @@ public class GatherTask implements BotTask {
 		return (int) Math.ceil(Math.max(1, wanted - collected(bot)) / perBlock(bot, p));
 	}
 
-	/** One to go for: a block to mine, or an item on the ground, and where it lay when the way was looked for. */
-	private record Source(BlockPos block, ItemEntity item, Vec3 lay) {
-		static Source of(BlockPos block) {
-			return new Source(block, null, null);
-		}
-
-		static Source of(ItemEntity item) {
-			return new Source(null, item, item.position());
-		}
-
-		BlockPos at() {
-			return item == null ? block : item.blockPosition();
-		}
-	}
-
-	/** What round here it's looking for a way to, or has looked for one (see goToSoonest, findWay). */
-	private WhichOne.WayTo<Source> wayTo;
+	/** What round here it's looking for a way to, or has looked for one: blocks and items on the ground (see goToSoonest, findWay). */
+	private WhichOne.WayTo<WhichOne.Source<BlockPos>> wayTo;
 
 	/** Ticks of mining for one more, once at a block: as many like it as that takes on average (ten blocks of gravel for a flint). */
 	private double oneMore(BotPlayer bot, BlockPos p) {
@@ -377,21 +361,13 @@ public class GatherTask implements BotTask {
 	}
 
 	/**
-	 * Off to the one of those it has one more from soonest: the way there, and, at a block, the mining, and up to what that drops (see #spot). Not what all that's still wanted
-	 * takes: each block is a way of its own, and for 64 of dirt, 3 ticks quicker a block to dig than the grass it stood on, it would go through
-	 * the grass to what's buried under it, 35 ticks a block. Afloat, what each takes longer does count for all that's wanted, or it'd stay there
-	 * for them (F2).
-	 *
-	 * <p>A pile on the ground counts for its stack, as far as that's wanted: what it has over one is as many blocks the less to mine, so it may
-	 * lie further off by what the quickest of them take.
+	 * Off to the one of those it has one more from soonest (see WhichOne#soonest): the way there, and, at a block, the mining, and up to what that drops (see #spot). Not what all
+	 * that's still wanted takes: for 64 of dirt, 3 ticks quicker a block to dig than the grass it stood on, it would go through the grass to what's buried under it, 35 ticks a
+	 * block. Afloat, what each takes longer does count for all that's wanted, or it'd stay there for them (F2).
 	 */
 	private Status goToSoonest(BotPlayer bot, List<BlockPos> blocks, List<ItemEntity> lying) {
 		com.vale.helperbot.trace.Trace.event(bot, "gather.way", "item", item, "targets", blocks, "lying", lying);
-		int needed = wanted - collected(bot);
-		double one = blocks.stream().mapToDouble(p -> oneMore(bot, p)).min().orElse(0);
-		List<Source> any = Stream.concat(lying.stream().map(Source::of), blocks.stream().map(Source::of)).toList();
-		wayTo = new WhichOne.WayTo<>(bot, any, s -> s.item != null ? DropFetch.pickupSpot(bot, s.item) : spot(bot, s.block, blocksLeft(bot, s.block)), Source::at,
-				s -> s.item != null ? -one * (WhichOne.gives(s.item, needed) - 1) : oneMore(bot, s.block), mode);
+		wayTo = WhichOne.soonest(bot, blocks, p -> spot(bot, p, blocksLeft(bot, p)), p -> p, p -> oneMore(bot, p), lying, wanted - collected(bot), mode);
 		bot.movement().limitSearch(budget);
 		phase = Phase.WAY;
 		return Status.RUNNING;
@@ -405,7 +381,7 @@ public class GatherTask implements BotTask {
 		ServerLevel level = bot.level();
 		List<BlockPos> ofTheSea = targets.stream().filter(p -> Guard.ofTheSea(level.getBlockState(p))).toList();
 		com.vale.helperbot.trace.Trace.event(bot, "gather.way", "item", item, "targets", ofTheSea);
-		wayTo = new WhichOne.WayTo<>(bot, ofTheSea.stream().map(Source::of).toList(), s -> spot(bot, s.block, 0), Source::at, mode);
+		wayTo = new WhichOne.WayTo<>(bot, ofTheSea.stream().map(WhichOne.Source::of).toList(), s -> spot(bot, s.one(), 0), WhichOne.Source::one, mode);
 		bot.movement().limitSearch(budget);
 		phase = Phase.WAY;
 		return Status.RUNNING;
@@ -415,30 +391,30 @@ public class GatherTask implements BotTask {
 		if (bot.movement().findingWay()) {
 			return Status.RUNNING;
 		}
-		Source reached = wayTo.reached(s -> s.item != null ? s.item.isAlive() : stillGood(bot, s.block));
-		com.vale.helperbot.trace.Trace.event(bot, "gather.way.end", "end", bot.movement().wayEnd(), "chosen", reached == null ? null : reached.at(),
-				"drop", reached == null ? null : reached.item);
-		if (reached != null && reached.item != null) {
-			drops.startOnTheWay(bot, reached.item, reached.lay);
+		WhichOne.Source<BlockPos> reached = wayTo.reached(s -> s.item() != null ? s.item().isAlive() : stillGood(bot, s.one()));
+		com.vale.helperbot.trace.Trace.event(bot, "gather.way.end", "end", bot.movement().wayEnd(), "chosen", reached == null ? null : wayTo.wasAt(reached),
+				"drop", reached == null ? null : reached.item());
+		if (reached != null && reached.item() != null) {
+			drops.startOnTheWay(bot, reached.item(), reached.lay());
 			wayTo.settle(reached);
 			phase = Phase.FETCH;
 			return fetch(bot);
 		}
 		if (reached != null) {
-			takeOn(bot, reached.block);
+			takeOn(bot, reached.one());
 			wayTo.settle(reached);
 			return approach(bot); // (within reach as it stood, it's there already)
 		}
 		if (wayTo.reached(s -> true) != null) {
 			return nextTarget(bot); // (the one it gets to is gone meanwhile)
 		}
-		List<Source> none = wayTo.lookedFor();
+		List<WhichOne.Source<BlockPos>> none = wayTo.lookedFor();
 		bot.log("这 " + none.size() + " 处" + item.getName().getString() + "都到不了（" + bot.movement().failReason() + "）");
 		none.forEach(s -> {
-			if (s.item != null) {
-				unreachable.tripFailed(bot, s.item);
+			if (s.item() != null) {
+				unreachable.tripFailed(bot, s.item());
 			} else {
-				unreachable.tripFailed(bot, s.block);
+				unreachable.tripFailed(bot, s.one());
 			}
 		});
 		bot.movement().stop();

@@ -322,7 +322,7 @@ final class Station {
 				pos = null;
 				return BotTask.Status.DONE; // (picked up already)
 			}
-			fetch = new DropFetch(unreachable, new WhichOne(unreachable));
+			fetch = new DropFetch(unreachable);
 			fetch.start(bot, drops.get(0), com.vale.helperbot.path.Mode.DEFAULT);
 		}
 		if (fetch.tick(bot, com.vale.helperbot.path.Mode.DEFAULT) == DropFetch.Result.RUNNING) {

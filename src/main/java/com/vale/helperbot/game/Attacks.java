@@ -90,6 +90,11 @@ public final class Attacks {
 		public boolean beats(Weapon other) {
 			return damage / every > other.damage / other.every;
 		}
+
+		/** Ticks it takes to kill one with that much health left, blow after blow. Its armour isn't counted, nor that it may hit back or keep off: with a monster it comes to about twice that (docs/data/which-prey-2027-01-01.txt). */
+		public double kills(double health) {
+			return Math.ceil(health / damage) * every;
+		}
 	}
 
 	/**
