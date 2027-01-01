@@ -26,14 +26,20 @@ public final class KeptMaps {
 	/** All a map's figures follow from, besides the blocks, the bag and the favoured route (see #matches). */
 	record Key(BlockPos origin, int x0, int y0, int z0, int x1, int y1, int z1, BlockPos target, boolean horizontalOnly,
 			   java.util.List<PathGoal.Place> places, Mode mode, boolean sprintSwim, int maxDrop, boolean canBuild, double favor, double breath, double work, long seen) {
+		long cells() {
+			return (long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
+		}
 	}
 
-	private record Kept(Key key, Snapshot world, Inventory bag, LongOpenHashSet favored, BlockMap map, long cells) {
+	private record Kept(Key key, Snapshot world, Inventory bag, LongOpenHashSet favored, BlockMap map) {
 	}
 
 	private final ArrayDeque<Kept> kept = new ArrayDeque<>();
 
-	/** A map for this, if one kept was made for the same; it's taken out (a search uses it, then gives it back). */
+	/**
+	 * A map for this, if one kept was made for the same; it's taken out (a search uses it, then gives it back). If not, one's about to be made,
+	 * and there's room for it: with the last big one still there, two of 13 million blocks would be 580 MB.
+	 */
 	synchronized BlockMap take(Key key, Snapshot world, Inventory bag, LongOpenHashSet favored) {
 		for (Iterator<Kept> it = kept.iterator(); it.hasNext(); ) {
 			Kept k = it.next();
@@ -42,19 +48,23 @@ public final class KeptMaps {
 				return k.map;
 			}
 		}
+		makeRoom(key);
 		return null;
 	}
 
-	/** Keeps the map a search used (after it's done with it), dropping the oldest past the budget. */
-	synchronized void give(Key key, Snapshot world, Inventory bag, LongOpenHashSet favored, BlockMap map, long cells) {
-		kept.addFirst(new Kept(key, world, bag, favored, map, cells));
-		long total = 0;
-		int n = 0;
+	/** Keeps the map a search used (after it's done with it). */
+	synchronized void give(Key key, Snapshot world, Inventory bag, LongOpenHashSet favored, BlockMap map) {
+		makeRoom(key);
+		kept.addFirst(new Kept(key, world, bag, favored, map));
+	}
+
+	/** For one more, of that window: the oldest go, till all of them with it are within the budget. */
+	private void makeRoom(Key more) {
+		long total = more.cells();
+		int n = 1;
 		for (Iterator<Kept> it = kept.iterator(); it.hasNext(); ) {
-			Kept k = it.next();
-			n++;
-			total += k.cells;
-			if (n > Budgets.Search.KEPT_MAPS || (n > 1 && total > Budgets.Search.KEPT_MAP_CELLS)) {
+			total += it.next().key.cells();
+			if (++n > Budgets.Search.KEPT_MAPS || total > Budgets.Search.KEPT_MAP_CELLS) {
 				it.remove();
 			}
 		}

@@ -490,6 +490,65 @@ final class TaskScenes {
 					return new AcquireTask(me, Items.OAK_PLANKS, 4, Mode.NORMAL);
 				}, c -> c.logCount("附近没有能站着伸手够到的位置") > 0 ? Scenario.Outcome.fail("先去挖了那些挖不了的木板") : c.count(Items.OAK_PLANKS) >= 4 ? Scenario.Outcome.pass("砍了树") : null),
 
+				// Which block to go for is what the way there says, all of them asked for at once (see GatherTask#goToSoonest), 2026-12-31.
+				new Scenario("WO1", "两块煤：近的 5 格外，隔着一堵左右各 30 格的基岩墙，要绕一大圈；远的 18 格外，一条直路：去远的", MINUTE, (a, bot, me) -> {
+					a.fill(3, 0, -30, 3, 80, 30, Blocks.BEDROCK);
+					a.set(5, Arena.SURFACE, 0, Blocks.COAL_ORE);
+					a.set(-18, Arena.SURFACE, 0, Blocks.COAL_ORE);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.STONE_PICKAXE, 1);
+					return new AcquireTask(me, Items.COAL, 1, Mode.NORMAL);
+				}, c -> !c.arena().level.getBlockState(c.arena().at(5, Arena.SURFACE, 0)).is(Blocks.COAL_ORE) ? Scenario.Outcome.fail("绕过去挖了近的") : c.count(Items.COAL) >= 1 ? Scenario.Outcome.pass("挖了远的") : null),
+
+				new Scenario("WO2", "石头里两块煤，只有木镐：近的 7 格外，埋着，正对面是一大块基岩，要从旁边挖过去；远的 30 格外，过道走到头就是：去远的", MINUTE, (a, bot, me) -> {
+					a.fill(-30, 20, 0, 1, 21, 0, Blocks.AIR);
+					a.fill(3, 12, -8, 4, 29, 8, Blocks.BEDROCK);
+					a.set(7, 21, 0, Blocks.COAL_ORE);
+					a.set(-31, 21, 0, Blocks.COAL_ORE);
+					teleport(bot, a, 0, 20, 0);
+					give(bot, Items.WOODEN_PICKAXE, 1);
+					return new AcquireTask(me, Items.COAL, 1, Mode.NORMAL);
+				}, c -> !c.arena().level.getBlockState(c.arena().at(7, 21, 0)).is(Blocks.COAL_ORE) ? Scenario.Outcome.fail("挖过去拿了近的") : c.count(Items.COAL) >= 1 ? Scenario.Outcome.pass("挖了远的") : null),
+
+				new Scenario("WO3", "要木棍：3 格外一丛树叶（平均三四十片才掉一根），15 格外几棵枯死的灌木（一挖就有）：去挖灌木", MINUTE, (a, bot, me) -> {
+					BlockPos.betweenClosed(4, Arena.SURFACE, -2, 5, Arena.SURFACE + 2, 2).forEach(p -> a.set(p.getX(), p.getY(), p.getZ(),
+							Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true)));
+					for (int z = -2; z <= 2; z++) {
+						a.set(-15, Arena.SURFACE, z, Blocks.DEAD_BUSH);
+					}
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					return new com.vale.helperbot.task.GatherTask(me, Items.STICK, 1, Mode.NORMAL);
+				}, c -> {
+					for (BlockPos p : BlockPos.betweenClosed(c.arena().at(4, Arena.SURFACE, -2), c.arena().at(5, Arena.SURFACE + 2, 2))) {
+						if (!c.arena().level.getBlockState(p).is(Blocks.OAK_LEAVES)) {
+							return Scenario.Outcome.fail("挖了树叶");
+						}
+					}
+					for (int z = -2; z <= 2; z++) {
+						if (!c.arena().level.getBlockState(c.arena().at(-15, Arena.SURFACE, z)).is(Blocks.DEAD_BUSH)) {
+							return Scenario.Outcome.pass("挖了灌木");
+						}
+					}
+					return c.ended() ? Scenario.Outcome.fail("一棵灌木也没挖就结束了") : null;
+				}),
+
+				new Scenario("WO4", "基岩屋子里 8 块煤，各自封在一小块基岩里：一次搜完就知道都去不了，不一块一块地试", MINUTE, (a, bot, me) -> {
+					a.fill(-12, 38, -12, 12, 46, 12, Blocks.BEDROCK);
+					a.fill(-10, 41, -10, 10, 43, 10, Blocks.AIR);
+					for (int x = -6; x <= 6; x += 6) {
+						for (int z = -6; z <= 6; z += 6) {
+							if (x != 0 || z != 0) {
+								a.fill(x - 1, 41, z - 1, x + 1, 43, z + 1, Blocks.BEDROCK);
+								a.set(x, 42, z, Blocks.COAL_ORE);
+							}
+						}
+					}
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.STONE_PICKAXE, 1);
+					return new com.vale.helperbot.task.GatherTask(me, Items.COAL, 1, Mode.NORMAL);
+				}, c -> c.logHas("走不到") ? Scenario.Outcome.fail("一块一块地试") : c.logHas("这 8 处") ? Scenario.Outcome.pass("一次就知道都去不了")
+						: c.ended() ? Scenario.Outcome.fail("没说 8 处都到不了就结束了") : null),
+
 				new Scenario("C33", "白色地毯：做好的不拿去染色", 5 * MINUTE, (a, bot, me) -> {
 					for (int i = 0; i < 4; i++) {
 						// White: spawned sheep get random colours, and only white ones drop white wool.

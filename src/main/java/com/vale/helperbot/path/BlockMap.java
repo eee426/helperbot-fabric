@@ -207,10 +207,10 @@ final class BlockMap {
 
 		// Where the goal may hold: where the feet can be within its reach of where it's measured from (see
 		// PathGoal#reach, #measuredFrom), round each place it holds (see PathGoal#places): the cell's middle
-		// across, the floor anywhere in it, across only where the height doesn't count. Nothing's left from
-		// there.
-		it.unimi.dsi.fastutil.ints.IntArrayList seeds = new it.unimi.dsi.fastutil.ints.IntArrayList();
-		java.util.BitSet seeded = new java.util.BitSet();
+		// across, the floor anywhere in it, across only where the height doesn't count. From there what's left is
+		// what it takes there at the least (see PathGoal.Place#left): of several places, the least of them.
+		it.unimi.dsi.fastutil.ints.Int2DoubleLinkedOpenHashMap seeds = new it.unimi.dsi.fastutil.ints.Int2DoubleLinkedOpenHashMap();
+		seeds.defaultReturnValue(INF);
 		int tx = target.getX(), ty = target.getY(), tz = target.getZ();
 		boolean anyInside = false;
 		java.util.List<double[]> others = new ArrayList<>();
@@ -227,9 +227,8 @@ final class BlockMap {
 						double dy = horizontalOnly ? 0 : Math.min(Math.max(py, y), y + 1 - 1e-6) - py;
 						double d2 = sq(x + 0.5 - px) + sq(z + 0.5 - pz) + dy * dy;
 						int i = index(x - minX, y - minY, z - minZ);
-						if (d2 <= r * r + 1e-9 && !seeded.get(i)) {
-							seeded.set(i);
-							seeds.add(i);
+						if (d2 <= r * r + 1e-9 && place.left() < seeds.get(i)) {
+							seeds.put(i, place.left());
 						}
 					}
 				}
@@ -238,7 +237,7 @@ final class BlockMap {
 			boolean in = bx >= minX && bx <= maxX && bz >= minZ && bz <= maxZ && (horizontalOnly || (by >= minY && by <= maxY));
 			anyInside |= in;
 			if (!in && !(bx == tx && by == ty && bz == tz)) {
-				others.add(new double[]{px, pz, r}); // beyond the window, and not the target the trip estimate is for
+				others.add(new double[]{px, pz, r, place.left()}); // beyond the window, and not the target the trip estimate is for
 			}
 		}
 		beyondOthers = others.toArray(new double[0][]);
@@ -246,14 +245,14 @@ final class BlockMap {
 		targetBeyond = !inside;
 		this.breath = breath;
 		this.work = work;
-		for (int k = 0; k < seeds.size(); k++) {
-			int i = seeds.getInt(k);
+		for (var seed : seeds.int2DoubleEntrySet()) {
+			int i = seed.getIntKey();
 			if (headOut(i)) {
-				dist[i] = 0;
+				dist[i] = seed.getDoubleValue();
 				state[i] = OPEN;
-				enqueue(i, 0);
+				enqueue(i, dist[i]);
 			} else {
-				offer(i, 0, mostUnder(i, work));
+				offer(i, seed.getDoubleValue(), mostUnder(i, work));
 			}
 		}
 		if (!inside || beyondOthers.length > 0) {
@@ -266,7 +265,7 @@ final class BlockMap {
 					for (int lz = 0; lz < nz; lz++) {
 						if (lx == 0 || ly == 0 || lz == 0 || lx == nx - 1 || ly == ny - 1 || lz == nz - 1) {
 							int i = index(lx, ly, lz);
-							if (!seeded.get(i)) {
+							if (!seeds.containsKey(i)) {
 								face[i] = true;
 								at.set(minX + lx, minY + ly, minZ + lz);
 								enqueue(i, Math.min(targetBeyond ? beyond.leastTicks(at) : INF, toOthers(at)));
@@ -455,7 +454,7 @@ final class BlockMap {
 		double least = INF;
 		for (double[] o : beyondOthers) {
 			double across = Math.sqrt(sq(at.getX() + 0.5 - o[0]) + sq(at.getZ() + 0.5 - o[1]));
-			least = Math.min(least, perBlock * Math.max(0, across - o[2]));
+			least = Math.min(least, perBlock * Math.max(0, across - o[2]) + o[3]);
 		}
 		return least;
 	}

@@ -91,13 +91,13 @@ public final class LocalPathfinder {
 	 * {@code hurt}: the health each step takes, landing.
 	 * {@code work}: what's to be mined from where it ends for the goal to hold, in that order (see
 	 * PathGoal#toClear), checked like the digs on the way; null if nothing.
-	 * {@code end}: the world as the route leaves it where it ends (see AfterRoute), what the goal held on; null for
-	 * the world as it is. Which goal it reaches is asked of this, never of the world as it was (W41).
+	 * {@code end}: the world as the route leaves it where it ends (see AfterRoute), {@code work} mined too: what the goal holds on,
+	 * the feet at {@code floor}; null if it doesn't get there. Which goal it reaches is asked of this, never of the world as it was (W41).
 	 * {@code expect}: what the plan takes the world to be at the end of each step (see {@link Expect}).
 	 */
 	public record Result(List<PathStep> steps, boolean reachesGoal, List<Double> ticks, List<Integer> air, List<Integer> hurt, List<BlockPos> work, BlockGetter end,
-						 List<Expect> expect) {
-		static final Result EMPTY = new Result(List.of(), false, List.of(), List.of(), List.of(), null, null, List.of());
+						 double floor, List<Expect> expect) {
+		static final Result EMPTY = new Result(List.of(), false, List.of(), List.of(), List.of(), null, null, Double.NaN, List.of());
 	}
 
 	/**
@@ -421,13 +421,24 @@ public final class LocalPathfinder {
 
 	/** The way there is found, ending at {@code node}. */
 	private boolean finish(Node node) {
-		result = reconstruct(node, true, afterRoute(node));
+		result = reconstruct(node, true, workDone(node));
 		resultCost = node.g;
 		if (CHECK_ESTIMATE) {
 			checkEstimate(node);
 		}
 		progress = (heuristic(origin) - heuristic(node.pos)) / walkCost;
 		return true;
+	}
+
+	/** The world as the route to {@code node} leaves it (see {@link #afterRoute}), what's to be mined from there for the goal to hold mined too. */
+	private BlockGetter workDone(Node node) {
+		BlockGetter world = afterRoute(node);
+		if (node.work != null) {
+			for (BlockPos b : node.work) {
+				world = AfterRoute.of(world).dug(b, node.pos);
+			}
+		}
+		return world;
 	}
 
 	/** The same place by the same way as {@code node}, with what it went there for done, at {@code cost} more. */
@@ -804,8 +815,7 @@ public final class LocalPathfinder {
 	public void keepMap() {
 		escape.keep();
 		if (keptMaps != null && mapKey != null && map != null && level instanceof Snapshot world) {
-			long cells = (long) (mapKey.x1() - mapKey.x0() + 1) * (mapKey.y1() - mapKey.y0() + 1) * (mapKey.z1() - mapKey.z0() + 1);
-			keptMaps.give(mapKey, world, inventory, favoredSet, map, cells);
+			keptMaps.give(mapKey, world, inventory, favoredSet, map);
 		}
 	}
 
@@ -1181,8 +1191,9 @@ public final class LocalPathfinder {
 		BlockPos where = null;
 		// Past a stop on the way (see PathGoal#done), the rest as the estimate says there: it's what the
 		// estimate before it has to be no more than.
-		double past = goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end);
-		for (Node n = end; n != null; n = n.parent) {
+		double past = end.done || goal.done(afterRoute(end), end.pos, end.floor) ? 0 : heuristic(end);
+		// (What it takes there is in the end's own cost if it's done, see #arrived: what's left where that set in isn't in the chain.)
+		for (Node n = end.done ? end.parent : end; n != null; n = n.parent) {
 			double l = end.g - n.g + past, h = heuristic(n);
 			if (h > l * (1 + 1e-6) + 1e-6 && h - l > worst) {
 				worst = h - l;
@@ -1256,7 +1267,7 @@ public final class LocalPathfinder {
 			hurt = new ArrayList<>(hurt.subList(0, keep));
 			expect = new ArrayList<>(expect.subList(0, keep));
 		}
-		return new Result(steps, reachesGoal, ticks, air, hurt, work, reachesGoal ? end : null, expect);
+		return new Result(steps, reachesGoal, ticks, air, hurt, work, reachesGoal ? end : null, node.floor, expect);
 	}
 
 	// ---- neighbours ---------------------------------------------------------------------

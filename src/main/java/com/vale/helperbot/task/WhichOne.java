@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -204,34 +204,68 @@ final class WhichOne {
 		return new OfBlocks(best, bestCost, cant, compared);
 	}
 
-	// ---- which there's a way to -----------------------------------------------------------------
+	// ---- which the way gets to ------------------------------------------------------------------
 
 	/**
-	 * One search for a way to any of several at once, nothing dug on it (see MovementController#findWay), and which of them it gets to.
-	 * For what's under water: whether it can be got at at all decides there, and finding out by going costs the air. Each goes by where
-	 * it was when the search began (a mob may have moved since).
+	 * One search for a way to any of several at once, and which of them it gets to: the soonest had, or, under water, the first there's any way
+	 * to. Each goes by where it was when the search began (a mob may have moved since).
 	 */
 	static final class WayTo<T> {
-		private record Spot(PathGoal from, BlockPos at) {
+		/** {@code from}: where it can be got at from; {@code weighed}: that, as the search was given it, against the others (see PathGoal#withLeft). */
+		private record Spot(PathGoal from, PathGoal weighed, BlockPos at) {
 		}
 
 		private final BotPlayer bot;
-		private final Map<T, Spot> spots = new HashMap<>();
+		private final Map<T, Spot> spots = new LinkedHashMap<>();
 
-		/** Sets the movement looking. {@code from}: where one can be got at from; {@code at}: where it is. */
+		/**
+		 * Off to the one it has soonest, by the way there really is, round what's in between or through it (see MovementController#goToAny), and the
+		 * ticks it takes there, {@code left}. {@code from}: where one can be got at from; {@code at}: where it is.
+		 */
+		WayTo(BotPlayer bot, Collection<T> any, Function<T, PathGoal> from, Function<T, BlockPos> at, ToDoubleFunction<T> left, Mode mode) {
+			this.bot = bot;
+			// (What each takes over the least of them: within reach of one that takes that, it's there, and there's nothing to search for.)
+			double least = any.stream().mapToDouble(left).min().orElse(0);
+			any.forEach(t -> {
+				PathGoal goal = from.apply(t);
+				spots.put(t, new Spot(goal, PathGoal.withLeft(goal, left.applyAsDouble(t) - least), at.apply(t)));
+			});
+			bot.movement().goToAny(places(), anyOf(), mode);
+		}
+
+		/**
+		 * Is there any way to one of them, nothing dug on it (see MovementController#findWay)? For what's under water: whether it can be got at at all
+		 * decides there, and finding out by going costs the air.
+		 */
 		WayTo(BotPlayer bot, Collection<T> any, Function<T, PathGoal> from, Function<T, BlockPos> at, Mode mode) {
 			this.bot = bot;
-			any.forEach(t -> spots.put(t, new Spot(from.apply(t), at.apply(t))));
-			bot.movement().findWay(spots.values().stream().map(Spot::at).toList(), PathGoal.anyOf(spots.values().stream().map(Spot::from).toList()), mode);
+			any.forEach(t -> {
+				PathGoal goal = from.apply(t);
+				spots.put(t, new Spot(goal, goal, at.apply(t)));
+			});
+			bot.movement().findWay(places(), anyOf(), mode);
+		}
+
+		private List<BlockPos> places() {
+			return spots.values().stream().map(Spot::at).toList();
+		}
+
+		private PathGoal anyOf() {
+			return PathGoal.anyOf(spots.values().stream().map(Spot::weighed).toList());
 		}
 
 		Set<T> all() {
 			return spots.keySet();
 		}
 
+		/** Those a search that found no way was about: all, but for the furthest if its box couldn't take them in (see MovementController#searched). */
+		List<T> lookedFor() {
+			return spots.keySet().stream().filter(t -> bot.movement().searched(spots.get(t).at)).toList();
+		}
+
 		/** Of {@code those}, the one the way gets to; null if none (or there's no way). */
 		T reached(Predicate<T> those) {
-			return bot.movement().wayReaches(spots.keySet().stream().filter(those).toList(), t -> spots.get(t).from, t -> spots.get(t).at);
+			return bot.movement().wayReaches(spots.keySet().stream().filter(those).toList(), t -> spots.get(t).weighed, t -> spots.get(t).at);
 		}
 
 		/** On along that way, to this one alone. */

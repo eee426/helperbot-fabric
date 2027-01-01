@@ -51,7 +51,7 @@ public final class OutOfReach {
 
 	// ---- said by whoever found out ----------------------------------------------------------
 
-	/** The trip there just failed (or was stopped by something): the movement says why. */
+	/** The trip there just failed (or was stopped by something), or the search for a way to it or any of several others: the movement says why. */
 	void tripFailed(BotPlayer bot, BlockPos to) {
 		MovementController.Why why = bot.movement().whyFailed();
 		if (why == MovementController.Why.NO_WAY || why == MovementController.Why.SHORT_OF_BLOCKS) {
@@ -78,13 +78,7 @@ public final class OutOfReach {
 		Trace.remember(bot, "order.outOfReach", what, at, why + ": " + bot.movement().failReason());
 	}
 
-	/** One search for a way to any of several found none: this one and what's around it. */
-	void noWay(BotPlayer bot, BlockPos to) {
-		noWay(to, Air.fullBudget(bot), bot.movement().feet());
-		Trace.remember(bot, "order.outOfReach", to, to, "the way to all of them found none");
-	}
-
-	/** Found out at {@code from}, on a full breath of {@code breath}. */
+	/** No way there, found out at {@code from}, on a full breath of {@code breath}: as {@link #tripFailed} puts it down, said outright (for a scene). */
 	public void noWay(BlockPos to, int breath, BlockPos from) {
 		findings.add(new Finding(to, Budgets.OutOfReach.POCKET, breath, from, false));
 	}

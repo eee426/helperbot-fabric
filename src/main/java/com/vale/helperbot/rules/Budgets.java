@@ -356,7 +356,7 @@ public final class Budgets {
 		/** Cost maps kept for the next search of the same (see path/KeptMaps), per bot. */
 		public static final int KEPT_MAPS = 2;
 
-		/** And their blocks together at most (each block a few dozen bytes): past it, only the newest. */
+		/** And their blocks together at most, the one in use among them (each block a few dozen bytes): past it, only the newest. */
 		public static final long KEPT_MAP_CELLS = 6_000_000;
 
 		/**
@@ -499,7 +499,7 @@ public final class Budgets {
 
 		/**
 		 * What a thorough finding rules out around what was found out of reach, this far each way (5 x 5 x 5
-		 * with it in the middle): the rest of that pocket, or it dives once for each. For blocks (see OutOfReach#noWay),
+		 * with it in the middle): the rest of that pocket, or it dives once for each. For blocks (see OutOfReach#tripFailed),
 		 * and for mobs under water (see HuntTask#way): one number, so the two can't drift apart. It was 4 each
 		 * way, 9 x 9 x 9: more than a pocket, and a lot to lose when the finding was wrong.
 		 */

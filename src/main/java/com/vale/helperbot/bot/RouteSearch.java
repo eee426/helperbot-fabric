@@ -151,10 +151,8 @@ final class RouteSearch {
 			c.fail(why(job), "一次搜完了，都到不了" + unfinished(job));
 			return;
 		}
-		c.go.wayEnd = result.steps().isEmpty() ? c.feet() : result.steps().get(result.steps().size() - 1).to();
-		c.go.wayWorld = result.end();
 		if (result.steps().isEmpty()) {
-			there(null);
+			there(result);
 			return;
 		}
 		c.adopt(result, false);
@@ -197,6 +195,7 @@ final class RouteSearch {
 	}
 
 	private void startLocked(int margin, int nodes) {
+		c.go.wayOut = null; // (this one says)
 		c.go.lockedMargin = margin;
 		c.go.zoneSearch = false;
 		BlockPos from = c.feet();
@@ -245,10 +244,11 @@ final class RouteSearch {
 		c.go.lockedSearch = false;
 		c.inHand.resetStep();
 		c.go.searchedNodes += job.nodes();
+		c.go.searchedBox = job.limits();
 		LocalPathfinder.Result result = job.result();
 		if (result.reachesGoal()) {
 			if (result.steps().isEmpty()) {
-				there(result.work());
+				there(result);
 				return;
 			}
 			c.bot.log("规划出 " + result.steps().size() + " 步（全量，能到终点）");
@@ -266,7 +266,10 @@ final class RouteSearch {
 		if (startZoneSearch() || lookWider(job) || blocksFirst(job)) {
 			return;
 		}
-		c.fail(why(job), "全量搜索到不了 " + c.go.target.toShortString() + unfinished(job));
+		// (Of many, one that stopped at its limit says nothing of any one of them: it went after what looked the quickest to get to. Not so the
+		// flood, which goes out every way alike: see #endWay.)
+		c.fail(job.hitNodeLimit() && c.go.goal.places().size() > 1 ? MovementController.Why.MISHAP : why(job),
+				"全量搜索到不了 " + c.go.target.toShortString() + unfinished(job));
 	}
 
 	/**
@@ -346,9 +349,10 @@ final class RouteSearch {
 	}
 
 	/** It's where it was going as it is, says a search; that's where it was when it asked: not there now, it asks again. */
-	private void there(List<BlockPos> work) {
+	private void there(LocalPathfinder.Result result) {
 		if (c.feet().equals(c.go.searchFrom)) {
-			c.arrived(work);
+			c.comesOut(result);
+			c.arrived(result.work());
 		} else {
 			c.replan("想好的时候已经不在原来站的地方了");
 		}
@@ -793,7 +797,7 @@ final class RouteSearch {
 		c.go.search = null;
 		c.inHand.resetStep();
 		if (result.reachesGoal() && result.steps().isEmpty()) {
-			there(result.work());
+			there(result);
 			return;
 		}
 		if (result.steps().isEmpty()) {

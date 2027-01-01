@@ -82,14 +82,16 @@ final class Going {
 	java.util.Map<BlockPos, Integer> joins;
 	/** How many nodes the last whole search took, both times if it looked twice (their most: Memory.Trip#lockNodes). */
 	int searchedNodes;
+	/** Its box, round {@link #searchFrom}; null: none has ended yet. */
+	LocalPathfinder.Limits searchedBox;
 	/** The next stretch, planned while walking the current one. */
 	PathJob lookahead;
 	/** A search asked from a place, if one is out: the movement waits on it, as on any (see RouteSearch.Question). */
 	RouteSearch.Question question;
-	/** Set while it's yet to know if there's a way to these (see MovementController#findWay); then where the way comes out, and the world as it leaves it there. */
+	/** Set while it's yet to know if there's a way to these (see MovementController#findWay). */
 	List<BlockPos> wayTargets;
-	BlockPos wayEnd;
-	BlockGetter wayWorld;
+	/** Where the way that gets there comes out, once there's one (see MovementController#wayReaches). */
+	WayOut wayOut;
 	/** The search that digs has had its say (see RouteSearch#endWay). */
 	boolean wayDug;
 	/** It was a whole search that sent it waiting for blocks, not one of the small windows (see MovementController#noBlocksAround). */
@@ -103,13 +105,18 @@ final class Going {
 		this.mode = mode;
 	}
 
+	/** Where a way ends, the feet at {@code floor}, and the world as it leaves it, what's to be mined from there mined too. */
+	record WayOut(BlockPos at, double floor, BlockGetter world) {
+	}
+
 	/** Going nowhere, what the last trip came to still there to be asked. */
 	Going stopped() {
 		Going none = new Going(mode);
 		none.failReason = failReason;
 		none.searchedNodes = searchedNodes;
-		none.wayEnd = wayEnd;
-		none.wayWorld = wayWorld;
+		none.searchedBox = searchedBox;
+		none.searchFrom = searchFrom;
+		none.wayOut = wayOut;
 		none.wayDug = wayDug;
 		return none;
 	}

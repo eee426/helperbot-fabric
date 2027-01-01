@@ -34,7 +34,10 @@ public final class MovementController {
 		NO_WAY,
 		/** A whole search found no way there on the blocks it has, too few: with more it may. */
 		SHORT_OF_BLOCKS,
-		/** Something on the way, or no luck looking: going round in circles, stuck, digs that wouldn't go. It says nothing of the place. */
+		/**
+		 * Something on the way, or no luck looking: going round in circles, stuck, digs that wouldn't go, a search for the quickest of many
+		 * (see {@link #goToAny}) stopped at its limit. It says nothing of the place.
+		 */
 		MISHAP
 	}
 
@@ -116,7 +119,16 @@ public final class MovementController {
 		return go.searchedNodes;
 	}
 
-	boolean inSight(BlockPos at) {
+	/**
+	 * The last whole search had that place in its box: a no from it was about it too. Of many, the furthest may be left out (see RouteSearch#box);
+	 * not by {@link #findWay}, which takes in all it's asked about.
+	 */
+	public boolean searched(BlockPos at) {
+		return go.searchedBox == null || go.searchedBox.holds(go.searchFrom, at);
+	}
+
+	/** Near enough, and loaded, to be gone to by the whole way or not at all (see {@link #goTo}). */
+	public boolean inSight(BlockPos at) {
 		BlockPos from = feet();
 		return Math.abs(at.getX() - from.getX()) <= Budgets.Movement.LOCK_RANGE && Math.abs(at.getZ() - from.getZ()) <= Budgets.Movement.LOCK_RANGE
 				&& bot.level().getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4) != null;
@@ -151,6 +163,18 @@ public final class MovementController {
 
 
 	/**
+	 * To whichever of these it has soonest, the way there and what there is to do once there (see PathGoal#withLeft): one whole
+	 * search for all of them (see {@link #goTo}; they're all {@link #inSight}). It doesn't wait to be told to set off; which one it's
+	 * off to, {@link #wayReaches} says once {@link #findingWay} is over, and that one is then to be {@link #settle settled} on.
+	 *
+	 * @param anyOf where each target can be got at from
+	 */
+	public void goToAny(List<BlockPos> targets, PathGoal anyOf, Mode mode) {
+		BlockPos from = feet();
+		goTo(anyOf, targets.stream().min(java.util.Comparator.comparingDouble(from::distSqr)).orElse(from), mode);
+	}
+
+	/**
 	 * Is there a way to any of these, with the way as it is? One search through all of it, from the
 	 * bot's chunk to the targets' and everything between, top to bottom, breaths included, with
 	 * nothing dug on the way (see LocalPathfinder#reachOnly). It takes the first it comes to; if it
@@ -163,8 +187,7 @@ public final class MovementController {
 	 * @param anyOf where each target can be got at from
 	 */
 	public void findWay(List<BlockPos> targets, PathGoal anyOf, Mode mode) {
-		BlockPos from = feet();
-		goTo(anyOf, targets.stream().min(java.util.Comparator.comparingDouble(from::distSqr)).orElse(from), mode);
+		goToAny(targets, anyOf, mode);
 		go.wayTargets = targets;
 		com.vale.helperbot.trace.Trace.event(bot, "move.findway", "targets", targets);
 	}
@@ -178,35 +201,39 @@ public final class MovementController {
 		return go.locked && go.route == null && go.status == Status.MOVING;
 	}
 
+	/** Of several ({@link #goToAny}, {@link #findWay}), which one it gets to isn't known yet. */
 	public boolean findingWay() {
-		return go.wayTargets != null;
+		return go.status == Status.MOVING && go.wayOut == null;
 	}
 
-	/** Where the route {@link #findWay} found comes out. */
+	/** Where the way to one of several comes out; null: there's none, or not known yet. */
 	public BlockPos wayEnd() {
-		return go.wayEnd;
+		return go.wayOut == null ? null : go.wayOut.at();
 	}
 
-	/** That route is the whole search's, the quickest there is; not the flood's, the first it came to (see RouteSearch#endWay). */
+	/** The route {@link #findWay} found is the whole search's, the quickest there is; not the flood's, the first it came to (see RouteSearch#endWay). */
 	public boolean wayQuickest() {
 		return go.wayDug;
 	}
 
 	/**
-	 * Which of {@code targets} that route gets to: one whose goal holds where it comes out, and of several the one whose
-	 * place is nearest to there; null if none. Asked of the world as the route leaves it (see LocalPathfinder.Result#end).
+	 * Which of {@code targets} that way gets to: one whose goal holds where it comes out, of several the one with the least left to do from
+	 * there (see PathGoal#extraWork), and of those the nearest to there; null if none. Asked of the world as the way leaves it, what's to be mined from
+	 * there mined (see LocalPathfinder.Result#end): a buried one doesn't hold before.
 	 */
 	public <T> T wayReaches(java.util.Collection<T> targets, java.util.function.Function<T, PathGoal> goal, java.util.function.Function<T, BlockPos> place) {
-		BlockPos end = wayEnd();
-		if (end == null) {
-			return null;
-		}
-		net.minecraft.world.level.BlockGetter world = go.wayWorld != null ? go.wayWorld : bot.level();
-		return targets.stream().filter(t -> goal.apply(t).test(world, end))
-				.min(java.util.Comparator.comparingDouble(t -> place.apply(t).distSqr(end))).orElse(null);
+		Going.WayOut out = go.wayOut;
+		return out == null ? null : targets.stream().filter(t -> goal.apply(t).test(out.world(), out.at(), out.floor()))
+				.min(java.util.Comparator.<T>comparingDouble(t -> goal.apply(t).extraWork(out.world(), out.at(), out.floor()))
+						.thenComparingDouble(t -> place.apply(t).distSqr(out.at()))).orElse(null);
 	}
 
-	/** Of what {@link #findWay} looked for, the one the route leads to: the rest is no longer the goal. */
+	/** That's where the way comes out that this search found. */
+	void comesOut(LocalPathfinder.Result found) {
+		go.wayOut = new Going.WayOut(found.steps().isEmpty() ? feet() : found.steps().get(found.steps().size() - 1).to(), found.floor(), found.end());
+	}
+
+	/** Of what {@link #goToAny} or {@link #findWay} looked for, the one the route leads to: the rest is no longer the goal. */
 	public void settle(PathGoal goal, BlockPos target) {
 		if (go.route != null && go.route.goal == go.goal) {
 			go.route.goal = goal; // (planned for what it looked for, it leads to this one)
@@ -774,6 +801,9 @@ public final class MovementController {
 					"end", result.steps().isEmpty() ? null : result.steps().get(result.steps().size() - 1).to(), "work", result.work());
 		}
 		go.trip.nothing = null;
+		if (result.reachesGoal() && !zone) { // (through a protected area it may be out of it that it gets, see RouteSearch#startZoneSearch)
+			comesOut(result);
+		}
 		follow(new Route(result, go.goal, zone)); // (a goal changed since the search began cancels it: see retarget, replan)
 	}
 
@@ -818,6 +848,9 @@ public final class MovementController {
 		go.status = Status.ARRIVED;
 		go.work = work;
 		go.route = null;
+		if (go.wayOut == null) {
+			go.wayOut = new Going.WayOut(feet(), floor(), bot.level()); // (there as it was, no search)
+		}
 		com.vale.helperbot.trace.Trace.event(bot, "move.arrived", "at", feet(), "target", go.target);
 	}
 

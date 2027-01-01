@@ -68,7 +68,8 @@ public interface PathGoal {
 
 	/**
 	 * Where it holds: how many ticks longer what it goes there for takes from there than from the best
-	 * place (mining afloat, five times slower than on its feet: see MineSpot#reachGoal). The search goes
+	 * place (mining afloat, five times slower than on its feet: see MineSpot#reachGoal; or, one of many, what it takes
+	 * there over the least any of them does: see {@link #withLeft}). The search goes
 	 * on past such a place as long as that's worth it. Left out, in reach was as good as any: in a pit it
 	 * had dug by a pond and that had filled, it dug afloat, 90 ticks a block, the dry ground two steps
 	 * off, till the order ran out of time (F2).
@@ -120,9 +121,12 @@ public interface PathGoal {
 
 	/**
 	 * One place it holds round: within {@code reach} of {@code from} (see {@link #reach}, {@link #measuredFrom};
-	 * null for the target's cell).
+	 * null for the target's cell), and {@code left}, the ticks it takes once there at the least (see {@link #withLeft}).
 	 */
-	record Place(net.minecraft.world.phys.Vec3 from, double reach) {
+	record Place(net.minecraft.world.phys.Vec3 from, double reach, double left) {
+		public Place(net.minecraft.world.phys.Vec3 from, double reach) {
+			this(from, reach, 0);
+		}
 	}
 
 	/**
@@ -169,7 +173,32 @@ public interface PathGoal {
 		};
 	}
 
-	/** Ends at any of these: for one search to many targets (see MovementController#findWay). */
+	/**
+	 * This goal, {@code left} ticks to do there on top of what it has already: one of many (see {@link #anyOf}) that don't all take as
+	 * long once there, for the search to weigh them, the way and that, against each other. Its places say so too, for the cost map
+	 * to start from: priced by the ways alone, a near one that takes long would have everything round it searched before the one further
+	 * off that doesn't.
+	 */
+	static PathGoal withLeft(PathGoal goal, double left) {
+		return new GoalLike(goal) {
+			@Override
+			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
+				return goal.extraWork(world, feet, floor) + left;
+			}
+
+			@Override
+			public List<Clearing> toClear(BlockGetter world, BlockPos feet, double floor) {
+				return goal.toClear(world, feet, floor).stream().map(c -> new Clearing(withLeft(c.goal(), left), c.blocks())).toList();
+			}
+
+			@Override
+			public List<Place> places() {
+				return goal.places().stream().map(p -> new Place(p.from(), p.reach(), p.left() + left)).toList();
+			}
+		};
+	}
+
+	/** Ends at any of these: for one search to many targets (see MovementController#goToAny, #findWay). */
 	static PathGoal anyOf(java.util.Collection<PathGoal> goals) {
 		List<PathGoal> all = List.copyOf(goals);
 		return new PathGoal() {
