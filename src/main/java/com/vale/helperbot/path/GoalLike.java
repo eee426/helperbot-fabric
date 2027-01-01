@@ -39,6 +39,11 @@ abstract class GoalLike implements PathGoal {
 	}
 
 	@Override
+	public InReach inReach() {
+		return goal.inReach();
+	}
+
+	@Override
 	public double reach() {
 		return goal.reach();
 	}

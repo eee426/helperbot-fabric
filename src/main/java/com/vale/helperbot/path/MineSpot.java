@@ -160,13 +160,8 @@ public final class MineSpot {
 			}
 
 			@Override
-			public double reach() {
-				return in.reach();
-			}
-
-			@Override
-			public Vec3 measuredFrom() {
-				return in.point();
+			public InReach inReach() {
+				return in;
 			}
 		};
 	}

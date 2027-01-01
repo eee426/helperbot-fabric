@@ -352,7 +352,10 @@ final class RouteSearch {
 	private void there(LocalPathfinder.Result result) {
 		if (c.feet().equals(c.go.searchFrom)) {
 			c.comesOut(result);
-			c.arrived(result.work());
+			c.go.route = new Route(result, c.feet(), c.go.goal, false);
+			if (!c.body.recentre()) { // (else it's there once it's in the middle: see MovementController#goOn)
+				c.arrived(result.work());
+			}
 		} else {
 			c.replan("想好的时候已经不在原来站的地方了");
 		}

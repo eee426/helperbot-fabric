@@ -21,6 +21,15 @@ final class TaskScenes {
 	private TaskScenes() {
 	}
 
+	/** PL2: the most cells one whole search looked at. */
+	private static final int[] PL2_MOST = {0};
+
+	/** A pile of it lying in that cell, still. */
+	private static void drop(Arena a, net.minecraft.world.item.Item item, int count, int x, int y, int z) {
+		a.level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(a.level, a.origin.getX() + x + 0.5, y + 0.05, a.origin.getZ() + z + 0.5,
+				new ItemStack(item, count), 0, 0, 0));
+	}
+
 	static List<Scenario> all() {
 		return List.of(
 				// 2026-11-30 (S1s now and then out of time): a dirt block mined by the ravine rolled in, and the
@@ -548,6 +557,49 @@ final class TaskScenes {
 					return new com.vale.helperbot.task.GatherTask(me, Items.COAL, 1, Mode.NORMAL);
 				}, c -> c.logHas("走不到") ? Scenario.Outcome.fail("一块一块地试") : c.logHas("这 8 处") ? Scenario.Outcome.pass("一次就知道都去不了")
 						: c.ended() ? Scenario.Outcome.fail("没说 8 处都到不了就结束了") : null),
+
+				new Scenario("PL1", "要 1 个原木，空手：身边石头里封着 1 个掉落的，50 格外有树，隔着一堵左右各 30 格的基岩墙：去砍树，不在“去挖”和“去捡”之间来回变", MINUTE, (a, bot, me) -> {
+					a.fill(-6, Arena.SURFACE, -2, -2, Arena.SURFACE + 4, 2, Blocks.STONE);
+					a.set(-4, Arena.SURFACE + 2, 0, Blocks.AIR);
+					drop(a, Items.OAK_LOG, 1, -4, Arena.SURFACE + 2, 0);
+					a.fill(46, 8, -30, 46, Arena.SURFACE + 14, 30, Blocks.BEDROCK);
+					for (int i = 0; i < 12; i++) {
+						a.set(50, Arena.SURFACE, i, Blocks.OAK_LOG);
+					}
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					return new com.vale.helperbot.task.GatherTask(me, Items.OAK_LOG, 1, Mode.NORMAL);
+				}, c -> {
+					String how = c.ticks() / 20 + " 秒";
+					return !c.arena().level.getBlockState(c.arena().at(-2, Arena.SURFACE, 0)).is(Blocks.STONE) ? Scenario.Outcome.fail("去凿石头了")
+							: c.count(Items.OAK_LOG) < 1 ? (c.ended() ? Scenario.Outcome.fail("没拿到就结束了") : null)
+							// (30 s is half as long again as with nothing lying there.)
+							: c.ticks() < 30 * 20 ? Scenario.Outcome.pass("砍了树，" + how) : Scenario.Outcome.fail("砍了树，可是花了 " + how);
+				}),
+
+				new Scenario("PL2", "要 6 个原木，空手，树就在旁边；5 格外一个封死的基岩笼子，里面一堆 32 个：挑哪个的时候就知道笼子里的拿不到，不为它找一大圈", MINUTE, (a, bot, me) -> {
+					a.fill(4, Arena.SURFACE, -1, 6, Arena.SURFACE + 2, 1, Blocks.BEDROCK);
+					a.set(5, Arena.SURFACE + 1, 0, Blocks.AIR);
+					drop(a, Items.OAK_LOG, 32, 5, Arena.SURFACE + 1, 0);
+					a.tree(-3, 0, 6);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					PL2_MOST[0] = 0;
+					return new com.vale.helperbot.task.GatherTask(me, Items.OAK_LOG, 6, Mode.NORMAL);
+				}, c -> {
+					PL2_MOST[0] = Math.max(PL2_MOST[0], c.bot().movement().searchedNodes());
+					// (Out of reach by the cost map, it takes some dozens; taken for in reach from beside the cage, 15 000 and more.)
+					return PL2_MOST[0] > 5000 ? Scenario.Outcome.fail("一次看了 " + PL2_MOST[0] + " 格")
+							: c.count(Items.OAK_LOG) >= 6 ? Scenario.Outcome.pass("砍了 6 块，一次最多看 " + PL2_MOST[0] + " 格")
+							: c.ended() ? Scenario.Outcome.fail("任务结束了，只有 " + c.count(Items.OAK_LOG) + " 个") : null;
+				}),
+
+				new Scenario("PL3", "要 10 个原木，空手：旁边就有树，25 格外地上一堆 10 个：一堆按堆叠的数量算，直接去拿那一堆", MINUTE, (a, bot, me) -> {
+					drop(a, Items.OAK_LOG, 10, 25, Arena.SURFACE, 0);
+					a.tree(-3, 0, 6);
+					a.tree(-3, 4, 6);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					return new com.vale.helperbot.task.GatherTask(me, Items.OAK_LOG, 10, Mode.NORMAL);
+				}, c -> !c.arena().level.getBlockState(c.arena().at(-3, Arena.SURFACE, 0)).is(Blocks.OAK_LOG) ? Scenario.Outcome.fail("先去砍树了")
+						: c.count(Items.OAK_LOG) >= 10 ? Scenario.Outcome.pass("拿了那一堆") : c.ended() ? Scenario.Outcome.fail("没拿到就结束了") : null),
 
 				new Scenario("C33", "白色地毯：做好的不拿去染色", 5 * MINUTE, (a, bot, me) -> {
 					for (int i = 0; i < 4; i++) {

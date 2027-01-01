@@ -33,18 +33,20 @@ final class Route {
 	final boolean zone;
 	/** Ticks all of it takes, as planned, the way back onto it included. */
 	final double planned;
+	/** Where it sets off from: with no step to it, where it ends as well. */
+	private final BlockPos from;
 	/** The goal it was planned for (a new one keeps the old route to go on with till a new one comes: see MovementController#retarget). */
 	PathGoal goal;
 	/** The step it's on. */
 	int index;
 
-	Route(LocalPathfinder.Result found, PathGoal goal, boolean zone) {
-		this(found.steps(), found.ticks(), found.air(), found.hurt(), found.expect(), found.work(), found.reachesGoal(), goal, zone,
+	Route(LocalPathfinder.Result found, BlockPos from, PathGoal goal, boolean zone) {
+		this(found.steps(), found.ticks(), found.air(), found.hurt(), found.expect(), found.work(), found.reachesGoal(), from, goal, zone,
 				found.ticks().stream().mapToDouble(Double::doubleValue).sum());
 	}
 
 	private Route(List<PathStep> steps, List<Double> ticks, List<Integer> air, List<Integer> hurt, List<LocalPathfinder.Expect> expect,
-				  List<BlockPos> work, boolean reachesGoal, PathGoal goal, boolean zone, double planned) {
+				  List<BlockPos> work, boolean reachesGoal, BlockPos from, PathGoal goal, boolean zone, double planned) {
 		this.steps = steps;
 		this.ticks = ticks;
 		this.air = air;
@@ -52,6 +54,7 @@ final class Route {
 		this.expect = expect;
 		this.work = work;
 		this.reachesGoal = reachesGoal;
+		this.from = from;
 		this.goal = goal;
 		this.zone = zone;
 		this.planned = planned;
@@ -68,7 +71,7 @@ final class Route {
 	}
 
 	BlockPos end() {
-		return steps.get(steps.size() - 1).to();
+		return steps.isEmpty() ? from : steps.get(steps.size() - 1).to();
 	}
 
 	/** Where it should be standing now, between two steps. */
@@ -131,7 +134,7 @@ final class Route {
 	/** The way back onto it, then on along it from step {@code from}. */
 	Route after(LocalPathfinder.Result back, int from) {
 		return new Route(joined(back.steps(), steps, from), joined(back.ticks(), ticks, from), joined(back.air(), air, from), joined(back.hurt(), hurt, from),
-				joined(back.expect(), expect, from), work, reachesGoal, goal, zone,
+				joined(back.expect(), expect, from), work, reachesGoal, this.from, goal, zone,
 				planned + back.ticks().stream().mapToDouble(Double::doubleValue).sum());
 	}
 

@@ -40,8 +40,9 @@ import java.util.function.ToDoubleFunction;
  * which tool, weapon or food. Going there is the step's own, by the movement, and so is saying that the trip failed (OutOfReach#tripFailed);
  * {@link WayTo} sets the movement looking only because the way it finds is the choice.
  *
- * <p>There are three ways of picking: the cheapest by estimate (blocks to mine, items), the nearest (mobs, what fills a bucket, ground
- * to dig for building blocks), and the first a search comes to ({@link WayTo}: what's under water).
+ * <p>There are four ways of picking: the soonest had by the way there really is ({@link WayTo}: blocks to mine and items, for a gathering
+ * step), the first a search comes to (the same: what's under water), the cheapest by estimate (an item against a mob, or against what only
+ * the sea has), and the nearest (mobs, what fills a bucket, ground to dig for building blocks).
  */
 final class WhichOne {
 	/** The order's: what it can't get to. */
@@ -66,7 +67,8 @@ final class WhichOne {
 				&& !unreachable.covers(bot, e) && !ProtectionZones.isProtected(bot.level(), e.blockPosition()));
 	}
 
-	private List<ItemEntity> items(BotPlayer bot, Item item, double radius) {
+	/** Those of it on the ground within {@code radius} that it may go for. */
+	List<ItemEntity> items(BotPlayer bot, Item item, double radius) {
 		return around(bot, ItemEntity.class, radius, e -> e.getItem().is(item));
 	}
 
@@ -151,25 +153,17 @@ final class WhichOne {
 	 * stalk deeper than it can dive, say, with the top of the same stalk right there, are taken off the list and put down as out of reach.
 	 */
 	OfBlocks cheapest(BotPlayer bot, List<BlockPos> targets, ToDoubleFunction<BlockPos> cost) {
-		OfBlocks found = compare(bot, targets, cost, true);
+		OfBlocks found = compare(bot, targets, cost);
 		targets.removeAll(found.cant);
 		found.cant.forEach(p -> unreachable.judged(p, Air.fullBudget(bot)));
 		return found;
 	}
 
 	/**
-	 * What the cheapest of the nearest few costs now, infinite if there's none: to weigh something else against. Nothing is taken off the
-	 * list or put down (it does get sorted).
-	 */
-	double cheapestCost(BotPlayer bot, List<BlockPos> targets, ToDoubleFunction<BlockPos> cost) {
-		return compare(bot, targets, cost, false).cost;
-	}
-
-	/**
-	 * {@code dryToo}: if some of the nearest few are in water, the nearest few on dry land count as well, even if further away
+	 * If some of the nearest few are in water, the nearest few on dry land count as well, even if further away
 	 * (otherwise a near patch to float over would always win against plenty on land).
 	 */
-	private static OfBlocks compare(BotPlayer bot, List<BlockPos> targets, ToDoubleFunction<BlockPos> cost, boolean dryToo) {
+	private static OfBlocks compare(BotPlayer bot, List<BlockPos> targets, ToDoubleFunction<BlockPos> cost) {
 		BlockPos here = bot.blockPosition();
 		targets.sort(Comparator.comparingDouble(p -> p.distSqr(here)));
 		int few = Budgets.Gather.TARGETS_COMPARED, looked = 0, dry = 0;
@@ -183,7 +177,7 @@ final class WhichOne {
 			if (onlyDry && !(sawWater && dry < few)) {
 				break;
 			}
-			boolean wet = dryToo && MineSpot.inWater(bot.level(), p);
+			boolean wet = MineSpot.inWater(bot.level(), p);
 			if (onlyDry && wet) {
 				continue;
 			}

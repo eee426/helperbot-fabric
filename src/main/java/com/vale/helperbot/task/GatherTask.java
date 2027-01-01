@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.ToDoubleFunction;
+import java.util.stream.Stream;
 
 /**
  * Collect N of any item that comes from breaking a block: works out which blocks drop it and
@@ -142,15 +143,6 @@ public class GatherTask implements BotTask {
 			}
 		}
 		if (phase != Phase.PREPARE) {
-			// (Not for a restock: what lies around then is mostly what rolled off the edge it dug at,
-			// down the chasm or into the pit by the lava, and it went down after the last one or two.)
-			if (onlyFrom == null && collected(bot) < wanted && (phase == Phase.APPROACH || phase == Phase.MINE) && bot.tickCount % 10 == 0
-					&& collected(bot) + which.lying(bot, item, Budgets.Gather.DROP_RANGE) >= wanted && !bot.movement().isMining()) {
-				// Enough lies around: no more mining, just picking up.
-				bot.log("地上的已经够了，去捡（还差 " + (wanted - collected(bot)) + " 个）");
-				bot.movement().stop();
-				return nextTarget(bot);
-			}
 			if (collected(bot) >= wanted) {
 				bot.movement().stop();
 				return Status.DONE;
@@ -253,7 +245,8 @@ public class GatherTask implements BotTask {
 	private List<BlockPos> scan(BotPlayer bot, int chunkRadius) {
 		ServerLevel level = bot.level();
 		return which.blocks(bot, chunkRadius, this::gives,
-				pos -> Guard.canBreak(level, pos, level.getBlockState(pos)) && (onlyFrom == null || !bot.movement().hands().laid(pos)), // not its own bridge
+				pos -> Guard.canBreak(level, pos, level.getBlockState(pos)) && (onlyFrom == null || !bot.movement().hands().laid(pos)) // not its own bridge
+						&& DropFetch.landsAt(level, pos, item) != null,
 				64);
 	}
 
@@ -267,26 +260,20 @@ public class GatherTask implements BotTask {
 		ServerLevel level = bot.level();
 		drops.stop();
 		behind = null;
-		// Items on the ground: sources like the blocks, on the same scale (see WhichOne). If they
-		// make up what's still missing, no more mining.
-		int needed = wanted - collected(bot);
-		WhichOne.OnTheGround ground = which.onTheGround(bot, item, Budgets.Gather.DROP_RANGE, needed);
-		// (Unless the way to it is dearer than another block: one that fell down a shaft, see DropFetch#tooDear.)
-		if (ground.item() != null && ground.lying() >= needed && onlyFrom == null // (see tick, for a restock)
-				&& ground.beats(cheapestBlock(bot))) {
-			return fetch(bot, ground.item());
-		}
+		List<ItemEntity> lying = which.items(bot, item, Budgets.Gather.DROP_RANGE);
 		targets.removeIf(p -> !stillGood(bot, p));
 		if (targets.isEmpty()) {
-			if (ground.item() != null) {
-				return fetch(bot, ground.item());
+			if (!lying.isEmpty()) {
+				return goToSoonest(bot, List.of(), lying);
 			}
 			phase = Phase.FIND;
 			return Status.RUNNING;
 		}
-		// By the sum (see WhichOne#cost): an item on the ground or a block, and what only the sea has or not. Which block, the way there says.
+		// By the sum (see WhichOne#cost): what only the sea has or not, and that or an item on the ground. Which block or item, the way there says.
 		WhichOne.OfBlocks blocks = which.cheapest(bot, targets, cost(bot));
 		BlockPos best = blocks.block();
+		int needed = wanted - collected(bot);
+		WhichOne.OnTheGround ground = which.onTheGround(bot, item, Budgets.Gather.DROP_RANGE, needed);
 		com.vale.helperbot.trace.Trace.event(bot, "gather.pick", "item", item, "compared", blocks.compared(), "cheapest", best, "cost", blocks.cost(),
 				"drop", ground.item(), "dropCost", ground.cost(), "lying", ground.lying(), "needed", needed, "targetsLeft", targets.size());
 		if (!blocks.cant().isEmpty()) {
@@ -295,16 +282,13 @@ public class GatherTask implements BotTask {
 		if (best == null) {
 			return nextTarget(bot); // all of those were out of reach: look at the next few
 		}
-		if (ground.beats(blocks.cost())) {
-			return fetch(bot, ground.item());
-		}
-		boolean ofTheSea = Guard.ofTheSea(level.getBlockState(best));
-		if (ofTheSea && !bot.movement().headUnderwater()) {
+		boolean intoTheSea = Guard.ofTheSea(level.getBlockState(best)) && !ground.beats(blocks.cost());
+		if (intoTheSea && !bot.movement().headUnderwater()) {
 			return findWay(bot);
 		}
 		List<BlockPos> inSight = targets.stream().filter(p -> !Guard.ofTheSea(level.getBlockState(p)) && bot.movement().inSight(p)).toList();
-		if (!ofTheSea && !inSight.isEmpty()) {
-			return goToSoonest(bot, inSight);
+		if (!intoTheSea && !(inSight.isEmpty() && lying.isEmpty())) {
+			return goToSoonest(bot, inSight, lying);
 		}
 		// That one alone: down there already for what only the sea has, or none near enough to be searched for whole.
 		takeOn(bot, best);
@@ -321,9 +305,9 @@ public class GatherTask implements BotTask {
 		phase = Phase.APPROACH;
 	}
 
-	/** Still one to go for: not found out of reach, nor changed since the scan (berries picked, crop trampled). */
+	/** Still one to go for: not found out of reach, nor changed since the scan (berries picked, crop trampled; or what's under it dug away, over lava). */
 	private boolean stillGood(BotPlayer bot, BlockPos p) {
-		return gives(bot.level().getBlockState(p)) && !unreachable.covers(bot, p);
+		return gives(bot.level().getBlockState(p)) && !unreachable.covers(bot, p) && DropFetch.landsAt(bot.level(), p, item) != null;
 	}
 
 	/** Mined with a tool it has, this gives the item. */
@@ -369,26 +353,45 @@ public class GatherTask implements BotTask {
 		return (int) Math.ceil(Math.max(1, wanted - collected(bot)) / perBlock(bot, p));
 	}
 
-	/**
-	 * What the cheapest of the nearest few blocks costs now (see {@link #cost}), infinite if none: what an
-	 * item on the ground is weighed against while it's being fetched (see DropFetch#start).
-	 */
-	private double cheapestBlock(BotPlayer bot) {
-		return which.cheapestCost(bot, new ArrayList<>(targets.stream().filter(p -> stillGood(bot, p)).toList()), cost(bot));
+	/** One to go for: a block to mine, or an item on the ground, and where it lay when the way was looked for. */
+	private record Source(BlockPos block, ItemEntity item, Vec3 lay) {
+		static Source of(BlockPos block) {
+			return new Source(block, null, null);
+		}
+
+		static Source of(ItemEntity item) {
+			return new Source(null, item, item.position());
+		}
+
+		BlockPos at() {
+			return item == null ? block : item.blockPosition();
+		}
 	}
 
-	/** The blocks round here it's looking for a way to, or has looked for one (see goToSoonest, findWay). */
-	private WhichOne.WayTo<BlockPos> wayTo;
+	/** What round here it's looking for a way to, or has looked for one (see goToSoonest, findWay). */
+	private WhichOne.WayTo<Source> wayTo;
+
+	/** Ticks of mining for one more, once at a block: as many like it as that takes on average (ten blocks of gravel for a flint). */
+	private double oneMore(BotPlayer bot, BlockPos p) {
+		return dig(bot, p) / Math.min(1, perBlock(bot, p));
+	}
 
 	/**
-	 * Off to the one of those it has one more from soonest: the way there, and the mining once there, as many like it as that takes on
-	 * average (ten blocks of gravel for a flint). Not what all that's still wanted takes: each block is a way of its own, and for 64 of dirt, 3
-	 * ticks quicker a block to dig than the grass it stood on, it would go through the grass to what's buried under it, 35 ticks a block. Afloat,
-	 * what each takes longer does count for all that's wanted, or it'd stay there for them (F2).
+	 * Off to the one of those it has one more from soonest: the way there, and, at a block, the mining, and up to what that drops (see #spot). Not what all that's still wanted
+	 * takes: each block is a way of its own, and for 64 of dirt, 3 ticks quicker a block to dig than the grass it stood on, it would go through
+	 * the grass to what's buried under it, 35 ticks a block. Afloat, what each takes longer does count for all that's wanted, or it'd stay there
+	 * for them (F2).
+	 *
+	 * <p>A pile on the ground counts for its stack, as far as that's wanted: what it has over one is as many blocks the less to mine, so it may
+	 * lie further off by what the quickest of them take.
 	 */
-	private Status goToSoonest(BotPlayer bot, List<BlockPos> those) {
-		com.vale.helperbot.trace.Trace.event(bot, "gather.way", "item", item, "targets", those);
-		wayTo = new WhichOne.WayTo<>(bot, those, p -> spot(bot, p, blocksLeft(bot, p)), p -> p, p -> dig(bot, p) / Math.min(1, perBlock(bot, p)), mode);
+	private Status goToSoonest(BotPlayer bot, List<BlockPos> blocks, List<ItemEntity> lying) {
+		com.vale.helperbot.trace.Trace.event(bot, "gather.way", "item", item, "targets", blocks, "lying", lying);
+		int needed = wanted - collected(bot);
+		double one = blocks.stream().mapToDouble(p -> oneMore(bot, p)).min().orElse(0);
+		List<Source> any = Stream.concat(lying.stream().map(Source::of), blocks.stream().map(Source::of)).toList();
+		wayTo = new WhichOne.WayTo<>(bot, any, s -> s.item != null ? DropFetch.pickupSpot(bot, s.item) : spot(bot, s.block, blocksLeft(bot, s.block)), Source::at,
+				s -> s.item != null ? -one * (WhichOne.gives(s.item, needed) - 1) : oneMore(bot, s.block), mode);
 		bot.movement().limitSearch(budget);
 		phase = Phase.WAY;
 		return Status.RUNNING;
@@ -402,7 +405,7 @@ public class GatherTask implements BotTask {
 		ServerLevel level = bot.level();
 		List<BlockPos> ofTheSea = targets.stream().filter(p -> Guard.ofTheSea(level.getBlockState(p))).toList();
 		com.vale.helperbot.trace.Trace.event(bot, "gather.way", "item", item, "targets", ofTheSea);
-		wayTo = new WhichOne.WayTo<>(bot, ofTheSea, p -> spot(bot, p, 0), p -> p, mode);
+		wayTo = new WhichOne.WayTo<>(bot, ofTheSea.stream().map(Source::of).toList(), s -> spot(bot, s.block, 0), Source::at, mode);
 		bot.movement().limitSearch(budget);
 		phase = Phase.WAY;
 		return Status.RUNNING;
@@ -412,19 +415,32 @@ public class GatherTask implements BotTask {
 		if (bot.movement().findingWay()) {
 			return Status.RUNNING;
 		}
-		BlockPos reached = wayTo.reached(p -> stillGood(bot, p));
-		com.vale.helperbot.trace.Trace.event(bot, "gather.way.end", "end", bot.movement().wayEnd(), "chosen", reached);
+		Source reached = wayTo.reached(s -> s.item != null ? s.item.isAlive() : stillGood(bot, s.block));
+		com.vale.helperbot.trace.Trace.event(bot, "gather.way.end", "end", bot.movement().wayEnd(), "chosen", reached == null ? null : reached.at(),
+				"drop", reached == null ? null : reached.item);
+		if (reached != null && reached.item != null) {
+			drops.startOnTheWay(bot, reached.item, reached.lay);
+			wayTo.settle(reached);
+			phase = Phase.FETCH;
+			return fetch(bot);
+		}
 		if (reached != null) {
-			takeOn(bot, reached);
+			takeOn(bot, reached.block);
 			wayTo.settle(reached);
 			return approach(bot); // (within reach as it stood, it's there already)
 		}
-		if (wayTo.reached(p -> true) != null) {
+		if (wayTo.reached(s -> true) != null) {
 			return nextTarget(bot); // (the one it gets to is gone meanwhile)
 		}
-		List<BlockPos> none = wayTo.lookedFor();
+		List<Source> none = wayTo.lookedFor();
 		bot.log("这 " + none.size() + " 处" + item.getName().getString() + "都到不了（" + bot.movement().failReason() + "）");
-		none.forEach(p -> unreachable.tripFailed(bot, p));
+		none.forEach(s -> {
+			if (s.item != null) {
+				unreachable.tripFailed(bot, s.item);
+			} else {
+				unreachable.tripFailed(bot, s.block);
+			}
+		});
 		bot.movement().stop();
 		return spent(bot);
 	}
@@ -436,12 +452,15 @@ public class GatherTask implements BotTask {
 	 * Buried ones (ore in rock) have no such spot: getting close and digging through is the way.
 	 * Not from inside a protected chunk: it can't do anything there (see ProtectionZones).
 	 *
+	 * <p>It has the item once it has picked it up, not once the block is mined: what it takes to walk up to that counts from each such place.
+	 * Else it would stand and mine all within its reach, and with it what the drops lie on and what it's to walk away over (RB3).
+	 *
 	 * @param blocks how many like it to count, where it's afloat or under water, what each takes longer there for; 0: any place will do
 	 */
 	private PathGoal spot(BotPlayer bot, BlockPos p, int blocks) {
 		ServerLevel level = bot.level();
-		return MineSpot.reachGoal(p, MineSpot.reach(bot), MineSpot.standing(bot).eyeHeight(), MineSpot.exposed(level, p),
-				!Guard.ofTheSea(level.getBlockState(p)), (double) dig(bot, p) * blocks);
+		return PathGoal.withLeft(MineSpot.reachGoal(p, MineSpot.reach(bot), MineSpot.standing(bot).eyeHeight(), MineSpot.exposed(level, p),
+				!Guard.ofTheSea(level.getBlockState(p)), (double) dig(bot, p) * blocks), 0, DropFetch.toDropOf(bot, p, item, mode));
 	}
 
 	/** Walk to any spot from which the block is within arm's reach. */
@@ -804,13 +823,7 @@ public class GatherTask implements BotTask {
 		return null;
 	}
 
-	private Status fetch(BotPlayer bot, net.minecraft.world.entity.item.ItemEntity e) {
-		drops.start(bot, e, mode, wanted - collected(bot), () -> cheapestBlock(bot));
-		phase = Phase.FETCH;
-		return Status.RUNNING;
-	}
-
-	/** Fetching an item from the ground; once it's picked up (or out of reach), the next source. */
+	/** Fetching an item from the ground; once it's picked up (or out of reach, or has rolled off elsewhere), the next source. */
 	private Status fetch(BotPlayer bot) {
 		if (drops.tick(bot, mode) == DropFetch.Result.RUNNING) {
 			return Status.RUNNING;

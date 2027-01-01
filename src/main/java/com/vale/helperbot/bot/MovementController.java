@@ -804,7 +804,7 @@ public final class MovementController {
 		if (result.reachesGoal() && !zone) { // (through a protected area it may be out of it that it gets, see RouteSearch#startZoneSearch)
 			comesOut(result);
 		}
-		follow(new Route(result, go.goal, zone)); // (a goal changed since the search began cancels it: see retarget, replan)
+		follow(new Route(result, feet(), go.goal, zone)); // (a goal changed since the search began cancels it: see retarget, replan)
 	}
 
 	/**

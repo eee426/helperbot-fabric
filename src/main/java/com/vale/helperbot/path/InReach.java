@@ -10,7 +10,8 @@ import net.minecraft.world.phys.Vec3;
  * it picks up with) within a distance of a part of the target (a point, a box). The one reckoning for
  * mining and scooping (see MineSpot#reachGoal), hitting (see Sight#attackSpot) and picking up (see
  * DropFetch): from one description, whether it's in reach from a cell ({@link #test}), how far off it
- * still may be ({@link #reach}) and where that's measured from ({@link #point}), so the three can't
+ * still may be ({@link #reach}), where that's measured from ({@link #point}), and which cells it could be in reach from at all, for
+ * the cost map to start from ({@link #couldFrom}), so they can't
  * disagree. Each of those goals had its own test and wrote its reach out by hand, and each was short
  * in its own way: a mob's size its larger side, not its far corner; an item's own size left out; the
  * rounding to cells left out by all (W64). Whether it's in sight, and what's to be mined for that, is
@@ -18,25 +19,15 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>The feet in a cell are at its middle across, at the floor the plan has there (see
  * PathGoal#floorAt), its bottom where it can't stand (water): where every goal's eye and box are from.
+ *
+ * <p>Two that say the same are equal: a cost map made for the one does for the other (see KeptMaps).
+ *
+ * @param eyeHeight the bot's eye this far over its feet; NaN where its part is {@code around} instead
+ * @param around    the bot's part as a box round its feet (the feet at 0, 0, 0); null for the eye
+ * @param target    the target's part: a box, or a point (a box with no size, see {@link #at})
+ * @param point     where the target is: its reach is measured from here (an entity's position, a block's middle)
  */
-public final class InReach {
-	/** The bot's eye this far over its feet; NaN where its part is {@link #around} instead. */
-	private final double eyeHeight;
-	/** The bot's part as a box round its feet (the feet at 0, 0, 0); null for the eye. */
-	private final AABB around;
-	/** The target's part: a box, or a point (a box with no size, see {@link #at}). */
-	private final AABB target;
-	/** Where the target is: its reach is measured from here (an entity's position, a block's middle). */
-	private final Vec3 point;
-	private final double distance;
-
-	private InReach(double eyeHeight, AABB around, AABB target, Vec3 point, double distance) {
-		this.eyeHeight = eyeHeight;
-		this.around = around;
-		this.target = target;
-		this.point = point;
-		this.distance = distance;
-	}
+public record InReach(double eyeHeight, AABB around, AABB target, Vec3 point, double distance) {
 
 	/** The eye ({@code eyeHeight} over the feet) within {@code distance} of {@code target}, which is at {@code point}. */
 	public static InReach eye(double eyeHeight, AABB target, Vec3 point, double distance) {
@@ -72,10 +63,21 @@ public final class InReach {
 			return target.distanceToSqr(f.add(0, eyeHeight, 0)) <= distance * distance;
 		}
 		AABB b = around.move(f);
-		double dx = Math.max(0, Math.max(b.minX - target.maxX, target.minX - b.maxX));
-		double dy = Math.max(0, Math.max(b.minY - target.maxY, target.minY - b.maxY));
-		double dz = Math.max(0, Math.max(b.minZ - target.maxZ, target.minZ - b.maxZ));
-		return dx * dx + dy * dy + dz * dz <= distance * distance;
+		return apart(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ) <= distance * distance;
+	}
+
+	/** How far that box, the bot's part, is from the target's, squared; 0 where they touch. */
+	private double apart(double x0, double y0, double z0, double x1, double y1, double z1) {
+		double dx = Math.max(0, Math.max(x0 - target.maxX, target.minX - x1));
+		double dy = Math.max(0, Math.max(y0 - target.maxY, target.minY - y1));
+		double dz = Math.max(0, Math.max(z0 - target.maxZ, target.minZ - z1));
+		return dx * dx + dy * dy + dz * dz;
+	}
+
+	/** For a box round the feet: standing there, how much nearer it would have to be to have it in reach, in a straight line; 0: it has. */
+	public double shortBy(Vec3 feet) {
+		AABB b = around.move(feet);
+		return Math.max(0, Math.sqrt(apart(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ)) - distance);
 	}
 
 	/**
@@ -87,9 +89,17 @@ public final class InReach {
 		return bot + distance + farthest(target, point);
 	}
 
-	/** Where its reach is measured from (see PathGoal#measuredFrom). */
-	public Vec3 point() {
-		return point;
+	/**
+	 * Standing somewhere in that cell, could it be in reach: with the feet at its bottom ({@code atBottom}), or, if that isn't known,
+	 * anywhere up it. It may say so where it isn't, never the other way round (the cost map only says less). By how far off alone (see
+	 * {@link #reach}), a ball round what's a tall narrow box, an item four blocks overhead would be in reach from under it, and one shut in
+	 * bedrock from beside that.
+	 */
+	boolean couldFrom(int x, int y, int z, boolean atBottom) {
+		double up = atBottom ? 0 : 1;
+		AABB part = around == null ? new AABB(0, eyeHeight, 0, 0, eyeHeight, 0) : around;
+		return apart(part.minX + x + 0.5, part.minY + y, part.minZ + z + 0.5, part.maxX + x + 0.5, part.maxY + y + up, part.maxZ + z + 0.5)
+				<= distance * distance + 1e-9;
 	}
 
 	/** A goal: in reach from there, and {@code also} holds there (anything else the goal asks of the spot). */
@@ -102,13 +112,8 @@ public final class InReach {
 			}
 
 			@Override
-			public double reach() {
-				return in.reach();
-			}
-
-			@Override
-			public Vec3 measuredFrom() {
-				return in.point();
+			public InReach inReach() {
+				return in;
 			}
 		};
 	}

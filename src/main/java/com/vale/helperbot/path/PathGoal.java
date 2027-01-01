@@ -78,6 +78,11 @@ public interface PathGoal {
 		return 0;
 	}
 
+	/** What has to be in reach of what for it to hold, if it goes by that (see InReach); null: it doesn't, and says itself how far off it holds. */
+	default InReach inReach() {
+		return null;
+	}
+
 	/**
 	 * How far from the target (in blocks, from where it's measured, see {@link #measuredFrom}, to the
 	 * feet: the middle of their cell across, at the floor) it may hold already: the
@@ -88,7 +93,8 @@ public interface PathGoal {
 	 * it is, never more. 0: at the target's cell (or nothing said).
 	 */
 	default double reach() {
-		return 0;
+		InReach in = inReach();
+		return in == null ? 0 : in.reach();
 	}
 
 	/**
@@ -116,16 +122,18 @@ public interface PathGoal {
 	 * wide (W66: the sea bed by an island as where coal under it could be mined from).
 	 */
 	default net.minecraft.world.phys.Vec3 measuredFrom() {
-		return null;
+		InReach in = inReach();
+		return in == null ? null : in.point();
 	}
 
 	/**
 	 * One place it holds round: within {@code reach} of {@code from} (see {@link #reach}, {@link #measuredFrom};
-	 * null for the target's cell), and {@code left}, the ticks it takes once there at the least (see {@link #withLeft}).
+	 * null for the target's cell), and {@code left}, the ticks it takes once there at the least (see {@link #withLeft}). Of the cells that
+	 * near, those it could hold from are {@code in}'s to say (see InReach#couldFrom), if it goes by that; null: any.
 	 */
-	record Place(net.minecraft.world.phys.Vec3 from, double reach, double left) {
+	record Place(net.minecraft.world.phys.Vec3 from, double reach, double left, InReach in) {
 		public Place(net.minecraft.world.phys.Vec3 from, double reach) {
-			this(from, reach, 0);
+			this(from, reach, 0, null);
 		}
 	}
 
@@ -137,7 +145,7 @@ public interface PathGoal {
 	 * ticks there, the route none.
 	 */
 	default List<Place> places() {
-		return List.of(new Place(measuredFrom(), reach()));
+		return List.of(new Place(measuredFrom(), reach(), 0, inReach()));
 	}
 
 	/** Holds wherever {@code test} does, which may be anywhere (see {@link #elsewhere}): only the search's own steps find it. */
@@ -180,20 +188,25 @@ public interface PathGoal {
 	 * off that doesn't.
 	 */
 	static PathGoal withLeft(PathGoal goal, double left) {
+		return withLeft(goal, left, feet -> 0);
+	}
+
+	/** The same, and {@code more} there by the cell it does it from, no less than none (walking up afterwards to what a block mined drops, say): the cost map only knows of {@code left}. */
+	static PathGoal withLeft(PathGoal goal, double left, java.util.function.ToDoubleFunction<BlockPos> more) {
 		return new GoalLike(goal) {
 			@Override
 			public double extraWork(BlockGetter world, BlockPos feet, double floor) {
-				return goal.extraWork(world, feet, floor) + left;
+				return goal.extraWork(world, feet, floor) + left + more.applyAsDouble(feet);
 			}
 
 			@Override
 			public List<Clearing> toClear(BlockGetter world, BlockPos feet, double floor) {
-				return goal.toClear(world, feet, floor).stream().map(c -> new Clearing(withLeft(c.goal(), left), c.blocks())).toList();
+				return goal.toClear(world, feet, floor).stream().map(c -> new Clearing(withLeft(c.goal(), left, more), c.blocks())).toList();
 			}
 
 			@Override
 			public List<Place> places() {
-				return goal.places().stream().map(p -> new Place(p.from(), p.reach(), p.left() + left)).toList();
+				return goal.places().stream().map(p -> new Place(p.from(), p.reach(), p.left() + left, p.in())).toList();
 			}
 		};
 	}

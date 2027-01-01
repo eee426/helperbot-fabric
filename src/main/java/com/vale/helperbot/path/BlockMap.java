@@ -207,7 +207,8 @@ final class BlockMap {
 
 		// Where the goal may hold: where the feet can be within its reach of where it's measured from (see
 		// PathGoal#reach, #measuredFrom), round each place it holds (see PathGoal#places): the cell's middle
-		// across, the floor anywhere in it, across only where the height doesn't count. From there what's left is
+		// across, the floor anywhere in it, across only where the height doesn't count; of those, where what has to be
+		// in reach could be (see InReach#couldFrom), and a route may end. From there what's left is
 		// what it takes there at the least (see PathGoal.Place#left): of several places, the least of them.
 		it.unimi.dsi.fastutil.ints.Int2DoubleLinkedOpenHashMap seeds = new it.unimi.dsi.fastutil.ints.Int2DoubleLinkedOpenHashMap();
 		seeds.defaultReturnValue(INF);
@@ -227,7 +228,8 @@ final class BlockMap {
 						double dy = horizontalOnly ? 0 : Math.min(Math.max(py, y), y + 1 - 1e-6) - py;
 						double d2 = sq(x + 0.5 - px) + sq(z + 0.5 - pz) + dy * dy;
 						int i = index(x - minX, y - minY, z - minZ);
-						if (d2 <= r * r + 1e-9 && place.left() < seeds.get(i)) {
+						if (d2 <= r * r + 1e-9 && place.left() < seeds.get(i) && (place.in() == null || horizontalOnly || mayEndIn(i)
+								&& place.in().couldFrom(x, y, z, (marks(i) & AT_BOTTOM) != 0))) {
 							seeds.put(i, place.left());
 						}
 					}
@@ -276,6 +278,11 @@ final class BlockMap {
 			}
 		}
 		nanos += System.nanoTime() - t0;
+	}
+
+	/** Not in mid-air, with no blocks to lay under it: no route ends there, it's only passed falling (see Least.Cell#overNothing). */
+	private boolean mayEndIn(int i) {
+		return speeds.canBuild() || !cellKinds.get(cellKind(i / nyz * cy * nz + i % nyz)).overNothing();
 	}
 
 	/** The most it may be under water on a breath, and what it will do at the goal, ticks under water (see the constructor). */
