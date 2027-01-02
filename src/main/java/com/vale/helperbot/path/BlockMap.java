@@ -55,7 +55,7 @@ final class BlockMap {
 	private static final double INF = Double.POSITIVE_INFINITY;
 	/** Steered by when nothing better is known (a block the map can't get to the target from). */
 	private static final double FAR = 1e7;
-	/** How many blocks it settles between two looks at whether a bot can't wait (see PathJob#yieldToUrgent): some milliseconds' worth. */
+	/** How many blocks it settles between two looks at whether a bot can't wait, or this is no longer wanted (see PathJob#yieldToUrgent, #calledOff): some milliseconds' worth. */
 	private static final int YIELD = 1024;
 	/** On top of what's left from an edge of the window that's been seen past, or is in mid-air (see {@link #inMidAir}): more than any trip estimate, less than {@link #FAR}. */
 	private static final double SEEN_PAST = 1e6;
@@ -524,6 +524,10 @@ final class BlockMap {
 			settleNext();
 			if ((settled & YIELD - 1) == 0) {
 				t0 += PathJob.yieldToUrgent(); // (one ask may go through the whole window: ten seconds of it, WB4)
+				if (PathJob.calledOff()) {
+					d = FAR; // (nobody waits for it)
+					break;
+				}
 			}
 		}
 		nanos += System.nanoTime() - t0;

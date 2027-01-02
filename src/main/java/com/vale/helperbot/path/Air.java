@@ -48,7 +48,7 @@ public final class Air {
 	/**
 	 * The same for {@code blocks} to mine, {@code dig} ticks each on dry ground, from a spot under water where mining goes
 	 * {@code penalty} times slower (see {@link #digPenalty}), {@code up} ticks from air. Where no way up is known (infinite)
-	 * it counts as none at all: there may be a way round, and that's the search's to find (see GatherTask#findWay).
+	 * it counts as none at all: there may be a way round, and that's the search's to find (see WhichOne#soonest).
 	 */
 	public static double divesToMine(Profile air, int blocks, double dig, double penalty, double up) {
 		return diving(air, blocks, workUnderWater(dig, penalty), Double.isInfinite(up) ? 0 : up);

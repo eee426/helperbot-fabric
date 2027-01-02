@@ -51,7 +51,7 @@ import java.util.Set;
 final class HuntTask {
 
 	private enum Phase {
-		FIND, AWAY, WAIT, SOONEST, WAY, CHASE, FETCH
+		FIND, AWAY, WAIT, SOONEST, CHASE, FETCH
 	}
 
 	private final ServerPlayer requester;
@@ -137,7 +137,6 @@ final class HuntTask {
 			case AWAY -> away(bot);
 			case WAIT -> waitForSpawns(bot);
 			case SOONEST -> soonest(bot);
-			case WAY -> way(bot);
 			case CHASE -> chase(bot);
 			case FETCH -> fetch(bot);
 		};
@@ -192,26 +191,14 @@ final class HuntTask {
 	}
 
 	private BotTask.Status find(BotPlayer bot) {
-		List<Mob> prey = prey(bot, Budgets.Hunt.SCAN_RADIUS);
-		target = which.nearest(bot, prey);
 		if (com.vale.helperbot.trace.Trace.on()) {
 			traceFind(bot);
 		}
 		int needed = wanted - (bot.getInventory().countItem(item) - startCount);
-		if (target != null && target.isUnderWater()) {
-			// The nearest under water, or an item on the ground: by the sum (see WhichOne#cost), and only here.
-			WhichOne.OnTheGround ground = which.onTheGround(bot, item, Budgets.Hunt.SCAN_RADIUS, needed);
-			double cost = WhichOne.cost(bot, target.blockPosition(), Set.of(), work(bot, target), perMob(target));
-			com.vale.helperbot.trace.Trace.event(bot, "hunt.weigh", "drop", ground.item(), "dropCost", ground.cost(), "lying", ground.lying(),
-					"needed", needed, "prey", target, "preyCost", cost);
-			if (!ground.beats(cost)) {
-				return bot.movement().headUnderwater() ? lockOn(bot) : findWay(bot);
-			}
-		}
-		List<Mob> dry = prey.stream().filter(m -> !m.isUnderWater()).sorted(java.util.Comparator.comparingDouble(bot::distanceToSqr)).limit(Budgets.Steps.SOONEST_OF).toList();
+		List<Mob> mobs = prey(bot, Budgets.Hunt.SCAN_RADIUS).stream().sorted(java.util.Comparator.comparingDouble(bot::distanceToSqr)).limit(Budgets.Steps.SOONEST_OF).toList();
 		List<ItemEntity> lying = which.items(bot, item, Budgets.Hunt.SCAN_RADIUS);
-		if (!dry.isEmpty() || !lying.isEmpty()) {
-			return goToSoonest(bot, dry, lying, needed);
+		if (!mobs.isEmpty() || !lying.isEmpty()) {
+			return goToSoonest(bot, mobs, lying, needed);
 		}
 		ServerLevel level = bot.level();
 		if (away == null) {
@@ -244,7 +231,7 @@ final class HuntTask {
 
 	/**
 	 * For the record (see Trace): every mob of the kinds wanted in reach of the scan, and what it is
-	 * to the hunt (one to weigh, or why not), with the nearest. Which one it goes for: hunt.soonest.end, hunt.way.end.
+	 * to the hunt (one to weigh, or why not). Which one it goes for: hunt.soonest.end.
 	 */
 	private void traceFind(BotPlayer bot) {
 		ServerLevel level = bot.level();
@@ -254,7 +241,7 @@ final class HuntTask {
 					: !MobDrops.mayHunt(m) ? "may not hunt" : ProtectionZones.isProtected(level, m.blockPosition()) ? "protected" : "candidate";
 			seen.add(com.vale.helperbot.trace.Trace.fields("mob", m, "dist", bot.distanceTo(m), "underWater", m.isUnderWater(), "is", why));
 		}
-		com.vale.helperbot.trace.Trace.event(bot, "hunt.find", "nearest", target, "mobs", seen, "radius", Budgets.Hunt.SCAN_RADIUS);
+		com.vale.helperbot.trace.Trace.event(bot, "hunt.find", "mobs", seen, "radius", Budgets.Hunt.SCAN_RADIUS);
 	}
 
 	private BotTask.Status lockOn(BotPlayer bot) {
@@ -269,11 +256,17 @@ final class HuntTask {
 	/** The prey and the items on the ground it's looking for a way to, or has looked for one (see goToSoonest). */
 	private WhichOne.WayTo<WhichOne.Source<Mob>> soonest;
 
-	/** Off to the one of those it has one more from soonest (see WhichOne#soonest): the way there, and, at a mob, the kill, as many of them as one more takes on average. */
+	/**
+	 * Off to the one of those it has one more from soonest (see WhichOne#soonest): the way there, and, at a mob, the kill, as many of them as one more takes on average.
+	 * Under water or not, all alike: if the breath lasts to one and for the fight there, or there's a way in through the rock, the search says.
+	 */
 	private BotTask.Status goToSoonest(BotPlayer bot, List<Mob> mobs, List<ItemEntity> lying, int needed) {
 		com.vale.helperbot.trace.Trace.event(bot, "hunt.soonest", "mobs", mobs, "lying", lying, "needed", needed);
 		target = null;
 		soonest = WhichOne.soonest(bot, mobs, m -> com.vale.helperbot.bot.Sight.attackSpot(bot, m), Mob::blockPosition, m -> work(bot, m) / perMob(m), lying, needed, mode);
+		if (!mobs.isEmpty()) {
+			bot.movement().workAtGoal(Estimates.Hunt.FIGHT_UNDERWATER_TICKS); // (only counts where its head is under when it's there, as in the chase)
+		}
 		setPhase(Phase.SOONEST);
 		return BotTask.Status.RUNNING;
 	}
@@ -299,84 +292,13 @@ final class HuntTask {
 			return chase(bot);
 		}
 		if (soonest.reached(s -> true) == null) { // (else the one it gets to is gone meanwhile)
+			boolean underWater = soonest.lookedFor().stream().allMatch(s -> s.one() != null && s.one().isUnderWater());
 			bot.log("能拿到" + item.getName().getString() + "的这 " + which.noWayTo(bot, soonest) + " 处（" + names().getString() + "，地上的也算）都到不了（" + bot.movement().failReason() + "）");
+			if (underWater && prey(bot, Budgets.Hunt.SCAN_RADIUS).isEmpty()) {
+				bot.say(requester, Component.literal("附近水下的").append(names()).append("到不了（太深，一口气打不完，或者没有不用在水下挖的路），换地方找。有水下呼吸的话，深水也能去。"));
+			}
 		}
 		bot.movement().stop();
-		setPhase(Phase.FIND);
-		return BotTask.Status.RUNNING;
-	}
-
-	/** The prey under water round here, once it has looked for a way to any of it (see findWay). */
-	private WhichOne.WayTo<Mob> wayTo;
-
-	/**
-	 * In a closed-off cave under water it can look near and be out of reach: before going in, one
-	 * search says if any of it can be got at, from where it is now (see WhichOne.WayTo).
-	 * It doesn't say it will catch what swims off; it only leaves out what's plainly not to be had.
-	 * Only for what's under water: what's on land is weighed, and found a way to, all at once (see goToSoonest).
-	 */
-	private BotTask.Status findWay(BotPlayer bot) {
-		List<Mob> underWater = prey(bot, Budgets.Hunt.SCAN_RADIUS).stream().filter(Mob::isUnderWater).toList();
-		com.vale.helperbot.trace.Trace.event(bot, "hunt.way", "mobs", underWater);
-		wayTo = new WhichOne.WayTo<>(bot, underWater, m -> com.vale.helperbot.bot.Sight.attackSpot(bot, m), Mob::blockPosition, mode);
-		bot.movement().workAtGoal(Estimates.Hunt.FIGHT_UNDERWATER_TICKS);
-		setPhase(Phase.WAY);
-		return BotTask.Status.RUNNING;
-	}
-
-	private BotTask.Status way(BotPlayer bot) {
-		if (bot.movement().findingWay()) {
-			return BotTask.Status.RUNNING;
-		}
-		target = wayTo.reached(Mob::isAlive);
-		com.vale.helperbot.trace.Trace.event(bot, "hunt.way.end", "end", bot.movement().wayEnd(), "chosen", target);
-		if (target != null && bot.movement().wayQuickest()) {
-			// On along it: thrown away, the chase began with the same search over again, from the same place.
-			// Moved off meanwhile, it's re-aimed at like any prey that has (see chase).
-			lockOn(bot);
-			wayTo.settle(target);
-			aimedAt = wayTo.wasAt(target);
-			return BotTask.Status.RUNNING;
-		}
-		bot.movement().stop(); // (the flood's way is the first it came to, not the quickest: the chase looks for its own)
-		if (target != null) {
-			return lockOn(bot);
-		}
-		// There is a way, to where one was: it's gone meanwhile (swum off, or gone as squid do when no
-		// player is near, the search taking half a minute in a real world). Not out of reach: look
-		// again. Taken for out of reach, the water it was in was given up for the order, and with
-		// nothing else near it went off to look somewhere else ("129 steps get there", then "out of
-		// reach").
-		if (wayTo.reached(m -> !m.isAlive()) != null) {
-			bot.log("找到了去" + names().getString() + "那里的路，可它在这段时间里没了（游走或者消失）：不算到不了，重新找");
-			setPhase(Phase.FIND);
-			return BotTask.Status.RUNNING;
-		}
-		// The way that digs was looked for to the nearest: that one is out of reach, and so, most
-		// likely, is the rest of its pocket. The others, off in other directions, get their turn
-		// (they all used to be given up on with it, five squid on five sides of it).
-		Mob nearest = null;
-		for (Mob m : wayTo.all()) {
-			if (nearest == null || m.distanceToSqr(bot) < nearest.distanceToSqr(bot)) {
-				nearest = m;
-			}
-		}
-		int left = 0, out = 0;
-		for (Mob m : wayTo.all()) {
-			if (nearest != null && m.getType() == nearest.getType()
-					&& Math.abs(m.getBlockX() - nearest.getBlockX()) <= Budgets.OutOfReach.POCKET && Math.abs(m.getBlockY() - nearest.getBlockY()) <= Budgets.OutOfReach.POCKET
-					&& Math.abs(m.getBlockZ() - nearest.getBlockZ()) <= Budgets.OutOfReach.POCKET) {
-				unreachable.never(bot, m, "under water, in the pocket of the nearest the way found no way to");
-				out++;
-			} else {
-				left++;
-			}
-		}
-		bot.log("水下最近的" + names().getString() + "到不了，连同它附近的共 " + out + " 只这一单不打"
-				+ (left > 0 ? "；还有 " + left + " 只在别处，接着试" : ""));
-		if (left == 0) {
-			bot.say(requester, Component.literal("附近水下的").append(names()).append("到不了（太深，一口气打不完，或者没有不用在水下挖的路），换地方找。有水下呼吸的话，深水也能去。"));
-		}
 		setPhase(Phase.FIND);
 		return BotTask.Status.RUNNING;
 	}
@@ -633,7 +555,6 @@ final class HuntTask {
 			case AWAY -> "打猎（" + what + "）：" + away.describe();
 			case WAIT -> "打猎（" + what + "）：等刷新（已等 " + waited / 20 + " 秒）";
 			case SOONEST -> "打猎（" + what + "）：挑先去哪一个";
-			case WAY -> "打猎（" + what + "）：算能不能到";
 			case CHASE -> "打猎（" + what + "）：追击 " + (target == null ? "?" : target.getType().getDescription().getString());
 			case FETCH -> "打猎（" + what + "）：捡地上的";
 		};

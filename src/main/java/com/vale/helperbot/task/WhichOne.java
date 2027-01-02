@@ -4,7 +4,6 @@ import com.vale.helperbot.bot.BotPlayer;
 import com.vale.helperbot.guard.ProtectionZones;
 import com.vale.helperbot.knowledge.BlockScanner;
 import com.vale.helperbot.path.Air;
-import com.vale.helperbot.path.MineCost;
 import com.vale.helperbot.path.MineSpot;
 import com.vale.helperbot.path.Mode;
 import com.vale.helperbot.path.PathGoal;
@@ -14,7 +13,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -24,7 +22,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
@@ -41,9 +38,8 @@ import java.util.stream.Stream;
  * which tool, weapon or food. Going there is the step's own, by the movement, and so is saying that the trip failed (OutOfReach#tripFailed);
  * {@link WayTo} sets the movement looking only because the way it finds is the choice.
  *
- * <p>There are four ways of picking: the soonest had by the way there really is ({@link #soonest}: blocks to mine or to fill a container at, or mobs, and items), the
- * first a search comes to ({@link WayTo}: what's under water), the cheapest by estimate (an item against what's under water: a mob there, or what
- * only the sea has), and the nearest (mobs under water, or, with none of them near, in all it can see; ground to dig for building blocks).
+ * <p>There are three ways of picking: the soonest had by the way there really is ({@link #soonest}: blocks to mine or to fill a container at, or mobs, and items, in
+ * water and out of it alike); with none near enough for that, the cheapest by estimate (blocks) or the nearest (mobs); and the nearest for ground to dig for building blocks.
  */
 final class WhichOne {
 	/** The order's: what it can't get to. */
@@ -76,17 +72,6 @@ final class WhichOne {
 		return items(bot, item, radius).stream().mapToInt(e -> e.getItem().getCount()).sum();
 	}
 
-	// ---- what it costs ----------------------------------------------------------------------
-
-	/**
-	 * Ticks it takes to get the one {@code at} there, per item it gives: the way, not counting the digging of {@code free} blocks (see
-	 * MineCost#way), and the {@code work} once it's there. What goes by this sum and not by the way there really is (see above) all goes by it, block,
-	 * mob or item, or they couldn't be weighed against each other. NaN if {@code work} is: it can't be done.
-	 */
-	static double cost(BotPlayer bot, BlockPos at, Set<Block> free, double work, double gives) {
-		return Double.isNaN(work) ? work : (MineCost.way(bot.level(), bot, at, free) + work) / gives;
-	}
-
 	/** How many of those {@code needed} an item on the ground is good for. */
 	private static int gives(ItemEntity e, int needed) {
 		return Math.max(1, Math.min(e.getItem().getCount(), needed));
@@ -103,29 +88,6 @@ final class WhichOne {
 	/** The one with the fewest failed trips to it (see OutOfReach#tries), and of those the nearest; null if there are none. */
 	<E extends Entity> E nearest(BotPlayer bot, List<E> of) {
 		return of.stream().min(Comparator.<E>comparingInt(unreachable::tries).thenComparingDouble(bot::distanceToSqr)).orElse(null);
-	}
-
-	/** Of the items on the ground: the cheapest (null: there's none), what it costs, and how many lie there in all. */
-	record OnTheGround(ItemEntity item, double cost, int lying) {
-		/** There is one, and it's no dearer than something at that cost. */
-		boolean beats(double other) {
-			return item != null && cost <= other;
-		}
-	}
-
-	OnTheGround onTheGround(BotPlayer bot, Item item, double radius, int needed) {
-		ItemEntity best = null;
-		double bestCost = Double.POSITIVE_INFINITY;
-		int lying = 0;
-		for (ItemEntity e : items(bot, item, radius)) {
-			lying += e.getItem().getCount();
-			double cost = cost(bot, e.blockPosition(), Set.of(), 0, gives(e, needed)); // (if the breath lasts to one under water is for the planner to say)
-			if (cost < bestCost) {
-				bestCost = cost;
-				best = e;
-			}
-		}
-		return new OnTheGround(best, bestCost, lying);
 	}
 
 	/**
@@ -229,8 +191,8 @@ final class WhichOne {
 	}
 
 	/**
-	 * One search for a way to any of several at once, and which of them it gets to: the soonest had, or, under water, the first there's any way
-	 * to. Each goes by where it was when the search began (a mob may have moved since).
+	 * One search for a way to any of several at once, and which of them it gets to: the soonest had. Each goes by where it was when the search
+	 * began (a mob may have moved since).
 	 */
 	static final class WayTo<T> {
 		/** {@code from}: where it can be got at from; {@code weighed}: that, as the search was given it, against the others (see PathGoal#withLeft). */
@@ -252,32 +214,7 @@ final class WhichOne {
 				PathGoal goal = from.apply(t);
 				spots.put(t, new Spot(goal, PathGoal.withLeft(goal, left.applyAsDouble(t) - least), at.apply(t)));
 			});
-			bot.movement().goToAny(places(), anyOf(), mode);
-		}
-
-		/**
-		 * Is there any way to one of them, nothing dug on it (see MovementController#findWay)? For what's under water: whether it can be got at at all
-		 * decides there, and finding out by going costs the air.
-		 */
-		WayTo(BotPlayer bot, Collection<T> any, Function<T, PathGoal> from, Function<T, BlockPos> at, Mode mode) {
-			this.bot = bot;
-			any.forEach(t -> {
-				PathGoal goal = from.apply(t);
-				spots.put(t, new Spot(goal, goal, at.apply(t)));
-			});
-			bot.movement().findWay(places(), anyOf(), mode);
-		}
-
-		private List<BlockPos> places() {
-			return spots.values().stream().map(Spot::at).toList();
-		}
-
-		private PathGoal anyOf() {
-			return PathGoal.anyOf(spots.values().stream().map(Spot::weighed).toList());
-		}
-
-		Set<T> all() {
-			return spots.keySet();
+			bot.movement().goToAny(spots.values().stream().map(Spot::at).toList(), PathGoal.anyOf(spots.values().stream().map(Spot::weighed).toList()), mode);
 		}
 
 		/** Those a search that found no way was about: all, but for the furthest if its box couldn't take them in (see MovementController#searched). */

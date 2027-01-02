@@ -175,7 +175,8 @@ public final class MovementController {
 	}
 
 	/**
-	 * Is there a way to any of these, with the way as it is? One search through all of it, from the
+	 * Is there a way to any of these, with the way as it is? (Of several to get something from, which one is {@link #goToAny}'s to
+	 * say; this is for a place to put a station, from the water: see task/Station.) One search through all of it, from the
 	 * bot's chunk to the targets' and everything between, top to bottom, breaths included, with
 	 * nothing dug on the way (see LocalPathfinder#reachOnly). It takes the first it comes to; if it
 	 * comes to none, that's known at once, for all of them: it's what diving to find out, a target
@@ -209,11 +210,6 @@ public final class MovementController {
 	/** Where the way to one of several comes out; null: there's none, or not known yet. */
 	public BlockPos wayEnd() {
 		return go.wayOut == null ? null : go.wayOut.at();
-	}
-
-	/** The route {@link #findWay} found is the whole search's, the quickest there is; not the flood's, the first it came to (see RouteSearch#endWay). */
-	public boolean wayQuickest() {
-		return go.wayDug;
 	}
 
 	/**

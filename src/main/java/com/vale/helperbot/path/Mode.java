@@ -43,8 +43,8 @@ public enum Mode {
 	}
 
 	/**
-	 * Ticks for {@code blocks} in a straight line at that: the way to a block, an item or a mob, where a task
-	 * weighs them against each other (see MineCost#way).
+	 * Ticks for {@code blocks} in a straight line at that: the way to a block, where a task
+	 * weighs them against each other by estimate (see MineCost#way).
 	 */
 	public double ticks(double blocks) {
 		return blocks / speed();

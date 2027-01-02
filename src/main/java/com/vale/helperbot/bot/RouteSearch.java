@@ -21,7 +21,7 @@ import java.util.List;
 
 /**
  * Which search to run, and what to make of it: the windows for where it can't see, one whole search
- * for what it can (see MovementController#goTo), the flood for many targets in the water, the
+ * for what it can (see MovementController#goTo), the flood for a place to stand, from the water, the
  * search through a protected area, and planning the next stretch while it walks. The searching itself
  * is LocalPathfinder's, on a background thread; following what comes of it is the movement controller's.
  * What's under way is kept with the rest of what the movement is at (see Going), not here.
@@ -127,8 +127,8 @@ final class RouteSearch {
 		c.go.search = null;
 		c.inHand.resetStep();
 		if (!job.result().reachesGoal() && !c.go.wayDug && !c.headUnderwater()) {
-			// The flood digs nothing: a wall of rock is the end of it, and from a dry mine that's most
-			// ways in. Once, for the nearest: going through them all takes minutes, for what's mostly no.
+			// The flood digs nothing: a wall of rock is the end of it. Once, for the nearest: going through them all takes minutes,
+			// for what's mostly no.
 			c.go.wayDug = true;
 			c.bot.log("不挖到不了（" + job.nodes() + " 格），查一次最近的能不能挖过去");
 			startLocked();

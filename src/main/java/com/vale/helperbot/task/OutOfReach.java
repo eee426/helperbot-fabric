@@ -83,7 +83,7 @@ public final class OutOfReach {
 		findings.add(new Finding(to, Budgets.OutOfReach.POCKET, breath, from, false));
 	}
 
-	/** Not this one again, however near it comes: a mob in a pocket under water, an item it stood by three times and couldn't take. */
+	/** Not this one again, however near it comes: an item it stood by three times and couldn't take, say. */
 	void never(BotPlayer bot, Entity what, String why) {
 		noWay.put(what.getUUID(), 0.0);
 		Trace.remember(bot, "order.outOfReach", what, what.blockPosition(), why);

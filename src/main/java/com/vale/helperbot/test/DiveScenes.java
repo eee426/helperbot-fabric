@@ -55,7 +55,7 @@ final class DiveScenes {
 					return new AcquireTask(me, Items.WOODEN_PICKAXE, 1, Mode.AGGRESSIVE);
 				}, Scenario.has(Items.WOODEN_PICKAXE, 1)),
 
-				new Scenario("W70", "两只鱿鱼关在附近基岩封死的水洞里（最近），另一边 55 格外、石头围住的水洞里有一只（游不进去，能挖进去，在第一次挖掘搜索的范围外）：最近的到不了，不把别处的一起放弃，挖进去打", 5 * MINUTE, (a, bot, me) -> {
+				new Scenario("W70", "两只鱿鱼关在附近基岩封死的水洞里（最近），另一边 55 格外、石头围住的水洞里有一只（游不进去，能挖进去）：最近的到不了，不把别处的一起放弃，挖进去打", 5 * MINUTE, (a, bot, me) -> {
 					a.fill(-14, Arena.SURFACE - 8, -3, -8, Arena.SURFACE - 1, 3, Blocks.BEDROCK);
 					a.fill(-13, Arena.SURFACE - 7, -2, -9, Arena.SURFACE - 2, 2, Blocks.WATER);
 					a.spawn(EntityType.SQUID, -11, Arena.SURFACE - 5, 0);
@@ -413,7 +413,7 @@ final class DiveScenes {
 					return new AcquireTask(me, Items.INK_SAC, 1, Mode.NORMAL);
 				}, Scenario.has(Items.INK_SAC, 1)),
 
-				new Scenario("W52", "5 根海带在封死的水洞里，从地面能挖进去：洪水不算挖，再查一次，挖进去拿", 3 * MINUTE, (a, bot, me) -> {
+				new Scenario("W52", "5 根海带在封死的水洞里，从地面能挖进去：挖进去拿", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(8, 30, -3, 16, 36, 3, Blocks.WATER);
 					for (int x = 9; x < 16; x += 2) {
 						a.set(x, 30, 0, Blocks.KELP);
@@ -433,7 +433,7 @@ final class DiveScenes {
 					return new AcquireTask(me, Items.COD, 1, Mode.NORMAL);
 				}, Scenario.has(Items.COD, 1)),
 
-				new Scenario("W55", "一片 120 格见方、30 格深的海，海带都封在水下的石盒里：一次搜完要多久（看说明里的时间）", 3 * MINUTE, (a, bot, me) -> {
+				new Scenario("W55", "一片 120 格见方、30 格深的海，海带都封在水下的石盒里：一次搜完要多久（看说明里的时间，不算对错）", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(0, 11, -60, 119, 40, 59, Blocks.WATER);
 					for (int x = 10; x < 110; x += 20) {
 						for (int z = -50; z < 50; z += 20) {
@@ -448,7 +448,7 @@ final class DiveScenes {
 					give(bot, Items.IRON_PICKAXE, 1);
 					return new com.vale.helperbot.task.GatherTask(me, Items.KELP, 1, Mode.NORMAL);
 				}, c -> {
-					int at = c.log().indexOf("一次搜完");
+					int at = c.log().indexOf("全量");
 					return at >= 0 ? Scenario.Outcome.pass(c.log().substring(at, c.log().indexOf(10, at)))
 							: c.ended() ? Scenario.Outcome.fail("没搜") : null;
 				}),
@@ -464,7 +464,7 @@ final class DiveScenes {
 				}, c -> !c.arena().level.getBlockState(c.arena().at(8, 33, 0)).is(Blocks.COAL_ORE) ? Scenario.Outcome.fail("头在水下把煤挖了")
 						: c.ticks() > 400 ? Scenario.Outcome.pass("20 秒没挖") : null),
 
-				new Scenario("W59", "海带比人低，但要翻过比人高 12 格的墙：先看的那段高度里没有路，接着往高处看，翻过去拿到", 3 * MINUTE, (a, bot, me) -> {
+				new Scenario("W59", "海带比人低，但要翻过比人高 12 格的墙：翻过去拿到", 3 * MINUTE, (a, bot, me) -> {
 					a.fill(7, 41, -4, 15, 53, 4, Blocks.STONE);
 					a.fill(8, 34, -3, 14, 40, 3, Blocks.WATER);
 					a.fill(8, 41, -3, 14, 53, 3, Blocks.AIR);
@@ -477,7 +477,7 @@ final class DiveScenes {
 					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
 				}, Scenario.has(Items.KELP, 1, c -> !c.logHas("都到不了"), "说到不了")),
 
-				// The flood takes what costs the least air, however far: looking over the wall from the start it went for the kelp there.
+				// Going by what costs the least air, however far, it would go over the wall to the kelp there.
 				new Scenario("W75", "近处水塘底有海带，要潜下去；翻过比人高 12 格的墙还有一处，海带长到水面、不费气，但远得多：拿近的，不翻墙", 2 * MINUTE, (a, bot, me) -> {
 					a.fill(4, 31, -2, 8, 40, 2, Blocks.WATER);
 					a.set(6, 31, 0, Blocks.KELP);
@@ -493,6 +493,28 @@ final class DiveScenes {
 					give(bot, Items.BREAD, 16);
 					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
 				}, c -> c.bot().getX() > c.arena().at(12, 41, 0).getX() ? Scenario.Outcome.fail("放着近的不拿，翻墙去了远的那处")
+						: Scenario.has(Items.KELP, 1).check(c)),
+
+				new Scenario("W80", "一条水道，近处水底有海带，要潜下去；30 格外还有一棵长到水面，不费气，但远得多，两处一样深浅：拿近的（挑最快到手的，不是最省气的）", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(4, 31, -2, 44, 40, 2, Blocks.WATER);
+					a.set(6, 31, 0, Blocks.KELP);
+					a.fill(30, 31, 0, 30, 39, 0, Blocks.KELP_PLANT);
+					a.set(30, 40, 0, Blocks.KELP);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
+				}, c -> c.bot().getX() > c.arena().at(14, 41, 0).getX() ? Scenario.Outcome.fail("放着近的不拿，去了远的那处")
+						: Scenario.has(Items.KELP, 1).check(c)),
+
+				new Scenario("W81", "头已经在水下：直线最近的海带隔着一堵基岩墙，要绕二十多格；另一边稍远的一棵游过去就是：拿好走的那棵（在水下也是一起问路，不是按直线挑一棵）", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(-10, 33, -12, 10, 40, 12, Blocks.WATER);
+					a.fill(2, 33, -12, 2, 44, 10, Blocks.BEDROCK);
+					a.set(4, 33, 0, Blocks.KELP);
+					a.set(-7, 33, 0, Blocks.KELP);
+					teleport(bot, a, 0, 34, 0);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.KELP, 1, Mode.NORMAL);
+				}, c -> c.bot().getX() > c.arena().at(2, 41, 0).getX() || !c.arena().level.getBlockState(c.arena().at(4, 33, 0)).is(Blocks.KELP) ? Scenario.Outcome.fail("绕过墙去拿直线近的那棵了")
 						: Scenario.has(Items.KELP, 1).check(c)),
 
 				new Scenario("W62", "人在海面，要的煤埋在岸边地下很深（玩家报告：反复潜到海底）：不下潜，上岸再挖", 6 * MINUTE, (a, bot, me) -> {

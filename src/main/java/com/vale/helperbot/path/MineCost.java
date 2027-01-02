@@ -78,8 +78,7 @@ public final class MineCost {
 
 	/**
 	 * Ticks to get to {@code to}, for {@code who} with what's in the bag: as far as it is in a straight line, and the digging on the way
-	 * (see {@link #wayIn}). What a task weighs its sources by, blocks, items lying about and mobs alike: with two reckonings, what's
-	 * reckoned dearer would lose to what's further off (HU8).
+	 * (see {@link #wayIn}). An estimate, for blocks too far off to search for the way to (see WhichOne#cheapest).
 	 */
 	public static double way(ServerLevel level, Player who, BlockPos to, Set<Block> free) {
 		return Mode.DEFAULT.ticks(who.position().distanceTo(Vec3.atBottomCenterOf(to)))

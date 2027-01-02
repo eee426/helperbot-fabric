@@ -92,7 +92,7 @@
 | 不挖不放，从这格走得到旁边那一列吗、落在哪一格（走、上半格、跳、落） | `path/moves/OnFoot#into`，连脚多高一起给：寻路、打架的脚下（`bot/Ground`）都问它。能不能站、多高它去问 `Foothold`；另外不肯进哪些格、肯往下多深，由来问的说 |
 | 规划落脚点时机器人多高多宽；站哪能打到它；从现在站的地方打不打得到 | `MineSpot#standing`；`Sight.attackSpot`；`Sight.canHit` |
 | 给目标加条件，或者“或”上别的地方，或者说到了还要多久（都一样的，或按站在哪一格算），或者说它哪儿都可能成立 | `PathGoal.and`、`orAlso`、`withReach`、`withLeft`、`anywhere`、`anywhereFrom`：没说的都照原来那个目标（背后是 `GoalLike`），范围、“别处多远”、“到这算不算完”会一起带过去；手写新的 lambda 就全丢了 |
-| 一堆目标里去哪个：哪个最快拿到；或者水下的，有没有到得了的（不挖） | 任务里用 `WhichOne.soonest`（方块、怪或能装水装岩浆的地方，和地上的东西一起挑最快的）和 `WhichOne.WayTo`（水下的），两种都一次搜完，别一个一个试。背后是 `MovementController#goToAny`（会挖会搭，走过去加到了以后要多久，挑最省的）和 `#findWay`（洪水，先到先得），都配 `PathGoal.anyOf`；走通的是哪个问 `#wayReaches`，认出来就 `#settle`，以后只去它；一个都到不了，`WhichOne#noWayTo` 全记成去不了。**一次最多交最近的 64 个**（`Budgets.Steps.SOONEST_OF`），挖方块、打怪、装水共用这一个数，别另定 |
+| 一堆目标里去哪个：哪个最快拿到 | 任务里用 `WhichOne.soonest`：方块、怪或能装水装岩浆的地方，和地上的东西一起，水里岸上不分，一次搜完挑最快的，别一个一个试。背后是 `MovementController#goToAny`（会挖会搭，走过去加到了以后要多久，挑最省的），配 `PathGoal.anyOf`；走通的是哪个问 `#wayReaches`，认出来就 `#settle`，以后只去它；一个都到不了，`WhichOne#noWayTo` 全记成去不了。**一次最多交最近的 64 个**（`Budgets.Steps.SOONEST_OF`，地上的东西另算，全交），挖方块、打怪、装水共用这一个数，别另定 |
 | 这个地方够不够近，能一次搜到底（能，没有整条路就不出发；不能，就一段一段走） | `MovementController#inSight` |
 | 目标在哪成立（估计要靠它） | `PathGoal` 的 `reach`（目标周围多远都算）、`places`（一堆目标时每一处各在哪、各多远、到了至少还要多久，框和代价图都看它）、`inReach`（靠够得着才成立的，够的是什么，上面两个和代价图的起点都从它来）、`elsewhere`（别处至少多远，0 是哪儿都行）、`done`（到这里这一趟算不算完） |
 | 手上的路线是不是去现在这个目标的 | `MovementController#routeReachesGoal` |
@@ -124,12 +124,11 @@
 | 挖掉一块以后世界变成什么样；上面会掉下来几块沙砾 | `AfterRoute#dug`；`AfterRoute.topFalling` |
 | **要多久** | |
 | 挖一块；浮着挖慢多少；头在水里再慢多少 | `BreakTimes`（背后是 `game/Digging`）；`Air.digPenalty`；`Digging#under` |
-| 去挖这一块（还没规划）：挖不挖得了、要多久；一路上要挖开多少；连走带挖一共 | `path/MineCost` 的 `work`、`wayIn`：规划和真去采集都问它，埋着的、旁边有空地的一样算；`way`（任务用，见下面“任务挑来源时”），规划走的那段按走法算 |
+| 去挖这一块（还没规划）：挖不挖得了、要多久；一路上要挖开多少；连走带挖一共 | `path/MineCost` 的 `work`、`wayIn`：规划和真去采集都问它，埋着的、旁边有空地的一样算；`way`（任务用：一个都不在 128 格以内、没法一次搜完时，靠它挑一块走近，直线多远 `Mode#ticks` 加上挖开挡着的），规划走的那段按走法算 |
 | 摔下去掉几点血；这点血一趟路一共摔得起多少、一次最多跳几格 | `MoveRules.hurt`，身体和规划都按它；`Mode.spareHealth`、`Mode#maxDropFor` |
 | 跳、落、垫、放各几刻；起落每刻多快 | `MoveTimes`；`GameFacts.inAir`，身体和规划都按它 |
 | 游一格；游好几格最少要多久 | `Stroke.ticks`；`Stroke.between` |
 | 横着走一格最少要多久（粗估远近） | 只算地面 `Moves.acrossOpenGround`；连水里也算 `LocalPathfinder.leastAcross` |
-| 地上的跟水里的怪比、跟海里才有的比时，拿到它大概要多久（走过去、到了干活，按能拿几个平摊） | `WhichOne.cost`，方块、掉落物、生物都用这一个，才比得准。别的都不靠它：挖哪一块、打哪一只、捡地上哪一件问路，见上面“一堆目标里去哪个”；走过去那段是 `MineCost.way`（直线多远 `Mode#ticks`，加上挖开挡着的；规划内核的直线按走法算，见上面“横着走一格”） |
 | 一步按先后做下来，能不能做、要多久、多少气、掉多少血 | `Doings`（步子用 `Recipe` 说） |
 | 现在能不能跑；上这一格是不是走楼梯、不用跳 | `Mode#runs`；`MoveRules.stairStep`、`climbsStair` |
 | **物品和生物** | |
@@ -195,8 +194,8 @@
 |---|---|
 | `AcquireTask` | **总指挥**。`/bot get` 用它：问规划内核要一份计划，只执行第一步，做完一步重新规划。一单最多 80 步；同一物品失败 3 次就从计划里去掉这个来源 |
 | `GatherTask` | 找到某种方块，附近的一起问寻路先去哪一块（`goToSoonest`），内核确认能到才出发，挖之前核对手里的东西，挖。挡在前面的方块也由内核和路线一起检查好、列成清单，交给它原地挖；不在清单里的就重新问内核。附近没有时交给 `Expedition`；没有群系长它，就挑一个用它建的结构让 `Expedition` 去，最多 3 处，去过没找到的这一单里不再去 |
-| `HuntTask` | 找到会掉这种东西的生物，追上去打死，或者对它用桶、碗。先去哪一只、还是先捡地上的，问 `WhichOne#soonest`；水下的先让内核确认能到。附近没有时交给 `Expedition`；怪物会比“原地等刷新”和“去别处”哪个快（白天在露天要先等天黑）；只在结构里刷的去结构里找，最多 3 处 |
-| `WhichOne` | **附近这些里，先去哪一个，只有这一份**：列出附近能去的（`OutOfReach` 说去不了的、保护区里的先去掉），算拿到一个要多久，挑一个。附近的方块（或者怪）和地上的东西一起交给寻路，哪个最快拿到手就去哪个（`soonest`，采集、打猎、装水都用；方块算上挖和走过去捡，怪算上打死它，地上一堆按堆叠的数量算，多一个就少挖一块、少打一只；装水到了就装，只比路）；地上的跟水里的怪比、跟海里才有的比，按算出来的时间；水里的怪挑最近的（去过没成的排后面），补方块挑最近的，水下的一次搜索看先到得了哪个。往哪个方向找、去哪个结构、先打谁，不归它 |
+| `HuntTask` | 找到会掉这种东西的生物，追上去打死，或者对它用桶、碗。先去哪一只、还是先捡地上的，问 `WhichOne#soonest`；附近没有时交给 `Expedition`；怪物会比“原地等刷新”和“去别处”哪个快（白天在露天要先等天黑）；只在结构里刷的去结构里找，最多 3 处 |
+| `WhichOne` | **附近这些里，先去哪一个，只有这一份**：列出附近能去的（`OutOfReach` 说去不了的、保护区里的先去掉），算拿到一个要多久，挑一个。附近的方块（或者怪）和地上的东西一起交给寻路，哪个最快拿到手就去哪个（`soonest`，采集、打猎、装水都用，水里岸上不分；方块算上挖和走过去捡，怪算上打死它，地上一堆按堆叠的数量算，多一个就少挖一块、少打一只；装水到了就装，只比路）；附近一个都没有、只有更远的时（方块 128 格外，怪 64 格外），方块按估计挑最省的，怪挑最近的（去过没成的排后面）；补方块挑最近的。往哪个方向找、去哪个结构、先打谁，不归它 |
 | `DropFetch` | 去捡地上的一件：走过去，物品动了就跟着重新规划。采集、打猎时是挑的时候就有了路的（`startOnTheWay`），路上不再跟别处比，东西落定在那条路够不着的地方才回去重新挑；收回工作台时就那一个，直接去（`start`）。捡哪一件、跟方块和生物怎么比，`WhichOne` 说 |
 | `Expedition` | 附近没有时出远门：去哪、怎么走、半路走不动怎么办，采集、打猎、装东西共用这一份；路上看什么、到了干什么是各步骤自己的。半路走不动：① 先问 `Stuck`，被困住了这一步就失败，要方块；② 去的是探索点，直接换下一处；③ 去的是远处群系或结构，从走到的地方再走，最多 3 次；④ 还不行就放弃那里，群系就从走到的地方重新找一圈，结构让步骤换下一个 |
 | `Explorer` | 2000 格内去哪找：用种子算 2000 格内的群系地图（每 48 格一个点，不加载区块），选最快拿够数的地方。去过、看过的不再去；看过多远由来看的人说（`look`） |
@@ -314,7 +313,7 @@
 
 | 文件 | 管什么 |
 |---|---|
-| `LocalPathfinder` | A* 寻路：在一块范围内找一串步骤，代价按真实刻数，再加一点偏好（`Estimates.Moves`）。差不多就行：找到的路最多比最省的贵三成（`Budgets.Search#HEURISTIC_WEIGHT`）。水下每个节点还带着剩余的气，同一格留哪几种走法只由 `arrive` 说。到了目标旁边要原地挖开什么，也按路上挖掘的规矩一起检查（`workHere`），随路线交给任务去挖（`Result.work`）；走通的是哪个目标，看这些都挖掉以后的世界（`Result.end`）。洪水搜索（不挖，气最多的先走）也在这里 |
+| `LocalPathfinder` | A* 寻路：在一块范围内找一串步骤，代价按真实刻数，再加一点偏好（`Estimates.Moves`）。差不多就行：找到的路最多比最省的贵三成（`Budgets.Search#HEURISTIC_WEIGHT`）。水下每个节点还带着剩余的气，同一格留哪几种走法只由 `arrive` 说。到了目标旁边要原地挖开什么，也按路上挖掘的规矩一起检查（`workHere`），随路线交给任务去挖（`Result.work`）；走通的是哪个目标，看这些都挖掉以后的世界（`Result.end`）。洪水搜索（不挖，气最多的先走，先到哪个算哪个；现在只有 `task/Station` 在水里找地方放工作台用）也在这里 |
 | `Node`, `NodeHeap`, `Cells` | 搜索自己记的东西，只有 `LocalPathfinder` 用：走到过的一格（怎么来的、花了多少、还剩多少气和方块）；等着看的那些，估计最近的先拿；每一格记着的（问过的结果：能不能进、地面多高、挖多久、近不近岩浆，问过就不再问；还有走到这一格的几种走法，留哪几种由 `arrive` 说） |
 | `Doings` | **一步按先后做下来，能不能做、几刻、多少价钱、多少气、掉多少血、之后世界什么样，只有这一份**：听动作用 `Recipe` 的词说，一件件算，每件都看前一件做完以后的世界。先由 `stance` 说清机器人在那一格能干什么（站着还是漂着、头在不在水里、是不是在保护区里）。开着 `-Hcheck` 时，每一步还拿去跟代价图说的对（`checkStep`）。只有 `LocalPathfinder` 用；某一格能不能进、地面多高、挖多久，它反过来问 `LocalPathfinder` |
 | `moves/*` | 搜索会的动作：走、游、挖、往下挖、搭桥和往上垫，`Moves.ALL` 是全部。每个动作只说一件事（`tell`）：从这一格出发的每种步子，用 `Recipe` 的词按先后说一遍 |
@@ -334,7 +333,7 @@
 | `Avoided` | 搜索暂时绕开的格子（同一步失败 3 次或超时，绕开 30 秒），分两种：“其实是实心的”，里面有方块的照样可以挖过去；“别再去的终点”，挖也不往那里挖 |
 | `PathStep`, `Doing`, `Candidate`, `PathGoal` | 一步和它的清单（`Doing`：每件事带计划几刻，规划记下，身体照着做）、一个候选（代价和真实刻数分开记）、路线可以在哪结束（`toClear`：到那里还要原地挖掉什么，一堆目标就每个都说，由搜索挑最省的；`extraWork`：在那里干活比最好的地方多花多久） |
 | `GoalLike` | 从别的目标改出来的目标的底子：自己没说的都照原来那个（`PathGoal.and` 那几个用它） |
-| `PathJob`, `Snapshot`, `Worlds` | 后台线程：主线程复制附近的区块（`Snapshot`），所有机器人共用 1 个后台线程在副本上算，换气的路、打架追怪的路不排队；等结果有两种：`await` 真游戏用，最多 1 毫秒，原地等；`paceForTests` 只在测试时用，睡着等；`Worlds` 让同一段代码在真实世界和副本上都能跑 |
+| `PathJob`, `Snapshot`, `Worlds` | 后台线程：主线程复制附近的区块（`Snapshot`），所有机器人共用 1 个后台线程在副本上算，换气的路、打架追怪的路不排队；取消了的马上停（正画着代价图也停，`PathJob#calledOff`），不让后面的等；等结果有两种：`await` 真游戏用，最多 1 毫秒，原地等；`paceForTests` 只在测试时用，睡着等；`Worlds` 让同一段代码在真实世界和副本上都能跑 |
 | `Air`, `Escape`, `EscapeAfter` | **水下的气量规则**：气的预算（剩余空气 + 允许扣的血）必须够它从当前位置出水。`Escape` 答“从这格游到能呼吸要多少刻”，不算挖；`EscapeAfter` 是路线改过的世界里的同一张表。寻路、换气、选目标都用它们 |
 | `AirField` | `Escape` 背后的那张表：整片水共用一张，从水和空气挨着的地方往水里算，问到哪算到哪，最远到一口气够得着的地方（`Air#mostUp`，平常约 53 格）；一口气够不着、正在逃命时，按还能活多久看（`Air#life`） |
 | `LavaExit` | **从岩浆里怎么出去**：人已经泡在里面时，找最快能上的岸。只有 `BotPlayer#leaveLava` 问它；平时的寻路不进岩浆，也不知道有它 |
@@ -429,7 +428,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `Scenarios` | 全部场景（353 个）的总表，把下面十份拼起来；编号和 `REGRESSION_TESTS.md` 对应 |
+| `Scenarios` | 全部场景（357 个）的总表，把下面十份拼起来；编号和 `REGRESSION_TESTS.md` 对应 |
 | `WalkScenes`, `NoWayScenes`, `KernelScenes`, `SwimScenes`, `DiveScenes`, `DigScenes`, `TaskScenes`, `HuntScenes`, `FightScenes`, `RuleScenes` | 场景本身，一类一份；哪份考什么见 `SCENES.md` 第 6 节 |
 | `RetiredScenes` | 退役的场景：平时不跑、不算进总数，写全编号才跑；为什么退役见 `RETIRED_SCENES.md` |
 | `SceneKit` | 不止一类场景要用的帮手；只有一类用的，在那一类自己的文件里 |
@@ -471,7 +470,7 @@
 | 水下：路线、目标选择 | `LocalPathfinder.airAfter`，`RouteSearch`，`GatherTask.spent` |
 | 说到不了，其实到得了（或反过来） | `RouteSearch.endLocked` / `endWay`，`OutOfReach` |
 | 打怪不对 | `Fight`（自卫，和动手那一下），`HuntTask.chase`（打猎） |
-| 先去的那个挑得不对 | `WhichOne`；依据在 `trace` 的 `gather.pick`（按算式比的）、`gather.way`（交了哪些方块、哪些地上的）、`gather.way.end`（走通哪个）、`hunt.find`（附近有哪些）、`hunt.weigh`（地上的跟水里的怪比）、`hunt.soonest`、`hunt.soonest.end`、`scoop.soonest`、`scoop.soonest.end`（交了哪些、走通哪个） |
+| 先去的那个挑得不对 | `WhichOne`；依据在 `trace` 的 `gather.pick`（按估计比的，去掉拿不到的）、`gather.way`（交了哪些方块、哪些地上的）、`gather.way.end`（走通哪个）、`hunt.find`（附近有哪些）、`hunt.soonest`、`hunt.soonest.end`、`scoop.soonest`、`scoop.soonest.end`（交了哪些、走通哪个） |
 | 东西没捡 | `WhichOne`（当来源来比）、`DropFetch`（去捡）、`ItemEntityMixin`（要不要） |
 | 挖了没掉东西 | `GatherTask.mine`（挖之前核对手里的东西）、`GatherTask.checkDrop`（日志里的"异常"） |
 | 计划很蠢（舍近求远） | 先看 `trace` 的 `plan`：估错了，看那种办法（`ByMining`、`ByHunting`、`ByUsing`、`ByMaking`）；该试的没试，看 `PlanFloor` |

@@ -57,15 +57,24 @@ public final class PathJob {
 		}
 	}
 
-	/** Whether this is the thread searches run on. */
-	private static final ThreadLocal<Boolean> SEARCHING = ThreadLocal.withInitial(() -> false);
+	/** The search this thread is running; null: this isn't the thread searches run on, or it has none. */
+	private static final ThreadLocal<PathJob> RUNNING = new ThreadLocal<>();
 
 	/**
 	 * For what takes long within one slice of a search: those that can't wait are run here, if it's on the searches' own
 	 * thread. Returns the time it took.
 	 */
 	static long yieldToUrgent() {
-		return URGENT.isEmpty() || !SEARCHING.get() ? 0 : runUrgent();
+		return URGENT.isEmpty() || RUNNING.get() == null ? 0 : runUrgent();
+	}
+
+	/**
+	 * For the same: the search this thread is at is no longer wanted, so whatever it's at may stop, with any answer. Going on to the end of it
+	 * would keep the next one waiting, and with it the bot, back from a breath, for up to 13 seconds (WB12).
+	 */
+	static boolean calledOff() {
+		PathJob job = RUNNING.get();
+		return job != null && job.cancelled.get();
 	}
 
 	/** Runs the urgent ones there are, to the end each; returns the time it took. */
@@ -120,7 +129,8 @@ public final class PathJob {
 
 	private void run() {
 		long started = System.nanoTime(), others = 0;
-		SEARCHING.set(true); // (the pool's one thread: it stays so)
+		PathJob outer = RUNNING.get(); // (one that can't wait is run in the middle of another)
+		RUNNING.set(this);
 		try {
 			while (!cancelled.get() && !search.step(Budgets.Search.SLICE_NANOS)) { // (the node limit ends every search)
 				others += runUrgent();
@@ -132,6 +142,7 @@ public final class PathJob {
 			error = e.toString();
 			failed = true;
 		} finally {
+			RUNNING.set(outer);
 			nanos = System.nanoTime() - started - others;
 			ended.countDown();
 			traceEnd();

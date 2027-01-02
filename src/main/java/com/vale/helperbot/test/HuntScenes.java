@@ -110,13 +110,13 @@ final class HuntScenes {
 				}, c -> {
 					// Gone while the way that digs is looked for: the search has just started.
 					// Then another in the same water, as squid come and go: there's a way to it.
-					if (HU4_GONE[0] != null && c.log().contains("查一次最近的能不能挖过去")) {
+					if (HU4_GONE[0] != null && c.bot().movement().findingWay()) {
 						HU4_GONE[0].discard();
 						HU4_GONE[0] = null;
 						HU4_ARENA[0].spawn(EntityType.SQUID, 44, Arena.SURFACE - 27, 0);
 					}
-					if (c.log().contains("连同它附近的")) {
-						return Scenario.Outcome.fail("找到路以后当成到不了：" + c.log().lines().filter(l -> l.contains("连同它附近的")).findFirst().orElse(""));
+					if (c.log().contains("都到不了")) {
+						return Scenario.Outcome.fail("找到路以后当成到不了：" + c.log().lines().filter(l -> l.contains("都到不了")).findFirst().orElse(""));
 					}
 					return Scenario.has(Items.INK_SAC, 1).check(c);
 				}),
@@ -211,7 +211,7 @@ final class HuntScenes {
 					// (Which one it goes for is all that's asked: a cow may drop none.)
 				}, c -> PREY[0].getHealth() < 30 ? Scenario.Outcome.fail("先去打马了") : !PREY[1].isAlive() ? Scenario.Outcome.pass("打了牛") : null),
 
-				new Scenario("HU5", "一片 30 格深的海（63×63，一半在地面上围起来），海底下 20 格的竖井通到一个小水洞，鱿鱼在洞里：从海面潜下去再回来一口气不够（洪水搜索也说游不到），能从岸上挖下去、从海底下面横着挖过去；全量搜索不再把整片海、每一档气都试一遍，撞到 100 万上限什么也没找到（实测 now-glow24，种子 18049787748125：九成寻路时间在这种搜索上）；找到能挖过去的路就照着走，不在原地从头再搜一遍", 6 * MINUTE, (a, bot, me) -> {
+				new Scenario("HU5", "一片 30 格深的海（63×63，一半在地面上围起来），海底下 20 格的竖井通到一个小水洞，鱿鱼在洞里：从海面潜下去再回来一口气不够，能从岸上挖下去、从海底下面横着挖过去；全量搜索不再把整片海、每一档气都试一遍，撞到 100 万上限什么也没找到（实测 now-glow24，种子 18049787748125：九成寻路时间在这种搜索上）；找到能挖过去的路就照着走，不在原地从头再搜一遍", 6 * MINUTE, (a, bot, me) -> {
 					// The sea: walled in over the ground, its bottom 15 into it; the surface at y=55.
 					a.fill(8, Arena.SURFACE, -32, 72, 56, 32, Blocks.STONE);
 					a.fill(9, 26, -31, 71, 55, 31, Blocks.WATER);
@@ -232,15 +232,29 @@ final class HuntScenes {
 					if (squid != null && squid.getRemovalReason() == net.minecraft.world.entity.Entity.RemovalReason.DISCARDED) {
 						HU5_SQUID[0] = c.arena().spawn(EntityType.GLOW_SQUID, 40, 3, 0);
 					}
-					if (c.log().contains("到上限也没搜到")) {
-						return Scenario.Outcome.fail("搜到上限也没找到：" + c.log().lines().filter(l -> l.contains("到上限也没搜到")).findFirst().orElse(""));
+					if (c.log().contains("到上限了")) {
+						return Scenario.Outcome.fail("搜到上限也没找到：" + c.log().lines().filter(l -> l.contains("到上限了")).findFirst().orElse(""));
 					}
 					// The way it found was thrown away, and the same search done over before the first step (12 runs, 10 times, 54 s).
-					if (c.logHas("步能到") && c.logHas("（全量，能到终点）") && c.bot().position().distanceTo(c.arena().at(0, Arena.SURFACE, 0).getBottomCenter()) < 1) {
+					if (c.logCount("（全量，能到终点）") > 1 && c.bot().position().distanceTo(c.arena().at(0, Arena.SURFACE, 0).getBottomCenter()) < 1) {
 						return Scenario.Outcome.fail("找到了路，没走，在原地又从头搜了一遍");
 					}
 					return Scenario.has(Items.GLOW_INK_SAC, 1).check(c);
 				}),
+
+				new Scenario("HU9", "要腐肉：最近的是溺尸，在水里，可水池盖着顶，要绕到那头才下得去；另一边岸上稍远有只尸壳，走过去就是：先打尸壳（水里岸上的一起比真要走的路，不是最近的在水里就只看水里的）", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(2, Arena.SURFACE - 8, -3, 14, Arena.SURFACE - 1, 3, Blocks.BEDROCK);
+					a.fill(3, Arena.SURFACE - 7, -2, 13, Arena.SURFACE - 2, 2, Blocks.WATER);
+					a.fill(12, Arena.SURFACE - 1, -2, 13, Arena.SURFACE - 1, 2, Blocks.WATER); // the one way in
+					PREY[0] = still(a, EntityType.DROWNED, 4, Arena.SURFACE - 5, 0);
+					PREY[1] = still(a, EntityType.HUSK, -10, Arena.SURFACE, 0);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.IRON_SWORD, 1);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.ROTTEN_FLESH, 1, Mode.NORMAL);
+					// (Which one it goes for is all that's asked: either may drop none.)
+				}, c -> c.bot().getX() > c.arena().at(8, 0, 0).getX() || PREY[0].getHealth() < PREY[0].getMaxHealth() ? Scenario.Outcome.fail("去水里打溺尸了")
+						: !PREY[1].isAlive() || c.count(Items.ROTTEN_FLESH) > 0 ? Scenario.Outcome.pass("打了岸上的") : null),
 
 				new Scenario("X2", "饿着肚子挖圆石（边干边吃，不来回抢控制权）", 4 * MINUTE, (a, bot, me) -> {
 					bot.getFoodData().setFoodLevel(4);

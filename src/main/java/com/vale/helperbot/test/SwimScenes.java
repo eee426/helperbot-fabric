@@ -330,6 +330,27 @@ final class SwimScenes {
 							: !under ? Scenario.Outcome.fail("前面那个搜索已经算完了，没考到") : Scenario.Outcome.pass("前面那个搜索还没算完，" + waited + " 刻就有路了");
 				}),
 
+				new Scenario("WB12", "取消了的搜索马上停：一个搜索刚开始，正把上百万格的代价图一口气画完（起点封在基岩里，要画完才知道没路），这时取消它：排在后面的小搜索马上就轮到，不等它画完（实测：换完气回来最久等了 12.8 秒）", 20, (a, bot, me) -> {
+					BlockPos in = a.at(0, Arena.SURFACE - 10, 0);
+					a.fill(-1, Arena.SURFACE - 11, -1, 1, Arena.SURFACE - 8, 1, Blocks.BEDROCK);
+					a.fill(0, Arena.SURFACE - 10, 0, 0, Arena.SURFACE - 9, 0, Blocks.AIR);
+					teleport(bot, a, 4, Arena.SURFACE, 4);
+					wb12In = in;
+					return null;
+				}, c -> {
+					BlockPos out = c.arena().at(4, Arena.SURFACE, 4);
+					com.vale.helperbot.path.PathJob big = wb12Search(c.bot(), wb12In, out, 96, 40);
+					pause(300); // (it's drawing by now)
+					boolean atIt = !big.done();
+					big.cancel();
+					long called = System.nanoTime();
+					com.vale.helperbot.path.PathJob next = wb12Search(c.bot(), out, out.east(2), 8, 4);
+					next.await(30_000_000_000L);
+					long waited = (System.nanoTime() - called) / 1_000_000;
+					return !atIt ? Scenario.Outcome.fail("前面那个搜索已经算完了，没考到") : !next.result().reachesGoal() ? Scenario.Outcome.fail("后面那个没搜出来")
+							: waited > 1500 ? Scenario.Outcome.fail("取消以后，后面那个等了 " + waited + " 毫秒") : Scenario.Outcome.pass("取消以后 " + waited + " 毫秒就轮到后面那个");
+				}),
+
 				// The way up to air as one field for all the water (see path/AirField): the same cave, the hole at eight places of the grid.
 				airHole("AF1", 0),
 
@@ -789,6 +810,24 @@ final class SwimScenes {
 	/** WB10's stage: 0 to borrow the movement, 1 waiting for its route, 2 the air lowered. */
 	private static final int[] WB10 = {0};
 	private static final int[] WB11 = {0, 0};
+	/** WB12: shut in there. */
+	private static BlockPos wb12In;
+
+	/** WB12: a search from {@code from} to {@code to} in a window so far round and up and down. */
+	private static com.vale.helperbot.path.PathJob wb12Search(BotPlayer b, BlockPos from, BlockPos to, int across, int upDown) {
+		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(across, upDown, upDown, 1_000_000);
+		return new com.vale.helperbot.path.PathJob(new LocalPathfinder(com.vale.helperbot.path.Snapshot.around(b.level(), from, limits, false),
+				com.vale.helperbot.game.Digging.copyBag(b), Mode.NORMAL, 3, from, from.getY(), (w, p, floor) -> p.equals(to), to, false, limits,
+				com.vale.helperbot.path.Avoided.NONE, com.vale.helperbot.path.Air.profile(b, false, 0, 0), LocalPathfinder.NO_ROUTE, true, null, false), false);
+	}
+
+	private static void pause(long ms) {
+		try {
+			Thread.sleep(ms);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
 	private static com.vale.helperbot.path.PathJob wb11Slow;
 	/** Ticks SW2 saw it standing up again on the way. */
 	private static final int[] POSE_FLIPS = {0};

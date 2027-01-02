@@ -495,16 +495,15 @@ public final class Budgets {
 		public static final int MAX_ZONE_EXITS = 2;
 	}
 
-	/** From task/OutOfReach.java, task/HuntTask.java. */
+	/** From task/OutOfReach.java. */
 	public static final class OutOfReach {
 		private OutOfReach() {
 		}
 
 		/**
 		 * What a thorough finding rules out around what was found out of reach, this far each way (5 x 5 x 5
-		 * with it in the middle): the rest of that pocket, or it dives once for each. For blocks (see OutOfReach#tripFailed),
-		 * and for mobs under water (see HuntTask#way): one number, so the two can't drift apart. It was 4 each
-		 * way, 9 x 9 x 9: more than a pocket, and a lot to lose when the finding was wrong.
+		 * with it in the middle): the rest of that pocket, or it dives once for each (see OutOfReach#tripFailed). More than a pocket, 9 x 9 x 9,
+		 * say, would be a lot to lose when the finding is wrong.
 		 */
 		public static final int POCKET = 2;
 

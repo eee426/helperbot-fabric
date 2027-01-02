@@ -6,11 +6,9 @@
 规划出
 # The watchdog, standing still while on a route (fixed 2026-11-22: should be near 0)
 原地 2 秒没动
-# A way found, then the target gone (fixed 2026-11-22: it says this instead of giving up the water)
-可它在这段时间里没了
-# Given up on mobs as out of reach for the order (right when nothing reaches them; see the line before each)
-到不了，连同它附近的
-# Searches that found nothing at all
+# None of those it looked for a way to, all at once, can be got to (right when nothing reaches them; see the line before each)
+都到不了（
+# Searches that found nothing at all (the flood: from the water, for a place to put a station)
 一次搜完了，都到不了
 # Fights
 暂停任务先打它
