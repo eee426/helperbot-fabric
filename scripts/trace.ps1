@@ -11,8 +11,8 @@
 #   -Fields t,kind,target,nodes        print only these fields
 #   -Count                     how many of each type, nothing else
 #   -Last 50                   only the last so many lines (of each record)
-# Types: log, body, bag, layer, plan, hunt.find, hunt.soonest, hunt.soonest.end, scoop.soonest, scoop.soonest.end, gather.pick,
-# gather.way, gather.way.end, search.start, search.end, move.goto, move.findway, move.route,
+# Types: log, body, bag, layer, plan, hunt.find, hunt.soonest, hunt.soonest.end, scoop.soonest, scoop.soonest.end, station.soonest, station.soonest.end, gather.pick,
+# gather.way, gather.way.end, search.start, search.end, move.goto, move.route,
 # move.step, move.arrived, move.fail, move.replan, move.borrow, move.giveBack, move.off, move.rejoin, move.errand, move.leavezone, move.wider, move.whole,
 # move.wantsBlocks, move.airCheck, memory, expedition.givenUp, fight.start, fight.aside, fight.end, breath.start, breath.digout, breath.end,
 # lava.look, lava.end, pickup, soak, scene.start, scene.end.

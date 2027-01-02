@@ -113,7 +113,7 @@ public final class StepInHand {
 
 	/** The floor is dug out, and falling is what the step says comes next: no accident, and its own to do. */
 	boolean fallsNext() {
-		if (doing() == null || m.go.wantsBlocks || m.go.wayTargets != null || m.go.question != null || m.go.search != null) {
+		if (doing() == null || m.go.wantsBlocks || m.go.question != null || m.go.search != null) {
 			return false;
 		}
 		int next = now;

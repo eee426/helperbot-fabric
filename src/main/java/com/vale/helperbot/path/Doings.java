@@ -230,7 +230,7 @@ final class Doings implements Recipe {
 			return this; // (open, or was before this step let the water in)
 		}
 		BlockState state = search.here.getBlockState(b);
-		int mine = search.reachOnly || !MoveRules.mayDig(!dry, Guard.ofTheSea(state), search.digOut) ? -1 : search.breakTicks(b);
+		int mine = !MoveRules.mayDig(!dry, Guard.ofTheSea(state), search.digOut) ? -1 : search.breakTicks(b);
 		BlockPos top = mine < 0 ? b : AfterRoute.topFalling(search.here, b);
 		if (mine < 0 || !search.digOut && !top.equals(b) && search.here.floodedBefore(b, at.pos)) {
 			refused = true; // (or the rest of what comes down would be dug with the head under)
@@ -453,7 +453,7 @@ final class Doings implements Recipe {
 	 * was, which is all the map knows.
 	 */
 	private void checkStep(Candidate c, BlockPos via) {
-		if (search.map == null || there.changes != null || search.ahead != null || search.reachOnly || overs >= 3) {
+		if (search.map == null || there.changes != null || search.ahead != null || overs >= 3) {
 			return;
 		}
 		BlockPos a = c.step().from(), to = c.step().to();

@@ -165,7 +165,7 @@ public final class Snapshot implements BlockGetter, InDimension {
 				start.getX() + side, start.getY() + up, start.getZ() + side);
 	}
 
-	/** The chunks holding this box, these heights (see MovementController#findWay). */
+	/** The chunks holding this box, these heights, and no more (for scenes). */
 	public static Snapshot box(ServerLevel level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
 		return new Snapshot(level, minX, minY, minZ, maxX, maxY, maxZ);
 	}

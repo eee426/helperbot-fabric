@@ -55,6 +55,39 @@ final class DiveScenes {
 					return new AcquireTask(me, Items.WOODEN_PICKAXE, 1, Mode.AGGRESSIVE);
 				}, Scenario.has(Items.WOODEN_PICKAXE, 1)),
 
+				new Scenario("W82", "水底的洞（基岩，挖不出去），水深 13 格，只有洞里水边一块台子放得下工作台，比机器人高 13 格：浮上去放（能放的地方照头顶的水面找，不是照自己的高度，也不只看地面）", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(-6, 14, -6, 12, 34, 6, Blocks.BEDROCK);
+					a.fill(-4, 29, -4, 10, 32, 4, Blocks.AIR);
+					a.fill(-4, 16, -4, 6, 28, 4, Blocks.WATER);
+					teleport(bot, a, 0, 16, 0);
+					give(bot, Items.CRAFTING_TABLE, 1);
+					give(bot, Items.OAK_PLANKS, 3);
+					give(bot, Items.STICK, 2);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.WOODEN_PICKAXE, 1, Mode.NORMAL);
+				}, Scenario.has(Items.WOODEN_PICKAXE, 1, c -> !c.logHas("找陆地"), "说附近没有能放的，往远处去了")),
+
+				new Scenario("W83", "浮在海上，头顶 12 格高有一大块平台，上不去，岸在 40 格外：平台上的都到不了，也找得到岸放下，不说被困住了", 4 * MINUTE, (a, bot, me) -> {
+					a.fill(-40, 32, -40, 40, 40, 40, Blocks.WATER);
+					a.fill(-7, 52, -7, 7, 52, 7, Blocks.BEDROCK);
+					teleport(bot, a, 0, 40, 0);
+					give(bot, Items.CRAFTING_TABLE, 1);
+					give(bot, Items.OAK_PLANKS, 3);
+					give(bot, Items.STICK, 2);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.WOODEN_PICKAXE, 1, Mode.NORMAL);
+				}, Scenario.has(Items.WOODEN_PICKAXE, 1)),
+
+				new Scenario("W84", "28 格深的海中间，岸在 100 格外：一次搜索就找到岸（要告诉搜索岸在哪；只说“哪儿放得下都行”，它往四面八方一样地找，搜满 100 万格也到不了岸）", 2 * MINUTE, (a, bot, me) -> {
+					a.fill(-100, 13, -100, 100, 40, 100, Blocks.WATER);
+					teleport(bot, a, 0, 40, 0);
+					give(bot, Items.CRAFTING_TABLE, 1);
+					give(bot, Items.OAK_PLANKS, 3);
+					give(bot, Items.STICK, 2);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.WOODEN_PICKAXE, 1, Mode.NORMAL);
+				}, Scenario.has(Items.WOODEN_PICKAXE, 1, c -> !c.logHas("到不了"), "说到不了岸")),
+
 				new Scenario("W70", "两只鱿鱼关在附近基岩封死的水洞里（最近），另一边 55 格外、石头围住的水洞里有一只（游不进去，能挖进去）：最近的到不了，不把别处的一起放弃，挖进去打", 5 * MINUTE, (a, bot, me) -> {
 					a.fill(-14, Arena.SURFACE - 8, -3, -8, Arena.SURFACE - 1, 3, Blocks.BEDROCK);
 					a.fill(-13, Arena.SURFACE - 7, -2, -9, Arena.SURFACE - 2, 2, Blocks.WATER);
@@ -354,7 +387,7 @@ final class DiveScenes {
 						: c.count(Items.GLOW_INK_SAC) > 0 ? Scenario.Outcome.pass("够得着，去打到了")
 						: c.ended() ? Scenario.Outcome.fail("结束了，没说太深也没放掉") : null),
 
-				new Scenario("W71", "W34 的水池，发光鱿鱼定在两个搜索曾经说法不一的那一点（8.17, 20.54, -1.33）：在同一份世界上，找路（不挖的洪水）和 A* 对“能不能打到它”说法一致，A* 在两种搜索范围里也一样（查 W34 时发现：A* 同一档气只留最便宜的一条，把气够的路顶掉了）（只查搜索）", 20, (a, bot, me) -> {
+				new Scenario("W71", "W34 的水池，发光鱿鱼定在两个搜索曾经说法不一的那一点（8.17, 20.54, -1.33）：在同一份世界上，A* 在两种搜索范围里对“能不能打到它”说法一致（查 W34 时发现：A* 同一档气只留最便宜的一条，把气够的路顶掉了）（只查搜索）", 20, (a, bot, me) -> {
 					a.fill(4, 16, -6, 14, 40, 6, Blocks.WATER);
 					var squid = a.spawn(EntityType.GLOW_SQUID, 9, 18, 0);
 					squid.setNoAi(true);
@@ -375,20 +408,18 @@ final class DiveScenes {
 					net.minecraft.world.entity.player.Inventory tools = com.vale.helperbot.game.Digging.copyBag(bot);
 					int spare = Mode.spareHealth(bot.getHealth());
 					var box = com.vale.helperbot.path.Snapshot.box(c.arena().level, from.getX() - 24, from.getY() - 40, from.getZ() - 24, from.getX() + 24, from.getY() + 10, from.getZ() + 24);
-					var boxLimits = new LocalPathfinder.Limits(24, 10, 40, Budgets.Route.WAY_NODES);
+					var boxLimits = new LocalPathfinder.Limits(24, 10, 40, 2_000_000);
 					// As RouteSearch#box has it for one target: the bot and the target, and the margin round them.
 					int across = Math.max(Math.abs(at.getX() - from.getX()), Math.abs(at.getZ() - from.getZ()));
 					var lockLimits = new LocalPathfinder.Limits(across + Budgets.Route.LOCK_MARGIN, Math.max(0, at.getY() - from.getY()) + Budgets.Route.LOCK_MARGIN,
 							Math.max(0, from.getY() - at.getY()) + Budgets.Route.LOCK_MARGIN, Budgets.Movement.LOCK_NODES);
 					var around = com.vale.helperbot.path.Snapshot.around(c.arena().level, from, lockLimits, true);
-					String[] names = {"洪水", "A*", "A*（追击那样的搜索范围）"};
+					String[] names = {"A*", "A*（追击那样的搜索范围）"};
 					LocalPathfinder[] searches = {
 							new LocalPathfinder(box, tools, Mode.NORMAL, spare, from, bot.getY(), goal, at, false, boxLimits,
-									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null, true),
-							new LocalPathfinder(box, tools, Mode.NORMAL, spare, from, bot.getY(), goal, at, false, boxLimits,
-									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null, false),
+									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null),
 							new LocalPathfinder(around, tools, Mode.NORMAL, spare, from, bot.getY(), goal, at, false, lockLimits,
-									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null, false)};
+									com.vale.helperbot.path.Avoided.NONE, air, p -> false, true, null)};
 					StringBuilder said = new StringBuilder();
 					java.util.Set<Boolean> answers = new java.util.HashSet<>();
 					for (int i = 0; i < searches.length; i++) {

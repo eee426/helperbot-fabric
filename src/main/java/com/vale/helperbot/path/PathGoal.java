@@ -155,7 +155,7 @@ public interface PathGoal {
 
 	/**
 	 * Holds wherever {@code test} does, {@code blocks} blocks across off at the least (see
-	 * {@link #elsewhere}): out of a protected area, the flood's blocks to its edge (see ZoneExit).
+	 * {@link #elsewhere}): out of a protected area, the blocks to its edge as ZoneExit counts them.
 	 */
 	static PathGoal anywhereFrom(PathGoal test, java.util.function.ToDoubleFunction<BlockPos> blocks) {
 		return new GoalLike(test) {
@@ -211,7 +211,7 @@ public interface PathGoal {
 		};
 	}
 
-	/** Ends at any of these: for one search to many targets (see MovementController#goToAny, #findWay). */
+	/** Ends at any of these: for one search to many targets (see MovementController#goToAny). */
 	static PathGoal anyOf(java.util.Collection<PathGoal> goals) {
 		List<PathGoal> all = List.copyOf(goals);
 		return new PathGoal() {
@@ -300,7 +300,7 @@ public interface PathGoal {
 	 * This goal, or also where {@code also} holds (the work in place stays this goal's): there, a stop on
 	 * the way (see {@link #done}), the rest of the way to this goal still to go. Priced as this goal
 	 * alone (see {@link #elsewhere}), which is right for that: the search stops at the stop where the
-	 * way to it and the estimate on from there come to least. Priced by {@code also} too (the flood's
+	 * way to it and the estimate on from there come to least. Priced by {@code also} too (the
 	 * blocks out of a protected area), it went the cheapest way out, not the way to the target, and took
 	 * two to three times as long (Z9, Z10).
 	 */

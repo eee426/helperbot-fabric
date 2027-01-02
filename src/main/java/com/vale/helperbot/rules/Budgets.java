@@ -130,7 +130,7 @@ public final class Budgets {
 		/** Re-plan once the item has moved this far from where the plan was made for. */
 		public static final double REAIM_DISTANCE = 0.25;
 
-		/** Of blocks (to mine, or to fill a container at), or mobs, the nearest so many at most are given to one search to say which it has soonest (see WhichOne#soonest). */
+		/** Of blocks (to mine, or to fill a container at), or mobs, or places to put a station, the nearest so many at most are given to one search to say which it has soonest (see WhichOne#soonest). */
 		public static final int SOONEST_OF = 64;
 
 		/** But not more often than this (a plan needs a tick or two to come back from the background). */
@@ -144,7 +144,7 @@ public final class Budgets {
 
 		public static final int MAX_WALKS = 3;
 
-		/** Under a roof: dry ground this far above or below its own height counts (see task/Station). */
+		/** Room for a station is looked for this far above and below the top of the water it is in, and under a roof its own height (see task/Station#rooms). */
 		public static final int DRY_GROUND_HEIGHT = 8;
 
 		/** Ticks between crafts, so it doesn't look instant. */
@@ -309,12 +309,6 @@ public final class Budgets {
 
 		/** And most cells it takes for that: of 80 ways the whole search found in the soak worlds, 78 came up within this many; no way takes all there is. */
 		public static final int LOCK_WIDER_NODES = 100_000;
-
-		/** Most cells of a search through everything: it's what a window of a hundred blocks of deep sea comes to. */
-		public static final int WAY_NODES = 2_000_000;
-
-		/** Around the targets: where they're reached from, and the way up from there. */
-		public static final int WAY_MARGIN = 8;
 
 		/** Most nodes of a search through a protected area: its window is many times the usual ones. */
 		public static final int ZONE_NODES = 400_000;

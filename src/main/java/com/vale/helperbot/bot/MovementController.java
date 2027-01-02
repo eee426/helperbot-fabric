@@ -120,8 +120,7 @@ public final class MovementController {
 	}
 
 	/**
-	 * The last whole search had that place in its box: a no from it was about it too. Of many, the furthest may be left out (see RouteSearch#box);
-	 * not by {@link #findWay}, which takes in all it's asked about.
+	 * The last whole search had that place in its box: a no from it was about it too. Of many, the furthest may be left out (see RouteSearch#box).
 	 */
 	public boolean searched(BlockPos at) {
 		return go.searchedBox == null || go.searchedBox.holds(go.searchFrom, at);
@@ -175,25 +174,6 @@ public final class MovementController {
 	}
 
 	/**
-	 * Is there a way to any of these, with the way as it is? (Of several to get something from, which one is {@link #goToAny}'s to
-	 * say; this is for a place to put a station, from the water: see task/Station.) One search through all of it, from the
-	 * bot's chunk to the targets' and everything between, top to bottom, breaths included, with
-	 * nothing dug on the way (see LocalPathfinder#reachOnly). It takes the first it comes to; if it
-	 * comes to none, that's known at once, for all of them: it's what diving to find out, a target
-	 * at a time, took minutes and most of its air to learn. Started with the head out of the water,
-	 * where thinking costs nothing. Its route is then the way, and is walked without thinking again
-	 * unless the world or its breath turn out otherwise; {@link #wayEnd} says where it comes out, and
-	 * with none the trip fails, {@link Why#NO_WAY}.
-	 *
-	 * @param anyOf where each target can be got at from
-	 */
-	public void findWay(List<BlockPos> targets, PathGoal anyOf, Mode mode) {
-		goToAny(targets, anyOf, mode);
-		go.wayTargets = targets;
-		com.vale.helperbot.trace.Trace.event(bot, "move.findway", "targets", targets);
-	}
-
-	/**
 	 * Still finding out, by the whole search, whether it can get there at all (no route yet). Re-aimed
 	 * in the meantime it drops to the small windows, which never prove anything: a spider shuffling
 	 * about a sealed cave was never out of reach, only chased till the time ran out, hunt after hunt.
@@ -202,7 +182,7 @@ public final class MovementController {
 		return go.locked && go.route == null && go.status == Status.MOVING;
 	}
 
-	/** Of several ({@link #goToAny}, {@link #findWay}), which one it gets to isn't known yet. */
+	/** Of several ({@link #goToAny}), which one it gets to isn't known yet. */
 	public boolean findingWay() {
 		return go.status == Status.MOVING && go.wayOut == null;
 	}
@@ -229,7 +209,7 @@ public final class MovementController {
 		go.wayOut = new Going.WayOut(found.steps().isEmpty() ? feet() : found.steps().get(found.steps().size() - 1).to(), found.floor(), found.end());
 	}
 
-	/** Of what {@link #goToAny} or {@link #findWay} looked for, the one the route leads to: the rest is no longer the goal. */
+	/** Of what {@link #goToAny} looked for, the one the route leads to: the rest is no longer the goal. */
 	public void settle(PathGoal goal, BlockPos target) {
 		if (go.route != null && go.route.goal == go.goal) {
 			go.route.goal = goal; // (planned for what it looked for, it leads to this one)
@@ -240,7 +220,7 @@ public final class MovementController {
 
 	/** Walk out of the protected area it's in, by the nearest way that leads out. */
 	public void leaveZone(ZoneExit exit, Mode mode) {
-		// Anywhere out (see PathGoal#anywhereFrom), the flood's blocks off at the least: priced to the
+		// Anywhere out (see PathGoal#anywhereFrom), as many blocks off as ZoneExit counts at the least: priced to the
 		// nearest chunk out alone, out a few blocks to the side of it was priced as the way to it (Z6, 35
 		// ticks where it was out already).
 		goTo(PathGoal.anywhereFrom((w, p, floor) -> exit.outside(w, p), exit::blocksOut), exit.nearestOutside(feet()), mode);
@@ -594,14 +574,6 @@ public final class MovementController {
 		if (go.wantsBlocks) {
 			return; // the restock reflex is on it (see BotPlayer#restock)
 		}
-		if (go.wayTargets != null && go.search == null) {
-			if (headUnderwater() && Air.budget(bot) < Air.UNLIMITED) {
-				go.airRequested = true; // up first (see findWay)
-			} else {
-				routes.startWay();
-			}
-			return;
-		}
 		if (go.question != null) {
 			// A search asked from a place (whether a breath would help, or its own from before a breath):
 			// thinking too, till it says (see RouteSearch#question).
@@ -907,7 +879,7 @@ public final class MovementController {
 	public boolean mayLend() {
 		boolean may = holder() == BotPlayer.Layer.TASK && hands.breaking() == null
 				&& body.isGrounded() && !body.isInWater() && !onOwnBlocks()
-				&& go.wayTargets == null && go.leaving == null && !(go.route != null && go.route.zone);
+				&& go.leaving == null && !(go.route != null && go.route.zone);
 		// (Walking on it's never between two steps by itself: it stops after this one, and is asked again.)
 		stopAfterStep = may && inHand.underWay();
 		return may && inHand.between();

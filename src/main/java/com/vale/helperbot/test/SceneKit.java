@@ -88,7 +88,7 @@ final class SceneKit {
 		var world = com.vale.helperbot.path.Snapshot.around(c.arena().level, bot.blockPosition(), limits, underwater);
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
 		var search = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.spareHealth(bot.getHealth()), bot.blockPosition(), bot.getY(),
-				goal, target, horizontalOnly, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null, false);
+				goal, target, horizontalOnly, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null);
 		while (!search.step(1_000_000_000L)) {
 			// on this thread, to the end
 		}

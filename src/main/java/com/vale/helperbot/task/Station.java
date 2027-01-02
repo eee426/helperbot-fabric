@@ -1,5 +1,6 @@
 package com.vale.helperbot.task;
 
+import com.vale.helperbot.game.Sections;
 import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.bot.BotPlayer;
@@ -9,6 +10,9 @@ import com.vale.helperbot.guard.Placement;
 import com.vale.helperbot.knowledge.Habitat;
 import com.vale.helperbot.path.BlockTable;
 import com.vale.helperbot.path.Foothold;
+import com.vale.helperbot.path.Mode;
+import com.vale.helperbot.path.PathGoal;
+import com.vale.helperbot.trace.Trace;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -20,15 +24,21 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 /**
  * The bot's own crafting table or furnace: put down next to it from its inventory, used, then
@@ -47,11 +57,13 @@ final class Station {
 	private String failure = "";
 	/** The order's record of what can't be got to (see OutOfReach). */
 	private final OutOfReach unreachable;
+	private final WhichOne which;
 
 	Station(Item item, Block block, OutOfReach unreachable) {
 		this.item = item;
 		this.block = block;
 		this.unreachable = unreachable;
+		this.which = new WhichOne(unreachable);
 	}
 
 	BlockPos pos() {
@@ -72,6 +84,8 @@ final class Station {
 	private BlockPos heading;
 	/** {@link #heading} is only where land may be (see lookForLand). */
 	private boolean seeking;
+	/** From the water: the search for which place with room it gets to soonest (see setOff); null: that's known, or any will do. */
+	private WhichOne.WayTo<WhichOne.Source<BlockPos>> soonest;
 	/** Set once it has to go looking for land. */
 	private Explorer land;
 	private int walks;
@@ -79,10 +93,9 @@ final class Station {
 	/**
 	 * One tick of putting it down: next to the bot if there's room; if not (in the water, walled in,
 	 * in a protected chunk), walk to wherever there is, like a player would, then try there. The
-	 * search says where: any spot with room will do, and it takes the one that's the least trouble
-	 * to get to, so a cave shut in under the sea bed loses to the shore by what it costs, and
-	 * nothing here has to know about water. Spots picked off the map first, it used to go for
-	 * one like that a breath at a time, for ever. If the search can't see that far, the nearest dry
+	 * search says where: any spot with room will do, and it takes the one it gets to soonest (see {@link #setOff}),
+	 * so a cave shut in under the sea bed loses to the shore by what it costs. One spot picked off the map
+	 * first, it would go for one like that a breath at a time, for ever. If the search can't see that far, the nearest dry
 	 * ground in what's loaded says which way; with none, wherever the biomes aren't water.
 	 */
 	BotTask.Status placeTick(BotPlayer bot) {
@@ -99,6 +112,18 @@ final class Station {
 			}
 			return place(bot) ? BotTask.Status.DONE : setOff(bot);
 		}
+		if (soonest != null) {
+			if (bot.movement().findingWay()) {
+				return BotTask.Status.RUNNING;
+			}
+			WhichOne.Source<BlockPos> reached = soonest.reached(s -> true);
+			Trace.event(bot, "station.soonest.end", "end", bot.movement().wayEnd(), "chosen", reached == null ? null : reached.one());
+			if (reached != null) {
+				heading = reached.one();
+				soonest.settle(reached);
+				soonest = null;
+			}
+		}
 		MovementController.Status status = bot.movement().status();
 		if (status == MovementController.Status.ARRIVED) {
 			arrived();
@@ -106,8 +131,13 @@ final class Station {
 			failure = Stuck.say(bot.movement().failReason());
 			return BotTask.Status.FAILED;
 		} else if (status == MovementController.Status.FAILED || status == MovementController.Status.IDLE) {
-			unreachable.tripFailed(bot, heading);
-			bot.log("去不了那里（" + bot.movement().failReason() + "），换一处");
+			if (soonest != null) {
+				bot.log("这 " + which.noWayTo(bot, soonest) + " 处能放" + item.getName().getString() + "的都到不了（" + bot.movement().failReason() + "）");
+				walks = Budgets.Steps.MAX_WALKS; // not the same search again: the roof of something that stands in the sea, say (W83)
+			} else {
+				unreachable.tripFailed(bot, heading);
+				bot.log("去不了那里（" + bot.movement().failReason() + "），换一处");
+			}
 			arrived();
 		}
 		return BotTask.Status.RUNNING;
@@ -118,14 +148,22 @@ final class Station {
 			land.leavePlace();
 		}
 		heading = null; // try again from here next tick
+		soonest = null;
 		seeking = false;
 	}
 
+	/**
+	 * Off to where there's room, whichever it gets to soonest. From the water, the nearest places there are, all given to one search, as
+	 * for anything it goes for (see WhichOne#soonest). On land any cell will do, nothing said of where (see PathGoal#anywhere): it's a
+	 * few steps off, and the nearest is only which way to look. Priced to that one, a spot with room a block off would be as far as the
+	 * way to there (ST4, ST6, ST8, Z6). Out at sea that won't do: with nothing said of where, it would go out every way alike, down too, and
+	 * run out of nodes before a shore 100 blocks off (W84).
+	 */
 	private BotTask.Status setOff(BotPlayer bot) {
-		BlockPos shore = nearestDryGround(bot);
-		// (In the water the flood finds no way to what's there, three times over, say a roof that
-		// stands in the sea: what's in sight won't do, so on to where there's land.)
-		if (shore == null || (bot.movement().isInWater() && walks >= Budgets.Steps.MAX_WALKS)) {
+		boolean swimming = bot.movement().isInWater();
+		List<BlockPos> rooms = rooms(bot, swimming ? Budgets.Steps.SOONEST_OF : 1);
+		// (Afloat, and the walks used up, or no way to any of the nearest, see placeTick: on to where there's land.)
+		if (rooms.isEmpty() || swimming && walks >= Budgets.Steps.MAX_WALKS) {
 			return lookForLand(bot);
 		}
 		String name = item.getName().getString();
@@ -133,18 +171,17 @@ final class Station {
 			failure = "附近找不到能放" + name + "的干地方";
 			return BotTask.Status.FAILED;
 		}
-		bot.log("这里放不下" + name + "，去有地方的位置（大致朝 " + shore.toShortString() + "）");
-		heading = shore;
-		BlockPos here = bot.movement().feet();
-		// Anywhere with room (see PathGoal#anywhere): the shore is only which way to look. Priced to it, a
-		// spot with room a block off was a way to the shore off (ST4, ST6, ST8, W50, Z6); not priced, the
-		// same scenes as fast or faster.
-		com.vale.helperbot.path.PathGoal room = com.vale.helperbot.path.PathGoal.anywhere((w, p, floor) -> !p.equals(here) && roomBeside(w, p, floor));
-		if (bot.movement().isInWater()) {
-			bot.movement().findWay(List.of(shore), room, com.vale.helperbot.path.Mode.DEFAULT);
-		} else {
-			bot.movement().goTo(room, shore, com.vale.helperbot.path.Mode.DEFAULT);
+		heading = rooms.get(0);
+		List<BlockPos> near = swimming ? rooms.stream().filter(bot.movement()::inSight).toList() : List.of();
+		if (!near.isEmpty()) {
+			bot.log("这里放不下" + name + "，附近 " + near.size() + " 处能放，去最快到的那处");
+			Trace.event(bot, "station.soonest", "item", item, "targets", near);
+			soonest = WhichOne.soonest(bot, near, Station::roomAt, q -> q, q -> 0, List.of(), 1, Mode.DEFAULT);
+			return BotTask.Status.RUNNING;
 		}
+		bot.log("这里放不下" + name + "，去有地方的位置（大致朝 " + heading.toShortString() + "）");
+		BlockPos here = bot.movement().feet();
+		bot.movement().goTo(PathGoal.anywhere((w, p, floor) -> !p.equals(here) && roomBeside(w, p, floor)), heading, Mode.DEFAULT);
 		return BotTask.Status.RUNNING;
 	}
 
@@ -159,7 +196,7 @@ final class Station {
 				}
 			}
 			land = new Explorer(level, bot.blockPosition(), dry, false, true, level.getServer().getPlayerList().getViewDistance() * 16,
-					com.vale.helperbot.path.Mode.DEFAULT.speed());
+					Mode.DEFAULT.speed());
 		}
 		if (!land.ready()) {
 			return BotTask.Status.RUNNING;
@@ -173,51 +210,83 @@ final class Station {
 		heading = next;
 		seeking = true;
 		walks = 0; // somewhere new: what's in sight from there gets its tries
-		bot.movement().goTo(Habitat.arrived(next, Habitat.Layer.SURFACE), next, com.vale.helperbot.path.Mode.DEFAULT, true);
+		bot.movement().goTo(Habitat.arrived(next, Habitat.Layer.SURFACE), next, Mode.DEFAULT, true);
 		return BotTask.Status.RUNNING;
 	}
 
-	/** The nearest spot of dry ground on top of what's loaded, ring by ring of chunks; null if it's all water. */
-	private BlockPos nearestDryGround(BotPlayer bot) {
+	/**
+	 * Places with room in what's loaded, other than where it is, {@code max} of the nearest, by rings of chunks; none if it's all water. On top of the ground,
+	 * and from the water also near the height of its top, wherever that is over the bot: in a cave the top of the ground is a long way up
+	 * through the rock, and the ledge it can climb out on is by the water. Under a roof, near its own height alone: the top there is the bedrock.
+	 */
+	private List<BlockPos> rooms(BotPlayer bot, int max) {
 		ServerLevel level = bot.level();
-		boolean ceiling = com.vale.helperbot.path.Worlds.hasCeiling(level);
 		BlockPos feet = bot.movement().feet();
+		boolean ceiling = com.vale.helperbot.path.Worlds.hasCeiling(level), near = ceiling || bot.movement().isInWater();
+		int height = feet.getY();
+		while (BlockTable.water(level, feet.atY(height))) {
+			height++;
+		}
+		Predicate<BlockPos> ok = q -> !q.equals(feet) && roomBeside(level, q) && !unreachable.covers(bot, q);
+		List<BlockPos> found = new ArrayList<>();
 		int cx = feet.getX() >> 4, cz = feet.getZ() >> 4;
-		BlockPos best = null;
-		double bestDist = Double.MAX_VALUE;
-		for (int ring = 0; ring <= level.getServer().getPlayerList().getViewDistance() && best == null; ring++) {
+		int last = level.getServer().getPlayerList().getViewDistance();
+		for (int ring = 0; ring <= last; ring++) {
+			boolean enough = found.size() >= max;
 			for (int x = cx - ring; x <= cx + ring; x++) {
 				for (int z = cz - ring; z <= cz + ring; z++) {
 					LevelChunk chunk = Math.max(Math.abs(x - cx), Math.abs(z - cz)) == ring ? level.getChunkSource().getChunkNow(x, z) : null;
 					if (chunk == null) {
 						continue;
 					}
+					int[] heights = near ? heights(chunk, height) : new int[0];
 					for (int i = 0; i < 16; i++) {
 						for (int j = 0; j < 16; j++) {
-							if (ceiling) {
-								// Under a roof the top of the column is the bedrock: dry ground near its own height instead.
-								for (int dy = -Budgets.Steps.DRY_GROUND_HEIGHT; dy <= Budgets.Steps.DRY_GROUND_HEIGHT; dy++) {
-									BlockPos q = new BlockPos(x * 16 + i, feet.getY() + dy, z * 16 + j);
-									double d = q.distSqr(feet);
-									if (d < bestDist && roomBeside(level, q) && !unreachable.covers(bot, q)) {
-										best = q;
-										bestDist = d;
-									}
-								}
-								continue;
+							BlockPos top = new BlockPos(x * 16 + i, Terrain.columnTop(chunk, i, j, Terrain.Height.GROUND) + 1, z * 16 + j);
+							if (!ceiling && ok.test(top)) {
+								found.add(top);
 							}
-							BlockPos q = new BlockPos(x * 16 + i, Terrain.columnTop(chunk, i, j, Terrain.Height.GROUND) + 1, z * 16 + j);
-							double d = q.distSqr(feet);
-							if (d < bestDist && roomBeside(level, q) && !unreachable.covers(bot, q)) {
-								best = q;
-								bestDist = d;
+							for (int y : heights) {
+								BlockPos q = top.atY(y);
+								if ((ceiling || !q.equals(top)) && ok.test(q)) {
+									found.add(q);
+								}
 							}
 						}
 					}
 				}
 			}
+			if (enough) {
+				break; // (one ring past the one that made enough: across its edge there may be nearer ones than at the far side of that)
+			}
 		}
-		return best;
+		found.sort(Comparator.comparingDouble(feet::distSqr));
+		return found.subList(0, Math.min(max, found.size()));
+	}
+
+	/**
+	 * Up to {@link Budgets.Steps#DRY_GROUND_HEIGHT} over and under {@code y}, where there's anything in the chunk to stand on, by what its
+	 * sections hold: most of a sea has nothing, and going through it cell by cell takes a third of a second.
+	 */
+	private static int[] heights(LevelChunk chunk, int y) {
+		return IntStream.rangeClosed(y - Budgets.Steps.DRY_GROUND_HEIGHT, y + Budgets.Steps.DRY_GROUND_HEIGHT)
+				.filter(h -> !chunk.isOutsideBuildHeight(h - 1) && Sections.mayHold(chunk, chunk.getSectionIndex(h - 1),
+						state -> !BlockTable.empty(state, EmptyBlockGetter.INSTANCE, BlockPos.ZERO))).toArray();
+	}
+
+	/** That place alone, as one of several: where it is said too, for the search to go by (see PathGoal#measuredFrom). */
+	private static PathGoal roomAt(BlockPos place) {
+		return new PathGoal() {
+			@Override
+			public boolean test(BlockGetter world, BlockPos feet, double floor) {
+				return feet.equals(place) && roomBeside(world, feet, floor);
+			}
+
+			@Override
+			public Vec3 measuredFrom() {
+				return Vec3.atBottomCenterOf(place);
+			}
+		};
 	}
 
 	/** A dry spot to stand, with room next to it for the station. Asked by searches too, of their copy of the world. */
@@ -232,7 +301,7 @@ final class Station {
 	 */
 	private static boolean roomBeside(BlockGetter level, BlockPos q, double floor) {
 		if (BlockTable.water(level, q) || com.vale.helperbot.path.Air.headUnder(level, q)
-				|| Double.isNaN(com.vale.helperbot.path.PathGoal.floorAt(level, q, floor))) {
+				|| Double.isNaN(PathGoal.floorAt(level, q, floor))) {
 			return false;
 		}
 		for (Direction dir : Direction.Plane.HORIZONTAL) {
@@ -323,9 +392,9 @@ final class Station {
 				return BotTask.Status.DONE; // (picked up already)
 			}
 			fetch = new DropFetch(unreachable);
-			fetch.start(bot, drops.get(0), com.vale.helperbot.path.Mode.DEFAULT);
+			fetch.start(bot, drops.get(0), Mode.DEFAULT);
 		}
-		if (fetch.tick(bot, com.vale.helperbot.path.Mode.DEFAULT) == DropFetch.Result.RUNNING) {
+		if (fetch.tick(bot, Mode.DEFAULT) == DropFetch.Result.RUNNING) {
 			return BotTask.Status.RUNNING;
 		}
 		fetch = null;

@@ -1,6 +1,5 @@
 package com.vale.helperbot.bot;
 
-import com.vale.helperbot.game.Terrain;
 import com.vale.helperbot.path.BuildingBlocks;
 import com.vale.helperbot.rules.Budgets;
 import com.vale.helperbot.guard.ProtectionZones;
@@ -14,16 +13,15 @@ import com.vale.helperbot.path.PathGoal;
 import com.vale.helperbot.path.PathJob;
 import com.vale.helperbot.path.Snapshot;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
 
 import java.util.List;
 
 /**
  * Which search to run, and what to make of it: the windows for where it can't see, one whole search
- * for what it can (see MovementController#goTo), the flood for a place to stand, from the water, the
- * search through a protected area, and planning the next stretch while it walks. The searching itself
- * is LocalPathfinder's, on a background thread; following what comes of it is the movement controller's.
+ * for what it can (see MovementController#goTo), the search through a protected area, and planning the
+ * next stretch while it walks. The searching itself is LocalPathfinder's, on a background thread;
+ * following what comes of it is the movement controller's.
  * What's under way is kept with the rest of what the movement is at (see Going), not here.
  */
 final class RouteSearch {
@@ -81,84 +79,6 @@ final class RouteSearch {
 		return dx * dx + dz * dz;
 	}
 
-	/**
-	 * See MovementController#findWay: the box is whole chunks, from the bottom of the world up over all that's
-	 * in it, gone through once: first what's between the bot's height and the targets', then the rest (see
-	 * LocalPathfinder#between). It was two searches, that part and then everything, the same over again wherever
-	 * there was no way.
-	 */
-	void startWay() {
-		ServerLevel level = c.bot.level();
-		BlockPos from = c.feet();
-		int minX = from.getX(), maxX = minX, minZ = from.getZ(), maxZ = minZ;
-		for (BlockPos t : c.go.wayTargets) {
-			minX = Math.min(minX, t.getX());
-			maxX = Math.max(maxX, t.getX());
-			minZ = Math.min(minZ, t.getZ());
-			maxZ = Math.max(maxZ, t.getZ());
-		}
-		minX -= Budgets.Route.WAY_MARGIN;
-		maxX += Budgets.Route.WAY_MARGIN;
-		minZ -= Budgets.Route.WAY_MARGIN;
-		maxZ += Budgets.Route.WAY_MARGIN;
-		int top = from.getY();
-		for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
-			for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
-				var chunk = level.getChunkSource().getChunkNow(cx, cz);
-				for (int i = 0; chunk != null && i < 16; i++) {
-					for (int j = 0; j < 16; j++) {
-						top = Math.max(top, Terrain.columnTop(chunk, i, j, Terrain.Height.TOP));
-					}
-				}
-			}
-		}
-		top += Budgets.Route.WAY_MARGIN;
-		int lowest = level.getMinY();
-		int side = 16 + Math.max(Math.max(from.getX() - minX, maxX - from.getX()), Math.max(from.getZ() - minZ, maxZ - from.getZ()));
-		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(side, top - from.getY(), from.getY() - lowest, Budgets.Route.WAY_NODES);
-		started(startSearch(Snapshot.box(level, minX, lowest, minZ, maxX, top, maxZ), from, c.floor(), limits, c.go.goal, c.go.target, c.go.horizontalOnly, null, true, true)
-				.trace(c.bot, c.go.wayDug ? "way-dig" : "way"), from);
-		c.go.zoneSearch = false;
-	}
-
-	/** What the search of MovementController#findWay came to. */
-	private void endWay() {
-		PathJob job = c.go.search;
-		c.go.search = null;
-		c.inHand.resetStep();
-		if (!job.result().reachesGoal() && !c.go.wayDug && !c.headUnderwater()) {
-			// The flood digs nothing: a wall of rock is the end of it. Once, for the nearest: going through them all takes minutes,
-			// for what's mostly no.
-			c.go.wayDug = true;
-			c.bot.log("不挖到不了（" + job.nodes() + " 格），查一次最近的能不能挖过去");
-			startLocked();
-			return;
-		}
-		if (c.go.lockedSearch) {
-			c.go.searchedNodes += job.nodes();
-			if (lookWider(job)) {
-				return;
-			}
-		}
-		c.go.lockedSearch = false;
-		int targets = c.go.wayTargets.size();
-		c.go.wayTargets = null;
-		LocalPathfinder.Result result = job.result();
-		c.bot.log("一次搜完 " + targets + " 个目标：" + job.nodes() + " 格，用了 " + (c.bot.tickCount - c.go.searchedAt) / 20.0 + " 秒，"
-				+ (result.reachesGoal() ? result.steps().size() + " 步能到" : job.hitNodeLimit() ? "到上限也没搜到" : "都到不了"));
-		if (!result.reachesGoal()) {
-			c.bot.log(job.diagnose());
-			c.fail(why(job), "一次搜完了，都到不了" + unfinished(job));
-			return;
-		}
-		if (result.steps().isEmpty()) {
-			there(result);
-			return;
-		}
-		c.adopt(result, false);
-		c.go.trip.emptyPlans = 0;
-	}
-
 	/** What a whole search that found nothing says: with steps it had too few blocks for, that more of them might do. */
 	private MovementController.Why why(PathJob job) {
 		return job.shortOfBlocks() && !BuildingBlocks.stocked(c.bot.getInventory())
@@ -205,7 +125,7 @@ final class RouteSearch {
 		c.bot.perf().add(Perf.Part.PATHFIND, System.nanoTime() - started);
 		// The kernel's own estimate, from the blocks (see BlockMap). It was the trip estimate, which took
 		// the sea for rock: 21 blocks down in a pool was 10000 ticks off, and the way was never found (W34).
-		started(startSearch(world, from, c.floor(), limits, c.go.goal, c.go.target, c.go.horizontalOnly, null, true, false).trace(c.bot, "locked"), from);
+		started(startSearch(world, from, c.floor(), limits, c.go.goal, c.go.target, c.go.horizontalOnly, null, true).trace(c.bot, "locked"), from);
 		c.go.lockedSearch = true;
 		c.go.search.await(Budgets.Route.PLAN_WAIT_NANOS);
 	}
@@ -217,10 +137,8 @@ final class RouteSearch {
 	 */
 	private LocalPathfinder.Limits box(BlockPos from, int margin, int nodes) {
 		List<BlockPos> ends = new java.util.ArrayList<>();
-		if (c.go.wayTargets == null) { // (if there are any, this is the look after the flood, for the nearest alone: see #endWay)
-			c.go.goal.places().stream().filter(p -> p.from() != null).forEach(p -> ends.add(BlockPos.containing(p.from())));
-			ends.sort(java.util.Comparator.comparingDouble(from::distSqr));
-		}
+		c.go.goal.places().stream().filter(p -> p.from() != null).forEach(p -> ends.add(BlockPos.containing(p.from())));
+		ends.sort(java.util.Comparator.comparingDouble(from::distSqr));
 		ends.add(0, c.go.target);
 		int across = 0, up = 0, down = 0;
 		LocalPathfinder.Limits box = null;
@@ -266,8 +184,7 @@ final class RouteSearch {
 		if (startZoneSearch() || lookWider(job) || blocksFirst(job)) {
 			return;
 		}
-		// (Of many, one that stopped at its limit says nothing of any one of them: it went after what looked the quickest to get to. Not so the
-		// flood, which goes out every way alike: see #endWay.)
+		// (Of many, one that stopped at its limit says nothing of any one of them: it went after what looked the quickest to get to.)
 		c.fail(job.hitNodeLimit() && c.go.goal.places().size() > 1 ? MovementController.Why.MISHAP : why(job),
 				"全量搜索到不了 " + c.go.target.toShortString() + unfinished(job));
 	}
@@ -407,11 +324,11 @@ final class RouteSearch {
 
 	private PathJob startSearch(BlockPos start, double startFloor, LocalPathfinder.Limits limits, PathGoal goal, BlockPos target, boolean horizontalOnly,
 								java.util.function.ToDoubleFunction<BlockPos> ahead, boolean whole) {
-		return startSearch(Snapshot.around(c.bot.level(), start, limits, c.airProfile().limited()), start, startFloor, limits, goal, target, horizontalOnly, ahead, whole, false);
+		return startSearch(Snapshot.around(c.bot.level(), start, limits, c.airProfile().limited()), start, startFloor, limits, goal, target, horizontalOnly, ahead, whole);
 	}
 
 	private PathJob startSearch(Snapshot world, BlockPos start, double startFloor, LocalPathfinder.Limits limits, PathGoal goal, BlockPos target, boolean horizontalOnly,
-								java.util.function.ToDoubleFunction<BlockPos> ahead, boolean whole, boolean reachOnly) {
+								java.util.function.ToDoubleFunction<BlockPos> ahead, boolean whole) {
 		long started = System.nanoTime();
 		Air.Profile air = c.airProfile();
 		if (breathAtStart >= 0 && air.limited()) {
@@ -426,15 +343,7 @@ final class RouteSearch {
 		}
 		LocalPathfinder finder = new LocalPathfinder(world, tools, c.go.mode, spare, start, startFloor,
 				goal, target, horizontalOnly, limits, avoided, air, favored.isEmpty() ? LocalPathfinder.NO_ROUTE : favored::contains,
-				whole, ahead, reachOnly).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.onErrand() ? null : c.go.trip.seen);
-		if (reachOnly) {
-			int lowest = start.getY(), highest = lowest;
-			for (BlockPos t : c.go.wayTargets) {
-				lowest = Math.min(lowest, t.getY());
-				highest = Math.max(highest, t.getY());
-			}
-			finder.between(lowest - Budgets.Route.WAY_MARGIN, highest + Budgets.Route.WAY_MARGIN);
-		}
+				whole, ahead).keeping(c.bot.movement().keptEscape()).reusing(c.bot.movement().keptMaps(), favored).seeing(c.onErrand() ? null : c.go.trip.seen);
 		if (c.go.forAir) {
 			finder.forAir(c.hands.digOut());
 		}
@@ -490,7 +399,7 @@ final class RouteSearch {
 	 * the widest window's, under water (a no from there is the one that counts, and the breath is what cut it short). It goes on.
 	 */
 	void keepQuestionOnly() {
-		if (c.go.question == null && c.go.search != null && !c.go.lockedSearch && !c.go.zoneSearch && c.go.joins == null && c.go.wayTargets == null
+		if (c.go.question == null && c.go.search != null && !c.go.lockedSearch && !c.go.zoneSearch && c.go.joins == null
 				&& c.go.searchLevel == c.go.levels.length - 1 && c.headUnderwater()) {
 			c.go.question = new Question(c.go.search, c.go.goal, c.go.searchFrom, c.go.searchFloor, c.go.levels[c.go.searchLevel], c.go.searchBreath, -1);
 			c.go.search = null;
@@ -711,10 +620,6 @@ final class RouteSearch {
 	void continuePlanning() {
 		c.bot.perf().testWait(c.go.search.paceForTests());
 		if (!finished(c.go.search)) {
-			return;
-		}
-		if (c.go.wayTargets != null) {
-			endWay();
 			return;
 		}
 		if (c.go.joins != null) {

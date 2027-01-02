@@ -29,7 +29,7 @@ import java.util.stream.Stream;
 
 /**
  * Of what there is round here, which one to go for first: asked by every step that walks to something to get something, a block to
- * mine, a mob to hit or milk, an item on the ground, water for a bucket. The step says what will do, and what each takes once it's
+ * mine, a mob to hit or milk, an item on the ground, water for a bucket, room to put a table down. The step says what will do, and what each takes once it's
  * there and how many it gives; this lists what's there, less what's out of reach (see {@link OutOfReach}), prices it and picks. What turns
  * out in the pricing not to be had at all it puts down there as well.
  *
@@ -39,7 +39,7 @@ import java.util.stream.Stream;
  * {@link WayTo} sets the movement looking only because the way it finds is the choice.
  *
  * <p>There are three ways of picking: the soonest had by the way there really is ({@link #soonest}: blocks to mine or to fill a container at, or mobs, and items, in
- * water and out of it alike); with none near enough for that, the cheapest by estimate (blocks) or the nearest (mobs); and the nearest for ground to dig for building blocks.
+ * water and out of it alike; and room for a station, from the water); with none near enough for that, the cheapest by estimate (blocks) or the nearest (mobs); and the nearest for ground to dig for building blocks.
  */
 final class WhichOne {
 	/** The order's: what it can't get to. */

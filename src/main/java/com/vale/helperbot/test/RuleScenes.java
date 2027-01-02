@@ -338,6 +338,21 @@ final class RuleScenes {
 					return new AcquireTask(me, Items.WOODEN_PICKAXE, 1, Mode.NORMAL);
 				}, Scenario.has(Items.WOODEN_PICKAXE, 1)),
 
+				new Scenario("Z13", "保护区里的一池水，浮在中间要放工作台：游上岸、走出保护区再放", 3 * MINUTE, (a, bot, me) -> {
+					for (int cx = -2; cx <= 2; cx++) {
+						for (int cz = -2; cz <= 2; cz++) {
+							protect(a, cx * 16, cz * 16);
+						}
+					}
+					a.fill(-10, 34, -10, 10, 40, 10, Blocks.WATER);
+					teleport(bot, a, 0, 40, 0);
+					give(bot, Items.CRAFTING_TABLE, 1);
+					give(bot, Items.OAK_PLANKS, 3);
+					give(bot, Items.STICK, 2);
+					give(bot, Items.BREAD, 16);
+					return new AcquireTask(me, Items.WOODEN_PICKAXE, 1, Mode.NORMAL);
+				}, Scenario.has(Items.WOODEN_PICKAXE, 1)),
+
 				new Scenario("Z7", "大保护区中间，树在区外，脚下的群系就长树：走出去才看得到", 5 * MINUTE, (a, bot, me) -> {
 					zoneWithDeadEnds(a);
 					a.tree(110, 0, 5);

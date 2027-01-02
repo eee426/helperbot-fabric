@@ -308,7 +308,7 @@ final class SwimScenes {
 									}
 									return false;
 								}, from.above(3), false, limits, com.vale.helperbot.path.Avoided.NONE, com.vale.helperbot.path.Air.profile(b, false, 0, 0),
-								LocalPathfinder.NO_ROUTE, true, null, false), false);
+								LocalPathfinder.NO_ROUTE, true, null), false);
 						needsAirNow(b);
 						WB11[0] = 1;
 						return null;
@@ -818,7 +818,7 @@ final class SwimScenes {
 		LocalPathfinder.Limits limits = new LocalPathfinder.Limits(across, upDown, upDown, 1_000_000);
 		return new com.vale.helperbot.path.PathJob(new LocalPathfinder(com.vale.helperbot.path.Snapshot.around(b.level(), from, limits, false),
 				com.vale.helperbot.game.Digging.copyBag(b), Mode.NORMAL, 3, from, from.getY(), (w, p, floor) -> p.equals(to), to, false, limits,
-				com.vale.helperbot.path.Avoided.NONE, com.vale.helperbot.path.Air.profile(b, false, 0, 0), LocalPathfinder.NO_ROUTE, true, null, false), false);
+				com.vale.helperbot.path.Avoided.NONE, com.vale.helperbot.path.Air.profile(b, false, 0, 0), LocalPathfinder.NO_ROUTE, true, null), false);
 	}
 
 	private static void pause(long ms) {

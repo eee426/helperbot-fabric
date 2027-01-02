@@ -65,26 +65,6 @@ public final class LocalPathfinder {
 		return underwater ? WATER_LEVELS : LEVELS;
 	}
 	/**
-	 * A {@link #reachOnly} search goes on from whatever has the most air left, a tick of air outweighing any cost:
-	 * a cell first comes up with the best it will get, and is gone through once. By cost, it would be gone through
-	 * again for every bit more air.
-	 */
-	private static final double MOST_AIR_FIRST = 1e6;
-	/** What's off the heights it was given comes after all the rest, whatever the air (see {@link #between}). */
-	private static final double OFF_LAST = 1e10;
-	private int lowest = Integer.MIN_VALUE, highest = Integer.MAX_VALUE;
-
-	/**
-	 * A {@link #reachOnly} search goes through what's between these heights first, and the rest only if there's no
-	 * way there: it takes the first it comes to with the most air, however far off (W75).
-	 */
-	public LocalPathfinder between(int lowest, int highest) {
-		this.lowest = lowest;
-		this.highest = highest;
-		return this;
-	}
-
-	/**
 	 * {@code ticks}: for each step, the real time it should take (no preferences): the walker gives up on a step
 	 * that takes far longer than this (see MovementController).
 	 * {@code air}: the breath budget the plan expects on arriving at the end of each step (see Air).
@@ -155,13 +135,7 @@ public final class LocalPathfinder {
 	/** What's left to go from a cell, if the caller knows better than the distance to the target. */
 	final ToDoubleFunction<BlockPos> ahead;
 	/**
-	 * Can it get there at all, with the way as it is: it digs and builds nothing, and of the routes to a cell only the one with the
-	 * most air goes on, whatever it cost. With nothing to dig the cells are few and it can finish.
-	 */
-	final boolean reachOnly;
-	/**
-	 * What's left beyond the window, from its edge (where the cost map starts, see {@link BlockMap}),
-	 * and plain running distance for the flood (see {@link #reachOnly}), which goes by air, not by it.
+	 * What's left beyond the window, from its edge (where the cost map starts, see {@link BlockMap}).
 	 */
 	private final TravelEstimate travel;
 	/**
@@ -196,7 +170,7 @@ public final class LocalPathfinder {
 	public LocalPathfinder(BlockGetter level, Inventory inventory, Mode mode, int spare, BlockPos start, double startFloor,
 						   PathGoal goal, BlockPos target, boolean horizontalOnly, Limits limits,
 						   Avoided avoid, Air.Profile air, LongPredicate favored) {
-		this(level, inventory, mode, spare, start, startFloor, goal, target, horizontalOnly, limits, avoid, air, favored, false, null, false);
+		this(level, inventory, mode, spare, start, startFloor, goal, target, horizontalOnly, limits, avoid, air, favored, false, null);
 	}
 
 	/** See {@link #forAir}. */
@@ -217,13 +191,12 @@ public final class LocalPathfinder {
 		return this;
 	}
 
-	/** @param whole see {@link #whole}; @param ahead see {@link #ahead}, or null; @param reachOnly see {@link #reachOnly} */
+	/** @param whole see {@link #whole}; @param ahead see {@link #ahead}, or null */
 	public LocalPathfinder(BlockGetter level, Inventory inventory, Mode mode, int spare, BlockPos start, double startFloor,
 						   PathGoal goal, BlockPos target, boolean horizontalOnly, Limits limits,
 						   Avoided avoid, Air.Profile air, LongPredicate favored,
-						   boolean whole, ToDoubleFunction<BlockPos> ahead, boolean reachOnly) {
+						   boolean whole, ToDoubleFunction<BlockPos> ahead) {
 		this.whole = whole;
-		this.reachOnly = reachOnly;
 		this.ahead = ahead;
 		this.avoid = avoid;
 		this.favored = favored;
@@ -241,7 +214,7 @@ public final class LocalPathfinder {
 		this.before = new AfterRoute(level, null);
 		this.here = before;
 		this.doings = new Doings(this, inventory);
-		this.canBuild = !reachOnly && BuildingBlocks.count(inventory) > 0;
+		this.canBuild = BuildingBlocks.count(inventory) > 0;
 		this.partial = !whole && (horizontalOnly
 				? Math.max(Math.abs(target.getX() - start.getX()), Math.abs(target.getZ() - start.getZ())) > limits.radiusXZ()
 				: !inWindow(target));
@@ -317,8 +290,7 @@ public final class LocalPathfinder {
 				}
 			}
 			if (goal.test(afterRoute(node), node.pos, node.floor) && airForWork(node)) {
-				// (The flood only asks if it can get there at all.)
-				double extra = reachOnly ? 0 : goal.extraWork(afterRoute(node), node.pos, node.floor);
+				double extra = goal.extraWork(afterRoute(node), node.pos, node.floor);
 				if (extra <= 0) {
 					return finish(node);
 				}
@@ -334,7 +306,7 @@ public final class LocalPathfinder {
 					expandedDug++;
 				}
 			}
-			double h = reachOnly ? heuristic(node.pos) : (node.f - node.g) / heuristicWeight;
+			double h = (node.f - node.g) / heuristicWeight;
 			boolean mayEnd = mayEndAt(node);
 			if (mayEnd && h < closestH) {
 				closestH = h;
@@ -364,10 +336,8 @@ public final class LocalPathfinder {
 			if (breath != null) {
 				steps.add(breath);
 			}
-			if (!reachOnly) {
-				for (PathGoal.Clearing clearing : goal.toClear(afterRoute(node), node.pos, node.floor)) {
-					workHere(node, clearing); // (the last to ask of the world here: it mines in it)
-				}
+			for (PathGoal.Clearing clearing : goal.toClear(afterRoute(node), node.pos, node.floor)) {
+				workHere(node, clearing); // (the last to ask of the world here: it mines in it)
 			}
 			for (Candidate c : steps) {
 				// The window is the search's bound, and the cost map's (see BlockMap): a step ends in it, whatever
@@ -507,7 +477,7 @@ public final class LocalPathfinder {
 	public java.util.Map<String, Object> traceStart() {
 		return com.vale.helperbot.trace.Trace.fields("from", origin, "floor", startNode.floor, "target", target,
 				"radius", limits.radiusXZ(), "up", limits.up(), "down", limits.down(), "maxNodes", limits.maxNodes(),
-				"mode", mode, "whole", whole, "partial", partial, "reachOnly", reachOnly, "horizontalOnly", horizontalOnly,
+				"mode", mode, "whole", whole, "partial", partial, "horizontalOnly", horizontalOnly,
 				"air", air.now(), "airFull", air.full(), "airLimited", air.limited(), "blocks", startNode.blocks, "canBuild", canBuild);
 	}
 
@@ -565,7 +535,7 @@ public final class LocalPathfinder {
 
 	/** More blocks might get it somewhere it couldn't: it turned routes down for want of them, or had none and looked at no building at all. */
 	public boolean shortOfBlocks() {
-		return blocksShort > 0 || !canBuild && !reachOnly;
+		return blocksShort > 0 || !canBuild;
 	}
 
 	/** Cells it has been through. */
@@ -971,16 +941,14 @@ public final class LocalPathfinder {
 		BlockPos to = c.step().to();
 		boolean soonest = true;
 		for (Node n = kept(to); n != null; n = n.also) {
-			// (The flood goes by the air alone: it only asks if it can get there.)
-			boolean asSoon = n.g <= g || reachOnly;
-			if (asSoon && n.spare >= spare) {
+			if (n.g <= g && n.spare >= spare) {
 				if (n.air >= airLeft) {
 					return;
 				}
 				soonest = false;
 			}
 		}
-		if (!soonest && !reachOnly && !everyArrival && !mostThereIs(from, c, after, airLeft)) {
+		if (!soonest && !everyArrival && !mostThereIs(from, c, after, airLeft)) {
 			return;
 		}
 		double under = underAfter(from, c, after, airLeft, back);
@@ -990,10 +958,10 @@ public final class LocalPathfinder {
 		Node next = null, left = null;
 		for (Node n = kept(to), also; n != null; n = also) {
 			also = n.also;
-			if (n.air > airLeft || n.spare > spare || n.g < g && !reachOnly) {
+			if (n.air > airLeft || n.spare > spare || n.g < g) {
 				n.also = left;
 				left = n;
-			} else if (next == null && n.heapIndex >= 0 && !reachOnly && g + toGoal * heuristicWeight <= n.f) {
+			} else if (next == null && n.heapIndex >= 0 && g + toGoal * heuristicWeight <= n.f) {
 				next = n;
 			} else {
 				n.dropped = true;
@@ -1009,9 +977,6 @@ public final class LocalPathfinder {
 		} else {
 			next = new Node(to, c.floor(), g, toGoal * heuristicWeight, from, c.step(), airLeft);
 			next.after(c, after, blocks, spare, back, under);
-			if (reachOnly) {
-				next.f += (air.full() - airLeft) * MOST_AIR_FIRST + (to.getY() < lowest || to.getY() > highest ? OFF_LAST : 0);
-			}
 			open.add(next);
 		}
 		next.atLeast = more;
@@ -1065,11 +1030,11 @@ public final class LocalPathfinder {
 	/** With the estimate check on: a search that found no way, again with no way of reaching a cell left out for its air. */
 	private void checkNothingMissed() {
 		// (Not the largest: gone through twice, the hunt waiting for one gives up meanwhile, HU2.)
-		if (reachOnly || partial || expanded > CHECK_AGAIN || !air.limited() || airRejected == 0) {
+		if (partial || expanded > CHECK_AGAIN || !air.limited() || airRejected == 0) {
 			return;
 		}
 		LocalPathfinder all = new LocalPathfinder(level, inventory, mode, startNode.spare, origin, startNode.floor, goal, target, horizontalOnly, limits,
-				avoid, air, favored, whole, ahead, false);
+				avoid, air, favored, whole, ahead);
 		all.everyArrival = true;
 		while (!all.step(Long.MAX_VALUE / 2)) {
 			// to the end
@@ -1118,9 +1083,6 @@ public final class LocalPathfinder {
 		atLeast = false;
 		if (ahead != null) {
 			return ahead.applyAsDouble(pos);
-		}
-		if (reachOnly) {
-			return travel.straight(pos);
 		}
 		if (forAir) {
 			double up = escape.ticks(pos);
@@ -1184,7 +1146,7 @@ public final class LocalPathfinder {
 	 * isn't its.
 	 */
 	private void checkEstimate(Node end) {
-		if (ahead != null || reachOnly || map == null) {
+		if (ahead != null || map == null) {
 			return;
 		}
 		double worst = 0, said = 0, left = 0;

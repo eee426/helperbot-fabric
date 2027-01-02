@@ -80,7 +80,7 @@ final class KernelScenes {
 					a.fill(6, 30, -50, 70, 40, 50, Blocks.WATER);
 					teleport(bot, a, 0, Arena.SURFACE, 0);
 					return null;
-				}, c -> ruler(c, c.arena().at(76, Arena.SURFACE, 0), false, new LocalPathfinder.Limits(80, 8, 16, Budgets.Route.WAY_NODES),
+				}, c -> ruler(c, c.arena().at(76, Arena.SURFACE, 0), false, new LocalPathfinder.Limits(80, 8, 16, 2_000_000),
 						LocalPathfinder.LEVELS[0])),
 
 				new Scenario("TE7", "尺子：基岩盒子里的干坑，上面隔着 3 格石头是一池水（水面上有空气），目标在水里：只有从干洞往上挖穿顶进水这一条路（只量估计）", 20, (a, bot, me) -> {
@@ -351,7 +351,7 @@ final class KernelScenes {
 					var air = com.vale.helperbot.path.Air.profile(bot, true, 80, com.vale.helperbot.path.Air.sprintBlocks(bot));
 					com.vale.helperbot.path.PathGoal goal = com.vale.helperbot.path.PathGoal.withReach((w, p, f) -> p.distSqr(t) <= 9, 3);
 					var search = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.spareHealth(bot.getHealth()), bot.blockPosition(), bot.getY(),
-							goal, t, false, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null, false);
+							goal, t, false, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null);
 					while (!search.step(1_000_000_000L)) {
 						// on this thread, to the end
 					}
@@ -651,7 +651,7 @@ final class KernelScenes {
 			for (int i = 0; i < names.length; i++) {
 				long started = System.nanoTime();
 				var search = new LocalPathfinder(world, tools, Mode.NORMAL, spare, from, bot.getY(), goal, target, horizontalOnly,
-						limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, aheads.get(i), false);
+						limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, aheads.get(i));
 				while (!search.step(1_000_000_000L)) {
 					// on this thread, to the end
 				}
@@ -702,7 +702,7 @@ final class KernelScenes {
 		var world = com.vale.helperbot.path.Snapshot.around(level, bot.blockPosition(), limits, bot.movement().headUnderwater());
 		var air = com.vale.helperbot.path.Air.profile(bot, true, 0, com.vale.helperbot.path.Air.sprintBlocks(bot));
 		var search = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, Mode.spareHealth(bot.getHealth()), bot.blockPosition(), bot.getY(),
-				anyToMine(bot, blocks), blocks[0], false, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null, false);
+				anyToMine(bot, blocks), blocks[0], false, limits, com.vale.helperbot.path.Avoided.NONE, air, LocalPathfinder.NO_ROUTE, false, null);
 		while (!search.step(1_000_000_000L)) {
 			// on this thread, to the end
 		}
@@ -742,7 +742,7 @@ final class KernelScenes {
 		com.vale.helperbot.path.PathGoal goal = (w, p, floor) -> p.equals(target);
 		java.util.function.LongPredicate none = LocalPathfinder.NO_ROUTE;
 		var first = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, spare, from, bot.getY(), goal, target, false,
-				limits, com.vale.helperbot.path.Avoided.NONE, air, none, false, null, false);
+				limits, com.vale.helperbot.path.Avoided.NONE, air, none, false, null);
 		while (!first.step(1_000_000_000L)) {
 			// on this thread, to the end
 		}
@@ -754,7 +754,7 @@ final class KernelScenes {
 			route.add(st.to().asLong());
 		}
 		var again = new LocalPathfinder(world, bot.getInventory(), Mode.NORMAL, spare, from, bot.getY(), goal, target, false,
-				limits, com.vale.helperbot.path.Avoided.NONE, air, route::contains, false, null, false);
+				limits, com.vale.helperbot.path.Avoided.NONE, air, route::contains, false, null);
 		while (!again.step(1_000_000_000L)) {
 			// on this thread, to the end
 		}

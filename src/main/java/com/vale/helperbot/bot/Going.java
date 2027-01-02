@@ -88,12 +88,8 @@ final class Going {
 	PathJob lookahead;
 	/** A search asked from a place, if one is out: the movement waits on it, as on any (see RouteSearch.Question). */
 	RouteSearch.Question question;
-	/** Set while it's yet to know if there's a way to these (see MovementController#findWay). */
-	List<BlockPos> wayTargets;
 	/** Where the way that gets there comes out, once there's one (see MovementController#wayReaches). */
 	WayOut wayOut;
-	/** The search that digs has had its say (see RouteSearch#endWay). */
-	boolean wayDug;
 	/** It was a whole search that sent it waiting for blocks, not one of the small windows (see MovementController#noBlocksAround). */
 	boolean wholeForBlocks;
 	/** The last search that found nothing turned steps down for want of air (see MovementController#onNoPath). */
@@ -117,7 +113,6 @@ final class Going {
 		none.searchedBox = searchedBox;
 		none.searchFrom = searchFrom;
 		none.wayOut = wayOut;
-		none.wayDug = wayDug;
 		return none;
 	}
 }

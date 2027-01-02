@@ -82,7 +82,7 @@ final class RetiredScenes {
 						return dx * dx + dz * dz <= 16 * 16;
 					};
 					// Only reported: from the pocket no one search gets there (it's out only after a breath).
-					return KernelScenes.ruler(c, far, true, near, false, 0, new LocalPathfinder.Limits(80, 70, 30, Budgets.Route.WAY_NODES),
+					return KernelScenes.ruler(c, far, true, near, false, 0, new LocalPathfinder.Limits(80, 70, 30, 2_000_000),
 							LocalPathfinder.WATER_LEVELS[0]);
 				}),
 
