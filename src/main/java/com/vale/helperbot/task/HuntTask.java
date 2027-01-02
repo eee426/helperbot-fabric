@@ -299,9 +299,7 @@ final class HuntTask {
 			return chase(bot);
 		}
 		if (soonest.reached(s -> true) == null) { // (else the one it gets to is gone meanwhile)
-			List<WhichOne.Source<Mob>> none = soonest.lookedFor();
-			bot.log("能拿到" + item.getName().getString() + "的这 " + none.size() + " 处（" + names().getString() + "，地上的也算）都到不了（" + bot.movement().failReason() + "）");
-			none.forEach(s -> unreachable.tripFailed(bot, s.item() != null ? s.item() : s.one()));
+			bot.log("能拿到" + item.getName().getString() + "的这 " + which.noWayTo(bot, soonest) + " 处（" + names().getString() + "，地上的也算）都到不了（" + bot.movement().failReason() + "）");
 		}
 		bot.movement().stop();
 		setPhase(Phase.FIND);

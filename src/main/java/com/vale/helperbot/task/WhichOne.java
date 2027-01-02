@@ -41,9 +41,9 @@ import java.util.stream.Stream;
  * which tool, weapon or food. Going there is the step's own, by the movement, and so is saying that the trip failed (OutOfReach#tripFailed);
  * {@link WayTo} sets the movement looking only because the way it finds is the choice.
  *
- * <p>There are four ways of picking: the soonest had by the way there really is ({@link #soonest}: blocks to mine or mobs, and items), the
+ * <p>There are four ways of picking: the soonest had by the way there really is ({@link #soonest}: blocks to mine or to fill a container at, or mobs, and items), the
  * first a search comes to ({@link WayTo}: what's under water), the cheapest by estimate (an item against what's under water: a mob there, or what
- * only the sea has), and the nearest (mobs under water, or, with none of them near, in all it can see; what fills a bucket, ground to dig for building blocks).
+ * only the sea has), and the nearest (mobs under water, or, with none of them near, in all it can see; ground to dig for building blocks).
  */
 final class WhichOne {
 	/** The order's: what it can't get to. */
@@ -211,6 +211,21 @@ final class WhichOne {
 		List<Source<T>> any = Stream.concat(lying.stream().map(Source::<T>lying), ones.stream().map(Source::of)).toList();
 		return new WayTo<>(bot, any, s -> s.item != null ? DropFetch.pickupSpot(bot, s.item) : from.apply(s.one), s -> s.item != null ? s.item.blockPosition() : at.apply(s.one),
 				s -> s.item != null ? -one * (gives(s.item, needed) - 1) : oneMore.applyAsDouble(s.one), mode);
+	}
+
+	/** That search got to none of them: all it was about are put down as out of reach (see OutOfReach#tripFailed). How many that is. */
+	int noWayTo(BotPlayer bot, WayTo<? extends Source<?>> search) {
+		List<? extends Source<?>> none = search.lookedFor();
+		for (Source<?> s : none) {
+			if (s.item() != null) {
+				unreachable.tripFailed(bot, s.item());
+			} else if (s.one() instanceof Entity mob) {
+				unreachable.tripFailed(bot, mob);
+			} else {
+				unreachable.tripFailed(bot, (BlockPos) s.one());
+			}
+		}
+		return none.size();
 	}
 
 	/**

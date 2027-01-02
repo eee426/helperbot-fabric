@@ -23,6 +23,7 @@ final class TaskScenes {
 
 	/** PL2: the most cells one whole search looked at. */
 	private static final int[] PL2_MOST = {0};
+	private static final int[] FL2_MOST = {0};
 	/** Where the bot was a tick ago, and how many ticks it has stood there (DF2). */
 	private static final double[] DF2 = new double[2];
 
@@ -394,6 +395,33 @@ final class TaskScenes {
 						return Scenario.Outcome.fail("踩进细雪里了");
 					}
 					return c.bot().getInventory().countItem(Items.POWDER_SNOW_BUCKET) >= 1 ? Scenario.Outcome.pass("装到了") : null;
+				}),
+
+				// Which of them to fill at is what the way there says, all asked for at once (see ScoopStep#goToSoonest), 2027-01-01.
+				new Scenario("FL1", "两处岩浆：近的 6 格外，隔着一堵左右各 30 格的基岩墙，要绕一大圈；远的 18 格外，一条直路：去远的装", MINUTE, (a, bot, me) -> {
+					a.fill(3, 0, -30, 3, 80, 30, Blocks.BEDROCK);
+					lavaAt(a, 6);
+					lavaAt(a, -18);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BUCKET, 1);
+					return new AcquireTask(me, Items.LAVA_BUCKET, 1, Mode.NORMAL);
+				}, c -> !c.arena().level.getBlockState(c.arena().at(6, Arena.SURFACE - 1, 0)).is(Blocks.LAVA) ? Scenario.Outcome.fail("绕过去装了近的")
+						: c.count(Items.LAVA_BUCKET) >= 1 ? Scenario.Outcome.pass("装了远的，" + c.ticks() / 20 + " 秒") : c.ended() ? Scenario.Outcome.fail("没装到就结束了") : null),
+
+				new Scenario("FL2", "最近的 9 格岩浆在 12 格高的基岩柱子顶上，上不去（没有方块）；20 格外地上还有一格：不为近的那些找一大圈，直接去装地上的", MINUTE, (a, bot, me) -> {
+					a.fill(3, Arena.SURFACE, -2, 7, Arena.SURFACE + 11, 2, Blocks.BEDROCK);
+					a.fill(4, Arena.SURFACE + 11, -1, 6, Arena.SURFACE + 11, 1, Blocks.LAVA);
+					lavaAt(a, -20);
+					teleport(bot, a, 0, Arena.SURFACE, 0);
+					give(bot, Items.BUCKET, 1);
+					FL2_MOST[0] = 0;
+					return new AcquireTask(me, Items.LAVA_BUCKET, 1, Mode.NORMAL);
+				}, c -> {
+					FL2_MOST[0] = Math.max(FL2_MOST[0], c.bot().movement().searchedNodes());
+					// (To find that there's no way up the pillar takes the whole search.)
+					return FL2_MOST[0] > 5000 ? Scenario.Outcome.fail("一次看了 " + FL2_MOST[0] + " 格")
+							: c.count(Items.LAVA_BUCKET) >= 1 ? Scenario.Outcome.pass("装了地上的，一次最多看 " + FL2_MOST[0] + " 格")
+							: c.ended() ? Scenario.Outcome.fail("没装到就结束了") : null;
 				}),
 
 				new Scenario("U7", "要 2 桶牛奶，附近有一头牛，背包里有 2 个空桶", 2 * MINUTE, (a, bot, me) -> {
@@ -933,6 +961,12 @@ final class TaskScenes {
 			return second < 0 ? Scenario.Outcome.fail("再走了 " + again + " 次，没换别的结构，这一步就失败了")
 					: again == 3 ? Scenario.Outcome.pass("再走了 3 次，换了下一个结构") : Scenario.Outcome.fail("再走了 " + again + " 次就换了");
 		});
+	}
+
+	/** One cell of lava sunk in the ground there, stone round it. */
+	private static void lavaAt(Arena a, int x) {
+		a.fill(x - 1, Arena.SURFACE - 2, -1, x + 1, Arena.SURFACE - 1, 1, Blocks.STONE);
+		a.set(x, Arena.SURFACE - 1, 0, Blocks.LAVA);
 	}
 
 	/** A pit walled and floored with bedrock, in it a bedrock island from -14 to 3 and another from 9 to 13, their tops level with the plain. */

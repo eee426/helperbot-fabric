@@ -408,15 +408,7 @@ public class GatherTask implements BotTask {
 		if (wayTo.reached(s -> true) != null) {
 			return nextTarget(bot); // (the one it gets to is gone meanwhile)
 		}
-		List<WhichOne.Source<BlockPos>> none = wayTo.lookedFor();
-		bot.log("这 " + none.size() + " 处" + item.getName().getString() + "都到不了（" + bot.movement().failReason() + "）");
-		none.forEach(s -> {
-			if (s.item() != null) {
-				unreachable.tripFailed(bot, s.item());
-			} else {
-				unreachable.tripFailed(bot, s.one());
-			}
-		});
+		bot.log("这 " + which.noWayTo(bot, wayTo) + " 处" + item.getName().getString() + "都到不了（" + bot.movement().failReason() + "）");
 		bot.movement().stop();
 		return spent(bot);
 	}

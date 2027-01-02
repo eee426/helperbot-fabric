@@ -177,7 +177,7 @@ public final class Memory {
 	public static final class Scooping {
 		/** Places it got to and couldn't fill from. */
 		public final Set<BlockPos> rejected = new HashSet<>();
-		/** Places tried in vain, those it couldn't get to too: at Budgets.Scoop MAX_TRIES the step fails. */
+		/** Times in vain: couldn't fill from the one it got to, didn't get to it after all, or no way to any of those around (one search, once). At Budgets.Scoop MAX_TRIES the step fails. */
 		public int inVain;
 	}
 

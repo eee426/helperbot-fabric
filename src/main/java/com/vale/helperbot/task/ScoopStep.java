@@ -24,19 +24,20 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
  * Fills {@code count} containers at what they're used on (a lava source, powder snow, water for a
- * bottle): the nearest one in what's loaded, or, with none around, further off (see Expedition). It
+ * bottle): the one of those around that it gets to soonest (see WhichOne#soonest), or, with none around, further off (see Expedition). It
  * stands beside it, never in it or on it (lava, powder snow), with it in sight, and uses the
  * container on it the way a player does.
  */
 final class ScoopStep {
 
 	private enum Stage {
-		FIND, AWAY, GOTO
+		FIND, AWAY, SOONEST, GOTO
 	}
 
 	private final ServerPlayer requester;
@@ -51,6 +52,8 @@ final class ScoopStep {
 	private final Memory.Scooping memory = new Memory.Scooping();
 	private Stage stage = Stage.FIND;
 	private BlockPos target;
+	/** Those it's looking for a way to, or has looked for one (see goToSoonest). */
+	private WhichOne.WayTo<WhichOne.Source<BlockPos>> soonest;
 	/** Looking further off, once there's none around. */
 	private Expedition away;
 	private int awayTicks;
@@ -88,11 +91,12 @@ final class ScoopStep {
 			return fail("背包里没有" + way.input().getName().getString());
 		}
 		if (memory.inVain >= Budgets.Scoop.MAX_TRIES) {
-			return fail("试了 " + Budgets.Scoop.MAX_TRIES + " 处都装不到" + way.result().getName().getString());
+			return fail("试了 " + Budgets.Scoop.MAX_TRIES + " 次都装不到" + way.result().getName().getString());
 		}
 		return switch (stage) {
 			case FIND -> find(bot);
 			case AWAY -> away(bot);
+			case SOONEST -> soonest(bot);
 			case GOTO -> approach(bot);
 		};
 	}
@@ -102,16 +106,15 @@ final class ScoopStep {
 				&& !memory.rejected.contains(p) && !ProtectionZones.isProtected(level, p) && MineSpot.exposed(level, p);
 	}
 
-	private BlockPos scan(BotPlayer bot, int chunks) {
+	private List<BlockPos> scan(BotPlayer bot, int chunks) {
 		ServerLevel level = bot.level();
-		return which.nearestBlock(bot, chunks, state -> way.at().contains(state.getBlock()), p -> usable(level, p, level.getBlockState(p)));
+		return which.blocks(bot, chunks, state -> way.at().contains(state.getBlock()), p -> usable(level, p, level.getBlockState(p)), Budgets.Steps.SOONEST_OF);
 	}
 
 	private BotTask.Status find(BotPlayer bot) {
-		target = scan(bot, Budgets.Scoop.SCAN_CHUNKS);
-		if (target != null) {
-			startApproach(bot);
-			return BotTask.Status.RUNNING;
+		List<BlockPos> around = scan(bot, Budgets.Scoop.SCAN_CHUNKS);
+		if (!around.isEmpty()) {
+			return goToSoonest(bot, around);
 		}
 		if (away == null) {
 			ServerLevel level = bot.level();
@@ -130,10 +133,9 @@ final class ScoopStep {
 
 	private BotTask.Status away(BotPlayer bot) {
 		if (++awayTicks % Budgets.Scoop.TRAVEL_SCAN_INTERVAL == 0 && away.going()) {
-			target = scan(bot, Budgets.Scoop.SCAN_CHUNKS);
-			if (target != null) {
-				startApproach(bot);
-				return BotTask.Status.RUNNING;
+			List<BlockPos> around = scan(bot, Budgets.Scoop.SCAN_CHUNKS);
+			if (!around.isEmpty()) {
+				return goToSoonest(bot, around);
 			}
 			away.seen(bot, Budgets.Scoop.SCAN_CHUNKS * 16);
 		}
@@ -144,11 +146,8 @@ final class ScoopStep {
 		switch (result) {
 			case LOOK -> stage = Stage.FIND;
 			case LOOK_WIDE -> {
-				target = scan(bot, Budgets.Explore.WIDE_SCAN_CHUNKS);
-				if (target == null) {
-					return fail(away.failure());
-				}
-				startApproach(bot);
+				List<BlockPos> wide = scan(bot, Budgets.Explore.WIDE_SCAN_CHUNKS);
+				return wide.isEmpty() ? fail(away.failure()) : goToSoonest(bot, wide);
 			}
 			case FAILED -> {
 				return fail(away.failure());
@@ -159,20 +158,49 @@ final class ScoopStep {
 		return BotTask.Status.RUNNING;
 	}
 
+	/** Off to the one of those it gets to soonest (see WhichOne#soonest): filling takes the same at each, so the way there decides. */
+	private BotTask.Status goToSoonest(BotPlayer bot, List<BlockPos> around) {
+		com.vale.helperbot.trace.Trace.event(bot, "scoop.soonest", "item", way.result(), "targets", around);
+		target = null;
+		soonest = WhichOne.soonest(bot, around, p -> spot(bot, p), p -> p, p -> 0, List.of(), 1, mode);
+		stage = Stage.SOONEST;
+		return BotTask.Status.RUNNING;
+	}
+
+	private BotTask.Status soonest(BotPlayer bot) {
+		if (bot.movement().findingWay()) {
+			return BotTask.Status.RUNNING;
+		}
+		ServerLevel level = bot.level();
+		WhichOne.Source<BlockPos> reached = soonest.reached(s -> usable(level, s.one(), level.getBlockState(s.one())));
+		com.vale.helperbot.trace.Trace.event(bot, "scoop.soonest.end", "end", bot.movement().wayEnd(), "chosen", reached == null ? null : reached.one());
+		if (reached != null) {
+			target = reached.one();
+			soonest.settle(reached);
+			stage = Stage.GOTO;
+			return approach(bot); // (within reach as it stood, it's there already)
+		}
+		if (soonest.reached(s -> true) == null) { // (else the one it gets to is gone meanwhile)
+			bot.log("这 " + which.noWayTo(bot, soonest) + " 处能装" + way.result().getName().getString() + "的都到不了（" + bot.movement().failReason() + "）");
+			memory.inVain++;
+		}
+		bot.movement().stop();
+		stage = Stage.FIND;
+		return BotTask.Status.RUNNING;
+	}
+
 	/**
-	 * Beside it, in reach and in sight, head out of the water; never standing in or on what it's
+	 * Where {@code t} can be filled at from: beside it, in reach and in sight, head out of the water; never standing in or on what it's
 	 * after (lava, powder snow) or in any lava.
 	 */
-	private void startApproach(BotPlayer bot) {
-		BlockPos t = target;
+	private PathGoal spot(BotPlayer bot, BlockPos t) {
 		Set<Block> at = way.at();
 		// In reach as for mining it (vanilla's buckets and bottles reach as far as a hand mines, see
-		// Item#getPlayerPOVHitResult): it was half a block short of that, for no reason it said.
+		// Item#getPlayerPOVHitResult).
 		var reach = MineSpot.reachGoal(t, MineSpot.reach(bot), MineSpot.standing(bot).eyeHeight(), true, true, 0);
-		bot.movement().goTo(PathGoal.and(reach, (w, p, floor) -> !at.contains(w.getBlockState(p).getBlock()) && !at.contains(w.getBlockState(p.below()).getBlock())
+		return PathGoal.and(reach, (w, p, floor) -> !at.contains(w.getBlockState(p).getBlock()) && !at.contains(w.getBlockState(p.below()).getBlock())
 				&& !w.getFluidState(p).is(net.minecraft.tags.FluidTags.LAVA) && !w.getFluidState(p.below()).is(net.minecraft.tags.FluidTags.LAVA)
-				&& !com.vale.helperbot.path.Air.headUnder(w, p)), t, mode);
-		stage = Stage.GOTO;
+				&& !com.vale.helperbot.path.Air.headUnder(w, p));
 	}
 
 	private BotTask.Status approach(BotPlayer bot) {
